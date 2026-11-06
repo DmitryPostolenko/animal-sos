@@ -8,7 +8,7 @@ Date: 2026-11-06.
 Use mobile/androidApp as Android application shell, mobile/composeApp as KMP
 library/shared UI and static ComposeApp framework, mobile/iosApp as UIKit host.
 Android uses the official Android-KMP library plugin; no legacy application+KMP
-combination. This refines the target structure in specification §11.2/§14.
+combination. This refines the target structure in specification §11.3/§14.
 
 Validated foundation: Kotlin2.4.21, Compose Multiplatform1.12.2, AGP9.3.1, Gradle9.5.0,
 JBR25.0.4 runtime with JVM17 bytecode; Android compile37/target36/min28;

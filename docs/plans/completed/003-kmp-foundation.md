@@ -14,8 +14,7 @@ adding the map and Room.
 
 No backend, SOS publishing, maps, database, purchases, push notifications or
 production signing. Room, MapLibre and Ktor versions are candidates for later
-tasks; integration remains unverified. Do not automatically accept new licenses
-or modify neighboring projects.
+tasks; integration remains unverified. Do not automatically accept new licenses.
 
 ## Progress
 
@@ -60,15 +59,12 @@ contains details and identifies unverified minimum OS versions and physical devi
 Source: specification §2.3/14/18, ASOS-002, AC-35.
 The starting tree held only docs. The implementation added mobile/ and scripts/.
 Branch feat/kmp-foundation.
-An isolated agent owns mobile/iosApp and the iOS Kotlin entry; root owns Gradle,
-Android, shared UI and docs. Another agent can prepare scripts/with-mobile-env.sh
-without running builds. Root handles Git and builds.
 
 ## Architecture
 
 mobile/androidApp is the application shell.
-mobile/composeApp holds shared UI/domain/data and the native ComposeApp framework.
-mobile/iosApp is the UIKit host; no SwiftUI/Figma translation is required.
+mobile/composeApp holds the shared UI and native ComposeApp framework.
+mobile/iosApp is the UIKit host.
 The shared App() composable has no network side effects.
 Use localized resources from the first screen; platform source sets implement native entry.
 
@@ -76,8 +72,8 @@ Use localized resources from the first screen; platform source sets implement na
 
 Create the platform hosts and selected Gradle topology. Add only dependencies
 used by the implementation. Check SDK installation without automatically
-accepting a new license. Root runs builds and launches and records commands
-and the actual device/runtime.
+accepting a new license. Record build and launch commands and the actual
+device/runtime.
 
 ## Concrete Steps
 
@@ -93,7 +89,7 @@ The dedicated emulator and simulator displayed the shared screen in EN and BG.
 Android and iOS show one shared Animal SOS screen with no fake submit action.
 Recorded build exit codes, screenshots and inspection, and exact toolchain and
 runtime. iOS16 runtime and physical devices remain separately marked not run
-when unavailable. Root checked agent changes; independent review of code and
+when unavailable. Independent review of code and
 evidence found no actionable issues. The staged Git diff check passed; the
 specific commit and GitHub gates are recorded in the PR.
 
@@ -108,7 +104,7 @@ not initialized. Do not stop another emulator or clear its apps.
 
 Gradle clean is optional; do not delete global caches. Install a separate dev
 package. The dedicated iOS test simulator can be stopped after verification.
-Do not force-push or remove unrelated files as part of this plan.
+Preserve unrelated files.
 
 ## Interfaces and Dependencies
 

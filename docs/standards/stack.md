@@ -15,8 +15,7 @@ available locally). The future Room and MapLibre integrations need separate
 build and compatibility checks. ADR-0001 describes the separate Android host.
 
 Check Kotlin, Compose, KSP, Room, MapLibre, AGP, Gradle, JDK and Xcode together.
-Do not copy the PrioPick matrix; it uses a different database and native
-integrations. Pin stable versions. Alpha, beta and RC versions require an ADR
+Pin stable versions. Alpha, beta and RC versions require an ADR
 and a replacement plan. Consider a native map fallback inside AnimalMap.
 
 Add SDKs to the narrowest source set. commonMain does not import Java-only or

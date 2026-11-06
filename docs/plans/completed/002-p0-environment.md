@@ -12,15 +12,15 @@ checked in the next task.
 
 ## Non-Goals / Out of Scope
 
-Do not install tools, change PrioPick, run the product, copy credentials, send
+Do not install tools, run the product, copy credentials, send
 push notifications or make purchases.
 
 ## Progress
 
-- [x] (2026-11-06) Checked main, project rules and the owner's authorization for P0.
-- [x] (2026-11-06) An isolated read-only agent took inventory of SDKs, tools and devices.
+- [x] (2026-11-06) Checked main and the P0 requirements.
+- [x] (2026-11-06) Recorded a read-only inventory of SDKs, tools and devices.
 - [x] (2026-11-06) Rechecked Xcode and Docker sandbox errors outside the sandbox.
-- [x] (2026-11-06) The owner chose to proceed without external keys.
+- [x] (2026-11-06) Recorded unavailable external configuration.
 - [x] (2026-11-06) Recorded evidence and installed versions; ASOS-002 remained a separate task.
 
 ## Surprises & Discoveries
@@ -34,7 +34,7 @@ The iOS 16 minimum was not checked.
 ## Decision Log
 
 - Decision: use the currently available tools as input when selecting the matrix.
-  Rationale: inventory does not prove compatibility; do not copy dependency versions from PrioPick.
+  Rationale: inventory does not prove compatibility; verify dependencies against the project toolchain.
   Date/Author: 2026-11-06 / Agent.
 - Decision: external integrations without keys remain separate gates.
   Rationale: the owner explicitly chose to proceed without keys. Adapters and compilation do not prove the provider works.
@@ -43,9 +43,8 @@ The iOS 16 minimum was not checked.
 ## Outcomes & Retrospective
 
 ASOS-001 completed. The environment and unknowns were documented. Git and
-rules had already been prepared by the earlier bootstrap. The PR delivery
-workflow runs separately. The next task was ASOS-002: KMP hosts and a
-compatible matrix.
+rules had already been prepared by the earlier bootstrap. The result was merged
+in PR 2. The next task was ASOS-002: KMP hosts and a compatible matrix.
 
 ## Context and Orientation
 
@@ -55,9 +54,8 @@ Compatibility: docs/compatibility.md.
 
 ## Architecture
 
-No runtime architecture change. Agents did not share context. Read-only tasks
-for the environment, compatibility and native gates were split. Root owns the
-files and Git and integrates only the selected scope.
+No runtime architecture change. The inventory covered the environment,
+compatibility inputs and native integration prerequisites.
 
 ## Plan of Work
 
@@ -68,13 +66,12 @@ errors, record versions and limits, and update progress.
 
 Commands and results are in p0-environment.md. From the root: git diff --check
 and a local Markdown file link check.
-Only root makes Git changes; feature branch chore/p0-environment.
+Historical branch: chore/p0-environment.
 
 ## Validation and Acceptance
 
 Actual commands confirmed the inventory; unknowns are marked. The evidence
-contains no physical device identifiers, secrets or configuration from other
-projects. Compatibility values are not marked selected or build-tested without a build.
+contains no physical device identifiers or secrets. Compatibility values are not marked selected or build-tested without a build.
 
 ## Risks and Mitigations
 
@@ -95,4 +92,4 @@ No new dependencies or runtime APIs.
 ## Artifacts and Notes
 
 Code, build, device, provider and store checks: NOT RUN in this task.
-Peer review and self-review of the current head are recorded in the PR.
+Delivery and review: [PR 2](https://github.com/DmitryPostolenko/animal-sos/pull/2).

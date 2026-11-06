@@ -36,7 +36,7 @@ xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS -configurat
 ```
 
 Record results and limits in docs/test-evidence/p0-foundation.md.
-Backend Makefile targets and CI are planned for P1. Do not use PrioPick commands.
+Backend Makefile targets and CI are planned for P1.
 
 ## Evidence
 

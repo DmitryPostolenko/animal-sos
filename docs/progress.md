@@ -12,7 +12,7 @@ yet to be implemented.
 ## Completed
 
 - Reviewed the specification, broke down ASOS-001–036 and mapped them to ACs.
-- Created the private GitHub repository and adapted the workflow from PrioPick.
+- Created the private GitHub repository and defined the development workflow.
 - Completed the bootstrap, environment inventory, Android/iOS hosts and Gradle wrapper.
 - Android API36 emulator and iOS26.4 simulator: build/run PASS.
 - Unsigned iOS device build PASS; EN/BG resource rendering checked.
@@ -21,7 +21,7 @@ yet to be implemented.
 ## Next step
 
 ASOS-003: AnimalMap, manual point selection and map failure; then ASOS-004: Room draft.
-Work proceeds without external keys as directed by the owner. A local map fixture
+P0 uses local adapters without external keys. A local map fixture
 does not satisfy the MapTiler provider gate. Push and billing require separate evidence.
 
 ## Verification and limitations

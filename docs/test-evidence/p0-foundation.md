@@ -1,7 +1,7 @@
 # P0 foundation evidence (ASOS-002)
 
 Date: 2026-11-06. Branch: feat/kmp-foundation; implementation working tree.
-Source specification unchanged. No external credentials, publication or paid resources.
+Product requirements unchanged. No external credentials, publication or paid resources.
 
 ## Environment and commands
 

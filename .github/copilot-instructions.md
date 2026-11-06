@@ -5,7 +5,7 @@ regressions and missing evidence. Prefer a precise file/line and concrete impact
 Avoid style-only suggestions and speculative architecture expansion.
 
 Read AGENTS.md, docs/standards/index.md and only the routed standards needed.
-Animal_SOS_MVP_TZ.md is the product contract; docs/implementation-plan.md is the
+docs/specification.md is the product contract; docs/implementation-plan.md is the
 backlog, not implemented functionality.
 
 Prioritize:
@@ -21,6 +21,6 @@ Prioritize:
 - truthful evidence: a planned target, mock or build is not a device/store pass.
 
 For documentation-only changes, check consistency, links, future/current
-distinctions, task dependencies and whether donor-specific assumptions leaked.
+distinctions, task dependencies and consistency with the project requirements.
 Do not require tests for runtime behavior that this diff does not implement.
 Do not request additional review services or publish production changes.

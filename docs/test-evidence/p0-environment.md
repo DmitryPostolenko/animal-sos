@@ -1,7 +1,6 @@
 # P0 environment inventory — 2026-11-06
 
-Scope: ASOS-001, read-only inventory. A Terra medium agent with clean context
-performed the inventory. Root checked the output and documentation diff.
+Scope: ASOS-001, read-only toolchain and device inventory.
 No tools were installed and no user devices or containers were restarted.
 
 | Component | Observation | Limit |
@@ -67,7 +66,7 @@ for project commands and leave global settings alone.
 
 The owner confirmed that work should proceed without external keys for now.
 MapTiler, Firebase/APNs, Apple team/signing and StoreKit/Play sandbox for
-Animal SOS were not confirmed. Credentials from other projects were not read or copied.
+Animal SOS were not confirmed. No provider configuration was supplied.
 
 ## Checks not run
 

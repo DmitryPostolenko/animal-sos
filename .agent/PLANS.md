@@ -86,15 +86,9 @@ Do not include credentials, user data, signed URLs or large logs.
 
 ## Git and integration
 
-Create the feature branch from current main or a branch specified by the user.
-Preserve unrelated changes. Use conventional commit subjects and PR titles
-without tool names. Direct pushes to main are prohibited in the normal workflow;
-the one-time English history cleanup authorized by the owner on 2026-11-06 is
-documented in ExecPlan 005.
-
-When using exec-plan-to-merge, preserve its bounded review, self-review at the
-current head and required delayed checks. A CI file does not prove a successful
-run. A build does not replace device or store acceptance.
+Follow the selected delivery skill for branch, commit, PR and review procedures.
+Keep the plan and evidence current. A CI file does not prove a successful run,
+and a build does not replace device or store acceptance.
 
 ## Definition of Done
 
@@ -103,7 +97,3 @@ run, negative scenarios are covered according to risk, and evidence and progress
 are current. Clearly identify remaining release gates. Moving a plan to
 completed does not authorize production deployment, store submission or real
 notifications.
-
-The documentation bootstrap did not fully implement ASOS-001. The environment
-audit was completed separately in ExecPlan 002; see docs/progress.md for the
-current stage.
