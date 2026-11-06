@@ -4,40 +4,33 @@
 
 ## Текущее состояние
 
-ASOS-001: bootstrap и аудит среды завершены. Private GitHub repository:
-https://github.com/DmitryPostolenko/animal-sos
-
-Завершённые ExecPlans: docs/plans/completed/001-project-foundation.md;
-docs/plans/completed/002-p0-environment.md.
-Product implementation ещё не начат; следующая задача — ASOS-002.
+Private repository: https://github.com/DmitryPostolenko/animal-sos
+ASOS-001/002: аудит среды и KMP foundation реализованы и проверены.
+Один shared экран запускается на Android/iOS; это ещё не работающая SOS-служба.
 
 ## Выполнено
 
-- Изучено ТЗ 1.0 и подготовлена декомпозиция ASOS-001–036.
-- Создан приватный GitHub repository, visibility проверена.
-- Workflow и стандарты адаптированы из PrioPick под Animal SOS.
-- ТЗ и технические документы отправлены в remote; доставка в main проходит через PR по выбранному скиллу.
-
-- ASOS-001: проверены инструменты/SDK, устройства и состояние Docker daemon.
-- Владелец разрешил P0 с параллельными агентами; внешние ключи пока отсутствуют.
+- ТЗ изучено; ASOS-001–036 декомпозированы и связаны с AC.
+- Private GitHub и workflow адаптированы из PrioPick.
+- Завершены bootstrap, аудит среды, Android/iOS hosts и Gradle wrapper.
+- Android API36 emulator, iOS26.4 simulator: build/run PASS.
+- Unsigned iOS device build PASS; EN/BG resource rendering проверено.
+- Исправлены выявленные native startup/architecture ошибки.
 
 ## Следующий шаг
 
-ASOS-002: выбрать матрицу и собрать/запустить минимальные KMP hosts.
-Затем ASOS-003/004: карта и Room draft. Внешние ключи не требуются для
-локальных adapters/tests, но реальные provider gates остаются открыты.
+ASOS-003: AnimalMap, ручная точка и отказ карты; затем ASOS-004: Room draft.
+По указанию владельца работаем без внешних ключей. Локальный map fixture не
+закрывает MapTiler provider gate. Push/billing proofs требуют отдельных evidence.
 
 ## Проверки и ограничения
 
-ASOS IDs/dependencies/AC coverage, local Markdown links, credential patterns и
-Git whitespace checks: PASS. Initial push local/remote SHA совпали.
-Evidence записан в завершённом ExecPlan; PR delivery имеет отдельный review gate.
-Код, Makefile, Gradle wrapper, Xcode project, backend, CI и интеграции отсутствуют.
-Inventory среды записан в docs/test-evidence/p0-environment.md.
-Физические устройства и provider/store proofs не проверены; работаем без keys.
-Референс assets/design/reference.jpg не предоставлен; точное соответствие ему
-не подтверждается.
+[Foundation evidence](test-evidence/p0-foundation.md), [матрица](compatibility.md).
+Физические устройства, Android API28/iOS16 runtime, release signing, store/provider
+acceptance не проверены. Backend, карта, Room, native push/billing и CI отсутствуют.
+Визуальный референс assets/design/reference.jpg не предоставлен.
+Продуктовые вопросы перед claim — §13 implementation-plan; P0 они не блокируют.
 
-Открытые продуктовые уточнения перед claim описаны в §13 implementation-plan:
-paused manual claim, suspension действующего помощника, перенос точки между
-регионами. Они не блокируют начало P0.
+Завершённые планы: docs/plans/completed/001-project-foundation.md,
+docs/plans/completed/002-p0-environment.md,
+docs/plans/completed/003-kmp-foundation.md.

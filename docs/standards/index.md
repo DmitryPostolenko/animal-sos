@@ -18,10 +18,9 @@ backend, сетевые права, Room и добровольную подде�
 
 ## Текущее и целевое дерево
 
-Сейчас существуют ТЗ, планы, стандарты и GitHub metadata. Исходники не созданы.
-
-Целевые области из ТЗ: mobile/, backend/, admin/, contracts/, infra/.
-Точная Gradle-топология определяется P0, а не копированием PrioPick.
+В mobile/ реализована минимальная KMP-основа с Android и iOS hosts. Backend,
+admin, contracts и infra остаются целевыми областями. Отдельный Android host
+описан в ADR-0001; топология не копируется из PrioPick.
 docs/compatibility.md показывает, какие версии действительно проверены.
 docs/progress.md определяет следующий шаг.
 

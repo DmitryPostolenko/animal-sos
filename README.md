@@ -5,8 +5,9 @@ Animal SOS помогает сообщить о животном в беде, н
 
 ## Текущее состояние
 
-Подготовлены ТЗ, декомпозиция и правила разработки. Приложение, backend,
-интеграции и CI ещё не реализованы. Это не работающая экстренная служба.
+Подготовлены ТЗ, декомпозиция и правила разработки. В ASOS-002 создана
+основа Android/iOS с общим статическим экраном; сборка и запуск проверены. Backend, карта,
+Room, push, платежи и CI ещё не реализованы. Это не работающая экстренная служба.
 
 - [Техническое задание](Animal_SOS_MVP_TZ.md)
 - [План из 36 задач](docs/implementation-plan.md)
@@ -30,8 +31,7 @@ Kotlin Multiplatform / Compose Multiplatform, Room, Ktor, MapLibre/MapTiler;
 Go/Gin, PostgreSQL/PostGIS, pgx/sqlc, worker/outbox; private R2, FCM/APNs;
 React/TypeScript/Vite; Docker Compose/Caddy.
 
-Версии и фактическая топология mobile определяются P0. Команд сборки пока нет.
-Проверки будущего проекта нельзя заменить командами из другого репозитория.
+Текущие mobile manifests и команды сборки описаны в [стандартах проверок](docs/standards/testing.md); результаты и ограничения — в [матрице совместимости](docs/compatibility.md). Physical device и store acceptance остаются отдельными проверками.
 
 ## Вклад в проект
 

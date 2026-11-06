@@ -1,13 +1,18 @@
 # Стек и совместимость
 
-Технологии задаёт §2 ТЗ; версии пока не выбраны. docs/compatibility.md содержит
-статус проверки, а будущие manifests/lockfiles будут исполняемым источником.
+Технологии задаёт §2 ТЗ. Mobile manifests фиксируют выбранные версии;
+docs/compatibility.md содержит статус проверки и ограничения.
 
 ## Mobile
 
 Kotlin/Compose Multiplatform, Ktor, kotlinx.serialization, Coroutines/Flow,
 Room KMP, MapLibre Compose/MapTiler. Android API 28+ и iOS 16+ — цели ТЗ,
 которые надо подтвердить по итогам P0.
+
+Foundation использует Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
+и Gradle 9.5; локальный helper выбирает JDK 25 и Android SDK (локально доступен JBR 25). Сборки и
+совместимость будущих Room/MapLibre интеграций требуют отдельной проверки.
+Отдельный Android host описан в ADR-0001.
 
 Проверять Kotlin/Compose/KSP/Room/MapLibre/AGP/Gradle/JDK/Xcode совместно.
 Не переносить матрицу PrioPick: у него другая БД и native integrations.
