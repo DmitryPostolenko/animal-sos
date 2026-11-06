@@ -11,7 +11,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = MainViewControllerKt.MainViewController()
+        window.rootViewController = MainViewControllerKt.MainViewController(
+            mapFailure: ProcessInfo.processInfo.arguments.contains("-AnimalSOSMapFailure")
+        )
         self.window = window
         window.makeKeyAndVisible()
     }
