@@ -4,6 +4,10 @@ import UIKit
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        MainViewControllerKt.appDidEnterForeground()
+    }
+
     func scene(
         _ scene: UIScene,
         willConnectTo session: UISceneSession,

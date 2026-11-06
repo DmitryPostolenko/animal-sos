@@ -7,6 +7,10 @@ activity = "1.13.0"
 maplibre = "0.20.0"
 android-compose = "1.12.1"
 android-test-runner = "1.7.0"
+coroutines = "1.11.0"
+ksp = "2.3.13"
+room = "2.8.5"
+sqlite = "2.7.1"
 
 [libraries]
 androidx-compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4-android", version.ref = "android-compose" }
@@ -16,9 +20,17 @@ maplibre-runtime-android = { module = "org.maplibre.compose:maplibre-compose-run
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+androidx-room = { id = "androidx.room", version.ref = "room" }

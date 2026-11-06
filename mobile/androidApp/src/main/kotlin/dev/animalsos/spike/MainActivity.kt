@@ -8,6 +8,11 @@ import animalsos.App
 import animalsos.map.MapPreviewMode
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as AnimalSosApplication).draftController.onForeground()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -16,6 +21,7 @@ class MainActivity : ComponentActivity() {
         } else {
             MapPreviewMode.Demo
         }
-        setContent { App(mapMode = mode) }
+        val controller = (application as AnimalSosApplication).draftController
+        setContent { App(controller = controller, mapMode = mode) }
     }
 }

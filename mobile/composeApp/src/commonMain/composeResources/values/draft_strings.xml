@@ -1,0 +1,23 @@
+<resources>
+    <string name="draft_loading">Opening your local draft… Not sent.</string>
+    <string name="draft_saving">Saving on this device… Not sent.</string>
+    <string name="draft_saved">Saved on this device. Not sent.</string>
+    <string name="draft_save_error">Could not save the draft. Keep the app open and try again. Not sent.</string>
+    <string name="draft_open_error">Could not open the local draft. Try again. Not sent.</string>
+    <string name="draft_delete_error">Could not delete the draft. It has not been sent.</string>
+    <string name="draft_retry_delete">Retry deletion</string>
+    <string name="draft_retry">Try again</string>
+    <string name="draft_location_tab">Location</string>
+    <string name="draft_details_tab">Details</string>
+    <string name="draft_description">Description (optional)</string>
+    <string name="draft_observed_at">Last observed</string>
+    <string name="draft_observed_now">Just now</string>
+    <string name="draft_observed_hour">One hour ago</string>
+    <string name="draft_observed_day">One day ago</string>
+    <string name="draft_observation_future">The observation cannot be more than five minutes in the future.</string>
+    <string name="draft_review_restored">Review the restored details and confirm the location again before sending a report.</string>
+    <string name="draft_retention">Drafts stay on this device and are removed after 30 days without edits. No report has been sent.</string>
+    <string name="draft_delete">Delete draft</string>
+    <string name="draft_delete_confirmation">Delete this local draft? This cannot be undone.</string>
+    <string name="draft_cancel">Cancel</string>
+</resources>

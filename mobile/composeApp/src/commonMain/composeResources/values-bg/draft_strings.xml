@@ -1,0 +1,23 @@
+<resources>
+    <string name="draft_loading">Отваряне на локалната чернова… Не е изпратено.</string>
+    <string name="draft_saving">Запазване на това устройство… Не е изпратено.</string>
+    <string name="draft_saved">Запазено на това устройство. Не е изпратено.</string>
+    <string name="draft_save_error">Черновата не можа да бъде запазена. Оставете приложението отворено и опитайте отново. Не е изпратено.</string>
+    <string name="draft_open_error">Локалната чернова не можа да бъде отворена. Опитайте отново. Не е изпратено.</string>
+    <string name="draft_delete_error">Черновата не можа да бъде изтрита. Не е изпратен сигнал.</string>
+    <string name="draft_retry_delete">Повторно изтриване</string>
+    <string name="draft_retry">Опитайте отново</string>
+    <string name="draft_location_tab">Местоположение</string>
+    <string name="draft_details_tab">Подробности</string>
+    <string name="draft_description">Описание (по избор)</string>
+    <string name="draft_observed_at">Последно наблюдение</string>
+    <string name="draft_observed_now">Току-що</string>
+    <string name="draft_observed_hour">Преди един час</string>
+    <string name="draft_observed_day">Преди един ден</string>
+    <string name="draft_observation_future">Наблюдението не може да бъде повече от пет минути в бъдещето.</string>
+    <string name="draft_review_restored">Прегледайте възстановените подробности и потвърдете местоположението отново, преди да изпратите сигнал.</string>
+    <string name="draft_retention">Черновите се пазят на това устройство и се изтриват след 30 дни без редакция. Не е изпратен сигнал.</string>
+    <string name="draft_delete">Изтриване на черновата</string>
+    <string name="draft_delete_confirmation">Да се изтрие ли тази локална чернова? Действието не може да бъде отменено.</string>
+    <string name="draft_cancel">Отказ</string>
+</resources>

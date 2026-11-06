@@ -3,6 +3,7 @@ package dev.animalsos.spike
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -15,12 +16,23 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import kotlin.math.abs
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class LocationPickerTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun startWithEmptyDraft() {
+        awaitSaved()
+        node("draft_details_tab").performClick()
+        tapButton("draft_delete")
+        node("draft_delete_confirm").performClick()
+        awaitSaved()
+        node("draft_location_tab").performClick()
+    }
 
     @Test
     fun unavailableGpsAllowsManualConfirmationAndEditingClearsIt() {
@@ -85,33 +97,45 @@ class LocationPickerTest {
     }
 
     @Test
-    fun recreationClearsSelectionAndMapCamera() {
-        awaitMapStatus("Tap the map to place a pin", "Докоснете картата")
-        val map = node("animal_map")
-        map.performScrollTo().performTouchInput { click(center) }
-        compose.waitUntil(timeoutMillis = MAP_TIMEOUT_MS) {
-            coordinate("latitude_input") != null && coordinate("longitude_input") != null
-        }
-        val initialLatitude = checkNotNull(coordinate("latitude_input"))
-        val initialLongitude = checkNotNull(coordinate("longitude_input"))
-
+    fun recreationRestoresDraftAndConfirmedPoint() {
         edit("latitude_input", "-12.5")
         edit("longitude_input", "130.25")
         tapButton("confirm_location")
-        node("location_confirmed").performScrollTo().assertIsDisplayed()
-
+        awaitSaved()
         compose.activityRule.scenario.recreate()
+        awaitSaved()
+        node("latitude_input").performScrollTo().assertTextEquals("-12.5")
+        node("longitude_input").performScrollTo().assertTextEquals("130.25")
+        node("location_confirmed").performScrollTo().assertIsDisplayed()
         awaitMapStatus("Tap the map to place a pin", "Докоснете картата")
-        node("location_confirmed").assertDoesNotExist()
-        check(coordinate("latitude_input") == null && coordinate("longitude_input") == null)
-
-        map.performScrollTo().performTouchInput { click(center) }
+        node("animal_map").performScrollTo().performTouchInput { click(center) }
         compose.waitUntil(timeoutMillis = MAP_TIMEOUT_MS) {
             val lat = coordinate("latitude_input")
             val lon = coordinate("longitude_input")
-            lat != null && lon != null &&
-                abs(lat - initialLatitude) < 0.0001 &&
-                abs(lon - initialLongitude) < 0.0001
+            lat != null && lon != null && abs(lat + 12.5) < 0.0001 && abs(lon - 130.25) < 0.0001
+        }
+    }
+
+    @Test
+    fun savedFieldsSurviveScreenChangesAndRecreation() {
+        edit("latitude_input", "-12.5")
+        edit("longitude_input", "130.25")
+        tapButton("confirm_location")
+        node("draft_details_tab").performClick()
+        node("draft_description").performScrollTo().performTextReplacement("DEMO restart draft")
+        tapButton("draft_observed_hour")
+        awaitSaved()
+        node("draft_location_tab").performClick()
+        node("latitude_input").performScrollTo().assertTextEquals("-12.5")
+        compose.activityRule.scenario.recreate()
+        awaitSaved()
+        node("draft_details_tab").performClick()
+        node("draft_description").performScrollTo().assertTextEquals("DEMO restart draft")
+    }
+
+    private fun awaitSaved() {
+        compose.waitUntil(timeoutMillis = MAP_TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag("draft_saved")).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

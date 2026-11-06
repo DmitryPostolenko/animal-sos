@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-06.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003 map flow are verified; ASOS-004 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005/006 are next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -500,4 +500,4 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 
 Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
 
-**Next task: ASOS-004.** The offline map and manual point confirmation work on both platforms. Persistent drafts and infrastructure have yet to be implemented; MapTiler and native GPS verification remain open.
+**Next tasks: ASOS-005/006.** The offline map, manual point confirmation and persistent minimal draft work on both platforms. Backend infrastructure, MapTiler, native GPS and push/store verification remain open.
