@@ -28,7 +28,7 @@ private grants. Idempotency replay rechecks access.
 
 mobile/composeApp contains the shared UI and platform source sets. Domain and
 data layers are added as their tasks require. mobile/androidApp is the Android
-shell; mobile/iosApp is the UIKit host. ADR0001 records the Android-KMP library topology.
+shell; mobile/iosApp is the UIKit host. ADR-0001 records the Android-KMP library topology.
 
 Dependency direction:
 

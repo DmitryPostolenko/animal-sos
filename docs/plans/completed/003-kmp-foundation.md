@@ -14,15 +14,15 @@ adding the map and Room.
 
 No backend, SOS publishing, maps, database, purchases, push notifications or
 production signing. Room, MapLibre and Ktor versions are candidates for later
-tasks. Integration remains unverified. Do not automatically accept new licenses.
+tasks; integration remains unverified. Do not automatically accept new licenses.
 
 ## Progress
 
-- [x] (2026-11-06) ASOS-001 merged. The current environment and lack of keys were known.
+- [x] (2026-11-06) ASOS-001 merged; the current environment and lack of keys were known.
 - [x] (2026-11-06) Checked official compatibility and topology sources.
 - [x] (2026-11-06) Created the Gradle wrapper and catalog, shared UI, and Android and iOS hosts.
-- [x] (2026-11-06) Android build and emulator run, iOS simulator build/run and EN/BG screen inspection PASS. Unsigned iOS device build PASS.
-- [x] (2026-11-06) Recorded evidence and limitations. Independent review found no actionable defects.
+- [x] (2026-11-06) Android and iOS simulator build/run and EN/BG screen inspection PASS; unsigned iOS device build PASS.
+- [x] (2026-11-06) Recorded evidence and limitations; independent review found no actionable defects.
 
 ## Surprises & Discoveries
 
@@ -48,8 +48,8 @@ Build Tools37 does not replace Android SDK Platform37.
 
 Android assembleDebug: PASS. The first Xcode build compiled the native framework
 but the generic simulator requested x86_64, which Compose1.12 no longer supports.
-The project was limited to arm64 for Apple Silicon simulators and devices.
-The repeat build passed. Launch revealed the required
+The project was limited to arm64 for Apple Silicon simulators and devices;
+the repeat build passed. Launch revealed the required
 CADisableMinimumFrameDurationOnPhone setting. After the plist fix, both iOS
 builds and the visible simulator run passed. Android also passed. The evidence
 contains details and identifies unverified minimum OS versions and physical devices.
@@ -63,10 +63,10 @@ Branch feat/kmp-foundation.
 ## Architecture
 
 mobile/androidApp is the application shell.
-mobile/composeApp holds shared UI and the native ComposeApp framework.
+mobile/composeApp holds the shared UI and native ComposeApp framework.
 mobile/iosApp is the UIKit host.
 The shared App() composable has no network side effects.
-Use localized resources from the first screen. Platform source sets implement native entry.
+Use localized resources from the first screen; platform source sets implement native entry.
 
 ## Plan of Work
 
@@ -80,7 +80,7 @@ device/runtime.
 Created mobile/settings.gradle.kts, build.gradle.kts, the catalog and wrapper,
 androidApp/composeApp source sets, the UIKit host and project, and
 scripts/with-mobile-env.sh. See docs/test-evidence/p0-foundation.md for commands
-run and device configurations. SDK37.0 was installed. No new licenses were accepted.
+run and device configurations. SDK37.0 was installed; no new licenses were accepted.
 Android assembleDebug and Xcode simulator/device build: exit0.
 The dedicated emulator and simulator displayed the shared screen in EN and BG.
 
@@ -89,8 +89,8 @@ The dedicated emulator and simulator displayed the shared screen in EN and BG.
 Android and iOS show one shared Animal SOS screen with no fake submit action.
 Recorded build exit codes, screenshots and inspection, and exact toolchain and
 runtime. iOS16 runtime and physical devices remain separately marked not run
-when unavailable. Root checked agent changes. Independent review of code and
-evidence found no actionable issues. The staged Git diff check passed. The
+when unavailable. Independent review of code and
+evidence found no actionable issues. The staged Git diff check passed; the
 specific commit and GitHub gates are recorded in the PR.
 
 ## Risks and Mitigations
@@ -102,9 +102,9 @@ not initialized. Do not stop another emulator or clear its apps.
 
 ## Idempotence and Recovery
 
-Gradle clean is optional. Preserve global caches. Install a separate dev
+Gradle clean is optional; do not delete global caches. Install a separate dev
 package. The dedicated iOS test simulator can be stopped after verification.
-Do not force-push or remove unrelated files as part of this plan.
+Preserve unrelated files.
 
 ## Interfaces and Dependencies
 

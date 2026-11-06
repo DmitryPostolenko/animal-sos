@@ -5,7 +5,7 @@ regressions and missing evidence. Prefer a precise file/line and concrete impact
 Avoid style-only suggestions and speculative architecture expansion.
 
 Read AGENTS.md, docs/standards/index.md and only the routed standards needed.
-Animal_SOS_MVP_TZ.md is the product contract; docs/implementation-plan.md is the
+docs/specification.md is the product contract; docs/implementation-plan.md is the
 backlog, not implemented functionality.
 
 Prioritize:

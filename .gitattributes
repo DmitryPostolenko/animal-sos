@@ -1,2 +1,2 @@
 # Preserve intentional Markdown hard breaks in the original specification.
-Animal_SOS_MVP_TZ.md whitespace=-blank-at-eol
+docs/specification.md whitespace=-blank-at-eol

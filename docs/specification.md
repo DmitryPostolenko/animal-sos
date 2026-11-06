@@ -1150,7 +1150,7 @@ Checked during preparation on 6 November 2026. The links are for verifying imple
 Use the text below for the first session. Attach this specification and the original visual reference if available. Begin with a plan and a spike; do not generate all screens in one pass.
 
 ```text
-You are developing Animal SOS according to the attached specification, Animal_SOS_MVP_TZ.md.
+You are developing Animal SOS according to the attached specification, docs/specification.md.
 
 1. Read the full specification, the existing AGENTS.md, the repository, the ADRs, and the progress document.
 2. Briefly list the required invariants, the chosen stack, and the actual

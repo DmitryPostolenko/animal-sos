@@ -10,7 +10,7 @@ support without paid rescue features.
 | Change | Read |
 |---|---|
 | Any | This file and AGENTS.md if not already in context |
-| Product, scope, acceptance | Animal_SOS_MVP_TZ.md, docs/implementation-plan.md |
+| Product, scope, acceptance | docs/specification.md, docs/implementation-plan.md |
 | Workflow, Git, skills | agent-workflow.md, .agent/PLANS.md |
 | Architecture, placement, API/database | architecture.md |
 | KMP, Go, dependencies, native SDKs | stack.md |
@@ -20,7 +20,7 @@ support without paid rescue features.
 ## Current and target structure
 
 mobile/ contains a minimal KMP foundation with Android and iOS hosts. Backend,
-admin, contracts and infra are planned areas. ADR-0001 describes the
+admin, contracts and infrastructure are planned areas. ADR-0001 describes the
 separate Android host.
 docs/compatibility.md lists the versions that were actually checked.
 docs/progress.md identifies the next step.
@@ -37,6 +37,9 @@ docs/progress.md identifies the next step.
 - Update standards and ADRs in the same PR as an architecture change.
 - Select dependency versions, package IDs and production settings explicitly
   for the project.
+- Use English for project documentation, code comments, commit messages and PR
+  metadata. Keep localized user-facing resources in their intended language and
+  reply to the user in their language.
 
 ## Definition of Done
 

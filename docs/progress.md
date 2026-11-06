@@ -5,7 +5,7 @@ Date: 2026-11-06.
 ## Current state
 
 Private repository: https://github.com/DmitryPostolenko/animal-sos
-ASOS-001/002 completed and verified the environment inventory and KMP foundation.
+ASOS-001/002: environment inventory and KMP foundation completed and verified.
 One shared screen launches on Android and iOS. An operational SOS service has
 yet to be implemented.
 
@@ -14,16 +14,15 @@ yet to be implemented.
 - Reviewed the specification, broke down ASOS-001–036 and mapped them to ACs.
 - Created the private GitHub repository and defined the development workflow.
 - Completed the bootstrap, environment inventory, Android/iOS hosts and Gradle wrapper.
-- Android API36 emulator and iOS26.4 simulator build/run passed.
-- Unsigned iOS device build passed. EN/BG resource rendering was verified.
+- Android API36 emulator and iOS26.4 simulator: build/run PASS.
+- Unsigned iOS device build PASS; EN/BG resource rendering checked.
 - Fixed native startup and architecture issues found during verification.
 
 ## Next step
 
-ASOS-003 covers AnimalMap, manual point selection and map failure. ASOS-004
-follows with the Room draft. Work proceeds without external keys as directed
-by the owner. A local map fixture does not satisfy the MapTiler provider gate.
-Push and billing require separate evidence.
+ASOS-003: AnimalMap, manual point selection and map failure; then ASOS-004: Room draft.
+P0 uses local adapters without external keys. A local map fixture
+does not satisfy the MapTiler provider gate. Push and billing require separate evidence.
 
 ## Verification and limitations
 
@@ -34,7 +33,6 @@ The visual reference assets/design/reference.jpg was not provided.
 Product questions to resolve before claim are in §13 of the implementation plan.
 They do not block P0.
 
-Completed plans:
-- docs/plans/completed/001-project-foundation.md
-- docs/plans/completed/002-p0-environment.md
-- docs/plans/completed/003-kmp-foundation.md
+Completed plans: docs/plans/completed/001-project-foundation.md,
+docs/plans/completed/002-p0-environment.md,
+docs/plans/completed/003-kmp-foundation.md.

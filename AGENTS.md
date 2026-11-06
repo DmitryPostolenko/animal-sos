@@ -2,7 +2,7 @@
 
 ## Sources of truth
 
-- [Specification](Animal_SOS_MVP_TZ.md): product, INV/FR/AC, stack and release constraints.
+- [Specification](docs/specification.md): product, INV/FR/AC, stack and release constraints.
 - [Standards](docs/standards/index.md): entry point before making changes.
 - [Implementation plan](docs/implementation-plan.md): ASOS tasks and dependencies.
 - [ExecPlan rules](.agent/PLANS.md): format and lifecycle.
@@ -13,15 +13,21 @@
 User instructions take precedence over workflow templates. Memory helps locate
 context but does not replace current verification.
 
+## Project language
+
+English is the primary project language. Use English for documentation, code
+comments, API names and identifiers, commit messages, and pull request metadata.
+Keep localized user-facing resources in their intended language. Reply to the
+user in their language; use Russian by default if no language is specified.
+
 ## Workflow
 
 Follow the repository-local ExecPlan workflow. Use the full SDD or Superpowers
 process only when explicitly selected by the user. Apply individual debugging
 and review skills as appropriate. Do not change global skills or settings.
 
-For complex work, first establish the goal, scope, constraints and verification.
-Use one branch and one PR per ExecPlan. Finish the current plan before starting
-the next one. Small mechanical fixes do not require a separate full plan.
+Use .agent/PLANS.md for implementation-plan scope and lifecycle. Small mechanical
+changes need an appropriate check rather than a separate full plan.
 
 Carry agreed work through verification. Clarify only decisions that change scope,
 the product contract or data. Preserve unrelated changes. Do not declare work
@@ -29,11 +35,10 @@ complete while a mandatory check remains open.
 
 ## Architecture boundaries
 
-The target stack is KMP/Compose + Go/Gin + PostgreSQL/PostGIS. Mobile, backend,
-admin and infrastructure are parts of one repository. Mobile has a minimal
-shared screen and platform hosts. Backend and integrations are still pending.
-Keep Room and Ktor outside the domain and platform SDKs in adapters. The server
-determines roles, eligibility, assignments and transitions.
+The target stack is KMP/Compose + Go/Gin + PostgreSQL/PostGIS. The target monorepo includes
+mobile, backend, admin and infrastructure. Mobile has a minimal shared screen
+and platform hosts; the other areas and integrations are not implemented yet. Keep Room and Ktor outside the domain and platform SDKs in adapters.
+The server determines roles, eligibility, assignments and transitions.
 
 External SDK boundaries: AnimalMap, LocationProvider, SecureSessionStore,
 PushRegistration, PhotoPicker/Camera, ExternalNavigation, SupportBilling.
@@ -59,5 +64,3 @@ Do not commit or log secrets, raw media, exact coordinates, chat, OTPs or signed
 
 Production deployment, publication, paid resources, real payments and notifications
 require separate authorization.
-
-Reply in Russian by default. Use English for code, APIs and identifiers.

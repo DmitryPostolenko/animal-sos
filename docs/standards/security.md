@@ -34,9 +34,9 @@ idempotency replay. Past participation does not grant indefinite access.
 Private quarantine → content and limit checks → immutable processed object.
 A presigned upload does not prove that a file exists. Strip EXIF after normalizing
 orientation. The worker rechecks deletion and blocks before finalizing.
-An ordinary short-lived GET stays valid for its TTL. Authorize the stream for
-extreme media and staff views. Reports and blocks must not silently stop
-coordination.
+An ordinary short-lived GET stays valid for its TTL. Serve extreme media and
+staff views only through an authorized backend stream, with access checked on
+every request. Reports and blocks must not silently stop coordination.
 
 ## Deletion and backups
 

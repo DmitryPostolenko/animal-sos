@@ -2,18 +2,18 @@
 
 Date: 2026-11-06.
 Status: MVP breakdown. ASOS-001/002 are implemented and verified; ASOS-003 is next. Check status is in docs/progress.md and docs/test-evidence/.
-Requirements source: [Animal_SOS_MVP_TZ.md](../Animal_SOS_MVP_TZ.md), version 1.0.
+Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
 ## 1. Starting point and current preparation
 
-When first reviewed, the directory contained only Animal_SOS_MVP_TZ.md. There was no local Git repository, source code, AGENTS.md, ADR, CI or working run command. The visual reference from §14.3 was not attached. The directory contents and the full specification were reviewed at that point; builds, devices, SDKs, credentials and integrations were not checked.
+The project started with the product specification. There was no local Git repository, source code, AGENTS.md, ADR, CI or working run command. The visual reference from §14.3 was not attached. The directory contents and the full specification were reviewed at that point; builds, devices, SDKs, credentials and integrations were not checked.
 
-Following the owner's request on 2026-11-06, the private GitHub repository was created and the bootstrap and ASOS-001 environment inventory completed. See [docs/progress.md](progress.md) for current status.
+The private GitHub repository, documentation bootstrap and ASOS-001 environment inventory are complete. See [docs/progress.md](progress.md) for current status.
 
 The stack follows the specification: KMP + Compose Multiplatform, Ktor, Room KMP; MapLibre/MapTiler; Go/Gin; PostgreSQL/PostGIS, pgx/sqlc; a Go worker with a PostgreSQL outbox; private R2; FCM/APNs; React/TypeScript/Vite; Docker Compose/Caddy. Use one modular monolith and one database, with separate API and worker processes if needed.
 
-Keep the source specification in the root for now. Do not create a second copy in docs/spec that can drift. Moving the file is a separate change that must update links.
+Keep one canonical specification at docs/specification.md. Update references when its location changes.
 
 ## 2. Delivery scope
 
@@ -70,7 +70,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 
 - Requirements: §2.3, §14.1, P0; AC-35. Depends on: ASOS-001.
 - Files: mobile/settings.gradle.kts, mobile/build.gradle.kts, mobile/gradle/libs.versions.toml, mobile/gradlew, mobile/gradlew.bat, mobile/gradle/wrapper/gradle-wrapper.properties, mobile/composeApp/build.gradle.kts, mobile/composeApp/src/commonMain/kotlin/animalsos/App.kt, mobile/iosApp/iosApp.xcodeproj/project.pbxproj, docs/compatibility.md.
-- Contract: shared UI and state with thin platform adapters. Approve a verifiable Kotlin/Compose/Ktor/Room/KSP/MapLibre/AGP/Gradle/JDK/Xcode matrix. Use stable pinned versions without latest. Temporary dev identifiers do not count as approved store IDs.
+- Contract: shared UI and state with thin platform adapters. Verify the Kotlin/Compose/AGP/Gradle/JDK/Xcode foundation matrix. Record Ktor, Room, KSP and MapLibre as candidates until their separate integration checks pass. Use stable pinned versions without latest. Temporary dev identifiers do not count as approved store IDs.
 - Verification: identify and record real Gradle and Xcode targets after project generation. Run Android build/launch, iOS simulator build/launch and, if possible, device build/launch. Record the difference between simulator, device build and a physical device run.
 - Done when: one shared screen launches on both platforms; record the environment, commands and limitations. Do not mark an untested platform as passing.
 
@@ -98,7 +98,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Contract: permission, token acquisition and refresh, safe payload, navigation handling. Backend registration and delivery are ASOS-023.
 - Verification: Android and iOS, foreground, background, cold start and denied permission. Real FCM/APNs proof requires project configuration, signing and test devices.
 - Done when: real native integration is verified or the exact blocker and untested scenarios are recorded. A dev adapter does not prove push delivery.
-- External pushes to real devices require separate owner approval under §18.1 and are outside this analysis task.
+- External pushes to real devices require separate owner approval under §18.1.
 
 ### ASOS-006 — StoreKit/Play Billing proof
 
@@ -124,7 +124,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-008 — OpenAPI, access rules and conflicts
 
 - Requirements: INV-08/10, §3, §12–13; AC-06/21/22/26/34/36. Depends on: ASOS-007.
-- Files: contracts/openapi.yaml, contracts/examples/, docs/adr/0001-api-and-access.md, docs/adr/0002-idempotency-and-refresh.md.
+- Files: contracts/openapi.yaml, contracts/examples/, docs/adr/0002-api-and-access.md, docs/adr/0003-idempotency-and-refresh.md.
 - Contract: schemas and routes from Appendix A, public/preaccept/participant/staff projections, field visibility, If-Match, idempotency, error codes, cursors, enum fallback and staff session/CSRF/MFA.
 - Verification: schema validation and positive and negative contract examples. The public schema rejects forbidden private fields.
 - Done when: each endpoint and DTO is documented before its handler; replay after access revocation and refresh retries are defined. This does not require implementing all endpoints at once.

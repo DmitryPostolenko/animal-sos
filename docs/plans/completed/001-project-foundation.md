@@ -14,7 +14,7 @@ to the Animal SOS stack.
 ## Non-Goals / Out of Scope
 
 No KMP, backend or admin implementation; no version selection without a spike;
-no paid resources, production deployment, real SOS reports or push notifications. Do not change global skills or settings. The full ASOS-001 environment inventory remains.
+no paid resources, production deployment, real SOS reports or pushes. Do not change global skills or settings. The full ASOS-001 environment inventory remains.
 
 ## Progress
 
@@ -22,11 +22,10 @@ no paid resources, production deployment, real SOS reports or push notifications
 - [x] (2026-11-06) Verified the GitHub account DmitryPostolenko.
 - [x] (2026-11-06) Created the private remote with a README and the chore/project-foundation branch.
 - [x] (2026-11-06) Prepared documents; checked links, 36 ASOS IDs, the DAG, AC-01–36 and credential patterns.
-- [x] (2026-11-06) Pushed the original commit 0901d906b35157b425a91da489effd32e2eadcf9. Its local and remote SHAs matched and visibility was PRIVATE.
+- [x] (2026-11-06) Pushed commit 0901d906b35157b425a91da489effd32e2eadcf9; local and remote SHAs matched, visibility PRIVATE.
 - [x] (2026-11-06) Updated evidence, completed the local documentation scope and moved the plan to completed.
 
-PR delivery and review follow the selected skill after the local scope is done
-and are recorded in the PR and final report. Its gates still apply.
+Delivery and review are recorded in [PR 1](https://github.com/DmitryPostolenko/animal-sos/pull/1).
 
 ## Surprises & Discoveries
 
@@ -39,9 +38,9 @@ creation; gh was used.
 
 - Decision: create a private repository through GitHub CLI with an initial README
   and deliver the remaining files through a separate branch and PR.
-  Rationale: carry out the explicit request while preserving the ban on direct pushes to main.
+  Rationale: establish a reviewable repository foundation.
   Date/Author: 2026-11-06 / Agent.
-- Decision: keep the specification in the root, the shared backlog in
+- Decision: maintain one canonical specification, the shared backlog in
   docs/implementation-plan.md and short ExecPlans in docs/plans.
   Rationale: one source of product requirements and resumable tasks.
   Date/Author: 2026-11-06 / Agent.
@@ -53,15 +52,14 @@ creation; gh was used.
 
 The private repository was created. The specification, plan and adapted
 documents were pushed to the feature branch. Structural and Git whitespace
-checks passed. Self-review of the original head
+checks passed. Self-review of the then-current head
 0901d906b35157b425a91da489effd32e2eadcf9 found no actionable defects.
-Moving the plan to completed reflects the local scope. The selected skill
-checks PR delivery separately at its current head before merge.
+The documentation was merged in PR 1.
 No product builds or provider, device or store evidence were produced.
 
 ## Context and Orientation
 
-Initially, only Animal_SOS_MVP_TZ.md and docs/implementation-plan.md existed.
+Initially, only the specification and implementation plan existed.
 This task added README, AGENTS, .agent/PLANS, routed standards, PR and review
 templates, ignore and editor settings, progress and compatibility placeholders.
 
@@ -106,7 +104,7 @@ or use --body-file with gh.
 - Local Markdown links point to existing documents.
 - No secrets, runtime implementation or unsupported product assumptions.
 - git diff --check and the staged check pass.
-- Self-review at the current head and the skill's review gates still apply.
+- Historical self-review and PR delivery are recorded in PR 1.
 - CI is absent and is not reported as passing.
 
 ## Risks and Mitigations
@@ -133,12 +131,11 @@ No new runtime dependencies. Specification INV/FR/AC are unchanged.
 Remote: https://github.com/DmitryPostolenko/animal-sos
 Branch: chore/project-foundation
 Structural validation: PASS (ASOS IDs, dependency DAG, AC mapping, local Markdown file links, credential-pattern scan).
-The original specification contained 13 intentional Markdown hard-break lines;
-.gitattributes exempted only this source file from blank-at-EOL checks without
-rewriting its bytes.
+The specification uses intentional Markdown hard breaks. .gitattributes scopes
+the blank-at-EOL exception to this document.
 Git whitespace checks: PASS.
-Initial pushed commit: 0901d906b35157b425a91da489effd32e2eadcf9. The remote branch SHA matched.
+Initial pushed commit (historical): 0901d906b35157b425a91da489effd32e2eadcf9; remote branch SHA matched.
 Visibility rechecked after push: PRIVATE.
 Self-review on that head: no actionable findings.
 Product builds/device/provider checks: NOT RUN. GitHub Actions: not configured.
-Final PR delivery and latest-head self-review are recorded in the PR and final report.
+Delivery and review: [PR 1](https://github.com/DmitryPostolenko/animal-sos/pull/1).

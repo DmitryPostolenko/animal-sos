@@ -1,6 +1,6 @@
 ## Goal / Context
 
-<!-- Describe the concrete problem and resulting behavior. Include the ExecPlan path. -->
+<!-- Describe the concrete problem and resulting behavior. Include the ExecPlan path when applicable. -->
 
 ## Scope
 

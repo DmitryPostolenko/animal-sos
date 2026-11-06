@@ -19,7 +19,7 @@ No tools were installed and no user devices or containers were restarted.
 | Go | 1.27.1 darwin/arm64 | Version command |
 | Node / npm | 26.8.2 / 11.19.1 | Version command |
 | pnpm / yarn | pnpm 11.25.0 (app fallback); yarn not in PATH | Package manager not selected |
-| Docker | CLI 29.8.2. OrbStack daemon socket unavailable | The configured daemon is unavailable. Mobile P0 can proceed |
+| Docker | CLI 29.8.2; OrbStack daemon socket unavailable | Configured daemon unavailable; does not block mobile P0 |
 
 ## Commands and excerpts
 
@@ -44,8 +44,8 @@ npm --version
 docker --version
 ~~~
 
-Excerpts include Xcode 27.2 / Build version 27B52, SDK 27.2, Temurin-17.0.20.1+1,
-and platform directories android-36 and android-36.1.
+Excerpts: Xcode 27.2 / Build version 27B52; SDK 27.2; Temurin-17.0.20.1+1;
+platform directories android-36 and android-36.1.
 emulator -version/-list-avds and adb version/devices confirmed the inventory above.
 Device identifiers and personal AVD names are intentionally omitted.
 

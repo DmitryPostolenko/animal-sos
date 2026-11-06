@@ -3,35 +3,28 @@
 Animal SOS helps people report an animal in distress, find a suitable verified
 responder and record the case outcome.
 
-## Current state
+## Development status
 
-The specification, implementation plan and development rules are in place.
-ASOS-002 delivered the Android/iOS foundation with a shared static screen.
-Builds and launches were verified. The backend, map, Room, push notifications,
-payments and CI have yet to be implemented. This is not an operational emergency service.
+The Android and iOS foundation builds and launches a shared screen in English
+and Bulgarian. The map, persistent drafts, backend, notifications and payments
+are planned. This is not an operational emergency service.
 
-- [Technical specification](Animal_SOS_MVP_TZ.md)
-- [Implementation plan: 36 tasks](docs/implementation-plan.md)
-- [Current progress](docs/progress.md)
-- [Development standards](docs/standards/index.md)
-- [Compatibility matrix](docs/compatibility.md)
+See [local build commands](docs/standards/testing.md#commands),
+[verified toolchains](docs/compatibility.md) and [current progress](docs/progress.md).
 
-## Delivery
+## Product and architecture
 
 M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The first technical milestone is an Android/iOS app with manual point selection
-and a Room draft that survives restart.
+The next mobile milestone is manual point selection with a draft that survives
+restart.
 
-## Planned stack
+The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
+Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.
+Provider integrations include MapTiler, private R2, FCM/APNs and store billing.
 
-Kotlin Multiplatform / Compose Multiplatform, Room, Ktor, MapLibre/MapTiler;
-Go/Gin, PostgreSQL/PostGIS, pgx/sqlc, worker/outbox; private R2, FCM/APNs;
-React/TypeScript/Vite; Docker Compose/Caddy.
-
-The [testing standards](docs/standards/testing.md) describe the current mobile
-manifests and build commands. The [compatibility matrix](docs/compatibility.md)
-records results and limitations. Physical device and store acceptance remain
-separate checks.
+- [Product specification](docs/specification.md)
+- [Implementation roadmap](docs/implementation-plan.md)
+- [Architecture and module boundaries](docs/standards/architecture.md)

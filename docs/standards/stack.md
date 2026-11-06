@@ -7,7 +7,7 @@ docs/compatibility.md records verification status and limits.
 
 Kotlin/Compose Multiplatform, Ktor, kotlinx.serialization, Coroutines/Flow,
 Room KMP and MapLibre Compose/MapTiler. Android API 28+ and iOS 16+ are targets
-from the specification and need confirmation by the end of P0.
+from the specification and need confirmation in P0.
 
 The foundation uses Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
 and Gradle 9.5. The local helper selects JDK 25 and Android SDK (JBR 25 is
