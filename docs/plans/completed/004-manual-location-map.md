@@ -1,6 +1,6 @@
 # ExecPlan: ASOS-003 — map and manual location
 
-Status: Active
+Status: Completed
 Created: 2026-11-06
 Task: ASOS-003
 
@@ -23,7 +23,7 @@ street map or proof of MapTiler integration. Do not invent local contacts.
 - [x] (2026-11-06) MapLibre adapter, offline DEMO style, pin and EN/BG form implemented; Android build passes.
 - [x] (2026-11-06) Four Android and three iOS native UI scenarios pass: manual entry, map taps/gestures, failed style and unavailable GPS.
 - [x] (2026-11-06) iOS map build/run, screenshots, evidence and compatibility recorded.
-- [ ] Independent review, current-head self-review and PR review gates.
+- [x] (2026-11-06) Native validation and independent code review completed; camera lifecycle and pan assertion findings resolved.
 
 ## Surprises & Discoveries
 
