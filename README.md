@@ -8,11 +8,30 @@ responder and record the case outcome.
 The Android and iOS app includes an offline demo map, manual location confirmation
 and a local draft in English and Bulgarian. Coordinates, description and observation
 time survive process restart. The draft is not sent to a server.
-Backend, notifications and payments are planned. This is not an operational
-emergency service.
+The local backend foundation is available in Docker. Reporting, notifications
+and payments are future product flows.
 
 See [local build commands](docs/standards/testing.md#commands),
 [verified toolchains](docs/compatibility.md) and [current progress](docs/progress.md).
+
+## Local development
+
+Run `make dev-up` from the repository root with Docker Engine 28 or newer
+and Docker Compose with `up --wait` support. The command builds the services,
+applies the database migration and waits for readiness. Go and Node run in
+containers. Copy `.env.example` to `.env` to override the local ports.
+
+| Service | Address |
+|---|---|
+| Admin status | [127.0.0.1:13000](http://127.0.0.1:13000/) |
+| API readiness | [127.0.0.1:18080/readyz](http://127.0.0.1:18080/readyz) |
+| Mailpit | [127.0.0.1:18025](http://127.0.0.1:18025/) |
+
+PostgreSQL, SMTP and the worker use the Compose network. `make db-seed` adds a
+disabled synthetic region for local inspection. The database starts empty by
+default. `make dev-down` stops the stack and keeps the database volume.
+See [container commands](docs/standards/testing.md#local-stack) for migration
+and checks.
 
 ## Product and architecture
 
@@ -20,8 +39,8 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next development step is the local backend. Full reporting and sign-in
-follow the local draft; configured push delivery and store acceptance remain open.
+The next development step is the API contract and access rules. Configured push
+delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.

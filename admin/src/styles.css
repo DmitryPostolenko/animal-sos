@@ -1,0 +1,139 @@
+:root {
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+    color: #37474f;
+    background: #f8f9f3;
+    --primary: #1d5d6f;
+    --border: #dce4df;
+    --ready: #245c43;
+    --unavailable: #902b24;
+}
+
+body {
+    margin: 0;
+}
+
+.page-width {
+    box-sizing: border-box;
+    max-width: 44rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+}
+
+.site-header {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+}
+
+.header-content {
+    min-height: 4rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
+}
+
+.wordmark {
+    color: var(--primary);
+    font-weight: 750;
+    font-size: 1.125rem;
+}
+
+.environment {
+    padding: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    background: #edf3f2;
+    font-size: 0.875rem;
+}
+
+main {
+    padding-block: clamp(1.5rem, 6vw, 3rem);
+}
+
+h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.625rem, 5vw, 2.25rem);
+    line-height: 1.2;
+}
+
+.status-card {
+    padding: clamp(1rem, 4vw, 1.5rem);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: #fff;
+}
+
+.summary {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: #edf3f2;
+    font-weight: 600;
+}
+
+.summary[data-state="ready"] {
+    background: #ebf5ed;
+}
+
+.summary[data-state="unavailable"],
+.summary[data-state="failed"] {
+    background: #fff0eb;
+}
+
+[data-state="ready"] {
+    color: var(--ready);
+}
+
+[data-state="unavailable"],
+[data-state="failed"] {
+    color: var(--unavailable);
+}
+
+.services {
+    margin: 0.5rem 0 1rem;
+}
+
+.service {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.service dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+button {
+    min-height: 48px;
+    max-width: 100%;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 0.75rem;
+    color: #fff;
+    background: var(--primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:hover:not([aria-disabled="true"]) {
+    background: #174958;
+}
+
+button:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+}
+
+button[aria-disabled="true"] {
+    color: #37474f;
+    background: #edf3f2;
+    border-color: var(--border);
+    cursor: wait;
+}

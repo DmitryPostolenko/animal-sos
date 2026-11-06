@@ -1,0 +1,20 @@
+-- Run with psql --single-transaction and ON_ERROR_STOP=1.
+SET LOCAL lock_timeout = '15s';
+SET LOCAL statement_timeout = '60s';
+SET LOCAL search_path = pg_catalog, public;
+
+SELECT pg_advisory_xact_lock(hashtext('animal-sos:db-migrations')::bigint);
+
+CREATE TABLE IF NOT EXISTS public.schema_migrations (
+    version integer PRIMARY KEY CHECK (version > 0),
+    applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 1
+) AS apply_0001 \gset
+
+\if :apply_0001
+    \ir versions/0001_extensions_regions.sql
+    INSERT INTO public.schema_migrations (version) VALUES (1);
+\endif

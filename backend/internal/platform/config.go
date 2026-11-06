@@ -1,0 +1,35 @@
+package platform
+
+import (
+	"errors"
+	"net/url"
+	"os"
+	"strings"
+)
+
+type config struct {
+	databaseURL    string
+	workerReadyURL string
+}
+
+func loadConfig(service Service) (config, error) {
+	if os.Getenv("APP_ENV") != "dev" {
+		return config{}, errors.New("APP_ENV must be dev")
+	}
+
+	cfg := config{databaseURL: os.Getenv("DATABASE_URL")}
+	if strings.TrimSpace(cfg.databaseURL) == "" {
+		return config{}, errors.New("DATABASE_URL is required")
+	}
+
+	if service == API {
+		cfg.workerReadyURL = os.Getenv("WORKER_READY_URL")
+		endpoint, err := url.Parse(cfg.workerReadyURL)
+		if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() == "" ||
+			endpoint.User != nil || endpoint.EscapedPath() != "/readyz" ||
+			endpoint.ForceQuery || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+			return config{}, errors.New("WORKER_READY_URL must be an HTTP readiness endpoint")
+		}
+	}
+	return cfg, nil
+}

@@ -9,6 +9,7 @@ ASOS-001/002: environment and mobile foundation completed.
 The local ASOS-003/004 map and persistent minimal draft work on Android and iOS.
 ASOS-005 native messaging SDKs compile and remain unconfigured.
 ASOS-006 billing SDKs compile; support remains disabled.
+ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Docker.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -29,9 +30,12 @@ An operational SOS service has yet to be implemented.
   catalog, synthetic purchase and unfinished transaction pass in the final isolated
   probe and one repeat; the first run on the new simulator returned none.
 
+- Started the ASOS-007 stack from an empty database. Verified migration replay,
+  service readiness, dependency failures and recovery in Docker.
+
 ## Next steps
 
-ASOS-007: local backend, PostgreSQL/PostGIS, worker and admin shell.
+ASOS-008 defines the product API contract, access rules and conflicts.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting and authentication follow the local backend.
@@ -40,11 +44,13 @@ Full reporting and authentication follow the local backend.
 
 [Foundation](test-evidence/p0-foundation.md), [map](test-evidence/p0-map.md),
 [draft](test-evidence/p0-drafts.md), [push evidence](test-evidence/p0-push.md),
-[billing evidence](test-evidence/p0-billing.md), [compatibility](compatibility.md).
+[billing evidence](test-evidence/p0-billing.md),
+[local stack](test-evidence/asos-007-local-stack.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
-Backend, authentication UI, full SOS fields, photo handling and CI are absent.
+The worker exposes readiness. Outbox processing, authentication, full SOS
+fields, photo handling and CI are future tasks.
 Account attachment, switch and sign-out are tested only at the draft repository
 boundary. Physical devices, Android API28/iOS16 runtime and release signing remain
 open. The foundation's unsigned device build predates map and Room integrations.
