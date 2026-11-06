@@ -1,6 +1,6 @@
 # ExecPlan: private repository and project foundation
 
-Status: Active
+Status: Completed
 Created: 2026-11-06 / Agent
 Scope: repository bootstrap, documentation and GitHub delivery; partial preparation for ASOS-001.
 
@@ -22,8 +22,9 @@ Scope: repository bootstrap, documentation and GitHub delivery; partial preparat
 - [x] (2026-11-06) Проверена GitHub-учётная запись DmitryPostolenko.
 - [x] (2026-11-06) Создан private remote с README и ветка chore/project-foundation.
 - [x] (2026-11-06) Подготовлены документы; ссылки, 36 ASOS IDs, DAG, AC-01–36 и credential patterns проверены.
-- [ ] Commit/push текущего scope; проверить remote branch и privacy.
-- [ ] Обновить evidence и перенести завершённый план.
+- [x] (2026-11-06) Commit 0901d906b35157b425a91da489effd32e2eadcf9 отправлен; local/remote SHA совпадают, visibility PRIVATE.
+- [x] (2026-11-06) Evidence актуализирован; локальный документационный scope завершён, план перенесён в completed.
+
 PR/review delivery выполняется после завершения локального scope по выбранному
 скиллу и фиксируется в PR/итоговом отчёте; его gates не отменены.
 
@@ -51,8 +52,11 @@ PrioPick имеет другой продукт, SQLDelight и mobile-only ар�
 
 ## Outcomes & Retrospective
 
-Private repo создан, документы подготовлены и прошли структурную проверку.
-Commit/push и завершение локального scope ещё выполняются.
+Private repo создан; ТЗ, план и адаптированные документы отправлены в feature branch.
+Структурная проверка и Git whitespace checks прошли. Самопроверка head
+0901d906b35157b425a91da489effd32e2eadcf9 не выявила actionable defects.
+Архивация плана отражает готовность локального scope; PR delivery проверяется
+отдельно на его текущем head по скиллу перед merge.
 Сборок продукта и provider/device/store evidence нет.
 
 ## Context and Orientation
@@ -90,9 +94,10 @@ standards на основе PrioPick с заменой product/storage/backend a
 - git fetch origin main;
 - git switch -c chore/project-foundation --no-track origin/main.
 
-Следующие реальные Git-команды: git diff --check; git diff --cached --check;
-explicit git add по scope; conventional commit; git push -u origin
-chore/project-foundation. PR body передаётся через --body-file.
+Выполнено: git diff --check; git diff --cached --check; explicit git add по scope;
+git commit; git push -u origin chore/project-foundation; git ls-remote --heads
+origin chore/project-foundation. PR body передаётся структурированным tool argument
+или через --body-file, если используется gh.
 
 ## Validation and Acceptance
 
@@ -130,4 +135,9 @@ Structural validation: PASS (ASOS IDs, dependency DAG, AC mapping, local Markdow
 Specification SHA256: 18cfe5a22bc21ef7a7fd1d0fe0e20e87835d242ce2c80c4eac8ebc7f821cbdaf.
 The specification contains 13 intentional Markdown hard-break lines; .gitattributes
 exempts only this source file from blank-at-EOL checks without rewriting its bytes.
-Git whitespace and remote push evidence follow below before handoff.
+Git whitespace checks: PASS.
+Initial pushed commit: 0901d906b35157b425a91da489effd32e2eadcf9; remote branch SHA matched.
+Visibility rechecked after push: PRIVATE.
+Self-review on that head: no actionable findings.
+Product builds/device/provider checks: NOT RUN. GitHub Actions: not configured.
+Final PR delivery and latest-head self-review are recorded in the PR and final report.
