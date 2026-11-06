@@ -4,6 +4,7 @@ import UIKit
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     let pushRegistration: PushRegistration = IOSPushRegistration()
+    let supportBilling: SupportBilling = IOSSupportBilling()
 
     func application(
         _ application: UIApplication,

@@ -12,6 +12,7 @@ ksp = "2.3.13"
 room = "2.8.5"
 sqlite = "2.7.1"
 firebase-bom = "35.1.0"
+play-billing = "9.1.0"
 
 [libraries]
 androidx-compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4-android", version.ref = "android-compose" }
@@ -29,6 +30,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+play-billing = { module = "com.android.billingclient:billing", version.ref = "play-billing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

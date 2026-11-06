@@ -55,6 +55,12 @@ For native messaging compilation and unconfigured startup, use the Android
 instrumentation and hosted XCTest commands in [push evidence](../test-evidence/p0-push.md).
 Provider registration and delivery require separate configured-device evidence.
 
+Billing probes are explicit opt-in checks. Android requires a dedicated offline
+emulator and billingSdkProbe=true; remove the test diagnostic queue before
+reconnecting. The AnimalSOSStoreKit scheme selects the isolated local StoreKit
+probe. Both are separate from the ordinary native suite. See
+[billing evidence](../test-evidence/p0-billing.md) for commands and unresolved results.
+
 Record foundation results in docs/test-evidence/p0-foundation.md.
 Backend Makefile targets and CI are planned for P1.
 
