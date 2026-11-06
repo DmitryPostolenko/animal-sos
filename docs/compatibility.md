@@ -1,26 +1,26 @@
-# Матрица совместимости
+# Compatibility matrix
 
-Состояние ASOS-002: Android/iOS simulator build и запуск, unsigned iOS device build
-выполнены; evidence — в
-[P0 foundation](test-evidence/p0-foundation.md). [Inventory](test-evidence/p0-environment.md)
-сохраняет снимок до установки дополнительных инструментов.
+ASOS-002 status: Android and iOS simulator builds and runs and an unsigned iOS
+device build completed. See [P0 foundation](test-evidence/p0-foundation.md) for
+evidence. The [inventory](test-evidence/p0-environment.md) preserves the snapshot
+from before additional tools were installed.
 
-| Компонент | Версия / решение | Evidence |
+| Component | Version / decision | Evidence |
 |---|---|---|
-| Kotlin / Compose | 2.4.21 / 1.12.2 | Shared UI собран для Android/iOS simulator |
+| Kotlin / Compose | 2.4.21 / 1.12.2 | Shared UI built for Android and iOS simulator |
 | Gradle / AGP / JDK | 9.5.0 / 9.3.1 / JBR25.0.4 | Wrapper checksum; Android build PASS, JVM bytecode17 |
-| Android SDK | compile37.0 / target36 / min28 | Platform37.0 rev2 установлен; API36 emulator run PASS |
-| Xcode / iOS SDK | 27.2 / 27.2; deployment16 | Simulator build/run iOS26.4 PASS; unsigned device build PASS |
-| Ktor / serialization / Coroutines | Кандидаты 3.6.1 / 1.11.0 / 1.11.0 | Ещё не подключены напрямую |
-| Room / SQLite / KSP | Кандидаты 2.8.5 / 2.7.1 / 2.3.13 | ASOS-004, интеграции пока нет |
-| MapLibre Compose | Кандидат 0.20.0 | ASOS-003, map proof пока нет |
-| Go / Gin / pgx / sqlc | Не выбрана | Go1.27.1 установлен; backend отсутствует |
-| PostgreSQL / PostGIS | Не выбрана | DB отсутствует |
-| Node / TypeScript / Vite | Не выбрана | Node26.8.2 установлен; admin отсутствует |
+| Android SDK | compile37.0 / target36 / min28 | Platform37.0 rev2 installed; API36 emulator run PASS |
+| Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; unsigned device build PASS |
+| Ktor / serialization / Coroutines | Candidates 3.6.1 / 1.11.0 / 1.11.0 | Not yet direct dependencies |
+| Room / SQLite / KSP | Candidates 2.8.5 / 2.7.1 / 2.3.13 | ASOS-004; no integration yet |
+| MapLibre Compose | Candidate 0.20.0 | ASOS-003; no map proof yet |
+| Go / Gin / pgx / sqlc | Not selected | Go1.27.1 installed; no backend |
+| PostgreSQL / PostGIS | Not selected | No database |
+| Node / TypeScript / Vite | Not selected | Node26.8.2 installed; no admin app |
 
-Исполняемые версии — в mobile/gradle/libs.versions.toml и wrapper properties.
-Топология и первичные источники: [ADR0001](adr/0001-mobile-foundation.md).
-Kotlin официально перечисляет Xcode26.4; установленный27.2 проверяется локально,
-не объявляется поддерживаемым upstream. iOS simulator — только arm64.
-Android API28 и iOS16 остаются целевыми минимумами, без runtime proof.
-Версии будущих интеграций станут принятыми только после соответствующего spike.
+Executable versions are in mobile/gradle/libs.versions.toml and wrapper properties.
+See [ADR0001](adr/0001-mobile-foundation.md) for topology and primary sources.
+Kotlin officially lists Xcode26.4. The installed 27.2 is checked locally and
+is not claimed to have upstream support. The iOS simulator uses arm64 only.
+Android API28 and iOS16 remain target minimums without runtime proof.
+Versions for future integrations are accepted only after the corresponding spike.

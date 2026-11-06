@@ -1,43 +1,47 @@
-# Стандарты Animal SOS
+# Animal SOS standards
 
-Читать перед изменениями; затем только относящиеся к задаче документы.
-Структура маршрутизации адаптирована из PrioPick. Animal SOS имеет собственный
-backend, сетевые права, Room и добровольную поддержку без платных rescue-функций.
+Read this file before making changes, then read only the documents relevant to
+the task. The routing structure was adapted from PrioPick. The Animal SOS target
+architecture includes its own backend, network permissions, Room and voluntary
+support without paid rescue features.
 
-## Маршрутизация
+## Routing
 
-| Изменение | Читать |
+| Change | Read |
 |---|---|
-| Любое | этот файл, AGENTS.md при отсутствии в контексте |
-| Продукт, scope, acceptance | Animal_SOS_MVP_TZ.md, docs/implementation-plan.md |
+| Any | This file and AGENTS.md if not already in context |
+| Product, scope, acceptance | Animal_SOS_MVP_TZ.md, docs/implementation-plan.md |
 | Workflow, Git, skills | agent-workflow.md, .agent/PLANS.md |
-| Архитектура, placement, API/БД | architecture.md |
-| KMP, Go, зависимости, native SDK | stack.md |
-| Auth, privacy, media, payments, удаления | security.md |
-| Проверки, evidence, CI | testing.md |
+| Architecture, placement, API/database | architecture.md |
+| KMP, Go, dependencies, native SDKs | stack.md |
+| Auth, privacy, media, payments, deletion | security.md |
+| Checks, evidence, CI | testing.md |
 
-## Текущее и целевое дерево
+## Current and target structure
 
-В mobile/ реализована минимальная KMP-основа с Android и iOS hosts. Backend,
-admin, contracts и infra остаются целевыми областями. Отдельный Android host
-описан в ADR-0001; топология не копируется из PrioPick.
-docs/compatibility.md показывает, какие версии действительно проверены.
-docs/progress.md определяет следующий шаг.
+mobile/ contains a minimal KMP foundation with Android and iOS hosts. Backend,
+admin, contracts and infrastructure are planned areas. ADR-0001 describes the
+separate Android host; the topology does not come from PrioPick.
+docs/compatibility.md lists the versions that were actually checked.
+docs/progress.md identifies the next step.
 
-## Правила
+## Rules
 
-- Сервер — источник прав, назначений и переходов.
-- Public/private проекции и public-point поиск реализуются до публичной карты.
-- State + event + outbox пишутся одной транзакцией.
-- Mobile UI получает immutable state, отправляет actions, не вызывает SDK/БД.
-- commonMain использует только multiplatform-safe API.
-- Миграции, OpenAPI и клиенты меняются согласованно.
-- Один кейс — один основной ответственный; платёж не влияет на rescue.
-- Изменение архитектуры обновляет стандарты/ADR в том же PR.
-- Не переносить версии, package IDs, SQLDelight, Premium-логику или настройки
-  production из донорского проекта без отдельного решения.
+- The server is authoritative for permissions, assignments and transitions.
+- Implement public and private projections and public-point search before the public map.
+- Write state, event and outbox in one transaction.
+- Mobile UI receives immutable state and sends actions without calling SDKs or databases.
+- commonMain uses only multiplatform-safe APIs.
+- Keep migrations, OpenAPI and clients in sync.
+- Each case has one primary responder; payment does not affect rescue.
+- Update standards and ADRs in the same PR as an architecture change.
+- Do not adopt donor versions, package IDs, SQLDelight, Premium logic or
+  production settings without a separate decision.
+- Use English for project documentation, code comments, commit messages and PR
+  metadata. Keep localized user-facing resources in their intended language and
+  reply to the user in their language.
 
 ## Definition of Done
 
-Изменение завершено в заявленном scope, проверено подходящим способом и описано
-с конкретными ограничениями. Unknown/not-run не являются pass.
+Complete the stated scope, run appropriate checks and document concrete
+limitations. Unknown results and checks not run do not count as passes.

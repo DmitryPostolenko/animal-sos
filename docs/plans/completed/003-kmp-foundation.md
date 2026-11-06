@@ -6,113 +6,118 @@ Task: ASOS-002
 
 ## Purpose / Big Picture
 
-Минимальное настоящее Android/iOS приложение с одним shared Compose экраном.
-Сохранить проверяемую матрицу и воспроизводимые команды build/run до карты и Room.
+Deliver a minimal working Android/iOS app with one shared Compose screen.
+Record a verifiable matrix and reproducible build and run commands before
+adding the map and Room.
 
 ## Non-Goals / Out of Scope
 
-Нет backend, публикации SOS, карт, БД, покупок, push или production signing.
-Версии Room/MapLibre/Ktor пока кандидаты для следующих задач, не integration pass.
-Не принимать новые лицензии автоматически, не изменять соседние проекты.
+No backend, SOS publishing, maps, database, purchases, push notifications or
+production signing. Room, MapLibre and Ktor versions are candidates for later
+tasks; integration remains unverified. Do not automatically accept new licenses
+or modify neighboring projects.
 
 ## Progress
 
-- [x] (2026-11-06) ASOS-001 merged; текущая среда и отсутствие keys известны.
-- [x] (2026-11-06) Проверены официальные compatibility и topology sources.
-- [x] (2026-11-06) Созданы Gradle wrapper/catalog, shared UI, Android и iOS hosts.
-- [x] (2026-11-06) Android/iOS simulator build/run и EN/BG screen inspection PASS; unsigned iOS device build PASS.
-- [x] (2026-11-06) Evidence и ограничения записаны; independent review не нашёл actionable defects.
+- [x] (2026-11-06) ASOS-001 merged; the current environment and lack of keys were known.
+- [x] (2026-11-06) Checked official compatibility and topology sources.
+- [x] (2026-11-06) Created the Gradle wrapper and catalog, shared UI, and Android and iOS hosts.
+- [x] (2026-11-06) Android and iOS simulator build/run and EN/BG screen inspection PASS; unsigned iOS device build PASS.
+- [x] (2026-11-06) Recorded evidence and limitations; independent review found no actionable defects.
 
 ## Surprises & Discoveries
 
-Xcode27.2 новее опубликованной Kotlin compatibility строки26.4.
-Для CMP1.12.2 нужен compileSdk37. В каталоге точное имя platforms;android-37.0;
-пакет установлен, explicit minorApiLevel=0 указывает на него.
-Наличие Build Tools37 не заменяет Android SDK Platform37.
+Xcode27.2 is newer than Kotlin's published Xcode26.4 compatibility row.
+CMP1.12.2 requires compileSdk37. The exact catalog name is platforms;android-37.0.
+The package was installed and explicit minorApiLevel=0 points to it.
+Build Tools37 does not replace Android SDK Platform37.
 
 ## Decision Log
 
 - Decision: primary candidate Kotlin2.4.21, CMP1.12.2, AGP9.3.1, Gradle9.5.0,
   JBR25, compileSdk37/target36/min28; iOS deployment16.
-  Rationale: stable versions и путь к MapLibre0.20 без legacy iOS SPM bridge.
+  Rationale: stable versions and a path to MapLibre0.20 without the legacy iOS SPM bridge.
   Date/Author: 2026-11-06 / Agent.
-- Decision: отдельный androidApp host плюс composeApp KMP library.
-  Rationale: официальный Android-KMP plugin не заменяет application plugin.
+- Decision: a separate androidApp host and composeApp KMP library.
+  Rationale: the official Android-KMP plugin does not replace the application plugin.
   Date/Author: 2026-11-06 / Agent.
-- Decision: dev.animalsos.spike — локальный development identifier.
-  Rationale: не регистрировать и не выдавать за утверждённый store ID.
+- Decision: dev.animalsos.spike is a local development identifier.
+  Rationale: leave it unregistered and do not claim it is an approved store ID.
   Date/Author: 2026-11-06 / Agent.
 
 ## Outcomes & Retrospective
 
-Android assembleDebug: PASS. Первый Xcode build собрал native framework,
-но generic simulator запрашивал x86_64, уже не поддерживаемый Compose1.12.
-Проект ограничен arm64 (Apple Silicon simulator и device); повторная сборка PASS.
-Runtime обнаружил обязательный CADisableMinimumFrameDurationOnPhone; после
-исправления plist обе iOS сборки и видимый simulator run PASS. Android также PASS.
-Подробности и неподтверждённые минимумы/physical devices — в evidence.
+Android assembleDebug: PASS. The first Xcode build compiled the native framework
+but the generic simulator requested x86_64, which Compose1.12 no longer supports.
+The project was limited to arm64 for Apple Silicon simulators and devices;
+the repeat build passed. Launch revealed the required
+CADisableMinimumFrameDurationOnPhone setting. After the plist fix, both iOS
+builds and the visible simulator run passed. Android also passed. The evidence
+contains details and identifies unverified minimum OS versions and physical devices.
 
 ## Context and Orientation
 
-Источник: ТЗ §2.3/14/18, ASOS-002, AC-35.
-На входе дерево docs-only; реализация добавила mobile/ и scripts/.
+Source: specification §2.3/14/18, ASOS-002, AC-35.
+The starting tree held only docs. The implementation added mobile/ and scripts/.
 Branch feat/kmp-foundation.
-Изолированный агент владеет mobile/iosApp и iOS Kotlin entry, root — Gradle/Android/shared UI/docs.
-Другой агент может подготовить scripts/with-mobile-env.sh без запуска сборок.
-Git и сборки выполняет root.
+An isolated agent owns mobile/iosApp and the iOS Kotlin entry; root owns Gradle,
+Android, shared UI and docs. Another agent can prepare scripts/with-mobile-env.sh
+without running builds. Root handles Git and builds.
 
 ## Architecture
 
-mobile/androidApp — application shell.
-mobile/composeApp — shared UI/domain/data и native framework ComposeApp.
-mobile/iosApp — UIKit host; SwiftUI/Figma translation не требуется.
-Shared composable App() без сетевых side effects.
-i18n resources с первого экрана; platform source sets реализуют native entry.
+mobile/androidApp is the application shell.
+mobile/composeApp holds shared UI/domain/data and the native ComposeApp framework.
+mobile/iosApp is the UIKit host; no SwiftUI/Figma translation is required.
+The shared App() composable has no network side effects.
+Use localized resources from the first screen; platform source sets implement native entry.
 
 ## Plan of Work
 
-Создать platform hosts и выбранную Gradle topology. Добавить только используемые
-dependencies. Проверить SDK installation без автоматического согласия на новую
-лицензию. Build/run выполнять root, фиксируя команды и actual device/runtime.
+Create the platform hosts and selected Gradle topology. Add only dependencies
+used by the implementation. Check SDK installation without automatically
+accepting a new license. Root runs builds and launches and records commands
+and the actual device/runtime.
 
 ## Concrete Steps
 
-Созданы mobile/settings.gradle.kts, build.gradle.kts, catalog/wrapper,
-androidApp/composeApp source sets, UIKit host/project и scripts/with-mobile-env.sh.
-Выполненные команды и конфигурации устройств:
-docs/test-evidence/p0-foundation.md. SDK37.0 установлен; новые лицензии не принимались.
-Android assembleDebug и Xcode simulator/device build: exit0.
-Выделенные emulator/simulator показали общий экран на EN/BG.
+Created mobile/settings.gradle.kts, build.gradle.kts, the catalog and wrapper,
+androidApp/composeApp source sets, the UIKit host and project, and
+scripts/with-mobile-env.sh. See docs/test-evidence/p0-foundation.md for commands
+run and device configurations. SDK37.0 was installed; no new licenses were accepted.
+Android assembleDebug and Xcode simulator/device build: exit0.
+The dedicated emulator and simulator displayed the shared screen in EN and BG.
 
 ## Validation and Acceptance
 
-На Android и iOS виден один shared экран Animal SOS. Нет ложного действия отправки.
-Записаны build exit codes и screenshots/inspection, точные toolchain/runtime.
-iOS16 runtime и physical devices остаются отдельным not-run если недоступны.
-Root проверил агентские изменения; independent review кода и evidence без actionable findings.
-Git staged diff check PASS; конкретный commit и GitHub gates фиксируются в PR.
+Android and iOS show one shared Animal SOS screen with no fake submit action.
+Recorded build exit codes, screenshots and inspection, and exact toolchain and
+runtime. iOS16 runtime and physical devices remain separately marked not run
+when unavailable. Root checked agent changes; independent review of code and
+evidence found no actionable issues. The staged Git diff check passed; the
+specific commit and GitHub gates are recorded in the PR.
 
 ## Risks and Mitigations
 
-Xcode27 вне опубликованной матрицы: выполнить реальный build, сохранить warning,
-не объявлять официальную поддержку. При compile blocker исследовать точную причину.
-Ключи отсутствуют, SDK с credentials не инициализируются.
-Не останавливать чужой emulator/не очищать его приложения.
+Xcode27 is outside the published matrix. Run an actual build, preserve the
+warning and do not claim official support. Investigate the exact cause of any
+compilation blocker. Keys are unavailable, so SDKs requiring credentials are
+not initialized. Do not stop another emulator or clear its apps.
 
 ## Idempotence and Recovery
 
-Gradle clean не обязателен; не удалять глобальные caches. Устанавливается отдельный
-dev package. Созданный тестовый iOS simulator можно остановить после проверки.
-Никаких force pushes или очистки несвязанных файлов.
+Gradle clean is optional; do not delete global caches. Install a separate dev
+package. The dedicated iOS test simulator can be stopped after verification.
+Do not force-push or remove unrelated files as part of this plan.
 
 ## Interfaces and Dependencies
 
 Kotlin2.4.21, CMP1.12.2, AGP9.3.1, Gradle9.5.0; runtime JBR25.
 androidx.activity:activity-compose1.13.0; Compose Foundation/resources.
-Room/KSP/MapLibre/Ktor задокументированы как кандидаты, подключаются при использовании.
+Room, KSP, MapLibre and Ktor are documented candidates and are added when first used.
 
 ## Artifacts and Notes
 
 ADR: docs/adr/0001-mobile-foundation.md.
-Evidence: docs/test-evidence/p0-foundation.md после исполнения.
-Официальные источники фиксируются в ADR/compatibility.
+Evidence after execution: docs/test-evidence/p0-foundation.md.
+Official sources are recorded in the ADR and compatibility matrix.

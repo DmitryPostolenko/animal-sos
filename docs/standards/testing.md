@@ -1,48 +1,49 @@
-# Проверки и evidence
+# Testing and evidence
 
-## Сейчас
+## Current checks
 
-Для документов выполнять git diff --check, проверять локальные Markdown-ссылки,
-task IDs/dependencies/AC coverage и diff на секреты. Минимальный общий экран
-не имеет unit tests; build и device evidence фиксируются отдельно. Отсутствие
-проверки не является успешной проверкой продукта.
+For documentation, run git diff --check, verify local Markdown links, check task
+IDs, dependencies and AC coverage, and scan the diff for secrets. The minimal
+shared screen has no unit tests. Record build and device evidence separately.
+A missing check does not establish product success.
 
-## Проверки поведения
+## Behavior checks
 
-| Изменение | Проверка |
+| Change | Check |
 |---|---|
-| Go domain/permissions | unit + отрицательные сценарии |
-| SQL/transactions/geo | integration с настоящим PostgreSQL/PostGIS |
-| API/DTO | OpenAPI/handler/client contract и privacy filtering |
-| Mobile state/draft | common tests + Room/native persistence по изменению |
-| Map/push/photos/auth adapters | Android/iOS platform/device scenarios |
-| Покупки | lifecycle tests + реальные store sandbox scenarios |
-| Admin | typecheck/build, access/CSRF flows, UI по поведению |
-| Infrastructure | config, provider failures, backup/restore drill |
+| Go domain and permissions | Unit tests and negative scenarios |
+| SQL, transactions and geo | Integration tests with real PostgreSQL/PostGIS |
+| API and DTOs | OpenAPI, handler and client contract checks and privacy filtering |
+| Mobile state and drafts | Common tests and Room or native persistence checks as applicable |
+| Map, push, photo and auth adapters | Android and iOS platform or device scenarios |
+| Purchases | Lifecycle tests and real store sandbox scenarios |
+| Admin | Typecheck, build, access and CSRF flows, and relevant UI checks |
+| Infrastructure | Configuration, provider failures and a backup/restore drill |
 
-Критичные gates: 20 concurrent claims → один success; потерянный ответ → один
-case/message; private replay после revoke не раскрывает данные; worker crash
-не теряет inbox; upload overwrite не меняет final; deletion не воскресает после
-late worker/restore; payment не меняет rescue.
+Critical gates: 20 concurrent claims → one success; a lost response → one case or
+message; private replay after revocation exposes no data; a worker crash does
+not lose inbox entries; overwriting an upload does not change the final object;
+deleted data is not resurrected by a late worker or restore; payment does not affect rescue.
 
-## Команды
+## Commands
 
-Команды foundation из корня репозитория; их наличие не означает успешную сборку:
+Run these foundation commands from the repository root. The commands' presence
+does not prove a successful build:
 
 ```sh
 scripts/with-mobile-env.sh mobile/gradlew -p mobile :androidApp:assembleDebug
 xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/ios-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-Результаты и ограничения записываются в docs/test-evidence/p0-foundation.md.
-Backend Makefile targets и CI создаются в P1; команды из PrioPick не использовать.
+Record results and limits in docs/test-evidence/p0-foundation.md.
+Backend Makefile targets and CI are planned for P1. Do not use PrioPick commands.
 
-## Доказательства
+## Evidence
 
-В docs/test-evidence/ сохранять короткий отчёт: дата, head/working tree,
-OS/toolchain/device, команда, итог, наблюдаемое поведение, ограничения.
-Не хранить реальные пользовательские данные или токены.
+Save a short report in docs/test-evidence/: date, head and working tree state,
+OS, toolchain, device, command, result, observed behavior and limitations.
+Do not store real user data or tokens.
 
-Build, simulator run, physical-device run, provider proof, sandbox и store approval
-отмечаются раздельно. Reuse результата допустим для неизменённого кода/окружения;
-повтор нужен после релевантной правки, сбоя или незакрытого сомнения.
+Record builds, simulator runs, physical device runs, provider proof, sandbox
+and store approval separately. Reuse a result when code and environment are
+unchanged. Repeat after a relevant edit, failure or unresolved concern.

@@ -1,14 +1,14 @@
 ## Goal / Context
 
-<!-- Конкретная проблема и поведение после изменения. ExecPlan path. -->
+<!-- Describe the concrete problem and resulting behavior. Include the ExecPlan path. -->
 
 ## Scope
 
-<!-- Что входит и явно не входит. -->
+<!-- State what is included and explicitly out of scope. -->
 
 ## What Changed
 
-<!-- Изменения, важные для проверки. -->
+<!-- Describe the changes that matter for review. -->
 
 ## Product / Data / Privacy Impact
 
@@ -20,12 +20,12 @@
 
 ## Validation
 
-<!-- Реальные команды/результаты; отдельно not-run и blockers. -->
+<!-- Record actual commands and results. List checks not run and blockers separately. -->
 
 ## Risks & Rollback
 
-<!-- Материальные риски и безопасный откат. -->
+<!-- Describe material risks and how to roll back safely. -->
 
 ## Reviewer Focus
 
-<!-- 2–4 конкретных вопроса по diff. -->
+<!-- List 2–4 concrete questions about the diff. -->

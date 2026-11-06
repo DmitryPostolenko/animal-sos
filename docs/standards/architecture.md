@@ -1,62 +1,64 @@
-# Архитектура и размещение
+# Architecture and placement
 
 ## Backend
 
-Модульный монолит Go/Gin; API и worker могут работать разными процессами.
-Модули: identity, cases, responders, geo, media, messaging, notifications,
-moderation, support, admin. Общая infrastructure в internal/platform.
+Use a modular Go/Gin monolith. The API and worker can run in separate processes.
+Modules: identity, cases, responders, geo, media, messaging, notifications,
+moderation, support, admin. Shared infrastructure lives in internal/platform.
 
-Handler разбирает запрос и вызывает use-case. Use-case проверяет текущие права,
-бизнес-правила и транзакционные границы. Persistence использует pgx/sqlc;
-HTTP DTO и DB rows не становятся domain API автоматически.
-DI — явные конструкторы, без универсальных repository/framework слоёв.
+A handler parses the request and calls the use case. The use case enforces
+current permissions, business rules and transaction boundaries. Persistence uses
+pgx/sqlc. HTTP DTOs and database rows do not automatically become domain APIs.
+Use explicit constructors for dependency injection. Avoid generic repository
+and framework layers.
 
-Один pgx.Tx охватывает case/assignment/event/outbox. Worker lease/retry и внешние
-вызовы отделены; внешняя доставка at-least-once. History не заменяет current
-state и не превращает приложение в event-sourcing систему.
+One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
+retries are separate from external calls. External delivery is at least once.
+History does not replace current state or turn the app into an event-sourced system.
 
-## Геоданные и права
+## Geodata and permissions
 
-PostGIS geography(Point,4326), GiST, lon/lat в SQL и именованные lat/lon в JSON.
-Public bbox/radius/clustering/sort используют только public projection.
-Exact point, private text, contact, chat и media выдаются по текущему праву.
-Release/block/deletion прекращают новые private grants.
-Idempotency replay повторно проверяет доступ.
+Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields
+in JSON. Public bounding-box and radius searches, clustering and sorting use only
+the public projection. Exact points, private text, contacts, chat and media are
+served according to current access rights. Release, block and deletion stop new
+private grants. Idempotency replay rechecks access.
 
 ## Mobile
 
-mobile/composeApp содержит shared UI и platform source sets; domain/data
-добавляются по задачам. mobile/androidApp — Android shell; mobile/iosApp —
-UIKit host. Топология Android-KMP library зафиксирована в ADR0001.
+mobile/composeApp contains the shared UI and platform source sets. Domain and
+data layers are added as their tasks require. mobile/androidApp is the Android
+shell; mobile/iosApp is the UIKit host. ADR-0001 records the Android-KMP library topology.
 
-Направление зависимостей:
+Dependency direction:
+
 - UI → presentation → domain/core;
 - data adapters → domain/core;
-- bootstrap связывает реализации;
-- platform source sets реализуют common interfaces.
+- bootstrap wires implementations together;
+- platform source sets implement common interfaces.
 
-Domain не импортирует Compose, Room, Ktor, SDK карты или billing.
-UI отображает immutable state и отправляет actions.
-Presentation управляет lifecycle, loading/error/conflict/offline.
-Data выполняет I/O и преобразует DTO/Room entities в domain models.
+The domain does not import Compose, Room, Ktor, map SDKs or billing.
+UI displays immutable state and sends actions.
+Presentation manages the lifecycle and loading, error, conflict and offline states.
+Data performs I/O and converts DTOs and Room entities to domain models.
 
-AnimalMap изолирует MapLibre; отдельные interfaces для location, photos,
-secure sessions, push, external navigation и billing.
-Токены не в Room. Чужая exact location и private media не сохраняются на диск
-по умолчанию; собственные drafts исключаются из cloud backup.
+AnimalMap isolates MapLibre. Use separate interfaces for location, photos,
+secure sessions, push, external navigation and billing.
+Do not store tokens in Room. By default, do not save another person's exact
+location or private media to disk. Exclude the user's own drafts from cloud backup.
 
-## Admin и контракт
+## Admin and contract
 
-React/TypeScript/Vite SPA, same-origin API, staff cookies/MFA/CSRF.
-Region scope и reason/audit проверяет backend, UI не назначает полномочия.
-Публичная страница удаления использует пользовательскую авторизацию.
+Use a React/TypeScript/Vite SPA, same-origin API and staff cookies, MFA and CSRF
+protection. The backend enforces region scope and reason/audit requirements.
+The UI does not assign permissions. The public deletion page uses user authentication.
 
-contracts/openapi.yaml создаётся до соответствующих handlers и описывает
-auth, projections, enum, errors, limits, idempotency, versioning и pagination.
-Сейчас этот файл ещё не существует. Его разработка — ASOS-008.
+Create contracts/openapi.yaml before the corresponding handlers. It describes
+auth, projections, enums, errors, limits, idempotency, versioning and pagination.
+This file does not exist yet. ASOS-008 covers its development.
 
-## Изменения
+## Changes
 
-Миграции и constraints вводятся вместе с use-case/tests.
-Billing не зависит от cases/eligibility и не меняет rescue-права.
-Не добавлять Redis, Kafka, Kubernetes, Supabase или RevenueCat ради удобства.
+Add migrations and constraints alongside use cases and tests.
+Billing is independent of cases and eligibility and does not change rescue permissions.
+Do not add Redis, Kafka, Kubernetes, Supabase or RevenueCat for convenience.

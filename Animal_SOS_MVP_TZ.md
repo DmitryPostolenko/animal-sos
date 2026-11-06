@@ -1,562 +1,562 @@
-# Animal SOS — техническое задание для агентской разработки
+# Animal SOS MVP specification for agent-assisted development
 
-**Версия:** 1.0  
-**Дата:** 6 ноября 2026 года  
-**Язык документа:** русский; имена сущностей, API и кода — английские  
-**Рабочий бренд:** Animal SOS  
-**Рабочее название в сторах:** Animal SOS: Rescue Alerts  
-**Статус:** спецификация MVP для планирования и реализации; не подтверждение готовности продукта или одобрения магазинами.
+**Version:** 1.0  
+**Date:** November 6, 2026  
+**Document language:** English, including entity names, API identifiers, and code  
+**Working brand:** Animal SOS  
+**Working store name:** Animal SOS: Rescue Alerts  
+**Status:** MVP specification for planning and implementation. Product readiness and store approval require separate verification.
 
-> Animal SOS помогает сообщить о животном в беде, найти подходящего помощника и получить понятный результат обработки заявки. Это не собственная экстренная служба, не ветеринарная консультация, не соцсеть и не платформа целевых сборов.
+> Animal SOS helps people report an animal in distress, find a suitable responder, and learn how the case was resolved. The platform provides coordination. Operating its own emergency service, providing veterinary advice, social networking, and earmarked fundraising are outside its scope.
 
-## Как пользоваться документом
+## How to use this document
 
-Документ рассчитан на разработчика и AI-агента, которому предстоит создавать реальный продукт, а не демонстрационные экраны. Читать последовательно перед первой задачей; затем использовать номера требований и критериев приёмки.
+This specification is for developers and AI agents building a working product beyond demonstration screens. Read it in order before starting the first task, then refer to requirements and acceptance criteria by ID.
 
-- **[C] — подтверждённое направление:** прямо следует из обсуждения проекта и выбранного стека.
-- **[D] — проектное решение по умолчанию:** предлагается этим ТЗ, ранее отдельно не утверждалось. Можно использовать при разработке; существенное изменение оформлять в ADR.
-- **[G] — допуск к релизу:** требует реальных данных, проверки интеграции или решения владельца. Нельзя молча выдумывать или подменять заглушкой.
-- **MUST / MUST NOT** — обязательное требование / запрет в рамках выбранной версии ТЗ.
-- **SHOULD** — предпочтительное решение; отклонение требует объяснения в ADR.
+- **[C] — confirmed direction:** follows directly from project discussions and the chosen stack.
+- **[D] — design default:** proposed by this specification and not previously approved separately. It may be used during development; record material changes in an ADR.
+- **[G] — release gate:** requires real data, integration verification, or an owner decision. Fabricated evidence and undisclosed placeholders are prohibited.
+- **MUST / MUST NOT** indicate a requirement or prohibition in this version of the specification.
+- **SHOULD** indicates a preferred approach. Explain any deviation in an ADR.
 
-Это не поручение прямо сейчас создавать платные аккаунты, публиковать приложение, менять production или принимать юридические условия от имени владельца. Такие действия требуют отдельного разрешения. Отсутствие ключей интеграций не мешает локальной разработке через явно обозначенные адаптеры, но блокирует соответствующие релизные проверки.
+Creating paid accounts, publishing the app, changing production, and accepting legal terms on behalf of the owner require separate authorization. Local development may proceed without integration keys through explicitly identified adapters. The corresponding release checks remain blocked until the keys are available.
 
-## Содержание
+## Contents
 
-1. [Продукт, границы и критерии успеха](#s01)
-2. [Решения, альтернативы и открытые вопросы](#s02)
-3. [Роли, доступ и приватность](#s03)
-4. [Пользовательские сценарии и экраны](#s04)
-5. [Жизненный цикл заявки](#s05)
-6. [Волонтёры, подбор и уведомления](#s06)
-7. [Карты, координаты и геокодирование](#s07)
-8. [Фотографии и модерация](#s08)
-9. [Авторизация, безопасность и удаление данных](#s09)
-10. [Поддержка платформы и покупки](#s10)
-11. [Архитектура и структура репозитория](#s11)
-12. [Модель данных и ограничения](#s12)
-13. [Контракт API и конкурентные операции](#s13)
-14. [Мобильная реализация и дизайн-система](#s14)
-15. [Административная панель](#s15)
-16. [Инфраструктура, эксплуатация и ограничения](#s16)
-17. [Тестирование и критерии приёмки](#s17)
-18. [Этапы агентской разработки](#s18)
-19. [Релизный чек-лист и риски](#s19)
-20. [Официальные источники](#s20)
-21. [Стартовое задание агенту](#s21)
+1. [Product, scope, and success criteria](#s01)
+2. [Decisions, alternatives, and open questions](#s02)
+3. [Roles, access, and privacy](#s03)
+4. [User flows and screens](#s04)
+5. [Case lifecycle](#s05)
+6. [Volunteers, matching, and notifications](#s06)
+7. [Maps, coordinates, and geocoding](#s07)
+8. [Photos and moderation](#s08)
+9. [Authentication, security, and data deletion](#s09)
+10. [Platform support and purchases](#s10)
+11. [Architecture and repository structure](#s11)
+12. [Data model and constraints](#s12)
+13. [API contract and concurrent operations](#s13)
+14. [Mobile implementation and design system](#s14)
+15. [Admin panel](#s15)
+16. [Infrastructure, operations, and constraints](#s16)
+17. [Testing and acceptance criteria](#s17)
+18. [Agent-assisted development stages](#s18)
+19. [Release checklist and risks](#s19)
+20. [Official sources](#s20)
+21. [Initial task for the agent](#s21)
 
 ---
 
 <a id="s01"></a>
 
-## 1. Продукт, границы и критерии успеха
+## 1. Product, scope, and success criteria
 
-### 1.1. Основная ценность [C]
+### 1.1. Core value [C]
 
 ```text
-Очевидец обнаружил животное в беде
-    → создал заявку с местом и наблюдаемой ситуацией
-    → подходящие проверенные помощники получили возможность откликнуться
-    → один помощник принял ответственность за координацию
-    → заявитель и помощник связались и обновляли информацию
-    → зафиксирован результат, а не просто нажатие «Закрыть».
+A witness finds an animal in distress
+    → creates a case with the location and observed situation
+    → suitable verified responders get a chance to respond
+    → one responder takes responsibility for coordination
+    → the reporter and responder communicate and share updates
+    → a concrete outcome is recorded beyond clicking “Close.”
 ```
 
-Приложение для iOS и Android общее для заявителей и помощников. Для оператора платформы нужна веб-админка. Волонтёр может одновременно быть заявителем в другом кейсе.
+The iOS and Android app serves both reporters and responders. Platform operators need a web admin panel. A volunteer may also be the reporter on a different case.
 
-### 1.2. Продуктовые инварианты
+### 1.2. Product invariants
 
-| ID | Правило |
+| ID | Rule |
 |---|---|
-| INV-01 | SOS, получение заявок, принятие, переписка и все функции координации бесплатны. |
-| INV-02 | Оплата никогда не влияет на видимость, срочность, подбор помощников и порядок обработки. |
-| INV-03 | Платформа не принимает, не хранит и не распределяет целевые деньги на животных, кейсы, приюты и волонтёров. |
-| INV-04 | Единственная монетизация — добровольная поддержка работы, разработки и совершенствования платформы. |
-| INV-05 | «Заявка создана», «уведомление поставлено в очередь», «принята» и «помощник выехал» — разные состояния. |
-| INV-06 | Приложение не гарантирует отклик, приезд, медицинский результат или спасение. |
-| INV-07 | Фото не обязательно; отсутствие фото, разрешения GPS или картографического адреса не должно само по себе запрещать создание заявки. |
-| INV-08 | Только сервер определяет роли, права, назначения и допустимые переходы. |
-| INV-09 | У заявки не более одного основного ответственного одновременно. |
-| INV-10 | Чувствительные фото и точные защищённые координаты недоступны через публичный API или публичный object URL. |
-| INV-11 | Завершение кейса не означает автоматически «животное спасено». |
-| INV-12 | Нет публичной ленты страданий, лайков, рейтинга героизма и геймификации. |
+| INV-01 | SOS, receiving and accepting cases, messaging, and all coordination features are free. |
+| INV-02 | Payment never affects visibility, urgency, responder matching, or processing order. |
+| INV-03 | The platform does not accept, hold, or distribute funds earmarked for animals, cases, shelters, or volunteers. |
+| INV-04 | Voluntary support for operating, developing, and improving the platform is the only form of monetization. |
+| INV-05 | “Case created,” “Notification queued,” “Accepted,” and “Responder on the way” are distinct states. |
+| INV-06 | The app does not guarantee a response, arrival, medical outcome, or rescue. |
+| INV-07 | Photos are optional. The absence of a photo, GPS permission, or a map-derived address MUST NOT by itself prevent case creation. |
+| INV-08 | Only the server determines roles, permissions, assignments, and allowed transitions. |
+| INV-09 | A case has at most one primary assignee at a time. |
+| INV-10 | Sensitive photos and protected exact coordinates are inaccessible through the public API or a public object URL. |
+| INV-11 | Completing a case does not automatically mean the animal was rescued. |
+| INV-12 | The app has no public feed of animal suffering, likes, hero rankings, or gamification. |
 
-### 1.3. Объём MVP
+### 1.3. MVP scope
 
-**M0 — обязательный рабочий пилот:** создание и обновление заявки; карта и список; авторизация; проверка помощников; подбор; push и внутренние уведомления; конкурентно-безопасное принятие; текстовая переписка; история и результат; закрытые фото; жалобы и блокировки; админка; региональные контакты; удаление аккаунта; мониторинг и восстановление из резервной копии.
+**M0 — required working pilot.** Create and update cases, map and list, authentication, responder verification, matching, push and in-app notifications, concurrency-safe acceptance, text messaging, history and outcome, private photos, reporting and blocking, admin panel, regional contacts, account deletion, monitoring, and backup restoration.
 
-**M1 — коммерческий выпуск:** M0 плюс разовая поддержка через покупки магазинов. В закрытом пилоте экран оплаты может быть выключен. В публичном релизе не допускается демонстрационная кнопка оплаты, создающая видимость работающей покупки.
+**M1 — commercial release.** M0 plus one-time platform support through store purchases. The payment screen may be disabled in a closed pilot. A public release MUST NOT show a demonstration payment button that gives the appearance of a working purchase.
 
-**M1-G — условный объём:** ежемесячная поддержка является желаемой продуктовой функцией [C], но включается только после отдельной проверки предложения, правил сторов и реализации жизненного цикла подписки [G]. Нельзя молча заменить её веб-донатом или объявить одобренной.
+**M1-G — conditional scope.** Monthly platform support is a desired product feature [C] and can be enabled only after separate verification of the offer, store rules, and subscription lifecycle implementation [G]. Do not silently substitute a web donation or declare the feature approved.
 
-**Не входят:** видео; непрерывный GPS-трекинг; встроенные голосовые звонки; собственная навигация; AI-диагноз; автоматическая оценка боли; CRM приютов; пристройство; поиск потерянных домашних питомцев; полноценные командные смены; муниципальные интеграции; публичные сборы; реклама; платный SOS; комиссии за помощь.
+**Out of scope.** Video, continuous GPS tracking, in-app voice calls, built-in navigation, AI diagnosis, automated pain assessment, shelter CRM, adoption, lost pet searches, full team shift management, municipal integrations, public fundraising, ads, paid SOS, and fees for assistance.
 
-Заявки о предполагаемой жестокости и погибших животных допустимы как отдельные маршрутизируемые категории [D], но не как каталог видео насилия или архив доказательств. Они не получают автоматически высший приоритет живого спасения.
+Cases involving suspected cruelty or deceased animals may be routed under separate categories [D]. Catalogs of violent videos and evidence archives are out of scope. These cases do not automatically receive the highest priority for live rescue.
 
-### 1.4. Пилот и метрики [D]
+### 1.4. Pilot and metrics [D]
 
-Запускать в явно заданной зоне с реально подключёнными помощниками и оператором. Бургас/окрестности — возможный пилот, а не утверждённая география. За пределами активной зоны можно показать карту и справочные контакты, но нельзя обещать работающую сеть. По умолчанию публикация новых кейсов там выключена; локальный черновик сохраняется.
+Launch in an explicitly defined area with responders and an operator who are actually onboarded. Burgas and its surroundings are a candidate pilot area pending approval. Outside the active zone, the app may show the map and reference contacts. It MUST NOT promise an operating network there. Publication of new cases is disabled outside the zone by default, with the draft saved locally.
 
-Минимальные продуктовые метрики: доля успешно опубликованных заявок; время от начала формы до отправки; доля кейсов без кандидатов; время до принятия; доля зависших кейсов; доля с зафиксированным результатом; число дублей и обоснованных жалоб. Отдельно считать `assistance_provided`, `handed_over`, `not_found`, `deceased`, а не единый показатель «спасено».
+Minimum product metrics include the share of successful case submissions, time from starting the form to submitting it, share of cases with no candidates, time to acceptance, share of stalled cases, share with a recorded outcome, and the number of duplicates and substantiated complaints. Count `assistance_provided`, `handed_over`, `not_found`, and `deceased` separately and avoid an aggregate “rescued” metric.
 
-Не обещать заранее высокий процент спасений или время приезда. Целевые численные показатели ниже — инженерные критерии тестирования, а не маркетинговые гарантии.
+Avoid advance promises about high rescue rates or arrival times. The numerical targets below apply to engineering tests only.
 
 <a id="s02"></a>
 
-## 2. Решения, альтернативы и открытые вопросы
+## 2. Decisions, alternatives, and open questions
 
-### 2.1. Технологическая база
+### 2.1. Technology stack
 
-| Часть | Решение | Статус |
+| Component | Decision | Status |
 |---|---|---|
-| Мобильные приложения | Kotlin Multiplatform + Compose Multiplatform | [C] |
-| HTTP / сериализация / асинхронность | Ktor Client, kotlinx.serialization, Coroutines / Flow | [D] |
-| Локальные черновики и кеш | Room KMP; защищённые токены отдельно | [D], проверить матрицу версий [S3] |
-| Карта | MapLibre Compose поверх нативных SDK | База из обсуждения; обязательный spike [S1] |
-| Тайлы и геокодирование | MapTiler Cloud | База из обсуждения [S2] |
+| Mobile apps | Kotlin Multiplatform + Compose Multiplatform | [C] |
+| HTTP / serialization / concurrency | Ktor Client, kotlinx.serialization, Coroutines / Flow | [D] |
+| Local drafts and cache | Room KMP with secure tokens stored separately | [D], verify the version matrix [S3] |
+| Map | MapLibre Compose over native SDKs | Discussed baseline with a required spike [S1] |
+| Tiles and geocoding | MapTiler Cloud | Discussed baseline [S2] |
 | Backend | Go + Gin, REST/JSON, OpenAPI | [C] |
-| Данные | PostgreSQL + PostGIS, pgx + sqlc | [C] |
-| Фото | Cloudflare R2, приватные бакеты | [C] |
-| Уведомления | Firebase Cloud Messaging; iOS через APNs | [C] [S4] |
-| Фоновые задачи | Go worker + transactional outbox в PostgreSQL | [C] |
-| Деплой | Docker Compose на VPS, отдельные резервные копии | [C] |
-| Админка | React + TypeScript + Vite, простой SPA, тот же API | [D] |
-| Email | Интерфейс EmailSender; SMTP, Mailpit локально; production-провайдер задаётся отдельно | [D]/[G] |
-| Покупки | StoreKit 2 / Google Play Billing, без обязательного RevenueCat | [C] |
-| Reverse proxy | Caddy с TLS | [D] |
+| Data | PostgreSQL + PostGIS, pgx + sqlc | [C] |
+| Photos | Cloudflare R2, private buckets | [C] |
+| Notifications | Firebase Cloud Messaging, with APNs on iOS | [C] [S4] |
+| Background tasks | Go worker + transactional outbox in PostgreSQL | [C] |
+| Deployment | Docker Compose on a VPS, separate backups | [C] |
+| Admin panel | React + TypeScript + Vite, simple SPA using the same API | [D] |
+| Email | EmailSender interface, SMTP, and Mailpit locally. Configure the production provider separately. | [D]/[G] |
+| Purchases | StoreKit 2 / Google Play Billing, with RevenueCat optional | [C] |
+| Reverse proxy | Caddy with TLS | [D] |
 
-### 2.2. Принятый подход и отвергнутые альтернативы
+### 2.2. Chosen approach and rejected alternatives
 
-**Модульный монолит вместо микросервисов.** Один репозиторий и одна БД; `api` и `worker` могут работать разными процессами из одного образа. Причина — единые транзакции и меньше эксплуатационных зависимостей.
+**Modular monolith.** One repository and one database. `api` and `worker` may run as separate processes from the same image. A monolith supports shared transactions and keeps operational dependencies lower than microservices.
 
-**Общий мобильный UI вместо двух полностью отдельных приложений.** Платформенные SDK подключать через тонкие адаптеры. Если MapLibre Compose блокирует выпуск на одной платформе, сначала рассмотреть нативную обёртку MapLibre; не переписывать всё приложение без ADR.
+**Shared mobile UI.** Use a shared UI across the two platforms and thin adapters for platform SDKs. If MapLibre Compose blocks a release on one platform, consider a native MapLibre wrapper first. Rewriting the entire app requires an ADR.
 
-**Свой Go backend вместо Supabase как ядра.** Предыдущая оценка Supabase была вариантом инфраструктуры, а не текущим выбранным решением. Не добавлять Supabase Auth/Realtime/DB параллельно без согласованной причины.
+**Dedicated Go backend.** Supabase was an infrastructure option during earlier evaluation. Adding Supabase Auth, Realtime, or DB alongside the current stack requires an agreed reason.
 
-**Поставка карты внешним провайдером вместо своего тайлового сервера.** Данные SOS и права доступа остаются в нашей БД. MapTiler не хранит кейсы. Публичные тайловые серверы OSM не использовать как production-backend [S5].
+**External map provider.** Use the provider's tiles so the project can operate without its own tile server. SOS data and access permissions remain in our database. MapTiler does not store cases. Public OSM tile servers MUST NOT serve as a production backend [S5].
 
-**Polling + push вместо полноценного realtime-чата.** Для MVP достаточно короткого polling только на активном экране. WebSocket/SSE вводятся по измеренной необходимости, а не ради архитектуры.
+**Polling + push for chat.** For MVP, short-interval polling on the active screen is sufficient. Introduce WebSocket/SSE only if measurements establish a need.
 
-**Без Kubernetes, Redis, Kafka, Elasticsearch и RevenueCat по умолчанию.** Нельзя добавлять их для удобства агента.
+**Excluded by default.** Kubernetes, Redis, Kafka, Elasticsearch, and RevenueCat. Agent convenience alone does not justify adding any of them.
 
-### 2.3. Версии и платформы [D]
+### 2.3. Versions and platforms [D]
 
-Не писать `latest` в зависимостях и production-образах. На этапе P0 выбрать совместимую стабильную матрицу Kotlin / Compose / Ktor / Room / MapLibre / Xcode / Android Gradle Plugin; сохранить в `docs/compatibility.md` и lock/version catalog. Beta/RC/alpha допустимы только с отдельным ADR и планом замены.
+Do not use `latest` for dependencies or production images. In P0, choose a compatible stable matrix for Kotlin / Compose / Ktor / Room / MapLibre / Xcode / Android Gradle Plugin and record it in `docs/compatibility.md` and the lockfile/version catalog. Beta/RC/alpha versions require a separate ADR and a replacement plan.
 
-Начальный ориентир поддержки — Android 9/API 28+ и iOS 16+; это проектная цель, а не проверенный минимум библиотек. Подтвердить или изменить по результатам spike до создания всей UI-системы. Target SDK и требования к Xcode проверяются непосредственно перед публикацией.
+The initial support target is Android 9/API 28+ and iOS 16+. The library minimums still require verification. Confirm or revise the target based on the spike before building the full UI system. Check Target SDK and Xcode requirements immediately before publication.
 
-MapLibre Compose прямо предупреждает о нестабильности API [S1]. Изолировать карту за `AnimalMap`, не распространять типы SDK по domain-моделям.
+MapLibre Compose explicitly warns about API instability [S1]. Isolate the map behind `AnimalMap` and keep SDK types out of domain models.
 
-### 2.4. Не блокирующие разработку defaults и блокеры релиза
+### 2.4. Development defaults and release blockers
 
-| Вопрос | Принято для разработки | Что нужно до production |
+| Question | Development default | Required before production |
 |---|---|---|
-| Регион | Конфигурируемый тестовый регион; синтетические данные | Полигон пилота, контакты и фактическая сеть помощников |
-| Вход | Email + одноразовый код, без SMS и social login | Рабочий домен отправки, доставляемость писем |
-| Языки | i18n с первого дня, `en` как базовый; `bg` для предполагаемого болгарского пилота | Утвердить рынки и проверить переводы; `uk`/`ru` добавлять без изменения кода |
-| Проверка волонтёров | Ручная, по минимальному набору сведений | Определить проверяющего и допустимые критерии |
-| Подписка | Контракт расширения и feature flag OFF | Продуктовое предложение, store-review, корректная отмена/продление |
-| Цены | Примерные tiers только в тестовых fixture | Product IDs и локализованные цены из стора |
-| Приватность | Консервативные сроки из §9 | Оператор данных, политика, договоры с процессорами, правовая проверка |
-| Возраст | Не детский продукт; никаких механик вовлечения детей | Честные анкеты возрастного рейтинга и правила для несовершеннолетних |
-| Бренд | Рабочее название и приложенный визуальный референс | Права на название/иконку и store metadata |
+| Region | Configurable test region with synthetic data | Pilot area, contacts, and an actual responder network |
+| Sign-in | Email + one-time code, with no SMS or social login | Working sending domain and email deliverability |
+| Languages | i18n from day one, with `en` as the base and `bg` for the proposed Bulgarian pilot | Approve markets and verify translations. Adding `uk` or `ru` must require no code changes. |
+| Volunteer verification | Manual, using the minimum information | Identify the reviewer and acceptable criteria |
+| Subscription | Extension contract and feature flag OFF | Product offer, store review, and correct cancellation/renewal |
+| Prices | Example tiers only in test fixtures | Product IDs and localized prices from the store |
+| Privacy | Conservative periods from §9 | Data controller, policy, processor agreements, and legal review |
+| Age | The product is outside the children's category and has no features designed to engage children | Accurate age rating questionnaires and rules for minors |
+| Brand | Working name and attached visual reference | Rights to the name and icon, and store metadata |
 
 <a id="s03"></a>
 
-## 3. Роли, доступ и приватность
+## 3. Roles, access, and privacy
 
-### 3.1. Роли
+### 3.1. Roles
 
-`guest` — не вошёл, может смотреть обезличенную сводку и создавать локальный черновик.  
-`user` — авторизованный пользователь, может публиковать и управлять своими заявками.  
-`responder` — пользователь с действующей проверкой и выбранными компетенциями.  
-`moderator` — оператор с назначенным регионом и полномочиями модерации/координации.  
-`admin` — управление служебными ролями, конфигурацией, аудитом.
+`guest` — signed out and able to view a de-identified summary and create local drafts.  
+`user` — signed in and able to publish and manage their own cases.  
+`responder` — a user with valid verification and selected capabilities.  
+`moderator` — an operator assigned to a region with moderation and coordination permissions.  
+`admin` — manages staff roles, configuration, and audit.
 
-Организация — сущность с названием и проверенным представителем, а не отдельное приложение и не автоматический доступ ко всем кейсам. В первой версии один представитель может быть назначен от имени организации; командные права и смены вне MVP.
+An organization is an entity with a name and a verified representative. It has no separate app and receives no automatic access to all cases. In the first version, one representative may be assigned on behalf of an organization. Team permissions and shifts are outside MVP.
 
-**Проверенный волонтёр не равен ветеринару, специалисту по любой дикой фауне или круглосуточной службе.** Хранить категории подтверждённых возможностей отдельно от статуса личности/организации.
+**Verification alone does not establish that a volunteer is a veterinarian, a specialist in all wildlife, or a round-the-clock responder.** Store verified capability categories separately from identity or organization verification status.
 
-### 3.2. Матрица доступа [D]
+### 3.2. Access matrix [D]
 
-| Действие / данные | Гость / посторонний | Автор | Подходящий проверенный помощник до принятия | Текущий ответственный | Модератор региона |
+| Action / data | Guest / outsider | Reporter | Eligible verified responder before acceptance | Current assignee | Regional moderator |
 |---|---|---|---|---|---|
-| Обезличенная сводка активного кейса | Да | Да | Да | Да | Да |
-| Приблизительная точка | Да | Да | Да | Да | Да |
-| Точная точка и приватный ориентир | Нет | Да | Нет | Да | Да, с аудитом |
-| Структурированные наблюдения | Публичный минимум | Да | Да | Да | Да |
-| Свободный приватный текст | Нет | Да | Нет | Да | Да |
-| Обработанное фото для оценки | Нет | Свои фото | Обычное/чувствительное, по явному открытию и проверке eligibility | Да, в рамках политики | Да, по служебной задаче |
-| Экстремальные / спорные медиа | Нет | Свои после технической обработки, кроме заблокированных | Нет | Только разрешённый модератором доступ | Да, с предупреждением |
-| Переписка | Нет | Да | Нет | Да | По жалобе/координации, с аудитом |
-| Телефон автора | Нет | Свой | Нет | Только при явном согласии автора | Только по необходимости |
-| Принять заявку | Нет | Не собственную | Да, если eligible | Не повторно | Назначить подходящего помощника |
-| Менять рабочий статус | Нет | Только допустимые авторские действия | Нет | Да | Да, с причиной |
+| De-identified summary of an active case | Yes | Yes | Yes | Yes | Yes |
+| Approximate point | Yes | Yes | Yes | Yes | Yes |
+| Exact point and private landmark | No | Yes | No | Yes | Yes, audited |
+| Structured observations | Public minimum | Yes | Yes | Yes | Yes |
+| Private free text | No | Yes | No | Yes | Yes |
+| Processed photo for assessment | No | Own photos | Ordinary or sensitive photos on explicit opening and eligibility check | Yes, within policy | Yes, for assigned duties |
+| Extreme or disputed media | No | Own photos after technical processing, except blocked media | No | Only with moderator approval | Yes, with a warning |
+| Messaging | No | Yes | No | Yes | For complaints or coordination, audited |
+| Reporter's phone number | No | Own number | No | Only with the reporter's explicit consent | Only as needed |
+| Accept a case | No | Cases submitted by others | Yes, if eligible | No repeat acceptance | Assign a suitable responder |
+| Change working status | No | Only permitted reporter actions | No | Yes | Yes, with a reason |
 
-`eligible` вычисляет сервер: действующая проверка, активный аккаунт, разрешённый регион/тип помощи, отсутствие блокировки с автором. Доступ к pre-accept фото выдаётся только при явном запросе по конкретному открытому кейсу; не разрешать массовое скачивание.
+The server computes `eligible` from valid verification, an active account, permitted region and assistance type, and absence of a block between the responder and reporter. Access to a pre-acceptance photo is granted only on explicit request for a specific open case. Bulk downloads are prohibited.
 
-После освобождения назначения точные данные, фото и чат больше не доступны прежнему ответственному. Историческое участие не даёт бессрочных прав. Подписка на обновления дубликата не даёт прав участника чата.
+Releasing an assignment revokes the former assignee's access to exact data, photos, and chat. Past participation grants no indefinite access. Following updates on a duplicate does not grant chat participant permissions.
 
-### 3.3. Публичная проекция
+### 3.3. Public projection
 
-Публичные ответы содержат только: ID, тип животного, общую категорию ситуации, публичный статус, время наблюдения/обновления, приблизительную точку и район. Никаких имён заявителей, свободных текстов, фото, точных расстояний, номеров телефонов и точных координат.
+Public responses contain only the ID, animal type, general situation category, public status, observation and update times, approximate point, and district. Exclude reporter names, free text, photos, exact distances, phone numbers, and exact coordinates.
 
-Начальный privacy grid — около 500 м [D], настраиваемый по региону; для чувствительных wildlife-кейсов — более грубая область или отсутствие публичной точки. Публичные bounding-box/radius-фильтры, сортировка по расстоянию и кластеры MUST рассчитываться по публичной проекции. Иначе скрытую точку можно восстановить последовательными запросами.
+The initial privacy grid is approximately 500 m [D], configurable per region. Sensitive wildlife cases use a coarser area or omit the public point. Public bounding-box and radius filters, distance sorting, and clustering MUST use the public projection. Otherwise, successive queries could reconstruct the hidden point.
 
-Точный адрес запрещено включать в public DTO, push, аналитику, логи и route URL до проверки прав. Отдельные DTO для публичной и приватной карточки предпочтительнее одной модели с условно скрываемыми полями.
+The exact address MUST NOT appear in a public DTO, push payload, analytics, logs, or route URL before authorization. Prefer separate DTOs for public and private case details over a shared model with conditionally hidden fields.
 
 <a id="s04"></a>
 
-## 4. Пользовательские сценарии и экраны
+## 4. User flows and screens
 
-### 4.1. Общая навигация [D]
+### 4.1. Main navigation [D]
 
 ```text
-Рядом            Мои заявки            Уведомления            Профиль
-карта / список   созданные / взятые     события и обновления   помощь, настройки, поддержка
-                         [заметное действие SOS]
+Nearby       My cases             Notifications        Profile
+Map / list   Reported / accepted  Events and updates   Help, settings, platform support
+                         [Prominent SOS action]
 ```
 
-Кнопка SOS доступна независимо от успешной загрузки карты. Платёжное предложение не показывать перед отправкой, в модальном окне над активной заявкой или вместо результата отправки.
+The SOS button is available even when the map fails to load. Do not show a payment offer before submission, in a modal over an active case, or in place of the submission result.
 
-### 4.2. US-01 — отправить SOS
+### 4.2. US-01 — Submit an SOS report
 
-1. Пользователь открывает приложение. Можно пропустить краткое знакомство; регистрация не обязательна для просмотра и черновика.
-2. Нажимает «Сообщить о животном в беде».
-3. Шаг «Что случилось»: выбирает животное и наблюдаемую ситуацию. Опция «Не знаю» обязательна.
-4. Шаг «Где и когда»: текущая позиция с возможностью поправить точку; либо ручная точка/адрес; время последнего наблюдения; необязательный ориентир.
-5. Шаг «Подробности»: короткий текст, до трёх фото, чувствительность, «Я пока рядом / Уже ушёл».
-6. Перед первой публикацией — короткий email-вход и принятие правил UGC/Terms. Черновик сохраняется на всём пути.
-7. Сервер/клиент предлагает возможные дубли, но не запрещает новую независимую заявку.
-8. Отправка core данных; фото догружаются независимо. Подтверждение только после ответа сервера.
-9. Открывается реальная карточка с текстом «Заявка создана. Пока её никто не принял».
+1. The user opens the app. A short introduction is optional, and browsing and local drafts are available without registration.
+2. The user taps “Report an animal in distress.”
+3. In “What happened?”, the user selects the animal type and observed situation. Include an “I don't know” option.
+4. In “Where and when?”, the user can adjust their current position or choose a manual point or address, specify the time last seen, and optionally provide a landmark.
+5. In “Details,” the user can add a short description, up to three photos, and a sensitivity rating, and choose “I'm still nearby” or “I've left.”
+6. Before the first submission, the user completes a short email sign-in and accepts the UGC rules and Terms. The draft is saved throughout the flow.
+7. The server or client suggests potential duplicates while allowing a new independent case.
+8. Submit the core data and upload photos independently. Confirm submission only after the server responds.
+9. Open the actual case details and show “Case created. No one has accepted it yet.”
 
-**FR-REPORT-01:** обязательны тип животного (включая `unknown`), одна категория ситуации, точка WGS84 и время наблюдения. Описание и фотографии необязательны. Одной выбранной GPS-позиции без подтверждения пользователем недостаточно.
+**FR-REPORT-01:** Require an animal type (including `unknown`), one situation category, a WGS84 point, and an observation time. Description and photos are optional. The user must confirm a GPS-selected point.
 
-**FR-REPORT-02:** без GPS — ручная точка; при недоступной карте — ввод координат или поиск адреса, если доступен. Одного произвольного текста «где-то у парка» для автоматической рассылки недостаточно. Сохранить черновик и показать местные контакты, не выдумывать координаты.
+**FR-REPORT-02:** Provide a manual point when GPS is unavailable. If the map is unavailable, allow coordinate entry or address search where available. Free text such as “somewhere near the park” alone is insufficient for automatic dispatch. Save the draft and show local contacts. Do not fabricate coordinates.
 
-**FR-REPORT-03:** диагнозы не запрашивать. Поля наблюдений: не двигается, не может встать, рядом с дорогой, застряло, заметная травма, неизвестно. Срочность `urgent / standard / unknown` основана на явных наблюдениях/выборе автора, а не на неподтверждённом AI-диагнозе. Модератор может скорректировать её с объяснением.
+**FR-REPORT-03:** Ask for observations only, with fields for not moving, unable to stand, near a road, trapped, visibly injured, and unknown. Base urgency (`urgent / standard / unknown`) on explicit observations or the reporter's selection. Unverified AI diagnoses are prohibited. A moderator may adjust urgency with an explanation.
 
-**FR-REPORT-04:** подсказка: «Не подвергайте себя опасности ради фотографии. Приложение не гарантирует немедленный выезд». Не предлагать трогать, ловить, лечить или кормить дикое животное без профильных инструкций.
+**FR-REPORT-04:** Show this guidance. “Do not put yourself in danger to take a photo. The app does not guarantee an immediate in-person response.” Do not suggest touching, catching, treating, or feeding a wild animal without specialist instructions.
 
-**FR-REPORT-05:** время наблюдения по умолчанию «сейчас». Не принимать будущее более чем на 5 минут; более старые наблюдения явно помечать. Старое сообщение не выглядит текущим.
+**FR-REPORT-05:** Default the observation time to “now.” Reject times more than 5 minutes in the future and clearly label older observations as such.
 
-### 4.3. US-02 — возможный дубль
+### 4.3. US-02 — Potential duplicate
 
-Предложение [D]: искать открытые кейсы того же типа животного в пределах 300 м за последние 24 часа. Это эвристика, не автоматическое объединение. Для пользователя показывать только доступную ему публичную проекцию.
+Suggested heuristic [D]. Search for open cases of the same animal type within 300 m from the past 24 hours. Merging requires a separate action. Show the user only the public projection they are allowed to see.
 
-Действия: «Это та же ситуация» → подписаться на безопасные обновления и отправить приватное уточнение; «Это другой случай» → продолжить публикацию. Дополнительное наблюдение не даёт доступа к контактам, чату и закрытым фотографиям основного кейса.
+The user can choose “This is the same situation” to follow safe updates and submit a private clarification, or “This is a different case” to continue the submission. A supplementary observation grants no access to the main case's contacts, chat, or private photos.
 
-Модератор объединяет дубли вручную: исходный кейс `cancelled/duplicate`, `duplicate_of_case_id` указывает на основной. История исходного кейса сохраняется. Приватные чаты автоматически не сливать.
+A moderator merges duplicates manually. The source case becomes `cancelled/duplicate`, and `duplicate_of_case_id` points to the main case. Keep the source case's history. Do not automatically merge private chats.
 
-### 4.4. US-03 — наблюдать и уточнять свою заявку
+### 4.4. US-03 — Follow and update a case you reported
 
-Автор видит текущий статус, ответственного, время последнего обновления, чат, историю и итог. Может изменить признак «Я рядом», добавить фото/наблюдение и сообщить о перемещении животного.
+The reporter sees the current status, assignee, latest update time, chat, history, and outcome. They can change “I'm nearby,” add a photo or observation, and report that the animal moved.
 
-До принятия координаты редактируются напрямую с записью истории. После принятия любое изменение точной точки создаёт событие `location_updated`, увеличивает версию и уведомляет ответственного. Это не GPS-трекинг, а ручное обновление.
+Before acceptance, coordinate edits apply directly and are recorded in the history. After acceptance, any edit to the exact point creates a `location_updated` event, increments the version, and notifies the assignee. The reporter updates the point manually, with no GPS tracking.
 
-Автор не может одним нажатием перезаписать результат работы ответственного. Для спора — «Помощь всё ещё нужна / Результат неверный», обращение модератору. Прямое закрытие автором разрешено только для своей ещё не принятой заявки с причиной.
+The reporter cannot overwrite the assignee's recorded outcome with one tap. To dispute it, they can choose “Help is still needed / The outcome is incorrect” and contact a moderator. The reporter may directly close only their own unaccepted case and must provide a reason.
 
-### 4.5. US-04 — стать помощником
+### 4.5. US-04 — Become a responder
 
-Профиль → «Хочу помогать» → район/радиус, виды животных, возможности, имя или название организации, контакт для проверки → статус `pending_review`. Ручное решение модератора. Подтверждение компетенций отдельно от проверки контакта. Не собирать фото паспортов по умолчанию.
+Profile → “I want to help” → district/radius, animal types, capabilities, name or organization name, and a contact for verification → `pending_review`. A moderator makes the decision manually. Verify capabilities separately from contact details. Do not collect passport photos by default.
 
-Профиль помощника: доступен / пауза; закреплённая зона; категории; наличие транспорта; предпочтения уведомлений. Нет фонового доступа к постоянному местоположению.
+Responder profile settings include availability or pause, a fixed service area, categories, access to transportation, and notification preferences. No continuous background location access.
 
-### 4.6. US-05 — принять и обработать
+### 4.6. US-05 — Accept and handle a case
 
-Помощник открывает уведомление, видит актуальные данные и предупреждения. До принятия доступны район, приблизительное расстояние, наблюдения и разрешённые фото. Действие «Взять заявку» объясняет ответственность за координацию и не означает выезд.
+The responder opens a notification and sees current details and warnings. Before acceptance, the district, approximate distance, observations, and authorized photos are available. The “Accept case” action explains that the responder takes responsibility for coordination. Departure is a separate action.
 
-После успешного серверного назначения открываются точная точка, приватные детали и чат. Доступны «Выезжаю», «На месте», «Нужен профильный специалист», «Не могу продолжить», «Завершить с результатом». Маршрут открывается во внешней навигации.
+After the server confirms the assignment, the responder can see the exact point, private details, and chat. Actions include “I'm on my way,” “I'm on site,” “A specialist is needed,” “I can't continue,” and “Complete with an outcome.” Open directions in an external navigation app.
 
-Если заявку уже принял другой человек — показать актуальное состояние, не локальный успех. Ответственный может запросить другую помощь через координатора; сложное добавление группы участников вне MVP.
+If someone else has already accepted the case, show the current state and withhold local success feedback. The assignee may request other help through a coordinator. Adding a group of participants is outside MVP.
 
-### 4.7. US-06 — отсутствие отклика
+### 4.7. US-06 — No response
 
-Если подходящих помощников нет, карточка явно это сообщает и предлагает проверенные местные контакты. Если кандидаты есть, но никто не принял, отображается ожидание без обещания приезда.
+If there are no suitable responders, the case details say so explicitly and offer verified local contacts. If there are candidates and no one accepts, show that the case is waiting and avoid promising arrival.
 
-Настраиваемые начальные таймеры [D]: для `urgent` напомнить оператору через 15 минут, для остальных — через 60 минут. Это SLA внутреннего сигнала, не гарантия человеческой реакции. Не расширять рассылку за пределы согласованных зон/компетенций автоматически.
+Configurable initial timers [D]. Remind the operator after 15 minutes for `urgent` cases and after 60 minutes for other cases. This SLA applies to the internal signal only. Do not automatically expand dispatch beyond agreed areas or capabilities.
 
-### 4.8. Обязательные состояния каждого сетевого экрана
+### 4.8. Required states for each networked screen
 
-`loading`, `content`, `empty`, `error with retry`, `offline/cached`, `permission denied`, `unauthorized`, `forbidden / access revoked`. Для изменяющих действий дополнительно `submitting`, `confirmed`, `failed`, `conflict`.
+`loading`, `content`, `empty`, `error with retry`, `offline/cached`, `permission denied`, `unauthorized`, `forbidden / access revoked`. Actions that change state also support `submitting`, `confirmed`, `failed`, and `conflict`.
 
-Не показывать бесконечный spinner при известных ошибках. Кнопка повтора не должна создавать второй кейс, второе сообщение или повторный платёж.
+Do not leave a spinner running indefinitely when an error is known. Retrying MUST NOT create a duplicate case, message, or payment.
 
 <a id="s05"></a>
 
-## 5. Жизненный цикл заявки
+## 5. Case lifecycle
 
-### 5.1. Основные поля
+### 5.1. Main fields
 
 `status`: `open | accepted | in_progress | completed | cancelled`.  
 `visibility`: `listed | restricted | hidden`.  
 `moderation_state`: `normal | under_review | blocked`.  
 `urgency`: `unknown | standard | urgent`.  
-`response_state` — вычисляемое состояние: есть ли подходящие помощники/попытки оповещения, а не замена основного статуса.
+`response_state` is derived and indicates whether suitable responders or notification attempts exist. The case still has its own primary status.
 
-Состояния `draft`, `sending`, `retry_needed` существуют локально и не являются опубликованными кейсами. Транспортное состояние доставки push не является статусом кейса.
+`draft`, `sending`, and `retry_needed` are local states for cases that have yet to be published. Push delivery state is tracked separately from case status.
 
-### 5.2. Разрешённые переходы
+### 5.2. Allowed transitions
 
-| Из | В | Кто | Условия |
+| From | To | Actor | Conditions |
 |---|---|---|---|
-| — | `open` | Автор | Успешно сохранены обязательные поля |
-| `open` | `accepted` | Eligible responder / модератор | Одно атомарное назначение; не собственная заявка |
-| `accepted` | `in_progress` | Текущий ответственный / модератор | Явное действие, не таймер |
-| `accepted`, `in_progress` | `open` | Ответственный / модератор | Освобождение с причиной; точные права отозваны |
-| `open` | `completed` | Автор / модератор | Помощь уже оказана вне платформы, выбран результат |
-| `accepted`, `in_progress` | `completed` | Ответственный / модератор | Обязательный результат и краткая заметка |
-| `open` | `cancelled` | Автор / модератор | Причина: ошибка, дубль или другое |
-| `accepted`, `in_progress` | `cancelled` | Модератор | Автор только запрашивает отмену; координация не исчезает молча |
-| `completed`, `cancelled` | `open` | Модератор | Подтверждённая ошибка/возобновление; причина; новая версия цикла |
+| — | `open` | Reporter | Required fields successfully saved |
+| `open` | `accepted` | Eligible responder / moderator | A single atomic assignment. The responder must differ from the reporter. |
+| `accepted` | `in_progress` | Current assignee / moderator | Explicit action only |
+| `accepted`, `in_progress` | `open` | Assignee / moderator | Release the assignment with a reason and revoke access to exact data |
+| `open` | `completed` | Reporter / moderator | Assistance already provided outside the platform, with an outcome selected |
+| `accepted`, `in_progress` | `completed` | Assignee / moderator | Outcome and short note required |
+| `open` | `cancelled` | Reporter / moderator | Reason required, such as mistake, duplicate, or other |
+| `accepted`, `in_progress` | `cancelled` | Moderator | The reporter can only request cancellation; coordination must not be dropped silently. |
+| `completed`, `cancelled` | `open` | Moderator | Confirmed error or resumption, a reason, and a new lifecycle version |
 
-Повторное открытие старого кейса спустя значимое время — решение координатора. Новое независимое происшествие оформляется новым кейсом со связью `related_case_id`, не переписывает историю.
+A coordinator decides whether to reopen an old case after a significant period. Create a new case for a separate incident and link it through `related_case_id`. Preserve the existing history.
 
-### 5.3. Результаты и события
+### 5.3. Outcomes and events
 
-Результат `completed`: `assistance_provided`, `handed_over`, `not_found`, `resolved_without_intervention`, `deceased`, `other`. Для `other` обязательно пояснение. `handed_over` не означает выздоровление.
+Outcomes for `completed` are `assistance_provided`, `handed_over`, `not_found`, `resolved_without_intervention`, `deceased`, and `other`. Require an explanation for `other`. `handed_over` records the transfer only and does not establish recovery.
 
-Причина `cancelled`: `duplicate`, `mistake`, `withdrawn`, `policy_violation`, `other`.
+Reasons for `cancelled` are `duplicate`, `mistake`, `withdrawn`, `policy_violation`, and `other`.
 
-События: `created`, `assigned`, `departed`, `arrived`, `animal_located`, `animal_secured`, `location_updated`, `handover_recorded`, `assignment_released`, `completed`, `cancelled`, `reopened`, `moderation_changed`. При необходимости `departed/arrived` переводят `accepted` в `in_progress` одной транзакцией. Повторное `departed` не должно создавать бесконечную историю.
+Events include `created`, `assigned`, `departed`, `arrived`, `animal_located`, `animal_secured`, `location_updated`, `handover_recorded`, `assignment_released`, `completed`, `cancelled`, `reopened`, and `moderation_changed`. When needed, `departed/arrived` transition `accepted` to `in_progress` in one transaction. Repeated `departed` events MUST NOT grow the history without bound.
 
-### 5.4. Зависание и терминальные состояния
+### 5.4. Stalled cases and terminal states
 
-Нет авто-закрытия с результатом «спасено». Долгое отсутствие обновлений создаёт служебную задачу и напоминание. Терминальные кейсы исчезают с публичной активной карты, но остаются доступными участникам в рамках retention. При закрытии завершается активное назначение; доступ бывшего ответственного к краткой итоговой истории можно сохранять до 7 дней [D], но выдачу новых фото/точных координат прекращать. Этот ограниченный read-only режим реализовать явно, не через бессрочную роль участника.
+Do not auto-close a case with the outcome “rescued.” A prolonged absence of updates creates an operator task and reminder. Cases in terminal states disappear from the public active map and remain accessible to participants within the retention period. Closure ends the active assignment. The former assignee may retain access to a short outcome history for up to 7 days [D], but stop serving photos or exact coordinates to them. Implement this limited read-only access explicitly rather than through an indefinite participant role.
 
 <a id="s06"></a>
 
-## 6. Волонтёры, подбор и уведомления
+## 6. Volunteers, matching, and notifications
 
-### 6.1. Подбор [D]
+### 6.1. Matching [D]
 
-Сервер выбирает пользователей с `verification=approved`, `availability=available`, активным аккаунтом и компетенцией для категории. Точная позиция кейса должна попадать в сохранённый радиус помощи и разрешённый регион. Принимающий пользователь не может быть автором той же заявки; взаимная блокировка исключает пару.
+The server selects users with `verification=approved`, `availability=available`, an active account, and the capability required for the category. The exact case point must be within the stored assistance radius and permitted region. The accepting user cannot be the reporter on the same case. A block between the two users excludes the pair.
 
-Для опасных/специализированных wildlife-кейсов — только подтверждённые профильные категории; при отсутствии таких помощников — оператор и проверенные контакты. Не понижать квалификационные требования ради ненулевого числа кандидатов.
+Only responders with verified capabilities in the relevant categories are eligible for dangerous or specialized wildlife cases. If there are none, route the case to the operator and show verified contacts. Keep qualification requirements in force even when there are no candidates.
 
-Availability влияет на новые рекомендации/push, но не отзывает уже взятую заявку. Переход на паузу не скрывает сообщения по активному кейсу.
+Availability controls new recommendations and push notifications. An existing assignment stays in effect. Pausing availability leaves messages on active cases visible.
 
-Первичная рассылка — одна волна всем подходящим помощникам в пилотной зоне. Сложные каскады радиусов и оптимизация диспетчеризации вне MVP. Повторную волну после возврата в `open` отделять номером цикла `dispatch_generation`.
+The initial dispatch sends one wave to all eligible responders in the pilot area. Cascading radii and dispatch optimization are outside MVP. Identify a new dispatch wave after a return to `open` by its cycle number, `dispatch_generation`.
 
-### 6.2. Типы событий
+### 6.2. Event types
 
-| Событие | Получатель | Каналы |
+| Event | Recipient | Channels |
 |---|---|---|
-| Подходящий новый / вновь открытый кейс | Eligible helpers | Внутренние уведомления + push |
-| Назначен помощник | Автор | Внутреннее + push |
-| Новое сообщение | Другой текущий участник | Внутреннее + push без текста сообщения |
-| Изменение места/существенного статуса | Автор/ответственный | Внутреннее + push |
-| Ответственный отказался | Автор + оператор; затем новый подбор | Внутреннее + push |
-| Нет кандидатов / нет отклика | Оператор, информационно автор | Внутреннее; операторский канал |
-| Решение по проверке | Помощник | Внутреннее + push/email |
-| Решение по жалобе | Инициатор жалобы | Внутреннее |
+| Eligible new or reopened case | Eligible responders | In-app notifications + push |
+| Responder assigned | Reporter | In-app + push |
+| New message | Other current participant | In-app + push without message text |
+| Change to location or significant status | Reporter / assignee | In-app + push |
+| Assignee releases assignment | Reporter + operator, followed by new matching | In-app + push |
+| No candidates or no response | Operator, with informational notice to reporter | In-app and operator channel |
+| Verification decision | Responder | In-app + push/email |
+| Complaint decision | Person who filed the complaint | In-app |
 
-Push — вспомогательный канал. Backend сохраняет внутреннее уведомление независимо от успеха push. FCM не подтверждает человеческое прочтение; задержки и TTL — часть модели доставки [S4, S6]. Не писать автору «все волонтёры уведомлены» только по ответу провайдера.
+Push is a supplementary channel. The backend persists the in-app notification regardless of push success. FCM does not confirm that a person read the message. Delays and TTL are part of the delivery model [S4, S6]. A provider response alone is insufficient to tell the reporter that “all volunteers have been notified.”
 
-### 6.3. Доставка и надёжность
+### 6.3. Delivery and reliability
 
-- Изменение кейса, его событие и outbox-запись сохранять одной DB-транзакцией.
-- Worker забирает задачи короткой транзакцией с `FOR UPDATE SKIP LOCKED`; затем делает внешние вызовы вне DB-lock. Хранить lease и срок его действия, возвращать просроченные leases в очередь [S7].
-- At-least-once обработка, не обещать exactly-once во внешней сети. Уникальный ключ уведомления: `(event_id, recipient_id, channel)`; на устройстве dedup по `notification_id`.
-- Перед отправкой нового SOS повторно проверить, что кейс ещё открыт, не заблокирован и кандидат остаётся eligible. Устаревшие dispatch-задачи завершать как `superseded`.
-- Retry с exponential backoff/jitter, ограничением попыток, next_attempt_at; после исчерпания — dead-letter, операторское уведомление и ручной requeue.
-- Push для новой заявки: начальный TTL 15 минут [D]. Нажатие всегда заново получает карточку с сервера. Для сообщения/назначения выбрать отдельный TTL; не использовать один collapse key на все события.
-- Невалидные device tokens деактивировать; refresh token устройства обновлять. На logout отвязывать токен от аккаунта.
-- Payload: `notification_id`, `case_id`, тип события, безопасный короткий текст. Без фотографий, точной геолокации, телефона, текста чата и медицинских подробностей.
+- Save the case change, its event, and its outbox record in one database transaction.
+- The worker claims jobs in a short transaction using `FOR UPDATE SKIP LOCKED` and then makes external calls outside the database lock. Store the lease and its expiration and return expired leases to the queue [S7].
+- Use at-least-once processing. The external network has no exactly-once guarantee. Use `(event_id, recipient_id, channel)` as the unique notification key and deduplicate on the device by `notification_id`.
+- Before dispatching a new SOS, recheck that the case is still open and unblocked and the candidate remains eligible. Mark stale dispatch jobs as `superseded`.
+- Retry with exponential backoff, jitter, an attempt limit, and next_attempt_at. When retries are exhausted, dead-letter the job, notify the operator, and allow manual requeue.
+- The initial push TTL for a new case is 15 minutes [D]. Tapping the notification always fetches case details from the server. Choose a separate TTL for messages and assignments. Do not reuse one collapse key for all events.
+- Deactivate invalid device tokens and update a device's push registration token when the provider refreshes it. Unbind the token from the account on logout.
+- Include `notification_id`, `case_id`, event type, and safe short text in the payload. Exclude photos, exact location, phone number, chat text, and medical details.
 
 <a id="s07"></a>
 
-## 7. Карты, координаты и геокодирование
+## 7. Maps, coordinates, and geocoding
 
-### 7.1. Разделение ответственности
+### 7.1. Separation of responsibilities
 
-`MapLibre Compose` — рендер и взаимодействие; `MapTiler` — стили, тайлы, геокодирование; `Go/PostGIS` — заявки, права, зоны и подбор. Роутинг с построением маршрута внутри приложения отсутствует.
+`MapLibre Compose` handles rendering and interaction. `MapTiler` provides styles, tiles, and geocoding. `Go/PostGIS` handles cases, permissions, areas, and matching. The app has no built-in route calculation.
 
-Собственные SOS-маркеры и их данные не загружать в MapTiler как публичный dataset. Точное положение кейса не передавать в стороннюю аналитику.
+Do not upload SOS markers or their data to MapTiler as a public dataset. Keep exact case locations out of third-party analytics.
 
-### 7.2. Карта и список
+### 7.2. Map and list
 
-Обязательны: центрирование на позиции по запросу пользователя; ручной пин; viewport search; clustering; выбор маркера с bottom sheet; список тех же результатов; фильтры типа животного/статуса/ситуации; индикатор свежести.
+Required features include centering on the user's location on request, a manual pin, viewport search, clustering, marker selection with a bottom sheet, a list of the same results, filters by animal type, status, and situation, and a freshness indicator.
 
-Список работает при отказе картографического сервиса. Он не обязан содержать полный офлайн-регион: показывать явно помеченный кеш последних доступных данных. Кеш не означает, что кейс всё ещё свободен.
+The list works when the map service fails. A complete offline region is optional. Show the latest available cached data with a clear label. A cached case may already have been assigned.
 
-Для viewport публичного API ограничить площадь и количество результатов. В MVP максимум 500 публичных точек/кластеров за ответ [D]; при превышении возвращать `zoom_in_required`, а не молча терять кейсы. Клиентские кластеры допустимы для ограниченного пилота; большие области требуют серверной агрегации. Сортировки и bbox для публичных данных — только по безопасной проекции (§3.3).
+Limit the area and number of results for public API viewport queries. The MVP allows at most 500 public points or clusters per response [D]. When the limit is exceeded, return `zoom_in_required` so cases are never silently dropped. Client-side clustering is acceptable for a limited pilot. Larger areas require server-side aggregation. Sort and filter public data by bounding box using only the safe projection (§3.3).
 
-### 7.3. Геоданные
+### 7.3. Geospatial data
 
-Хранить точку как `geography(Point,4326)` с GiST-индексом. Использовать `ST_DWithin` для радиуса в метрах [S8]. В JSON поля именованные `lat`/`lon`; при создании PostGIS geometry порядок `lon, lat`. Обязательны тесты, исключающие перестановку координат.
+Store the point as `geography(Point,4326)` with a GiST index. Use `ST_DWithin` for radius queries in meters [S8]. JSON uses named `lat`/`lon` fields. PostGIS geometry creation uses `lon, lat` order. Tests must catch swapped coordinates.
 
-Хранить `location_source` (`gps/manual/address`), `accuracy_m` при наличии, `observed_at`, `location_updated_at`. Не выдавать приблизительную дистанцию за точный ETA. Публичный адрес — район/населённый пункт, не результат reverse geocoding точной двери.
+Store `location_source` (`gps/manual/address`), `accuracy_m` when available, `observed_at`, and `location_updated_at`. Do not present approximate distance as an exact ETA. Use a district or locality as the public address. Keep any reverse-geocoded street address private.
 
-### 7.4. Геокодирование и стоимость
+### 7.4. Geocoding and costs
 
-Forward/reverse geocoding вызывать через backend-адаптер для лимитов и контроля данных. Ограничить частоту autocomplete; минимум 3 символа, debounce 400 мс [D]. Reverse geocoding — после подтверждения пина, а не на каждом кадре движения карты. При сбое оставить координаты и ручной ориентир.
+Call forward and reverse geocoding through a backend adapter to control data and enforce limits. Rate-limit autocomplete, require at least 3 characters, and debounce by 400 ms [D]. Run reverse geocoding after pin confirmation only. If it fails, retain the coordinates and manual landmark.
 
-Тайлы загружаются приложением непосредственно у поставщика; ключ карты в мобильном бинарнике нельзя считать секретом. Раздельные ключи dev/staging/prod, доступные provider-side ограничения, мониторинг использования и ротация. Серверные management credentials MapTiler в приложение не помещать.
+The app loads tiles directly from the provider. Treat the map key in the mobile binary as public. Use separate dev/staging/prod keys, available provider-side restrictions, usage monitoring, and rotation. Keep server-side MapTiler management credentials out of the app.
 
-Attribution MapTiler/OSM показывать согласно используемому тарифу и лицензиям, не перекрывать bottom sheet. Не копировать watermark Google с AI-референса. Не делать bulk download/offline region packs в MVP. Условия кеширования и геокодирования проверить в договоре поставщика.
+Display MapTiler/OSM attribution according to the plan and licenses, and keep it visible when the bottom sheet is open. Do not copy the Google watermark from the AI reference. Bulk downloads and offline region packs are outside MVP. Check the provider agreement for caching and geocoding terms.
 
-На 06.11.2026 страница MapTiler указывает Flex от $30/месяц; это ориентир, не бюджетный SLA и не зашитая цена. Для стороннего SDK квоты запросов не равны открытиям карты [S2]. Настроить уведомления владельцу при 50/80/100% согласованного бюджета и возможность выключить дорогие вспомогательные запросы без блокировки SOS.
+As of November 6, 2026, the MapTiler page lists Flex from $30/month. Use it only as a reference. Avoid budget guarantees and hardcoded pricing. For a third-party SDK, request quotas and map opens are distinct [S2]. Configure owner alerts at 50/80/100% of the agreed budget and allow costly auxiliary requests to be disabled while SOS stays available.
 
 <a id="s08"></a>
 
-## 8. Фотографии и модерация
+## 8. Photos and moderation
 
-### 8.1. Медиа-политика [D]
+### 8.1. Media policy [D]
 
-В MVP только фотографии, максимум 3 на заявку. Публичные карточки всегда без фотографий. Нет публичной галереи и кнопки «поделиться тяжёлым фото».
+MVP supports photos only, at most 3 per case. Public case details never contain photos. There is no public gallery or action to share graphic photos.
 
-Уровни: `unknown`, `non_graphic`, `sensitive`, `extreme`, `prohibited`. Отдельно флаг `suspected_cruelty`. `unknown` не трактуется как безопасный. По умолчанию любое новое фото скрыто заглушкой даже от eligible помощника, пока тот не открыл его явно.
+Levels are `unknown`, `non_graphic`, `sensitive`, `extreme`, and `prohibited`. The `suspected_cruelty` flag is separate. Treat `unknown` as potentially unsafe. By default, a placeholder covers every new photo even for an eligible responder until they explicitly open it.
 
-Самооценка автора — подсказка, не разрешение на публикацию. Необходимость фотографии для помощи не означает, что любой экстремальный контент допустим по правилам магазинов. Перед запуском подтвердить правила UGC, границы допустимости и рабочую модерацию [S9, S10].
+Use the reporter's assessment only as a signal. That assessment alone cannot authorize publication. Even when a photo is needed to assist, extreme content remains subject to store rules. Before launch, verify UGC rules, content boundaries, and that moderation works [S9, S10].
 
-`extreme/unknown with strong risk/suspected_cruelty` можно дополнительно направлять в очередь ограниченного просмотра. Создание core заявки и сигнал оператору не ждут ручного просмотра фото. Недоступное фото не блокирует принятие текстовой заявки.
+`extreme/unknown with strong risk/suspected_cruelty` may additionally enter a restricted review queue. Creating the core case and alerting the operator proceed independently of manual photo review. An unavailable photo must not prevent a responder from accepting the case based on its text.
 
-### 8.2. Технические ограничения
+### 8.2. Technical limits
 
-Исходный upload не более 10 MiB/файл и 30 MiB/кейс [D]. После платформенной конвертации принимать JPEG/PNG; HEIC обрабатывать на iOS до upload. Проверять magic bytes, реальный декодируемый формат, максимум 40 мегапикселей и время/память декодирования. SVG/GIF/video/HTML не принимать.
+Limit source uploads to 10 MiB/file and 30 MiB/case [D]. Accept JPEG/PNG after platform conversion. Convert HEIC on iOS before upload. Validate magic bytes and actual decodable format, enforce a maximum of 40 megapixels, and bound decode time and memory. Reject SVG/GIF/video/HTML.
 
-Рабочая производная: до 2048 px по длинной стороне, целевой размер до 2 MiB, без EXIF/GPS/метаданных; нормализовать ориентацию до удаления EXIF. Превью — отдельная маленькая производная. Для запрещённого/экстремального содержимого использовать непрозрачный placeholder, а не надежду, что слабый blur скроет всё.
+The processed derivative is up to 2048 px on the longest side with a target size of at most 2 MiB. Strip EXIF, GPS, and other metadata after normalizing orientation. Create a separate small preview derivative. Use an opaque placeholder for prohibited or extreme content, since weak blur can leave details visible.
 
-Медиа-декодер запускать в worker с ограничениями CPU/RAM/времени и обновляемой библиотекой. В качестве [D] подхода использовать image processing adapter на базе libvips; конкретный пакет и формат сборки подтвердить в spike. Нельзя доверять расширению файла или клиентскому флагу `safe=true`.
+Run the media decoder in the worker with CPU, RAM, and time limits and an updatable library. The default [D] approach is a libvips-based image processing adapter. Confirm the specific package and build format in a spike. Validate content independently of the file extension or client `safe=true` flag.
 
 ### 8.3. Upload pipeline
 
 ```text
 POST upload session (auth + ownership + quota)
- → короткий presigned PUT в private quarantine
- → клиент загружает файл
- → POST complete (идемпотентно)
- → worker читает конкретные байты, проверяет и нормализует
- → создаёт новый immutable final object под серверным ключом
- → удаляет исходник по TTL
+ → short-lived presigned PUT to private quarantine
+ → the client uploads the file
+ → POST complete (idempotent)
+ → the worker reads the exact bytes, validates and normalizes them
+ → creates a new immutable final object under a server-generated key
+ → deletes the source on TTL expiry
  → media=ready/restricted/rejected
 ```
 
-Presigned PUT — разрешение на загрузку, а не доказательство содержимого [S11]. Повторная запись по ещё действующей ссылке не должна изменять уже проверенный final object. После обработки никогда не выдавать карантинный ключ как «готовое фото». Новый object key генерирует сервер; не использовать пользовательское имя файла. Перед финализацией worker повторно проверяет, что медиа, кейс и аккаунт не удалены/заблокированы. Поздно завершившаяся обработка не должна воскресить удалённый объект.
+A presigned PUT authorizes upload only. Verify the actual content separately [S11]. Reusing a still-valid link to overwrite the upload MUST NOT modify the already validated final object. Never return a quarantine key as a ready photo after processing. The server generates a new object key and excludes the user-supplied filename. Before finalizing, the worker rechecks that the media, case, and account have not been deleted or blocked. Processing that finishes late MUST NOT resurrect a deleted object.
 
-`upload_session` связан с автором и кейсом; complete не может прикрепить чужой объект. Лимиты проверять и до URL, и после фактического upload. Незавершённые загрузки удалять автоматически. Безопасная заявка доступна независимо от `processing` фото.
+An `upload_session` belongs to a reporter and case. The complete operation cannot attach another user's object. Check limits before issuing the URL and after the actual upload. Remove incomplete uploads automatically. A safe case remains available while its photo is `processing`.
 
-### 8.4. Выдача и отзыв доступа
+### 8.4. Granting and revoking access
 
-Для разрешённых обычных/sensitive производных допустим presigned GET не более 60 секунд после серверной проверки прав [D]. Ссылки не логировать и не сохранять в БД как постоянный URL. Клиент не кеширует оригиналы на диск; очищает sensitive cache при logout и отзыве прав. Закрытые ответы — `Cache-Control: private, no-store`.
+Allowed ordinary or sensitive derivatives may use a presigned GET valid for at most 60 seconds after server-side authorization [D]. Do not log these links or store them in the database as permanent URLs. The client does not cache originals to disk and clears the sensitive cache at logout and on access revocation. Private responses use `Cache-Control: private, no-store`.
 
-Выданная ссылка остаётся действительной до истечения TTL; нельзя обещать мгновенный отзыв уже выданных байтов. Для `extreme` и служебного просмотра использовать авторизованный backend-stream с проверкой на каждый запрос, не публичный CDN. Удаление/скрытие блокирует новые выдачи. Полученный пользователем скриншот невозможно гарантированно запретить.
+An issued link remains valid until TTL expiry, and already delivered bytes cannot be revoked immediately. Serve `extreme` media and staff views through an authorized backend stream with access checks on every request. Keep them off public CDNs. Deletion or hiding stops new access grants. The app cannot guarantee that users are unable to take screenshots.
 
-Без публичного bucket/domain. EU jurisdiction R2 следует выбирать явно, если она нужна по политике хранения; location hint не является гарантией размещения [S12].
+Use private buckets and domains only. Select the R2 EU jurisdiction explicitly if required by the storage policy. A location hint does not guarantee placement [S12].
 
-### 8.5. Жалобы и блокировки
+### 8.5. Complaints and blocking
 
-Жалоба доступна на заявку, фото, сообщение и пользователя. Категории: шок-контент/не относится к помощи, насилие/угроза, раскрытие персональных данных, спам/мошенничество, неверная информация, другое. Одна жалоба сама по себе не доказывает нарушение и не закрывает SOS автоматически.
+Users can report a case, photo, message, or user. Complaint categories include shock content or content unrelated to assistance, violence or threats, disclosure of personal data, spam or fraud, incorrect information, and other. One complaint alone neither establishes a violation nor automatically closes an SOS.
 
-Модератор может скрыть конкретное медиа, ограничить кейс, удалить нарушение, предупредить/заблокировать аккаунт и передать координацию. Решение содержит основание, исполнителя и timestamp. Предусмотреть обращение по ошибочному решению.
+A moderator can hide individual media, restrict a case, remove a violation, warn or block an account, and transfer coordination. Record the grounds, actor, and timestamp for the decision. Provide a way to contest a mistaken decision.
 
-Блокировка пользователем прекращает прямую коммуникацию и новые назначения между парой. Если пара связана активным назначением, блокировка атомарно снимает назначение, возвращает кейс в `open` и уведомляет оператора; альтернативную помощь не прекращать. Служебная история для оператора сохраняется с ограниченным доступом, но сообщения заблокированного участника больше не доставляются как новые личные обращения.
+A user block ends direct communication and prevents new assignments between the pair. If they share an active assignment, the block atomically releases the assignment, returns the case to `open`, and notifies the operator. Keep alternative assistance available. Keep a restricted staff history for the operator and stop delivering messages from the blocked participant as new direct messages.
 
-Не обещать юридическую сохранность доказательств жестокости. Продукт хранит операционные материалы с ограниченным сроком; длительное сохранение/передача властям — отдельная законная процедура, не автоматическая публичная функция.
+Avoid promises about the legal preservation of evidence of cruelty. The product stores operational material for a limited period. Long-term preservation or transfer to authorities requires a separate lawful procedure outside the automatic public flow.
 
 <a id="s09"></a>
 
-## 9. Авторизация, безопасность и удаление данных
+## 9. Authentication, security, and data deletion
 
-### 9.1. Email-вход [D]
+### 9.1. Email sign-in [D]
 
-Одноразовый 6-значный код, срок 10 минут; максимум 5 попыток на challenge; повторная отправка не чаще 60 секунд. Начальные лимиты: 5 отправок/час на адрес и дополнительные IP/device лимиты, настраиваемые в конфигурации. Новый код инвалидирует предыдущий; не писать код в production-логи. Хранить HMAC кода с серверным секретом, а не простой легко перебираемый хеш.
+Use a 6-digit one-time code valid for 10 minutes, with at most 5 attempts per challenge and at least 60 seconds between sends. Initial limits are 5 sends/hour per address plus configurable IP/device limits. A new code invalidates the previous one. Keep codes out of production logs. Store an HMAC of the code using a server secret. A plain hash would be easy to brute-force.
 
-Запрос кода отвечает нейтрально, без подтверждения существования аккаунта. Успешная проверка создаёт/восстанавливает аккаунт и фиксирует принятие Terms и версию показанной Privacy Policy. Отдельное согласие запрашивается только для действий, которым оно действительно требуется, например передачи телефона; ознакомление с Privacy не подменяет правовое основание обработки. Dev-почта работает через Mailpit; «универсального production-кода» не существует.
+The code request returns a neutral response without confirming whether an account exists. Successful verification creates or restores the account, records acceptance of the Terms, and records the version of the Privacy Policy displayed. Ask for separate consent only for actions that require it, such as sharing a phone number. Acknowledging the Privacy Policy does not establish a lawful basis for processing. Development email uses Mailpit. There is no universal production code.
 
-Предлагаемая модель сессий: случайные opaque access tokens (15 минут) и rotating refresh tokens (30 дней), не менее 256 бит энтропии; в БД только хеши. Права получать из актуальной БД, а не доверять мобильному клиенту. Refresh rotation с защитой от повторного использования; клиент выполняет refresh single-flight. Повтор запроса refresh после сетевого timeout обрабатывается по отдельному идемпотентному ключу/короткому replay window, чтобы обычный retry не ошибочно считался атакой. Этот контракт покрыть тестами.
+The proposed session model uses random opaque access tokens (15 minutes) and rotating refresh tokens (30 days), with at least 256 bits of entropy. Store only hashes in the database. Resolve permissions from the current database state and treat the mobile client as untrusted. Protect refresh rotation against token reuse, and use single-flight refresh on the client. Handle a refresh retry after a network timeout with a separate idempotency key or short replay window so ordinary retries are not misclassified as attacks. Test this contract.
 
-На мобильном токены — Keychain/защищённое хранилище на базе Android Keystore; не Room, не plaintext preferences. Logout отзывает текущую сессию и device token binding; «выйти везде» отзывает все сессии. Блокировка аккаунта немедленно запрещает защищённые действия независимо от TTL access token.
+On mobile, store tokens in Keychain or secure storage backed by Android Keystore. Keep them out of Room and plaintext preferences. Logout revokes the current session and device token binding. “Log out everywhere” revokes all sessions. An account block immediately denies protected actions regardless of the access token TTL.
 
-Админка: тот же origin для SPA/API, HttpOnly + Secure + SameSite cookies, CSRF защита изменяющих запросов, без токенов в localStorage. Служебный вход требует дополнительного фактора (TOTP либо согласованного OIDC/MFA), ручного назначения роли и повторной проверки перед критическими действиями. Регистрироваться администратором через публичный API нельзя. Первого admin создавать отдельной серверной CLI-командой с email, предоставленным владельцем; bootstrap требует аудита и не оставляет постоянного обхода MFA.
+The admin SPA and API use the same origin, HttpOnly + Secure + SameSite cookies, and CSRF protection for state-changing requests. Keep tokens out of localStorage. Staff sign-in requires an additional factor (TOTP or approved OIDC/MFA), manual role assignment, and reauthentication before critical actions. The public API cannot register admins. Bootstrap the first admin with a separate server CLI command and an owner-provided email. Audit the bootstrap and ensure it leaves no lasting MFA bypass.
 
-### 9.2. Защита приложения и API
+### 9.2. App and API protection
 
-| Область | Обязательное поведение |
+| Area | Required behavior |
 |---|---|
-| Объектный доступ | Проверка права на каждый case/media/message/user resource; ID не является секретом |
-| Серверная валидация | Размеры, enum, координаты, наблюдение, права и версии валидируются независимо от клиента |
-| Спам | Rate limits на OTP, публикацию, сообщения, upload и media access; регулируемый bypass только оператором |
-| Публикация | Начальный лимит 5 новых кейсов/час на обычного пользователя; запрос на помощь не скрывать за оплатой |
-| SQL | Параметризованные sqlc-запросы; никакой конкатенации пользовательских фильтров |
-| Тексты | Plain text; безопасное отображение без HTML/JavaScript; ссылки не открываются автоматически |
-| Секреты | env/secret files вне Git; redaction логов; отдельные ключи окружений |
-| Транспорт | HTTPS; стандартная проверка TLS; не отключать certificate validation для production |
-| Платформа | Только необходимые permissions, без contacts/address book/background location |
-| Логи | Не писать email, телефон, текст чата, точную точку, EXIF, OTP, токены и signed URLs |
-| Админские действия | Actor, scope, reason, timestamp и объект в audit log; доступ к raw content отдельно аудируется |
+| Object access | Check permissions on every case, media, message, and user resource. IDs are not secrets. |
+| Server validation | Validate sizes, enum values, coordinates, observations, permissions, and versions independently of the client. |
+| Spam | Rate-limit OTP, publishing, messages, uploads, and media access. Only the operator may grant a controlled bypass. |
+| Publishing | Initial limit of 5 new cases/hour per ordinary user. Keep requests for help free. |
+| SQL | Use parameterized sqlc queries. Never concatenate user filters. |
+| Text | Render plain text safely without HTML/JavaScript. Links do not open automatically. |
+| Secrets | Keep env/secret files out of Git, redact logs, and use separate keys per environment. |
+| Transport | Use HTTPS and standard TLS checks. Keep certificate validation enabled in production. |
+| Platform | Request only necessary permissions. No contacts, address book, or background location access. |
+| Logs | Exclude email, phone, chat text, exact points, EXIF, OTP, tokens, and signed URLs. |
+| Admin actions | Record actor, scope, reason, timestamp, and object in the audit log. Audit raw content access separately. |
 
-### 9.3. Удаление аккаунта
+### 9.3. Account deletion
 
-В приложении: Профиль → Аккаунт → Удалить → понятное описание последствий → свежая аутентификация → подтверждение. Отдельная веб-страница позволяет запросить удаление без установленного приложения. Это требования магазинов для приложений с созданием аккаунтов [S13, S14].
+In the app, use Profile → Account → Delete → clear explanation of consequences → fresh authentication → confirmation. A separate web page allows a deletion request without the installed app. Stores require these paths for apps with account creation [S13, S14].
 
-Удаление не должно блокироваться наличием активного кейса или отказом написать в поддержку. Сразу отозвать сессии, отключить новые уведомления, снять активное назначение и сообщить оператору. Данные собственного открытого кейса направить на разбор: удалить персональные поля; сохранить только оправданную минимальную операционную запись согласно утверждённой политике. Не оставлять имя/контакты в event JSON и логах.
+Allow deletion even if the user has an active case or declines to contact support. Immediately revoke sessions, disable new notifications, release the active assignment, and notify the operator. Send any open case filed by the account for review. Remove personal fields and retain only the justified minimum operational record under the approved policy. Remove names and contact details from event JSON and logs.
 
-Покупки и подписки не отменяются автоматически вместе с аккаунтом. Если подписка появится, до удаления показать управление подпиской и пояснение; не удерживать аккаунт силой. Финансовые записи с обязательным сроком хранения отделять от публичного профиля и описывать в политике.
+Purchases and subscriptions are not automatically cancelled with the account. If subscriptions are introduced, show subscription management and explain the consequence before deletion, while allowing deletion to proceed. Separate financial records with mandatory retention from the public profile and describe them in the policy.
 
-### 9.4. Предлагаемые сроки хранения [D]/[G]
+### 9.4. Proposed retention periods [D]/[G]
 
-| Данные | Default для реализации | Условие |
+| Data | Implementation default | Condition |
 |---|---|---|
-| Незавершённый карантинный upload | 24 часа | Автоматическая очистка |
-| Raw источник после успешной нормализации | Не более 24 часов | Не выдавать как evidence archive |
-| Фото, сообщения, точная локация закрытого кейса | 90 дней после закрытия | Затем удаление/обезличивание; пересмотреть до релиза |
-| Локальный черновик | 30 дней неактивности | Предупредить, предоставить ручное удаление |
-| Application logs | 14 дней | Без содержимого кейсов и PII |
-| Audit/security | 180 дней | Минимальные метаданные; legal review |
-| Резервные копии | 35 дней | Зашифрованы; при восстановлении повторно применить журнал удалений |
-| Запрос удаления аккаунта | Немедленная деактивация; основная очистка до 30 дней | Фактические сроки и исключения раскрыты пользователю |
-| Обязательные платёжные записи | По утверждённой правовой/налоговой политике | Не выдумывать срок агентом |
+| Incomplete quarantine upload | 24 hours | Automatic cleanup |
+| Raw source after successful normalization | At most 24 hours | Do not offer it as an evidence archive |
+| Photos, messages, and exact location of a closed case | 90 days after closure | Then delete or anonymize. Review before release. |
+| Local draft | 30 days of inactivity | Warn the user and allow manual deletion |
+| Application logs | 14 days | Exclude case content and PII |
+| Audit/security | 180 days | Minimal metadata and legal review |
+| Backups | 35 days | Encrypt and reapply the deletion log during restoration |
+| Account deletion request | Immediate deactivation, with main cleanup within 30 days | Disclose actual timing and exceptions to the user |
+| Mandatory payment records | Per approved legal and tax policy | The agent must use the approved period |
 
-Эти сроки — проектные defaults, не утверждение о юридически достаточном сроке. До запуска утвердить оператора данных, основания обработки, обработчиков, трансграничную передачу, возрастные ограничения и исключения для законного сохранения. Нельзя хранить всё бессрочно «на всякий случай».
+These retention periods are design defaults and require legal review for sufficiency. Before launch, approve the data controller, lawful bases for processing, processors, cross-border transfers, age restrictions, and exceptions for lawful preservation. Do not retain all data indefinitely as a precaution.
 
 <a id="s10"></a>
 
-## 10. Поддержка платформы и покупки
+## 10. Platform support and purchases
 
-### 10.1. Предложение [C]
+### 10.1. Offer [C]
 
-Экран «Поддержать Animal SOS» находится в профиле. Текст:
+The “Support Animal SOS” screen is in the profile. Display the following copy.
 
-> Animal SOS бесплатен для людей, которые сообщают о животных в беде, и для помощников. Ваша добровольная поддержка помогает обеспечивать работу сервиса, разрабатывать новые функции, исправлять ошибки и совершенствовать инструменты координации. Это не целевой сбор на конкретное животное, заявку, приют, волонтёра или организацию. Поддержка не влияет на приоритет помощи.
+> Animal SOS is free for people who report animals in distress and for responders. Your voluntary support helps us operate the service, build features, fix bugs, and improve coordination tools. Payments support the platform as a whole and are never earmarked for an individual animal, case, shelter, volunteer, or organization. Support does not affect assistance priority.
 
-Можно финансировать разработку и эксплуатацию, а не только инфраструктуру. Не утверждать, что платёж является благотворительным пожертвованием с налоговыми льготами.
+Support can fund development and operations, including infrastructure. Do not describe the payment as a tax-deductible charitable donation.
 
-### 10.2. Разовая поддержка
+### 10.2. One-time platform support
 
-Предлагаемые tiers: 1.99 / 4.99 / 9.99 / 19.99 в выбранной базовой валюте [D]. Финальные цены, валюта и форматирование приходят из StoreKit/Play Billing, а не вычисляются из hardcoded EUR. Число tiers на старте 3–4; произвольное число в поле суммы не добавлять, если магазин не поддерживает соответствующий product contract.
+Proposed tiers are 1.99 / 4.99 / 9.99 / 19.99 in the chosen base currency [D]. Use StoreKit/Play Billing for final prices, currency, and formatting. Avoid hardcoded EUR. Start with 3–4 tiers. Allow custom amounts only if the store supports the corresponding product contract.
 
-Повторяемая разовая покупка: consumable IAP / consumable one-time Play product. До релиза подтвердить конкретный способ представления добровольной поддержки в каждой целевой витрине. Apple допускает механики tipping через IAP, но это не универсальная гарантия review всего предложения [S9]. В MVP не включать внешние Stripe/PayPal checkout или ссылки-обходы.
+Use a consumable IAP or consumable one-time Play product for a repeatable one-time purchase. Before release, verify the specific way voluntary support is presented in each target storefront. Apple allows tipping through IAP, while the full offer remains subject to review [S9]. Exclude external Stripe/PayPal checkouts and links that bypass store billing from MVP.
 
-Обязательные состояния: loading catalog, available, unavailable, purchase in progress, pending, success, cancelled, failed. Pending/cancelled — не успешная оплата. После успеха — благодарность без изменения rescue-прав.
+Required states are loading catalog, available, unavailable, purchase in progress, pending, success, cancelled, and failed. Keep pending and cancelled purchases out of the success state. After success, thank the user and keep rescue permissions independent of payment.
 
-### 10.3. Валидация и завершение
+### 10.3. Validation and completion
 
-RevenueCat не обязателен. Отсутствие платных прав позволяет упростить систему, но не пропустить жизненный цикл транзакции.
+RevenueCat is optional. With no paid permissions to manage, the system can be simpler while still handling the complete transaction lifecycle.
 
-**iOS:** StoreKit 2, обработка результата проверки подписи транзакции, обработка незавершённых транзакций при старте, `finish()` после корректной обработки. Непроверенную транзакцию не считать подтверждённой [S15].
+**iOS:** Use StoreKit 2, handle the transaction signature verification result, process unfinished transactions on startup, and call `finish()` after successful handling. Count only verified transactions as confirmed [S15].
 
-**Android:** обрабатывать `PURCHASED` отдельно от `PENDING`; для повторяемого consumable выполнить consumption, которое также выполняет acknowledgement. Не подтверждать pending purchase. Восстанавливать обработку после перезапуска [S16].
+**Android:** Handle `PURCHASED` separately from `PENDING`. Consume repeatable consumables, which also acknowledges the purchase. Pending purchases must remain unacknowledged. Resume processing after restart [S16].
 
-**[D] для production:** небольшая серверная проверка purchase token/подписанной транзакции и идемпотентный ledger — предпочтительный базовый вариант, без entitlement-сервиса и RevenueCat. Клиент передаёт идентификатор/доказательство, сервер не доверяет `amount`, `success=true` или скриншоту. Отключение серверной проверки допускается только отдельным ADR: тогда event считается `client_reported`, не подтверждённой выручкой, а финансовый учёт ведётся по отчётам сторов. Это отдельное решение, не запрет на клиент-only MVP.
+**[D] for production:** Prefer lightweight server verification of purchase tokens or signed transactions and an idempotent ledger. No entitlement service or RevenueCat is required. The client sends the identifier or proof, and the server treats `amount`, `success=true`, and screenshots as untrusted. Skipping server verification requires a separate ADR. In that case, record the event as `client_reported`, exclude it from confirmed revenue, and use store reports for financial accounting. A client-only MVP remains possible with that decision.
 
-Никогда не задерживать подтверждение покупки из-за необязательной аналитики или отправки email. Duplicate callbacks не создают второй ledger event. Повторяемая разовая поддержка не является восстанавливаемым постоянным платным правом; не обещать «восстановить все донаты» как подписку.
+Never delay transaction completion (StoreKit finish or Play consumption) for optional analytics or email. Deduplicate callbacks so they create a single ledger event. Repeatable one-time support confers no permanent restorable paid entitlement. Do not promise to restore all contributions as if they were a subscription.
 
-### 10.4. Ежемесячная поддержка [G]
+### 10.4. Monthly platform support [G]
 
-Технически оставить `SupportBilling` interface с возможностью subscription, но production-флаг выключен, пока не согласовано предложение. Apple/Google требуют постоянную/повторяющуюся ценность; одно переименование или декоративный бейдж сами по себе не подтверждают соответствие [S9, S17].
+Keep the `SupportBilling` interface extensible to subscriptions, with the production flag off until the offer is approved. Apple and Google require ongoing or recurring value. A new label or decorative badge alone does not establish compliance [S9, S17].
 
-Если включается: явно показать период, локализованную цену, автопродление, управление/отмену; корректно различать active, cancelled-but-valid, grace/hold, expired, refunded/revoked; не позволять одновременно оформить несколько уровней той же поддержки в одном сторе; реализовать восстановление и серверные уведомления/сверку. Cross-store unified entitlement не нужен, пока нет реальных платных прав; предупреждать о возможной второй подписке при смене платформы на основании доступных данных.
+If enabled, clearly display the billing period, localized price, automatic renewal, and controls for managing or cancelling. Distinguish active, cancelled-but-valid, grace/hold, expired, and refunded/revoked states. Prevent simultaneous subscriptions to multiple tiers of the same support in one store. Implement restoration, server notifications, and reconciliation. A cross-store unified entitlement is unnecessary while there are no paid permissions. Based on available data, warn users who switch platforms about a possible second subscription.
 
-Платёжный модуль не имеет права обновлять `urgency`, `assignment`, доступ к заявкам и критерии dispatch. На это должен быть отдельный негативный тест.
+The billing module MUST NOT update `urgency`, `assignment`, access to cases, or dispatch criteria. Cover this prohibition with a dedicated negative test.
 
 <a id="s11"></a>
 
-## 11. Архитектура и структура репозитория
+## 11. Architecture and repository structure
 
-### 11.1. Компоненты
+### 11.1. Components
 
 ```text
 Android / iOS (Compose Multiplatform)       Admin SPA
@@ -567,7 +567,7 @@ Android / iOS (Compose Multiplatform)       Admin SPA
                           Go API / Gin
                               │
                     PostgreSQL + PostGIS
-                    данные + outbox + jobs
+                    data + outbox + jobs
                               │
                            Go worker
                      ┌────────┼───────────┐
@@ -576,18 +576,18 @@ Android / iOS (Compose Multiplatform)       Admin SPA
 Mobile → MapTiler tiles/styles
 API → MapTiler geocoding
 Mobile → StoreKit / Play Billing → platform checkout
-API/worker → store verification APIs (при выбранной server validation)
+API/worker → store verification APIs (if server validation is selected)
 ```
 
-### 11.2. Границы модулей
+### 11.2. Module boundaries
 
-`identity`, `cases`, `responders`, `geo`, `media`, `messaging`, `notifications`, `moderation`, `support`, `admin`. Каждый модуль содержит domain/use-cases, persistence и transport adapters. Из HTTP handler не отправлять push и не выполнять многошаговую бизнес-логику.
+`identity`, `cases`, `responders`, `geo`, `media`, `messaging`, `notifications`, `moderation`, `support`, `admin`. Each module contains domain logic and use cases, persistence, and transport adapters. Do not send push notifications or execute multistep business logic from an HTTP handler.
 
-Не делать event sourcing: текущие таблицы — источник состояния; история событий — объяснение изменений. Не делать универсальную enterprise-framework, generic repositories для каждой таблицы или свою очередь поверх нескольких брокеров. Допустимы простые интерфейсы на границах внешних систем.
+Do not use event sourcing: the current tables are the source of state; event history explains changes. Do not build a general-purpose enterprise framework, generic repositories for every table, or a custom queue on top of multiple brokers. Simple interfaces at external system boundaries are acceptable.
 
-Все операции одной бизнес-транзакции используют один `pgx.Tx`; outbox вставляется тем же transaction-bound sqlc набором. DI — явные конструкторы [D], без обязательного DI-framework.
+All operations in a business transaction use a single `pgx.Tx`; insert the outbox entry through the same transaction-bound sqlc query set. Use explicit constructors for DI [D]; no DI framework is required.
 
-### 11.3. Структура monorepo [D]
+### 11.3. Monorepo structure [D]
 
 ```text
 animal-sos/
@@ -629,29 +629,29 @@ animal-sos/
     scripts/{backup,restore,migrate}/
   assets/design/
     README.md
-  .github/workflows/           # CI-провайдер — default, не обязательная миграция существующего проекта
+  .github/workflows/           # default CI provider; no mandatory migration for an existing project
 ```
 
-Пути — целевая структура нового репозитория, а не утверждение, что такой репозиторий уже существует. Если агент получает существующий проект, сначала изучает его и адаптирует структуру, не уничтожая рабочие соглашения.
+These paths describe the target structure for a new repository; they do not imply that such a repository already exists. If an agent receives an existing project, it must study it first and adapt the structure without disrupting working conventions.
 
 <a id="s12"></a>
 
-## 12. Модель данных и ограничения
+## 12. Data model and constraints
 
-### 12.1. Соглашения
+### 12.1. Conventions
 
-UUID для внешних ID; `timestamptz` в UTC; API ISO 8601; UI локализует время и показывает давность. Деньги — целые minor units + currency, только если значение действительно получено из доверенного источника. Enum как `text + CHECK` или DB enum по одному принятому соглашению; новые значения вводить совместимыми миграциями.
+Use UUIDs for external IDs, `timestamptz` in UTC, and ISO 8601 in the API. The UI localizes timestamps and shows elapsed time. Represent monetary amounts as integers in minor units plus currency, only when the value actually comes from a trusted source. Use either `text + CHECK` or DB enums consistently; introduce new values through compatible migrations.
 
-Ни одного точного адреса или тела чата в универсальном `public_metadata`. Для приватных полей использовать явно выделенные колонки/таблицы. Поля аудита и событий классифицировать по privacy; «append-only» не отменяет последующего законного удаления персональных данных.
+Do not put any exact address or chat text in a general-purpose `public_metadata` field. Use dedicated columns or tables for private fields. Classify audit and event fields by privacy level; “append-only” does not override subsequent lawful deletion of personal data.
 
-### 12.2. Основные сущности
+### 12.2. Main entities
 
-| Таблица / группа | Ключевые поля и смысл |
+| Table / group | Key fields and purpose |
 |---|---|
 | `users` | id, normalized_email, display_name, locale, status, terms_version, accepted_at, deletion_requested_at |
-| `auth_challenges` | challenge_id, email_key, delivery_email с ограниченным TTL, code_hmac, expires_at, attempts, consumed_at, resend_after |
+| `auth_challenges` | challenge_id, email_key, delivery_email with a limited TTL, code_hmac, expires_at, attempts, consumed_at, resend_after |
 | `sessions` | user_id, access_hash, refresh_hash/family, expires_at, revoked_at, device_id |
-| `staff_roles` | user_id, role, region_id, assigned_by, revoked_at; MFA credentials отдельно |
+| `staff_roles` | user_id, role, region_id, assigned_by, revoked_at; keep MFA credentials separate |
 | `service_regions` | id, name, polygon, enabled, timezone, operator_hours, locale, policy_config |
 | `organizations` | id, name, verified_status, public_contact, checked_at |
 | `responder_profiles` | user_id, verification_status, availability, area_center, radius_m, capabilities, organization_id |
@@ -661,38 +661,38 @@ UUID для внешних ID; `timestamptz` в UTC; API ISO 8601; UI локал
 | `case_private_details` | case_id, description, reporter_is_nearby, optional contact, contact_share_consent |
 | `case_assignments` | id, case_id, responder_id, acting_organization_id, started_at, ended_at, end_reason |
 | `case_events` | id, case_id, sequence, type, actor_id, visibility_class, safe_payload, private_payload_ref, created_at |
-| `case_follows` | case_id, user_id, source; только безопасные обновления |
-| `case_observations` | case_id, author_id, structured facts, private_note, observed_at; дополнительные свидетели без расширения прав |
+| `case_follows` | case_id, user_id, source; safe updates only |
+| `case_observations` | case_id, author_id, structured facts, private_note, observed_at; additional witnesses without expanded permissions |
 | `upload_sessions` | user_id, case_id, object_key, expected_type, max_size, state, expires_at |
 | `case_media` | case_id, uploader_id, processing_state, sensitivity, moderation_state, raw_key, final_key, preview_key, byte_size, hash, created_at, expires_at |
-| `case_messages` | id, case_id, sender_id, client_message_id, plain_text, moderation_state, sent_at; вложения вне MVP |
+| `case_messages` | id, case_id, sender_id, client_message_id, plain_text, moderation_state, sent_at; attachments are outside the MVP |
 | `device_tokens` | user_id, device_id, platform, provider_token, locale, valid, updated_at |
 | `notifications` | event_id, recipient_id, type, safe_payload, created_at, read_at |
-| `notification_deliveries` | notification_id, channel, state, attempts, provider_ref, sent_at; не равно прочтению |
+| `notification_deliveries` | notification_id, channel, state, attempts, provider_ref, sent_at; delivery does not mean the notification was read |
 | `outbox_jobs` | kind, dedup_key, payload_ref, status, available_at, lease_until, attempts, last_error_code |
 | `reports` | reporter_id, target_type/id, reason, status, moderator_id, decision, timestamps |
 | `user_blocks` | blocker_id, blocked_id, created_at |
-| `audit_events` | actor_id, action, target, region_id, reason, request_id, created_at; без raw PII |
-| `support_transactions` | user_id nullable, store, product_id, transaction_ref, evidence_status, state, verified_at; финансовые поля только подтверждённые |
+| `audit_events` | actor_id, action, target, region_id, reason, request_id, created_at; no raw PII |
+| `support_transactions` | user_id nullable, store, product_id, transaction_ref, evidence_status, state, verified_at; verified financial fields only |
 | `regional_contacts` | region_id, category/capability, organization/name, phone/URL, hours, verified_at, expires_at |
 | `idempotency_records` | principal, scope, key, request_hash, outcome_ref, expires_at |
-| `deletion_jobs` | user_id, status, requested_at, completed_at, exception_codes; журнал повторного удаления после restore |
+| `deletion_jobs` | user_id, status, requested_at, completed_at, exception_codes; log used to reapply deletions after a restore |
 
-Это логическая модель. Можно объединить маленькие технические сущности, если ограничения сохраняются и ADR объясняет изменение. Нельзя удалять историю назначений или заменить роли одним клиентским boolean.
+This is a logical model. Small technical entities may be combined if the constraints are preserved and an ADR explains the change. Do not remove assignment history or replace roles with a single client-side boolean.
 
-### 12.3. Обязательные ограничения БД
+### 12.3. Required DB constraints
 
-- UNIQUE `(author_id, client_request_id)` для создания заявки, срок жизни равен записи кейса. Короткий TTL HTTP-idempotency не должен позволять старому мобильному черновику создать дубль.
-- UNIQUE активного назначения на `case_id` WHERE `ended_at IS NULL`.
-- UNIQUE `(case_id, sender_id, client_message_id)` для отправки сообщения.
-- UNIQUE `(event_id, recipient_id)` для внутренних уведомлений и `(notification_id, channel)` для доставки.
-- UNIQUE `outbox_jobs.dedup_key` и `(store, transaction_ref)` для покупки.
-- CHECK согласованности `status` с outcome/cancel_reason/closed_at; все изменения статуса проходят use-case. Межтабличные инварианты назначения проверяются транзакцией и интеграционными тестами.
-- FK для ссылок на существующие кейсы/пользователей/медиа; правила удаления явно определены, без произвольного каскада на платёжный ledger.
-- GiST индексы на private/public points и регионы; B-tree на `(status, updated_at, id)`, author_id, responder active assignment, due jobs, messages ordering.
-- Индекс/порядок пагинации сообщений `(case_id, sent_at, id)`; одинаковые timestamps не теряют сообщения.
+- UNIQUE `(author_id, client_request_id)` for case creation, with the same lifetime as the case record. A short HTTP idempotency TTL must not let an old mobile draft create a duplicate.
+- UNIQUE active assignment on `case_id` WHERE `ended_at IS NULL`.
+- UNIQUE `(case_id, sender_id, client_message_id)` for message sending.
+- UNIQUE `(event_id, recipient_id)` for in-app notifications and `(notification_id, channel)` for delivery.
+- UNIQUE `outbox_jobs.dedup_key` and `(store, transaction_ref)` for purchases.
+- CHECK that `status` is consistent with outcome/cancel_reason/closed_at; all status changes go through a use case. Cross-table assignment invariants are enforced by the transaction and verified by integration tests.
+- Use foreign keys for references to existing cases, users, and media. Define deletion rules explicitly; do not cascade deletions to the payment ledger arbitrarily.
+- GiST indexes on private/public points and regions; B-tree indexes on `(status, updated_at, id)`, author_id, active responder assignments, due jobs, and message ordering.
+- Message pagination index and order: `(case_id, sent_at, id)`. Equal timestamps must not cause messages to be skipped.
 
-Минимальный пример ограничения:
+Minimal constraint example:
 
 ```sql
 CREATE UNIQUE INDEX uq_one_active_case_assignment
@@ -700,37 +700,37 @@ ON case_assignments (case_id)
 WHERE ended_at IS NULL;
 ```
 
-### 12.4. Единый словарь и лимиты [D]
+### 12.4. Shared vocabulary and limits [D]
 
-Один источник enum/schema в OpenAPI; Kotlin, TypeScript и Go должны соответствовать ему. Не использовать перевод UI как машинное значение.
+OpenAPI is the single source for enums and schemas; Kotlin, TypeScript, and Go must match it. Do not use translated UI strings as machine values.
 
-| Поле | Значения / ограничение |
+| Field | Values / limits |
 |---|---|
 | `animal_type` | `dog`, `cat`, `bird`, `wild_mammal`, `reptile`, `other`, `unknown` |
 | `situation` | `injured`, `road_accident`, `ill`, `trapped`, `in_immediate_danger`, `suspected_cruelty`, `deceased`, `other`, `unknown` |
-| `observations` | Подмножество `not_moving`, `cannot_stand`, `near_traffic`, `trapped`, `visible_injury`, `unknown`; отсутствие наблюдений допустимо |
+| `observations` | A subset of `not_moving`, `cannot_stand`, `near_traffic`, `trapped`, `visible_injury`, `unknown`; no observations are also allowed |
 | `verification_status` | `not_applied`, `pending_review`, `approved`, `rejected`, `suspended` |
 | `availability` | `available`, `paused` |
-| `processing_state` медиа | `uploading`, `queued`, `processing`, `ready`, `failed`, `deleted` |
-| `moderation_state` медиа | `pending`, `allowed_restricted`, `blocked`; отсутствие решения не разрешает публичную публикацию |
+| Media `processing_state` | `uploading`, `queued`, `processing`, `ready`, `failed`, `deleted` |
+| Media `moderation_state` | `pending`, `allowed_restricted`, `blocked`; absence of a decision does not permit public publication |
 | `description` | 0–2000 Unicode code points, plain text |
 | `private_landmark` | 0–300 code points |
-| `case_message` | 1–2000 code points, без вложений |
-| `outcome_note` | 1–1000 code points для завершения |
-| `display_name` | 1–80 code points после trim, без управляющих символов |
-| `radius_m` помощника | 1000–50000 м в пределах разрешённого региона; приоритетнее региональные ограничения |
+| `case_message` | 1–2000 code points, no attachments |
+| `outcome_note` | 1–1000 code points for completion |
+| `display_name` | 1–80 code points after trimming, no control characters |
+| Responder `radius_m` | 1000–50000 m within the permitted region; regional limits take precedence |
 
-`other/unknown` в wildlife-рискованной ситуации направлять координатору/профильным специалистам, не всем людям автоматически. Дополнительные виды и компетенции вводить совместимым расширением. Неизвестное клиенту enum-значение отображать безопасным fallback; неизвестное серверу значение входного запроса отклонять. `unknown` и пустой массив не превращать в медицинский диагноз.
+Route `other/unknown` in a situation involving wildlife risk to a coordinator or relevant specialists; do not send it to everyone automatically. Add animal types and capabilities as compatible extensions. Clients must display a safe fallback for unknown enum values; servers must reject unknown enum values in requests. Do not treat `unknown` or an empty array as a medical diagnosis.
 
 <a id="s13"></a>
 
-## 13. Контракт API и конкурентные операции
+## 13. API contract and concurrent operations
 
-### 13.1. Соглашения
+### 13.1. Conventions
 
-Префикс `/api/v1`; JSON; OpenAPI является контрактом, а не сгенерированным постфактум списком routes. Описать request/response, auth, field visibility, лимиты, ошибки, примеры, idempotency и пагинацию. Не отдавать database structs напрямую.
+Use the `/api/v1` prefix and JSON. OpenAPI is the contract, not a list of routes generated after the fact. Document requests and responses, authentication, field visibility, limits, errors, examples, idempotency, and pagination. Do not expose database structs directly.
 
-Для чужих закрытых ресурсов допустим `404`, чтобы не раскрывать существование. Для известного кейса и конфликта состояния — `409`. Изменяющие кейс запросы используют `If-Match`/expected_version; пропущенная обязательная версия — `428`, устаревшая — `409 VERSION_CONFLICT` [D].
+For private resources the caller cannot access, `404` is acceptable to avoid disclosing their existence. Use `409` for a state conflict on a known case. Requests that change a case use `If-Match`/expected_version; a missing required version returns `428`, and a stale one returns `409 VERSION_CONFLICT` [D].
 
 ```json
 {
@@ -744,57 +744,57 @@ WHERE ended_at IS NULL;
 }
 ```
 
-Общие коды: `VALIDATION_FAILED`, `AUTH_REQUIRED`, `ACCESS_DENIED`, `OUTSIDE_SERVICE_AREA`, `CASE_ALREADY_ASSIGNED`, `VERSION_CONFLICT`, `TRANSITION_NOT_ALLOWED`, `RATE_LIMITED`, `MEDIA_NOT_READY`, `PROVIDER_UNAVAILABLE`. Сервер не отдаёт SQL/stack traces. Локализация по message_key, сообщение сервера не единственный UI-контракт.
+Common codes: `VALIDATION_FAILED`, `AUTH_REQUIRED`, `ACCESS_DENIED`, `OUTSIDE_SERVICE_AREA`, `CASE_ALREADY_ASSIGNED`, `VERSION_CONFLICT`, `TRANSITION_NOT_ALLOWED`, `RATE_LIMITED`, `MEDIA_NOT_READY`, `PROVIDER_UNAVAILABLE`. The server does not return SQL or stack traces. Localize by message_key; the server message is not the sole UI contract.
 
-Пагинация cursor-based; default 30, max 100 [D]. Cursor должен быть валидируемым/opaque, привязанным к фильтрам; чувствительные поля в него не вкладывать. Геопоиск имеет свои лимиты §7.
+Use cursor pagination, with a default of 30 and a maximum of 100 [D]. Cursors must be opaque and verifiable, bound to the filters, and free of sensitive fields. Geospatial search has its own limits in §7.
 
-### 13.2. Основные endpoints
+### 13.2. Main endpoints
 
-| Метод / путь | Назначение и ограничения |
+| Method / path | Purpose and constraints |
 |---|---|
-| `GET /config` | Публичные feature flags, включённые регионы, публичные лимиты; без секретов |
-| `GET /regions` | Территория и состояние обслуживания |
-| `GET /regional-contacts` | Проверенные контакты по региону/категории, часы и свежесть |
-| `POST /auth/email/challenge` | Начать email-вход; одинаковый внешний ответ для существующего/нового адреса |
-| `POST /auth/email/verify` | Проверить код и выдать сессию |
-| `POST /auth/refresh`, `/auth/logout` | Rotation / отзыв |
-| `GET /me`, `PATCH /me` | Профиль; нельзя назначить роли/verification |
-| `POST /me/deletion-request` | Удаление с повторной аутентификацией |
-| `POST /devices`, `DELETE /devices/{id}` | Привязка текущего устройства |
-| `GET /cases` | Публичная проекция, bbox/filter/cursor; приватные поля не зависят от «лишнего» query param |
-| `GET /me/cases` | Мои созданные и взятые; scope явно указан |
-| `POST /cases` | Создание с `client_request_id` и Idempotency-Key |
-| `GET /cases/{id}` | Карточка по правам; публичная/приватная проекция документирована |
-| `GET /cases/possible-duplicates` | Безопасные кандидаты, без приватного адреса |
-| `PATCH /cases/{id}` | Разрешённые авторские данные с expected version |
-| `POST /cases/{id}/claim` | Атомарное назначение, не принимает произвольный responder_id |
-| `POST /cases/{id}/release` | Снять текущее назначение с причиной |
-| `POST /cases/{id}/progress` | Разрешённое событие/переход |
-| `POST /cases/{id}/complete` | Результат и заметка обязательны |
-| `POST /cases/{id}/cancel` | Только допустимые роли и причины |
-| `POST /cases/{id}/reopen-request` | Обращение по результату; не автоматическое восстановление |
-| `GET /cases/{id}/events` | История с полевой фильтрацией |
-| `POST /cases/{id}/follow`, `DELETE .../follow` | Только безопасные обновления |
-| `POST /cases/{id}/observations` | Дополнение свидетеля без расширения прав |
-| `POST /cases/{id}/uploads` | Создать upload session, ownership/quota |
-| `POST /uploads/{id}/complete` | Зафиксировать загрузку, идемпотентно |
-| `POST /media/{id}/access` | Проверить права и выдать короткий доступ/stream descriptor |
-| `DELETE /media/{id}` | Отзыв/удаление по правам и политике |
-| `GET/POST /cases/{id}/messages` | Только участники; polling с after_cursor |
-| `POST /responders/application` | Заявка на проверку |
-| `GET/PATCH /me/responder-profile` | Зона и availability, но не self-verification |
-| `GET /responder/cases` | Подходящие и активные; pre-accept projection |
-| `GET /notifications`, `POST /notifications/{id}/read` | Внутренний inbox |
-| `POST /reports` | Жалоба на объект/пользователя |
-| `POST /blocks`, `DELETE /blocks/{user_id}` | Блокировка пары и связанная координация |
-| `GET /support/config`, `POST /support/transactions` | Каталог разрешённых IDs; проверка/учёт store evidence |
-| `POST /geo/search`, `/geo/reverse` | Ограниченный server-side geocoding adapter |
-| `/admin/*` | Проверки, жалобы, назначения, настройки, аудит; staff-only |
-| `/webhooks/store/*` | Только при выбранной интеграции; проверка подлинности и replay |
+| `GET /config` | Public feature flags, enabled regions, and public limits; no secrets |
+| `GET /regions` | Service area and service status |
+| `GET /regional-contacts` | Verified contacts by region/category, hours, and verification freshness |
+| `POST /auth/email/challenge` | Start email sign-in; same external response for an existing or new address |
+| `POST /auth/email/verify` | Verify the code and issue a session |
+| `POST /auth/refresh`, `/auth/logout` | Rotation / revocation |
+| `GET /me`, `PATCH /me` | Profile; cannot set roles or verification status |
+| `POST /me/deletion-request` | Deletion with reauthentication |
+| `POST /devices`, `DELETE /devices/{id}` | Link the current device |
+| `GET /cases` | Public projection, bbox/filter/cursor; an extra query parameter cannot expose private fields |
+| `GET /me/cases` | Cases I created and cases I claimed; scope is explicit |
+| `POST /cases` | Create with `client_request_id` and Idempotency-Key |
+| `GET /cases/{id}` | Case details subject to permissions; public/private projection is documented |
+| `GET /cases/possible-duplicates` | Safe candidates, without the private address |
+| `PATCH /cases/{id}` | Fields the author is allowed to edit, with an expected version |
+| `POST /cases/{id}/claim` | Atomic assignment; does not accept an arbitrary responder_id |
+| `POST /cases/{id}/release` | End the current assignment with a reason |
+| `POST /cases/{id}/progress` | Permitted event or transition |
+| `POST /cases/{id}/complete` | Outcome and note are required |
+| `POST /cases/{id}/cancel` | Permitted roles and reasons only |
+| `POST /cases/{id}/reopen-request` | Request a review of the outcome; no automatic reopening |
+| `GET /cases/{id}/events` | History with field filtering |
+| `POST /cases/{id}/follow`, `DELETE .../follow` | Safe updates only |
+| `POST /cases/{id}/observations` | Additional witness information without expanding permissions |
+| `POST /cases/{id}/uploads` | Create an upload session; enforce ownership and quota |
+| `POST /uploads/{id}/complete` | Record upload completion idempotently |
+| `POST /media/{id}/access` | Check permissions and issue short-lived access or a stream descriptor |
+| `DELETE /media/{id}` | Revoke or delete according to permissions and policy |
+| `GET/POST /cases/{id}/messages` | Participants only; polling with after_cursor |
+| `POST /responders/application` | Apply for verification |
+| `GET/PATCH /me/responder-profile` | Area and availability; no self-verification |
+| `GET /responder/cases` | Eligible and active cases; pre-acceptance projection |
+| `GET /notifications`, `POST /notifications/{id}/read` | In-app inbox |
+| `POST /reports` | Report an object or user |
+| `POST /blocks`, `DELETE /blocks/{user_id}` | Blocking between two users and related coordination |
+| `GET /support/config`, `POST /support/transactions` | Catalog of allowed IDs; verification and recording of store evidence |
+| `POST /geo/search`, `/geo/reverse` | Limited server-side geocoding adapter |
+| `/admin/*` | Verification, reports, assignments, settings, and audit; staff only |
+| `/webhooks/store/*` | Only if the integration is selected; verify authenticity and guard against replay |
 
-В первом implementation plan детализировать admin routes и schema каждого DTO. Таблица — минимальный набор поведения, а не требование построить универсальный CRUD.
+Detail the admin routes and the schema for each DTO in the first implementation plan. The table defines the minimum behavior, not a requirement to build generic CRUD.
 
-### 13.3. Пример создания
+### 13.3. Case creation example
 
 ```json
 {
@@ -810,325 +810,325 @@ WHERE ended_at IS NULL;
     "source": "manual",
     "accuracy_m": null
   },
-  "private_landmark": "У входа в парк",
-  "description": "Сидит на месте; я пока рядом.",
+  "private_landmark": "At the park entrance",
+  "description": "It's sitting still; I'm still nearby.",
   "reporter_is_nearby": true
 }
 ```
 
-Координаты выше — иллюстрация, не реальный вызов. При первой публикации Media IDs не передаются: upload sessions создаются после получения case ID. Ответ `201` содержит реальный case ID, version, статус, разрешённые поля и состояние обработки; не синтетический success.
+The coordinates above are illustrative; this is not a real SOS. Do not send media IDs on initial publication: upload sessions are created after receiving the case ID. The `201` response contains the real case ID, version, status, permitted fields, and processing state; do not return synthetic success.
 
-### 13.4. Принятие заявки — обязательный транзакционный алгоритм
+### 13.4. Claiming a case: required transactional algorithm
 
-1. Проверить текущую сессию, approved responder, область/компетенции и блокировки; клиент не выбирает чужого `responder_id`.
-2. Начать транзакцию; заблокировать/условно изменить `cases` с проверкой `status=open`, moderation, version. При изменяемом профиле повторно проверить критичные права в транзакции или обеспечить согласованное блокирование соответствующих записей.
-3. Вставить активное назначение. Partial unique index — последний барьер против гонки.
-4. Изменить status/version; добавить `assigned` event; добавить notification outbox.
-5. Commit; только затем вернуть успех и приватный DTO.
-6. Любая ошибка откатывает весь набор. Проигравший конкурент получает `409 CASE_ALREADY_ASSIGNED` без утечки приватных данных победителя.
+1. Check the current session, responder approval, area, capabilities, and blocks; the client cannot select another user's `responder_id`.
+2. Start a transaction. Lock or conditionally update `cases` while checking `status=open`, moderation, and version. If the profile can change concurrently, recheck critical permissions in the transaction or lock the relevant records consistently.
+3. Insert the active assignment. The partial unique index is the final safeguard against races.
+4. Update the status and version, add the `assigned` event, and insert a notification outbox entry.
+5. Commit; return success and the private DTO only afterward.
+6. Any error rolls back the entire operation. The losing concurrent request receives `409 CASE_ALREADY_ASSIGNED` without exposing the winner's private data.
 
-При release: в одной транзакции завершить назначение, вернуть `open`, увеличить version и dispatch_generation, добавить event/outbox. Не удалять историю назначения.
+On release, end the assignment, return the case to `open`, increment version and dispatch_generation, and add the event and outbox entry in one transaction. Do not delete assignment history.
 
-### 13.5. Идемпотентность
+### 13.5. Idempotency
 
-Idempotency-Key scoped по пользователю и endpoint/use-case; хранить request hash. Тот же ключ + другое тело → `409 IDEMPOTENCY_KEY_REUSED`. Повтор с тем же телом возвращает исходный результат без нового side effect.
+Scope Idempotency-Key by user and endpoint or use case, and store the request hash. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`. Repeating the same key and request body returns the original result without another side effect.
 
-Ответы с приватными полями нельзя просто воспроизводить после отзыва прав: перед replay повторно проверить текущий доступ и сформировать допустимую проекцию. `client_request_id`/`client_message_id` — долгоживущие дополнительные ограничения, не замена HTTP-idempotency.
+Responses with private fields cannot simply be replayed after permissions are revoked. Before replaying, recheck current access and build the permitted projection. `client_request_id` and `client_message_id` are additional long-lived constraints; they do not replace HTTP idempotency.
 
-Retry transient ошибок разрешён с backoff. `claim/complete/payment` не повторять бессрочно в фоне. После timeout сначала сверить серверный результат; мобильный UI не должен выдать два противоречивых успеха.
+Transient errors may be retried with backoff. Do not retry `claim/complete/payment` indefinitely in the background. After a timeout, check the server result first; the mobile UI must not report two contradictory successes.
 
 <a id="s14"></a>
 
-## 14. Мобильная реализация и дизайн-система
+## 14. Mobile implementation and design system
 
-### 14.1. Структура клиентской логики
+### 14.1. Client logic structure
 
-Shared domain/use-cases → repositories → Ktor/Room/platform adapters. Экран получает immutable UI-state и отправляет actions; сеть и SDK не вызываются прямо из composable. Lifecycle-aware coroutines, отмена запросов при уходе с экрана, единая обработка auth refresh.
+Shared domain and use cases → repositories → Ktor/Room/platform adapters. A screen receives immutable UI state and sends actions. Do not call the network or SDKs directly from a composable. Use lifecycle-aware coroutines, cancel requests when leaving a screen, and handle authentication refresh in one place.
 
-Платформенные границы: `LocationProvider`, `PhotoPicker/Camera`, `SecureSessionStore`, `PushRegistration`, `ExternalNavigation`, `SupportBilling`, `AnimalMap`. KMP не отменяет необходимость native adapters для StoreKit/APNs/permissions.
+Platform boundaries: `LocationProvider`, `PhotoPicker/Camera`, `SecureSessionStore`, `PushRegistration`, `ExternalNavigation`, `SupportBilling`, `AnimalMap`. KMP still requires native adapters for StoreKit, APNs, and permissions.
 
-### 14.2. Offline и кеш
+### 14.2. Offline behavior and caching
 
-Room: черновики, безопасный кеш списка/карточек, inbox и черновики сообщений. Приватные полученные медиа и точные координаты чужих кейсов не хранить на диске по умолчанию; если нужен кеш, сначала ADR с encryption/TTL. Собственный черновик хранится в app-private storage, исключается из облачного backup, удаляется по logout/явному выбору.
+Use Room for drafts, a safe cache of the list and case details, the inbox, and message drafts. Do not store received private media or the exact coordinates of other people's cases on disk by default. If caching is needed, first write an ADR covering encryption and TTL. Store a user's own draft in app-private storage, exclude it from cloud backups, and delete it on sign-out or when the user explicitly chooses to delete it.
 
-Состояния отправки черновика: `draft → submitting → published` или `retry_needed`. После потери ответа повторить с тем же client_request_id. Пользователь видит «не отправлено» до подтверждения. Можно повторно отправить уже подтверждённый пользователем черновик при возвращении сети только в активном приложении; если наблюдение устарело или точка/аккаунт изменились — запросить подтверждение.
+Draft submission states: `draft → submitting → published` or `retry_needed`. If the response is lost, retry with the same client_request_id. Show “Not sent” until confirmation. A draft the user has already confirmed may be resubmitted when the network returns only while the app is active. If the observation is stale or the point or account has changed, ask for confirmation.
 
-Принятие, завершение, выпуск приватного media access и платёж требуют онлайн-подтверждения. Черновик сообщения можно сохранить, но автоматическая доставка после потери назначения запрещена.
+Claiming, completing, granting access to private media, and paying require online confirmation. A message draft may be saved, but automatic delivery after the assignment is lost is prohibited.
 
-Foreground polling [D]: сообщения активного кейса каждые 5 секунд; карточка — 15 секунд; список — 30 секунд или pull-to-refresh. Backoff при ошибках, stop в background, refresh по push/возвращению приложения. Значения конфигурируемые; нагрузку проверить.
+Foreground polling [D]: messages in an active case every 5 seconds; case details every 15 seconds; list every 30 seconds or on pull-to-refresh. Back off on errors, stop in the background, and refresh on push or when the app returns to the foreground. Make these values configurable and test the load.
 
-### 14.3. Визуальный ориентир
+### 14.3. Visual reference
 
-Источник направления — предоставленный пользователем файл `Generated Image June 19, 2026 - 12_07PM.jpg`: светлая civic-tech подача, teal/coral, скруглённые карточки, map pins, крупный SOS. Это концепт, а не точный функциональный wireframe. Не воспроизводить опечатки, случайные цифры, некорректные поля или Google watermark.
+The visual direction comes from the file supplied by the user, `Generated Image June 19, 2026 - 12_07PM.jpg`: a light civic-tech style, teal and coral, rounded cards, map pins, and a large SOS button. This is a concept, not an exact functional wireframe. Do not reproduce typos, random numbers, incorrect fields, or the Google watermark.
 
-В ZIP-комплекте к этому документу референс приложен как `assets/design/reference.jpg`; при передаче только Markdown его можно добавить отдельно по тому же пути. Если файл не передан агенту, нельзя утверждать pixel-perfect соответствие. Основные токены ниже позволяют начать без изображения; финальная иконка требует отдельного утверждения.
+The ZIP bundle for this document includes the reference as `assets/design/reference.jpg`. When sharing only the Markdown, the image can be added separately at the same path. If the agent did not receive the file, it cannot claim a pixel-perfect match. The core tokens below allow work to begin without the image; the final icon requires separate approval.
 
 ```text
-primary       #1D5D6F    (исправленный валидный hex вместо ошибочного #1DSD6F)
+primary       #1D5D6F    (corrected valid hex instead of the invalid #1DSD6F)
 accent        #F76B5A
 background    #F8F9F3
 text          #37474F
 surface       #FFFFFF
 spacing       4 / 8 / 12 / 16 / 24 / 32
 card radius   16
-button radius 12–24, единообразно по компонентам
+button radius 12–24, consistent across components
 ```
 
-Проверять контраст на фактических комбинациях: белый мелкий текст на коралловом не считать автоматически доступным. Статус различается текстом/иконкой, не только цветом. Тап-зона целевым минимумом 48 logical units; Dynamic Type/font scaling, VoiceOver/TalkBack labels, keyboard focus в админке. Это проектные цели доступности; проверить на реальных устройствах.
+Check contrast on the actual color combinations; do not assume small white text on coral is accessible. Distinguish status by text or icon as well as color. The target minimum tap area is 48 logical units. Support Dynamic Type/font scaling, VoiceOver/TalkBack labels, and keyboard focus in the admin panel. These are accessibility targets; verify them on real devices.
 
-Типографика — системная либо лицензированная Inter; не скачивать неизвестные font assets. Тексты — ресурсные ключи, не строки в composable. Одна рабочая светлая тема обязательна; dark mode вне базового объёма, если отдельно не утверждён.
+Use system typography or licensed Inter. Do not download font assets of unknown origin. Use resource keys for text, not strings in composables. One working light theme is required; dark mode is outside the baseline scope unless approved separately.
 
-### 14.4. Комплект экранов для приёмки
+### 14.4. Screens required for acceptance
 
-Краткий старт; карта/список; трёхшаговая SOS-форма; подтверждение/ошибка отправки; карточка; история; приватная переписка; мои заявки; inbox; профиль; вход/код; заявка на волонтёрство; настройки помощника; подходящие/взятые кейсы; просмотр sensitive media; жалоба/блокировка; местные контакты; поддержка платформы; удаление аккаунта; privacy/terms/support.
+Brief onboarding; map/list; three-step SOS form; submission confirmation/error; case details; history; private messaging; my cases; inbox; profile; sign-in/code; volunteer application; responder settings; eligible/claimed cases; sensitive media viewer; report/block; local contacts; platform support; account deletion; privacy/terms/support.
 
-Каждый экран должен работать с серверными данными, а loading/empty/error/offline должны быть воспроизводимы тестами. Демо-данные допускаются только в preview/dev build, визуально отделённом от production.
+Every screen must work with server data, and tests must reproduce loading, empty, error, and offline states. Demo data is allowed only in previews or a dev build that is visually distinct from production.
 
 <a id="s15"></a>
 
-## 15. Административная панель
+## 15. Admin panel
 
-Не маркетинговый dashboard, а инструмент ежедневной работы. Staff-only авторизация с MFA и проверкой региона на сервере.
+A tool for daily operations, not a marketing dashboard. Staff-only access with MFA and server-side region checks.
 
-| Раздел | Реальные операции MVP |
+| Section | Actual MVP operations |
 |---|---|
-| Очередь кейсов | Фильтры open/unassigned/stale/urgent; карточка с историей; назначение подходящего помощника |
-| Проверка помощников | Рассмотрение, approved/rejected/suspended, причины, подтверждённые компетенции |
-| Модерация | Жалобы, ограниченные фото, hide/remove/restrict, блокировка, ответ инициатору |
-| Дубли | Сравнение безопасных/доступных данных, объединение с сохранением ссылок и истории |
-| Зависшие заявки | Напоминание, связь с участником, ручное переназначение; нет «закрыть все как спасённые» |
-| Пользователи | Состояние аккаунта, блокировки, просмотр только необходимой контактной информации |
-| Контакты | CRUD региональных контактов, часы, тип помощи, дата фактической проверки |
-| Эксплуатация | Failed jobs, старейшая задача, недоставленные уведомления, очередь удаления |
-| Аудит | Кто и почему изменял статус, роль, доступ, назначения |
-| Конфигурация | Регион, operational hours, лимиты и feature flags; расширенные изменения только admin |
+| Case queue | Filter by open/unassigned/stale/urgent; view case details with history; assign an eligible responder |
+| Responder verification | Review applications, set approved/rejected/suspended, record reasons and verified capabilities |
+| Moderation | Complaints, restricted photos, hide/remove/restrict, blocking, and reply to the person who filed the complaint |
+| Duplicates | Compare safe and accessible data; merge while preserving references and history |
+| Stalled cases | Remind, contact a participant, and manually reassign; no “close all as rescued” action |
+| Users | Account status, blocks, and access only to necessary contact information |
+| Contacts | CRUD for regional contacts, hours, type of assistance, and actual verification date |
+| Operations | Failed jobs, oldest job, undelivered notifications, and deletion queue |
+| Audit | Who changed status, role, access, or assignments, and why |
+| Configuration | Region, operating hours, limits, and feature flags; advanced changes are admin-only |
 
-Модератор не может самостоятельно назначать себе admin или просматривать все регионы. Для исходников фотографий требуется отдельное действие с предупреждением; не загружать сетку оригиналов автоматически. Удаление пользователя/кейса — подтверждаемое действие с причиной, не случайная кнопка в строке.
+Moderators cannot grant themselves the admin role or view every region. Viewing original photos requires a separate action with a warning; do not automatically load a grid of originals. Deleting a user or case requires confirmation and a reason; it must not be an action someone can trigger accidentally from a row.
 
-Контакты с истёкшей проверкой помечать «актуальность не подтверждена». Не придумывать номер экстренной помощи для животных. График оператора показывать честно; интерфейс не обещает 24/7 при отсутствии такой команды.
+Mark contacts whose verification has expired as “Current details not verified.” Do not invent an animal emergency number. Show the operator's actual schedule; the interface must not promise 24/7 coverage without a team that provides it.
 
 <a id="s16"></a>
 
-## 16. Инфраструктура, эксплуатация и ограничения
+## 16. Infrastructure, operations, and constraints
 
-### 16.1. Окружения и запуск [D]
+### 16.1. Environments and deployment [D]
 
-`dev`, `staging`, `prod` с раздельными БД, ключами, R2 prefixes/buckets, Firebase проектами/конфигурацией и store environment. Локально: Docker Compose, PostgreSQL/PostGIS, SMTP Mailpit, совместимое приватное object storage или adapter fake; fake integrations явно названы и не включаются production-флагом по умолчанию.
+Use `dev`, `staging`, and `prod` with separate databases, keys, R2 prefixes/buckets, Firebase projects/configuration, and store environments. Locally, use Docker Compose, PostgreSQL/PostGIS, SMTP via Mailpit, and compatible private object storage or a fake adapter. Name fake integrations explicitly; production configuration must not enable them by default.
 
-Production Compose: `proxy`, `api`, `worker`, `postgres`; дополнительные monitoring containers только по потребности. БД не выставлять в публичный интернет. Контейнеры не root где возможно, resource limits, restart policy, health/readiness checks, минимальные volumes. Миграции — отдельный контролируемый шаг, не гонка каждого API replica при старте.
+Production Compose services: `proxy`, `api`, `worker`, `postgres`; add monitoring containers only as needed. Do not expose the database to the public internet. Run containers as non-root where possible and use resource limits, restart policies, health/readiness checks, and minimal volumes. Run migrations as a separate controlled step so API replicas do not race to migrate at startup.
 
-Один VPS означает single point of failure; не называть такую схему высокодоступной. Отдельный backup storage не должен зависеть от того же диска/аккаунта доступа без независимой копии ключей.
+One VPS is a single point of failure; do not describe this setup as highly available. Separate backup storage must not depend on the same disk or access account without an independent copy of the keys.
 
-### 16.2. Конфигурация
+### 16.2. Configuration
 
-Минимум: DB connection, session/OTP secrets, SMTP config, R2 endpoint/bucket/credentials, MapTiler client/server keys, FCM credentials, store credentials (если включена проверка), base URLs, allowed origins, regions, quotas, feature flags, operator contact. `.env.example` содержит только placeholders и описание, не рабочие секреты.
+Minimum configuration: DB connection, session/OTP secrets, SMTP configuration, R2 endpoint/bucket/credentials, MapTiler client/server keys, FCM credentials, store credentials (if verification is enabled), base URLs, allowed origins, regions, quotas, feature flags, and operator contact. `.env.example` contains only placeholders and explanations, never working secrets.
 
-Flags: `reports_enabled`, `media_upload_enabled`, `support_one_time_enabled`, `support_monthly_enabled`, `geocoding_enabled`. Отключение сервиса/покупок не удаляет данные и не маскируется успешным действием. Emergency read-only режим показывает честное сообщение и контакты.
+Flags: `reports_enabled`, `media_upload_enabled`, `support_one_time_enabled`, `support_monthly_enabled`, `geocoding_enabled`. Disabling a service or purchases does not delete data and must not be presented as a successful action. Emergency read-only mode shows a clear message and contact information.
 
-### 16.3. Наблюдаемость
+### 16.3. Observability
 
-Go `slog` в JSON, request_id и безопасные technical IDs. Метрики: HTTP latency/error rate; DB pool; outbox lag; retries/dead letters; push attempts; media failures; auth/rate-limit anomalies; unassigned age; backup age; disk space; внешние расходы.
+Use Go `slog` with JSON, request_id, and safe technical IDs. Metrics: HTTP latency/error rate; DB pool; outbox lag; retries/dead letters; push attempts; media failures; auth/rate-limit anomalies; time cases remain unassigned; backup age; disk space; external costs.
 
-Error tracking через выбранный провайдер с обязательным redaction; конкретный SDK подтвердить по KMP/platform coverage. Session replay и запись пользовательских экранов с личными данными выключены. Метрики продукта по минимальным событийному ID/type, без текста и точных координат.
+Use the selected error tracking provider with required redaction. Verify the specific SDK's KMP and platform coverage. Disable session replay and screen recordings that capture personal data. Collect product metrics using only minimal event IDs and types, without text or exact coordinates.
 
-Нужны runbooks: недоступен API; недоступна БД; не идут push; утёк ключ; map quota exceeded; злоупотребление медиа; восстановление backup; удаление пользователя; жалоба на чувствительный контент; откат релиза.
+Required runbooks: API outage; DB outage; push failures; leaked key; map quota exceeded; media abuse; backup restore; user deletion; sensitive content report; release rollback.
 
-### 16.4. Резервирование и восстановление
+### 16.4. Backups and recovery
 
-Цели пилота [D]: RPO не более 24 часов, RTO не более 4 часов. Ежедневный зашифрованный DB backup; retention 35 дней; независимое хранилище. Проверка восстановления в изолированном окружении до пилота и затем не реже раза в месяц. Учитывать R2 objects отдельно: резервная стратегия/политика удаления должна быть документирована; DB backup сам по себе не восстанавливает удалённые фото.
+Pilot targets [D]: RPO no more than 24 hours; RTO no more than 4 hours. Take a daily encrypted DB backup, retain it for 35 days, and use independent storage. Verify restoration in an isolated environment before the pilot and at least once a month thereafter. Account for R2 objects separately: document their backup strategy and deletion policy. A database backup alone cannot restore deleted photos.
 
-Сразу после restore применить журнал удалений и отзывов, чтобы не вернуть удалённые аккаунты/контакты в доступ. Во время восстановления исходящие push/email выключены до проверки; иначе старый outbox повторно разошлёт реальные сообщения.
+Apply the deletion and revocation log immediately after a restore so deleted accounts and contacts do not become accessible again. Keep outbound push and email disabled during recovery until verification is complete; otherwise an old outbox will resend real messages.
 
-### 16.5. Производительность: приёмочный профиль [D]
+### 16.5. Performance: acceptance profile [D]
 
-Нагрузочный набор: 10 000 кейсов, 1 000 открытых, 500 responder profiles, 50 одновременных активных клиентов, 10 write requests/sec пиком. Это выбранный benchmark для пилота, не прогноз аудитории.
+Load test dataset: 10,000 cases, 1,000 open cases, 500 responder profiles, 50 concurrent active clients, and a peak of 10 write requests/sec. This is the benchmark chosen for the pilot; it is not an audience forecast.
 
-Цели при исправных внешних зависимостях: p95 read API < 700 мс, core create/claim < 1 секунды, внутренний notification/outbox lag p95 < 10 секунд; загрузка медиа и внешняя доставка push в эти времена не включены. В отчёте указать CPU/RAM/сеть и фактические результаты. Стартовое потребление VPS измерить; не объявлять заранее, что минимальный тариф гарантированно выдержит нагрузку.
+Targets when external dependencies are healthy: read API p95 < 700 ms, core create/claim < 1 second, internal notification/outbox lag p95 < 10 seconds. Media uploads and external push delivery are excluded from these times. Report CPU, RAM, network, and measured results. Measure initial VPS resource use; do not assume the lowest tier is guaranteed to handle the load.
 
-Нет требования к максимальной скорости ценой корректности назначения/приватности. Нельзя отдавать устаревшие приватные DTO из общего кеша ради latency.
+Do not sacrifice assignment correctness or privacy for speed. Do not serve stale private DTOs from a shared cache to reduce latency.
 
 ### 16.6. CI/CD
 
-Каждый PR: lint/format, unit tests, OpenAPI validation, sqlc generation drift check, DB migration test, Go integration tests с реальным PostGIS, dependency/secret scanning, mobile common tests, Android build, admin typecheck/build/tests. iOS build/tests требуют macOS runner; отсутствие runner отмечается как непроверенное, а не pass.
+Each PR: lint/format checks, unit tests, OpenAPI validation, sqlc generation drift check, DB migration test, Go integration tests with real PostGIS, dependency and secret scanning, mobile common tests, Android build, and admin typecheck/build/tests. iOS builds and tests require a macOS runner. A missing runner means the checks were not run; it does not count as a pass.
 
-Staging deploy после проверок; production deploy с ручным допуском. Зафиксированные image tags/digests, backup перед рискованной миграцией, expand/contract для несовместимых DB изменений. Rollback приложения не должен требовать разрушительного отката пользовательских данных.
+Deploy to staging after checks pass. Production deployment requires manual approval. Pin image tags/digests, back up before risky migrations, and use expand/contract for incompatible DB changes. Rolling back the application must not require a destructive rollback of user data.
 
 <a id="s17"></a>
 
-## 17. Тестирование и критерии приёмки
+## 17. Testing and acceptance criteria
 
-### 17.1. Уровни проверки
+### 17.1. Verification levels
 
-**Unit:** переходы статусов, eligibility, policy access, OTP limits, parsing/validation, UI state reducers, purchase-state handling.
+**Unit:** status transitions, eligibility, access policy, OTP limits, parsing/validation, UI state reducers, purchase state handling.
 
-**Integration:** настоящий PostgreSQL/PostGIS, конкурентные операции, constraints, idempotency, outbox leases/retries, обработка медиа, API auth/field filtering. Mock БД не заменяет проверку SQL и транзакций.
+**Integration:** real PostgreSQL/PostGIS, concurrent operations, constraints, idempotency, outbox leases/retries, media processing, API authentication and field filtering. A mock database does not replace verification of SQL and transactions.
 
-**Contract:** OpenAPI ↔ handlers ↔ mobile/admin clients; обязательные поля, error codes, unknown enum fallback, privacy projections.
+**Contract:** OpenAPI ↔ handlers ↔ mobile/admin clients; required fields, error codes, fallback for unknown enum values, privacy projections.
 
-**Device / store sandbox:** реальные Android и iOS, permissions, камера/photo picker, native map, push при разных состояниях, покупки pending/cancelled/restarted. Эмулятор-only результат не подтверждает все платформенные интеграции.
+**Device / store sandbox:** real Android and iOS devices, permissions, camera/photo picker, native map, push in different states, and purchases in pending, cancelled, or restarted flows. An emulator-only result does not verify every platform integration.
 
-**Operational:** backup restore, key rotation, недоступность внешних провайдеров, stale worker recovery, cost controls и работа администратора.
+**Operational:** backup restore, key rotation, external provider outages, stale worker recovery, cost controls, and admin workflows.
 
-### 17.2. Матрица сквозных критериев
+### 17.2. End-to-end acceptance matrix
 
-| ID | Given / When | Тогда |
+| ID | Given / When | Then |
 |---|---|---|
-| AC-01 | Гость начал SOS и прошёл вход | Все поля черновика сохранены; публикация после принятия правил |
-| AC-02 | GPS запрещён | Ручная точка работает; нет принудительного доступа к геолокации |
-| AC-03 | Картографический сервис недоступен | Список/контакты доступны; координаты/черновик не теряются |
-| AC-04 | Нет фото | Валидный SOS публикуется и попадает в подбор |
-| AC-05 | Сервер сохранил кейс, ответ потерян, клиент повторил | Ровно один кейс с исходным ID и не дублирующий dispatch |
-| AC-06 | Один Idempotency-Key отправлен с другим телом | Конфликт, второй side effect отсутствует |
-| AC-07 | 20 подходящих помощников одновременно принимают один кейс | Одна активная запись назначения; один success; остальные conflict |
-| AC-08 | Помощник не проверен / не подходит / заблокирован | Claim отклонён сервером даже при изменённом клиенте |
-| AC-09 | Помощник пытается принять собственный кейс | Запрет, без назначений и уведомлений |
-| AC-10 | Ответственный освобождает кейс | Open + новый dispatch generation + старые private rights отозваны |
-| AC-11 | Завершение без результата | Validation error; статус не изменился |
-| AC-12 | Доставка в клинику зафиксирована | Отображается handover, а не автоматически «выздоровел» |
-| AC-13 | Нет подходящих помощников | Честное no-candidates состояние и проверенные региональные контакты |
-| AC-14 | Никто не принял urgent в заданное окно | Служебная эскалация; нет автоматического обещания выезда |
-| AC-15 | Убийство worker после lease или после внешнего вызова | Задача восстанавливается; внутренние уведомления не дублируются; внешняя at-least-once семантика описана |
-| AC-16 | Push дошёл после принятия/закрытия | При открытии показано текущее состояние, кнопка claim недоступна |
-| AC-17 | Push запрещён/токен невалиден | Внутренний inbox работает; проблема не маскируется как доставка |
-| AC-18 | Фото не загрузилось/не декодируется | Core кейс жив; media marked failed/rejected; корректный retry |
-| AC-19 | Upload переиспользован или подменён после complete | Проверенный final object не меняется; чужие файлы не прикрепляются |
-| AC-20 | Файл содержит EXIF GPS / неверную orientation | Производная без EXIF/GPS, ориентация корректна |
-| AC-21 | Гость/посторонний меняет media ID или case ID | Не получает private text, точку, чат, URL или чужое фото |
-| AC-22 | Серия public bbox/radius запросов | Решения основаны только на public point; exact location не восстанавливается через пороги расстояния |
-| AC-23 | Пользователь блокирует текущего помощника | Прямая связь прекращена, назначение снято, координатор уведомлён, кейс не исчез |
-| AC-24 | Автор добавляет наблюдение к дублю | Получает follow, но не чужие контакты/чат/private access |
-| AC-25 | Отправка сообщения повторена после timeout | Одно сообщение, стабильный ID, корректный порядок |
-| AC-26 | Подменена роль/verification в клиентском PATCH | Поле отвергнуто/игнорировано согласно контракту; права не изменены |
-| AC-27 | Аккаунт удалён с активной заявкой | Сессии отозваны; координация передана; cleanup job создан; удаление не запрещено |
-| AC-28 | Restore старого backup | Журнал удалений применён, рассылки не запущены до проверки |
-| AC-29 | Purchase cancelled / pending / timeout | Нет ложного success, изменения rescue-прав или повторного автосписания |
-| AC-30 | Покупка подтверждена, приложение перезапущено | Незавершённая обработка продолжается; finish/consume выполнен корректно; ledger без дублей |
-| AC-31 | Подделано client success=true | Не становится verified revenue; права помощи неизменны |
-| AC-32 | Monthly flag OFF / продукты недоступны | Нет рабочего-looking checkout; SOS полностью доступен |
-| AC-33 | Увеличен шрифт / screen reader | Кнопки и статусы доступны, основные действия не обрезаны |
-| AC-34 | Модератор другого региона пытается читать private media | Доступ запрещён и безопасно аудирован |
-| AC-35 | Внешние credentials отсутствуют | Dev adapter явно обозначен; production release gate не считается пройденным |
-| AC-36 | Повтор progress / stale version update | Нет скрытого перетирания данных; stable retry или VERSION_CONFLICT |
+| AC-01 | A guest starts an SOS and signs in | All draft fields are preserved; publication follows acceptance of the rules |
+| AC-02 | GPS access is denied | Manual point placement works; location access is not required |
+| AC-03 | The map service is unavailable | The list and contacts remain available; coordinates and the draft are preserved |
+| AC-04 | There is no photo | A valid SOS is published and enters responder matching |
+| AC-05 | The server saved the case, the response was lost, and the client retried | Exactly one case with the original ID; dispatch is not duplicated |
+| AC-06 | The same Idempotency-Key is sent with a different body | Conflict; no second side effect |
+| AC-07 | 20 eligible responders claim the same case simultaneously | One active assignment record, one success, and conflicts for all others |
+| AC-08 | A responder is unverified, ineligible, or blocked | The server rejects the claim even with a modified client |
+| AC-09 | A responder tries to claim their own case | Rejected, with no assignments or notifications |
+| AC-10 | The assignee releases the case | The case returns to open with a new dispatch generation; prior private permissions are revoked |
+| AC-11 | Completion without an outcome | Validation error; status is unchanged |
+| AC-12 | Delivery to a clinic is recorded | The UI shows handover and does not automatically say “Recovered” |
+| AC-13 | There are no eligible responders | A clear no-candidates state and verified regional contacts |
+| AC-14 | No one claims an urgent case within the configured window | Escalation to staff; no automatic promise that anyone will respond in person |
+| AC-15 | The worker is killed after acquiring a lease or after making an external call | The job recovers; internal notifications are not duplicated; external at-least-once semantics are documented |
+| AC-16 | A push arrives after the case is claimed or closed | Opening it shows the current state; the claim button is unavailable |
+| AC-17 | Push is denied or the token is invalid | The in-app inbox works; the failure is not presented as successful delivery |
+| AC-18 | A photo fails to upload or cannot be decoded | The core case remains intact; media is marked failed/rejected; retry works correctly |
+| AC-19 | An upload is reused or replaced after complete | The verified final object does not change; files owned by someone else cannot be attached |
+| AC-20 | A file contains EXIF GPS data or has incorrect orientation | The derivative has no EXIF/GPS data and is oriented correctly |
+| AC-21 | A guest or unrelated user changes the media ID or case ID | They do not obtain private text, the exact location point, chat, a URL, or someone else's photo |
+| AC-22 | A series of public bbox/radius queries is made | Results depend only on the public point; the exact location cannot be inferred from distance thresholds |
+| AC-23 | A user blocks the current responder | Direct communication ends, the assignment is released, the coordinator is notified, and the case remains in the system |
+| AC-24 | The author adds an observation to a duplicate | They follow the case but gain no access to other people's contacts, chat, or private data |
+| AC-25 | Message sending is retried after a timeout | One message, a stable ID, and correct ordering |
+| AC-26 | Role or verification status is tampered with in a client PATCH | The field is rejected or ignored per contract; permissions are unchanged |
+| AC-27 | An account with an active case is deleted | Sessions are revoked; coordination is handed over; a cleanup job is created; deletion is allowed |
+| AC-28 | An old backup is restored | The deletion log is applied; outbound messages remain disabled until verification |
+| AC-29 | Purchase cancelled / pending / timeout | No false success, change to rescue permissions, or repeated automatic charge |
+| AC-30 | The purchase is confirmed and the app is restarted | Unfinished processing resumes; finish/consume runs correctly; the ledger has no duplicates |
+| AC-31 | Client success=true is forged | It does not count as verified revenue; assistance permissions remain unchanged |
+| AC-32 | Monthly flag OFF / products unavailable | No checkout is shown as available; SOS remains fully available |
+| AC-33 | Font size is increased or a screen reader is used | Buttons and statuses are accessible; main actions are not clipped |
+| AC-34 | A moderator from another region tries to view private media | Access is denied and safely audited |
+| AC-35 | External credentials are unavailable | The dev adapter is clearly identified; the production release gate does not count as passed |
+| AC-36 | A progress action is retried or an update uses a stale version | No silent overwrites; stable retry behavior or VERSION_CONFLICT |
 
-### 17.3. Definition of Done задачи
+### 17.3. Task Definition of Done
 
-Требование реализовано сквозным путём, а не только UI. Есть негативные тесты, миграции и актуальный контракт; ошибки и пустые состояния работают; секретов/PII в diff нет; затронутый runbook обновлён. Проверочные команды реально выполнены и приложен результат. Неуспешный/невозможный тест явно указан.
+The requirement works end to end, beyond the UI. Negative tests, migrations, and an up-to-date contract are in place; errors and empty states work; the diff contains no secrets or PII; any affected runbook is updated. Verification commands were actually run and the results are attached. Explicitly identify any check that failed or could not run.
 
-«Скомпилировалось», «моки зелёные», «промпт выглядит правильно» или «агент уверен» не являются подтверждением production-ready.
+“It compiled,” “the mocks passed,” “the prompt looks right,” and “the agent is confident” do not establish production readiness.
 
 <a id="s18"></a>
 
-## 18. Этапы агентской разработки
+## 18. Agent-assisted development stages
 
-### 18.1. Правила работы агента
+### 18.1. Agent working rules
 
-1. Сначала изучить репозиторий, это ТЗ, существующий `AGENTS.md`, ADR и текущий progress. Не повторять уже сделанное и не переинициализировать рабочий проект.
-2. Создавать небольшие вертикальные задачи с ID, зависимостями, путями файлов, требованиями/AC, способом проверки и явным результатом. Одна задача не равна «сделай всё приложение».
-3. Изменение контракта/схемы согласовать в ADR/implementation plan до параллельной работы. Backend и клиенты не должны придумывать разные статусы.
-4. Писать тест критичного поведения до/вместе с реализацией; зафиксировать, что тест действительно ловит отсутствие функции. Не подгонять тест под ошибочную реализацию.
-5. Не добавлять новые коммерческие сервисы, микросервисы, социальные функции и сборы. Не менять стек на Flutter/React Native/Firebase backend без разрешения.
-6. Не выдумывать credentials, product IDs, реальные организации, телефонные номера, имена проверенных помощников и утверждённые юридические тексты. Тестовые данные помечать `DEMO`.
-7. Stub допустим только за явным dev/test adapter. Production нельзя считать готовым, пока соответствующая реальная интеграция не прошла проверку.
-8. При блокере продолжать независимые задачи. Зафиксировать отсутствующее решение, эффект и точный необходимый ввод, не заполнять пробел опасной догадкой.
-9. Не публиковать приложение/сайт, не проводить реальные платежи, не отправлять реальные уведомления, не удалять данные и не создавать платные ресурсы без отдельного разрешения.
-10. Завершать задачу evidence-отчётом: изменения, команды/результаты, ограничения, следующий шаг. Не выдавать непроверенную iOS сборку за работающую.
+1. First study the repository, this specification, the existing `AGENTS.md`, ADRs, and current progress. Do not repeat completed work or reinitialize a working project.
+2. Create small vertical tasks with an ID, dependencies, file paths, requirements/acceptance criteria, a way to verify them, and an explicit result. “Build the whole application” is not one task.
+3. Agree on contract or schema changes in an ADR or implementation plan before parallel work. The backend and clients must not invent different statuses.
+4. Write tests for critical behavior before or alongside the implementation. Record that the test actually catches the missing behavior. Do not fit tests to an incorrect implementation.
+5. Do not add new commercial services, microservices, social features, or fundraisers. Do not switch the stack to Flutter, React Native, or a Firebase backend without permission.
+6. Do not invent credentials, product IDs, real organizations, phone numbers, names of verified responders, or approved legal text. Mark test data `DEMO`.
+7. A stub is acceptable only behind an explicit dev/test adapter. Production is not ready until the corresponding real integration has been verified.
+8. When blocked, continue independent tasks. Record the missing decision, its effect, and exactly what input is needed. Do not fill the gap with an unsafe guess.
+9. Do not publish the app or website, make real payments, send real notifications, delete data, or create paid resources without separate authorization.
+10. Close each task with an evidence report: changes, commands and results, limitations, and the next step. Do not present an unverified iOS build as working.
 
-### 18.2. Этапы и gates
+### 18.2. Stages and gates
 
-| Этап | Результат | Основные зависимости / gate |
+| Stage | Result | Main dependencies / gate |
 |---|---|---|
-| **P0 — интеграционный spike** | Пустое KMP приложение на обеих платформах; MapLibre + MapTiler; ручной пин; Room draft; FCM/APNs proof; StoreKit/Play sandbox proof или явно записанный blocker; compatibility matrix | До массовой реализации UI. Проверить реальные платформенные SDK, не только Preview |
-| **P1 — основа и контракт** | Monorepo, dev Compose, OpenAPI skeleton, миграции, CI, identity/session, policy access, staff bootstrap/MFA | AC-01, 26; auth не имеет production bypass |
-| **P2 — сквозной SOS** | Черновик → вход → core case → карта/список/карточка; public/private DTO; idempotency; геопоиск | AC-02–06, 21–22. Права/проекции реализованы до публичной выдачи |
-| **P3 — помощники и координация** | Verification admin, eligibility, claim/release, state machine, история, чат, результат | AC-07–12, 23–25, 36 |
-| **P4 — доставка и отсутствие отклика** | Outbox, push/inbox, retries, stale handling, контакты, deep links | AC-13–17; provider failure не ломает кейс |
-| **P5 — медиа и модерация** | Private upload/processing, access gates, sensitive viewer, reports/blocks, admin queue | AC-18–24, 34. Нет публичных оригиналов |
-| **P6 — мобильная завершённость** | Все экраны, accessibility, permissions, cache/ошибки, i18n, privacy/удаление | AC-27–28, 33; реальная проверка Android+iOS |
-| **P7 — поддержка** | Разовые store purchases, sandbox tests, evidence/ledger, finish/consume, monthly feature gate | AC-29–32; recurring отдельно при допуске |
-| **P8 — эксплуатация и пилот** | Нагрузочные тесты, restore drill, runbooks, release check, реальные контакты/координатор | Все обязательные M0/M1 AC, включая AC-35 |
+| **P0 — Integration spike** | Empty KMP application on both platforms; MapLibre + MapTiler; manual pin; Room draft; FCM/APNs proof; StoreKit/Play sandbox proof or an explicitly documented blocker; compatibility matrix | Before broad UI implementation. Verify the real platform SDKs, beyond Preview |
+| **P1 — Foundation and contract** | Monorepo, dev Compose, OpenAPI skeleton, migrations, CI, identity/session, policy access, staff bootstrap/MFA | AC-01, 26; authentication has no production bypass |
+| **P2 — End-to-end SOS** | Draft → sign-in → core case → map/list/case details; public/private DTO; idempotency; geospatial search | AC-02–06, 21–22. Implement permissions and projections before exposing public results |
+| **P3 — Responders and coordination** | Verification in the admin panel, eligibility, claim/release, state machine, history, chat, and outcome | AC-07–12, 23–25, 36 |
+| **P4 — Delivery and no response** | Outbox, push/inbox, retries, stale handling, contacts, and deep links | AC-13–17; provider failure does not break the case |
+| **P5 — Media and moderation** | Private upload/processing, access gates, sensitive media viewer, reports/blocks, and admin queue | AC-18–24, 34. No public originals |
+| **P6 — Mobile completion** | All screens, accessibility, permissions, cache/errors, i18n, privacy/deletion | AC-27–28, 33; verify on real Android+iOS devices |
+| **P7 — Platform support** | One-time store purchases, sandbox tests, evidence/ledger, finish/consume, monthly feature gate | AC-29–32; recurring support is separate and requires approval |
+| **P8 — Operations and pilot** | Load tests, restore drill, runbooks, release check, real contacts and coordinator | All required M0/M1 acceptance criteria, including AC-35 |
 
-P4 и P5 можно вести параллельно после стабильных contracts P2/P3. Админские функции создаются вместе с обслуживаемыми сценариями, а не целиком в конце. Публичный pilot не запускается с отсутствующей модерацией, даже если P2 уже красиво выглядит.
+P4 and P5 can run in parallel after the P2/P3 contracts stabilize. Build each admin feature alongside the workflow it serves, instead of leaving all admin work until the end. Do not launch the public pilot without moderation, even if the P2 UI already looks polished.
 
-### 18.3. Формат одной задачи
+### 18.3. Task template
 
 ```markdown
-## ASOS-XXX — Короткое название
-Требования: INV-..., FR-..., AC-...
-Зависит от: ASOS-...
-Scope: конкретный пользовательский/технический результат.
-Не входит: явные ограничения.
-Файлы: создать/изменить перечисленные пути.
-Контракт и данные: endpoints, DTO, migrations, access rules.
-Тесты: unit + integration + device/manual, где применимо.
-Проверка: точные воспроизводимые команды после выбора toolchain.
-Готово, когда: наблюдаемый результат и отрицательные сценарии.
-Блокеры: отсутствующие внешние данные; какие проверки не выполнены.
+## ASOS-XXX — Short title
+Requirements: INV-..., FR-..., AC-...
+Depends on: ASOS-...
+Scope: specific user-facing or technical outcome.
+Out of scope: explicit limits.
+Files: create or change the listed paths.
+Contract and data: endpoints, DTOs, migrations, access rules.
+Tests: unit + integration + device/manual, where applicable.
+Verification: exact reproducible commands once the toolchain is selected.
+Done when: observable outcome and negative scenarios.
+Blockers: missing external inputs and checks not run.
 ```
 
-Не указывать фиктивные команды из несуществующего Makefile. На P1 создать рабочие цели `make dev-up`, `make db-migrate`, `make test-backend`, `make test-integration`, `make lint`, `make contract-check`, `make admin-check`; mobile wrapper commands фиксируются после P0. После этого использовать их в задачах.
+Do not cite invented commands from a nonexistent Makefile. In P1, create working targets `make dev-up`, `make db-migrate`, `make test-backend`, `make test-integration`, `make lint`, `make contract-check`, and `make admin-check`. Record the mobile wrapper commands after P0. Use these commands in subsequent tasks.
 
-### 18.4. Передача контекста между агентами
+### 18.4. Context handoff between agents
 
-В `docs/progress.md` вести: текущий этап, выполненные task IDs, следующий task, открытые ADR, работающие команды, известные ограничения, непроверенные платформы/интеграции. В `docs/test-evidence/` — короткие отчёты с датой и окружением, без токенов и реальных фото животных.
+Record the current stage, completed task IDs, next task, open ADRs, working commands, known limitations, and unverified platforms and integrations in `docs/progress.md`. Keep short reports with the date and environment in `docs/test-evidence/`, without tokens or real animal photos.
 
-`AGENTS.md` должен ссылаться на это ТЗ, инварианты, правила секретов, локальный запуск и definition of done. Не копировать весь документ в каждый agent prompt. Одновременно работающие агенты получают непересекающиеся зоны файлов или отдельные ветки; общий OpenAPI/миграции меняет назначенный владелец задачи.
+`AGENTS.md` must reference this specification, invariants, rules for handling secrets, local setup, and the definition of done. Do not copy the full document into every agent prompt. Give agents working simultaneously non-overlapping sets of files or separate branches. The designated task owner changes the shared OpenAPI contract and migrations.
 
 <a id="s19"></a>
 
-## 19. Релизный чек-лист и риски
+## 19. Release checklist and risks
 
-### 19.1. Gate закрытого пилота M0
+### 19.1. M0 closed pilot gate
 
-- [ ] Android и iOS проходят полный сценарий на реальных устройствах.
-- [ ] Нет открытых критичных ошибок доступа, конкурентного назначения или потери данных.
-- [ ] Проверены сценарии с откликом и без отклика; интерфейс не обещает выезд.
-- [ ] Подключены реальные помощники с понятными компетенциями и реальный оператор.
-- [ ] Регион и часы поддержки выставлены честно; контакты проверены человеком.
-- [ ] Фото не публичны; жалобы, блокировки и рабочая модераторская очередь доступны.
-- [ ] Удаление аккаунта работает; сроки и исключения изложены в проверенной политике.
-- [ ] Есть резервная копия и фактически проведён restore drill.
-- [ ] Нет демо-данных, dev OTP bypass и тестовых credentials в production build.
-- [ ] Сбои MapTiler/email/FCM/R2 отображаются без потери core заявки.
+- [ ] Android and iOS pass the full flow on real devices.
+- [ ] No open critical defects in access control, concurrent assignment, or data loss.
+- [ ] Flows with and without a response have been verified; the interface does not promise an in-person response.
+- [ ] Real responders with known capabilities and a real operator are in place.
+- [ ] The service region and support hours reflect actual coverage; a person has verified the contacts.
+- [ ] Photos are private; reporting, blocking, and a working moderation queue are available.
+- [ ] Account deletion works; time frames and exceptions are stated in a reviewed policy.
+- [ ] A backup exists and a restore drill has actually been performed.
+- [ ] The production build has no demo data, dev OTP bypass, or test credentials.
+- [ ] MapTiler/email/FCM/R2 failures are shown without losing the core case.
 
-### 19.2. Дополнительный gate публичного выпуска M1
+### 19.2. Additional M1 public release gate
 
-- [ ] Terms/Privacy/UGC policy/contact URL утверждены владельцем и проверены для рынков запуска.
-- [ ] App Store privacy disclosures / Google Data safety соответствуют реальным SDK и данным.
-- [ ] Возрастные анкеты отражают UGC и возможные чувствительные материалы; не обещан произвольный рейтинг.
-- [ ] Внешняя веб-страница удаления доступна; in-app deletion не заменена письмом «обратитесь к нам».
-- [ ] Разовые покупки проверены в sandbox и корректно завершены; цены загружаются из стора.
-- [ ] Подписка либо прошла отдельный gate, либо скрыта; нет вводящих в заблуждение monthly-кнопок.
-- [ ] Store screenshots нейтральны, показывают настоящий UI, не AI-псевдотекст и не тяжёлые фото.
-- [ ] Для review предоставлены корректные тестовые роли/сценарии без реальных персональных данных.
-- [ ] Утверждены title, icon, package/bundle IDs, support domain/email и rights на ресурсы.
-- [ ] Проверены актуальные target SDK/Xcode и действующие политики перед отправкой.
-- [ ] Условия MapTiler/R2 и лимиты оплачиваемых услуг приняты владельцем; расходы наблюдаемы.
+- [ ] The owner has approved the Terms/Privacy/UGC policy/contact URL, and they have been reviewed for the launch markets.
+- [ ] App Store privacy disclosures and Google Data safety match the actual SDKs and data.
+- [ ] Age rating questionnaires reflect UGC and possible sensitive content; no arbitrary rating is promised.
+- [ ] An external account deletion page is available; a “Contact us” email does not replace in-app deletion.
+- [ ] One-time purchases have been verified in the sandbox and finalized correctly; prices load from the store.
+- [ ] The subscription has passed its own gate or is hidden; no misleading monthly support buttons.
+- [ ] Store screenshots are neutral and show the real UI, without AI-generated gibberish or distressing photos.
+- [ ] Store review is given valid test roles and scenarios without real personal data.
+- [ ] The title, icon, package/bundle IDs, support domain/email, and rights to assets are approved.
+- [ ] Current target SDK/Xcode requirements and applicable policies are checked before submission.
+- [ ] The owner has accepted the MapTiler/R2 terms and limits on paid services; costs can be monitored.
 
-### 19.3. Реестр главных рисков
+### 19.3. Main risk register
 
-| Риск | Предусмотренное снижение |
+| Risk | Planned mitigation |
 |---|---|
-| Нет людей, способных откликаться | Ограниченная зона запуска; реальные договорённости; no-response flow |
-| Пользователь принимает сервис за гарантированную службу | Честные статусы и отсутствие обещаний/имитации выезда |
-| Отказ стора из-за UGC или recurring support | Ограничения контента; реальная модерация; отдельный gate подписки; review до обещаний |
-| MapLibre Compose/нативные SDK несовместимы | P0 spike, pinned versions, адаптер AnimalMap, нативный fallback через ADR |
-| Приватность нарушена через API/тайлы/логи | Разделение проекций, разрешения, private storage, data minimization, негативные тесты |
-| Разовый сбой worker теряет сигнал | Transactional outbox, leases/retries, внутренний inbox |
-| Два помощника выехали как основные | Атомарный claim, DB unique constraint, актуальная карточка |
-| Счёт за карты/спам-медиа растёт | Quotas, budgets, upload limits, rate limits, отключаемый geocoding |
-| Один VPS недоступен | Признанная граница пилота, monitoring, проверенное восстановление |
-| Агент делает только красивый frontend | Сквозные AC, реальные integration tests, feature gates и evidence |
+| No one is available to respond | Limited launch area, actual commitments, and a no-response flow |
+| Users mistake the service for a guaranteed response service | Accurate statuses; no promise or simulation of an in-person response |
+| Store rejection due to UGC or recurring support | Content restrictions, active moderation, a separate subscription gate, and review before making promises |
+| MapLibre Compose and native SDKs are incompatible | P0 spike, pinned versions, the AnimalMap adapter, and a native fallback via ADR |
+| Privacy is breached through the API, tiles, or logs | Separate projections, access controls, private storage, data minimization, and negative tests |
+| A single worker failure loses a signal | Transactional outbox, leases/retries, and the in-app inbox |
+| Two responders go out as primary assignees | Atomic claim, DB unique constraint, and up-to-date case details |
+| Costs rise because of maps or media spam | Quotas, budgets, upload limits, rate limits, and geocoding that can be disabled |
+| A single VPS is unavailable | Acknowledge the pilot's limit; monitor and verify recovery |
+| The agent delivers only a polished frontend | End-to-end acceptance criteria, real integration tests, feature gates, and evidence |
 
 <a id="s20"></a>
 
-## 20. Официальные источники
+## 20. Official sources
 
-Проверено при подготовке 06.11.2026. Ссылки нужны для проверки реализационных ограничений; политика, цены и версии могут измениться. Перед релизом агент/владелец перепроверяет актуальные страницы, а не считает ТЗ юридическим разрешением. Требования с меткой [D] — проектные решения, не цитаты документации.
+Checked during preparation on 6 November 2026. The links are for verifying implementation constraints; policies, prices, and versions may change. Before release, the agent or owner must check the current pages. The specification is not legal authorization. Requirements marked [D] are project decisions, not quotations from documentation.
 
-- **[S1] MapLibre Compose:** платформы и предупреждение о нестабильном API — https://maplibre.org/maplibre-compose/
-- **[S2] MapTiler:** тарифы — https://www.maptiler.com/cloud/pricing/ ; sessions vs requests — https://docs.maptiler.com/guides/account/sessions-vs-requests/
-- **[S3] Room KMP:** официальная настройка — https://developer.android.com/kotlin/multiplatform/room ; не копировать alpha-версию из примера без проверки стабильной матрицы.
-- **[S4] FCM на Apple-платформах:** APNs и настройка клиента — https://firebase.google.com/docs/cloud-messaging/ios/get-started
+- **[S1] MapLibre Compose:** supported platforms and warning about the unstable API — https://maplibre.org/maplibre-compose/
+- **[S2] MapTiler:** pricing — https://www.maptiler.com/cloud/pricing/ ; sessions vs requests — https://docs.maptiler.com/guides/account/sessions-vs-requests/
+- **[S3] Room KMP:** official setup — https://developer.android.com/kotlin/multiplatform/room ; do not copy the example's alpha version without checking the stable compatibility matrix.
+- **[S4] FCM on Apple platforms:** APNs and client setup — https://firebase.google.com/docs/cloud-messaging/ios/get-started
 - **[S5] OSM tile usage policy:** https://operations.osmfoundation.org/policies/tiles/
 - **[S6] FCM lifespan / TTL:** https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-lifespan
 - **[S7] PostgreSQL SELECT / locking / SKIP LOCKED:** https://www.postgresql.org/docs/current/sql-select.html
@@ -1145,35 +1145,35 @@ Scope: конкретный пользовательский/техническ�
 
 <a id="s21"></a>
 
-## 21. Стартовое задание агенту
+## 21. Initial task for the agent
 
-Ниже готовый текст для первой сессии. Приложить это ТЗ и, при наличии, исходный визуальный референс. Сначала требуется план и spike, а не генерация всех экранов за один проход.
+Use the text below for the first session. Attach this specification and the original visual reference if available. Begin with a plan and a spike; do not generate all screens in one pass.
 
 ```text
-Ты разрабатываешь Animal SOS по приложенному ТЗ Animal_SOS_MVP_TZ.md.
+You are developing Animal SOS according to the attached specification, Animal_SOS_MVP_TZ.md.
 
-1. Прочитай ТЗ целиком, существующий AGENTS.md, репозиторий, ADR и progress.
-2. Кратко перечисли обязательные инварианты, выбранный стек и фактическое
-   состояние проекта. Отдели найденное в коде от того, что пока только описано.
-3. Не задавай повторно вопросы, на которые есть ответы. Используй помеченные
-   [D] defaults; вопросы [G] оформи как release blockers, не выдумывай ответы.
-4. Создай implementation plan с небольшими задачами ASOS-001 и далее:
-   зависимости, точные файлы, contracts/migrations, тесты и критерии приёмки.
-5. Начни с P0: совместимость Kotlin/Compose/MapLibre/Room на Android+iOS,
-   карта и ручной пин, черновик, push и store sandbox integration check.
-   Отдельно укажи, что требует реального устройства/ключей/доступа владельца.
-6. После согласования плана выполняй задачи последовательно, с проверкой
-   каждого вертикального сценария. Не добавляй микросервисы, Redis, Kafka,
-   Kubernetes, RevenueCat, рекламу, целевые сборы или платный приоритет.
-7. Production-функции не подменяй моками. Допускаются явно названные dev
-   adapters, но не считай соответствующие release gates пройденными.
-8. Поддерживай OpenAPI, migrations, docs/progress.md и test-evidence актуальными.
-9. Для каждого этапа отчитайся: что работает; какие команды выполнены;
-   какие тесты прошли; что не проверено; какие реальные блокеры остались.
-10. Не публикуй продукт, не создавай платные ресурсы, не отправляй реальные
-    уведомления и не проводи реальные платежи без отдельного разрешения.
+1. Read the full specification, the existing AGENTS.md, the repository, the ADRs, and the progress document.
+2. Briefly list the required invariants, the chosen stack, and the actual
+   project status. Separate what is present in the code from what is only documented.
+3. Do not ask questions that are already answered. Use the defaults marked [D].
+   Record [G] questions as release blockers and do not invent answers.
+4. Create an implementation plan with small tasks starting at ASOS-001:
+   dependencies, exact file paths, contracts/migrations, tests, and acceptance criteria.
+5. Start with P0: Kotlin/Compose/MapLibre/Room compatibility on Android+iOS,
+   map and manual pin, draft, push, and store sandbox integration checks.
+   Identify separately what requires a real device, keys, or access from the owner.
+6. After agreement on the plan, execute tasks sequentially and verify each
+   vertical flow. Do not add microservices, Redis, Kafka, Kubernetes,
+   RevenueCat, advertising, earmarked fundraisers, or paid priority.
+7. Do not substitute mocks for production features. Explicitly named dev
+   adapters are allowed, but do not count the corresponding release gates as passed.
+8. Keep OpenAPI, migrations, docs/progress.md, and test-evidence up to date.
+9. For each stage, report what works, which commands ran, which tests passed,
+   what remains unverified, and which real blockers remain.
+10. Do not publish the product, create paid resources, send real notifications,
+    or make real payments without separate authorization.
 ```
 
 ---
 
-**Итоговый критерий продукта:** человек может создать реальную заявку; подходящий помощник — получить, безопасно принять и обработать её; участники — связаться и увидеть результат; оператор — разобраться с отсутствием отклика, ошибкой и нарушением. Карта, дизайн и оплата обслуживают этот цикл, а не заменяют его.
+**Final product criterion:** a person can submit a real case; an eligible responder can receive, safely claim, and handle it; the participants can communicate and see the outcome; and an operator can address a lack of response, an error, or a violation. The map, design, and payments support this process; they do not replace it.

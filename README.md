@@ -1,40 +1,45 @@
 # Animal SOS
 
-Animal SOS помогает сообщить о животном в беде, найти подходящего проверенного
-помощника и зафиксировать результат обработки заявки.
+Animal SOS helps people report an animal in distress, find a suitable verified
+responder and record the case outcome.
 
-## Текущее состояние
+## Current state
 
-Подготовлены ТЗ, декомпозиция и правила разработки. В ASOS-002 создана
-основа Android/iOS с общим статическим экраном; сборка и запуск проверены. Backend, карта,
-Room, push, платежи и CI ещё не реализованы. Это не работающая экстренная служба.
+The specification, implementation plan and development rules are in place.
+ASOS-002 delivered the Android/iOS foundation with a shared static screen;
+builds and launches were verified. The backend, map, Room, push notifications,
+payments and CI have yet to be implemented. This is not an operational emergency service.
 
-- [Техническое задание](Animal_SOS_MVP_TZ.md)
-- [План из 36 задач](docs/implementation-plan.md)
-- [Текущий прогресс](docs/progress.md)
-- [Стандарты разработки](docs/standards/index.md)
-- [Правила ExecPlan](.agent/PLANS.md)
-- [Матрица совместимости](docs/compatibility.md)
+- [Technical specification](Animal_SOS_MVP_TZ.md)
+- [Implementation plan: 36 tasks](docs/implementation-plan.md)
+- [Current progress](docs/progress.md)
+- [Development standards](docs/standards/index.md)
+- [ExecPlan rules](.agent/PLANS.md)
+- [Compatibility matrix](docs/compatibility.md)
 
-## Поставка
+## Delivery
 
-M0 — закрытый рабочий пилот с SOS, координацией, модерацией и удалением данных.
-M1 добавляет разовую поддержку через магазины. Ежемесячная поддержка выключена
-до отдельного продуктового и store gate.
+M0 is a closed operational pilot with SOS reporting, coordination, moderation
+and data deletion. M1 adds one-time support through the app stores. Monthly
+support remains off until separate product and store gates are met.
 
-Первый технический результат: Android/iOS-приложение с ручным выбором точки
-и Room-черновиком, переживающим перезапуск.
+The first technical milestone is an Android/iOS app with manual point selection
+and a Room draft that survives restart.
 
-## Планируемый стек
+## Planned stack
 
 Kotlin Multiplatform / Compose Multiplatform, Room, Ktor, MapLibre/MapTiler;
 Go/Gin, PostgreSQL/PostGIS, pgx/sqlc, worker/outbox; private R2, FCM/APNs;
 React/TypeScript/Vite; Docker Compose/Caddy.
 
-Текущие mobile manifests и команды сборки описаны в [стандартах проверок](docs/standards/testing.md); результаты и ограничения — в [матрице совместимости](docs/compatibility.md). Physical device и store acceptance остаются отдельными проверками.
+The [testing standards](docs/standards/testing.md) describe the current mobile
+manifests and build commands. The [compatibility matrix](docs/compatibility.md)
+records results and limitations. Physical device and store acceptance remain
+separate checks.
 
-## Вклад в проект
+## Contributing
 
-Читать AGENTS.md и routed standards, работать в отдельной ветке, проверять
-изменение и открывать PR по шаблону. Структура workflow адаптирована из PrioPick;
-его исходники, продуктовые правила, SDK-конфигурации и секреты не переносились.
+Read AGENTS.md and the applicable standards, work on a separate branch, verify
+the change and open a PR using the template. The workflow structure was adapted
+from PrioPick; its source code, product rules, SDK configuration and secrets
+were not copied.

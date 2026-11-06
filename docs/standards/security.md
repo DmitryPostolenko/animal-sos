@@ -1,50 +1,55 @@
-# Безопасность и приватность
+# Security and privacy
 
-Следовать INV-08/09/10 и §3, §8, §9, §10 ТЗ.
+Follow INV-08/09/10 and specification §3, §8, §9 and §10.
 
-## Секреты и данные
+## Secrets and data
 
-Не коммитить/логировать credentials, OTP, session/purchase tokens, service-account
-keys, signed URLs, raw photos, EXIF/GPS, точные точки, тексты чата или контакты.
-Fixtures синтетические и помечены DEMO. Логи содержат безопасные technical IDs.
+Do not commit or log credentials, OTPs, session or purchase tokens, service
+account keys, signed URLs, raw photos, EXIF/GPS data, exact points, chat text
+or contacts. Use synthetic fixtures marked DEMO. Logs use safe technical IDs.
 
-Client MapTiler/Firebase config не является server credential, но его добавление
-в Git требует явной проверки состава и предназначения. Начальный ignore
-консервативен; при интеграции обновить правило обоснованно. Server keys никогда
-не попадают в mobile/admin bundle. Dev/staging/prod разделены.
+Client MapTiler and Firebase configuration is distinct from server credentials,
+but review its contents and purpose explicitly before committing it. The initial
+ignore rules are conservative; document the reason for any adjustment during
+integration. Server keys never go in mobile or admin bundles. Separate dev,
+staging and production.
 
-## Авторизация
+## Authorization
 
-OTP с HMAC, expiry/limits и нейтральным ответом. Opaque sessions, rotating refresh,
-retry/reuse semantics, secure storage. Сервер проверяет актуальный account state,
-роль, region scope и объектный доступ. Client PATCH не назначает права.
-Staff: MFA, cookies, CSRF, audit и fresh authentication для критичных действий.
+Use HMAC for OTPs, with expiry, limits and neutral responses. Use opaque sessions,
+refresh rotation, retry and reuse semantics, and secure storage. The server
+checks the current account state, role, region scope and object access. A client
+PATCH does not grant permissions. Staff actions use MFA, cookies, CSRF protection
+and audit. Critical actions require fresh authentication.
 
-## Приватные проекции
+## Private projections
 
-Public ответ не содержит private text, exact point, фото, телефон или точную
-дистанцию. Геофильтры и clusters не используют exact point публично.
-Private responses no-store. Текущий доступ проверяется при каждом обращении
-и при idempotency replay; историческое участие не даёт бессрочных прав.
+A public response excludes private text, exact points, photos, phone numbers
+and exact distance. Public spatial filters and clusters do not use exact points.
+Private responses use no-store. Check current access on every request and on
+idempotency replay. Past participation does not grant indefinite access.
 
-## Media и UGC
+## Media and UGC
 
-Private quarantine → проверки содержимого/лимитов → immutable processed object.
-Presigned upload не доказательство файла. EXIF удаляется после нормализации
-ориентации. Worker повторно проверяет deletion/block перед финализацией.
-Обычный short GET живёт до своего TTL; extreme/staff stream авторизуется.
-Жалобы и блокировки не должны молча прекращать координацию.
+Private quarantine → content and limit checks → immutable processed object.
+A presigned upload does not prove that a file exists. Strip EXIF after normalizing
+orientation. The worker rechecks deletion and blocks before finalizing.
+An ordinary short-lived GET stays valid for its TTL. Serve extreme media and
+staff views only through an authorized backend stream, with access checked on
+every request. Reports and blocks must not silently stop coordination.
 
-## Удаление и backup
+## Deletion and backups
 
-Session/device revoke немедленно; active assignment и operator handoff атомарны.
-Retention и cleanup включают events/media/outbox и локальный cache.
-Restore применяет актуальный deletion/revocation journal; исходящие сообщения
-выключены до проверки. DB backup не восстанавливает удалённые R2 objects.
+Revoke sessions and devices immediately. Handle the active assignment and
+operator handoff atomically. Retention and cleanup cover events, media, outbox
+and local cache. Restore applies the current deletion and revocation journal.
+Disable outbound messages until verification. A database backup does not
+restore deleted R2 objects.
 
-## Покупки и раскрытия
+## Purchases and disclosures
 
-Покупка не меняет visibility/urgency/assignment/eligibility.
-Client success не доказательство выручки. Pending/cancelled не success.
-Public disclosures соответствуют реальным SDK и данным, legal defaults ТЗ
-не выдаются за утверждённую политику. Monthly OFF до отдельного gate.
+A purchase does not change visibility, urgency, assignment or eligibility.
+Client success does not prove revenue. Pending and cancelled are distinct from
+success. Public disclosures reflect the SDKs and data actually used. The legal
+defaults in the specification are not an approved policy. Monthly support stays
+off until its separate gate is met.

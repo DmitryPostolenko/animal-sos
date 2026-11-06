@@ -1,41 +1,41 @@
-# Стек и совместимость
+# Stack and compatibility
 
-Технологии задаёт §2 ТЗ. Mobile manifests фиксируют выбранные версии;
-docs/compatibility.md содержит статус проверки и ограничения.
+Specification §2 defines the stack. Mobile manifests pin the selected versions.
+docs/compatibility.md records verification status and limits.
 
 ## Mobile
 
 Kotlin/Compose Multiplatform, Ktor, kotlinx.serialization, Coroutines/Flow,
-Room KMP, MapLibre Compose/MapTiler. Android API 28+ и iOS 16+ — цели ТЗ,
-которые надо подтвердить по итогам P0.
+Room KMP and MapLibre Compose/MapTiler. Android API 28+ and iOS 16+ are targets
+from the specification and need confirmation in P0.
 
-Foundation использует Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
-и Gradle 9.5; локальный helper выбирает JDK 25 и Android SDK (локально доступен JBR 25). Сборки и
-совместимость будущих Room/MapLibre интеграций требуют отдельной проверки.
-Отдельный Android host описан в ADR-0001.
+The foundation uses Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
+and Gradle 9.5. The local helper selects JDK 25 and Android SDK (JBR 25 is
+available locally). The future Room and MapLibre integrations need separate
+build and compatibility checks. ADR-0001 describes the separate Android host.
 
-Проверять Kotlin/Compose/KSP/Room/MapLibre/AGP/Gradle/JDK/Xcode совместно.
-Не переносить матрицу PrioPick: у него другая БД и native integrations.
-Стабильные pinned versions; alpha/beta/RC — только с ADR и планом замены.
-Native map fallback рассматривается внутри AnimalMap.
+Check Kotlin, Compose, KSP, Room, MapLibre, AGP, Gradle, JDK and Xcode together.
+Do not copy the PrioPick matrix; it uses a different database and native
+integrations. Pin stable versions. Alpha, beta and RC versions require an ADR
+and a replacement plan. Consider a native map fallback inside AnimalMap.
 
-SDK добавляется в самый узкий source set. commonMain не импортирует Java-only
-или platform API. Swift/Android host связывает SDK, shared logic остаётся Kotlin.
+Add SDKs to the narrowest source set. commonMain does not import Java-only or
+platform APIs. The Swift or Android host wires the SDK; shared logic stays in Kotlin.
 
-## Backend и admin
+## Backend and admin
 
-Go/Gin, PostgreSQL/PostGIS, pgx/sqlc. Go version и database images pin после
-проверки toolchain. Worker использует PostgreSQL outbox.
-React/TypeScript/Vite и выбранный package manager с lockfile.
+Go/Gin, PostgreSQL/PostGIS and pgx/sqlc. Pin the Go version and database images
+after checking the toolchain. The worker uses a PostgreSQL outbox.
+Use React/TypeScript/Vite and a selected package manager with a lockfile.
 
-## Внешние системы
+## External systems
 
-Private R2; FCM/APNs; SMTP/Mailpit; MapTiler; StoreKit 2/Play Billing.
-Каждая интеграция имеет явно названный dev adapter и отдельный real proof.
-Это не повод считать отсутствующие credentials успешной проверкой.
+Private R2, FCM/APNs, SMTP/Mailpit, MapTiler, StoreKit 2 and Play Billing.
+Each integration has a named dev adapter and separate evidence from the real
+system. Missing credentials do not count as a successful check.
 
-## Новая зависимость
+## New dependencies
 
-В плане указать назначение, модуль/source set, affected platforms, альтернативу,
-privacy/licensing/size consequences и проверку.
-Не совмещать широкое обновление toolchain с unrelated продуктовой задачей.
+In the plan, state the purpose, module or source set, affected platforms,
+alternative, privacy/licensing/size impact and verification.
+Keep broad toolchain updates separate from unrelated product work.
