@@ -47,3 +47,31 @@ The present development app IDs are not a production configuration decision.
 Run foreground/background/cold-start delivery and permission scenarios only with
 the required test setup and authorization. The compile and unconfigured-launch
 results are recorded in [push evidence](../../docs/test-evidence/p0-push.md).
+
+## Platform support
+
+`SupportBilling.availability()` currently returns `Disabled` on both platforms.
+There is no catalog, checkout UI, store connection or transaction observer in
+application startup. One-time and monthly support remain off. The draft and
+rescue boundaries do not depend on a purchase result.
+
+The Android host pins Play Billing9.1.0. Explicit instrumentation may construct and dispose an unconnected BillingClient
+on an offline test emulator; the ordinary test suite and application adapter
+do not construct one. The SDK queues diagnostics even when disconnected, so
+the test queue must be removed before reconnecting. iOS uses StoreKit2 from the installed SDK.
+A DEMO consumable catalog belongs only to the native test target. The opt-in
+AnimalSOSStoreKit scheme probes local StoreKit APIs; normal launch has no StoreKit test
+configuration and no fixture catalog.
+
+ASOS-030/031 must add the real catalog, pending/cancelled/failed outcomes,
+server-verified ledger, idempotent processing and unfinished-transaction recovery.
+Finish/consume must follow durable successful processing; a pending purchase
+must not appear confirmed. Support never changes permissions or case priority.
+A repeatable consumable does not grant a permanent restorable entitlement.
+
+The final local catalog/purchase/unfinished probe passes. Its earlier empty
+result on the new simulator remains unexplained; product recovery and server-ledger
+handling still need separate implementation and store evidence.
+
+See [billing evidence](../../docs/test-evidence/p0-billing.md) for local results
+and the separate Apple sandbox and Play license-tester prerequisites.

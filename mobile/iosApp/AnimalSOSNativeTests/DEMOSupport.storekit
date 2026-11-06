@@ -1,0 +1,32 @@
+{
+  "identifier" : "97ED1F12-F22E-4FC4-964E-6BC0549D426F",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "1020617988",
+      "localizations" : [
+        {
+          "description" : "Synthetic consumable for local StoreKit tests.",
+          "displayName" : "DEMO Support",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "dev.animalsos.demo.support.local",
+      "referenceName" : "DEMO Support",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : []
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

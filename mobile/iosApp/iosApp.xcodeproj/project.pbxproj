@@ -11,6 +11,9 @@
 		A00000000000000000000002 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000012 /* SceneDelegate.swift */; };
 		B00000000000000000000001 /* AnimalSOSUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011 /* AnimalSOSUITests.swift */; };
 		C00000000000000000000001 /* PushFoundationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000011 /* PushFoundationTests.swift */; };
+		A00000000000000000000005 /* IOSSupportBilling.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000016 /* IOSSupportBilling.swift */; };
+		C00000000000000000000002 /* BillingFoundationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000013 /* BillingFoundationTests.swift */; };
+		C00000000000000000000003 /* DEMOSupport.storekit in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000014 /* DEMOSupport.storekit */; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
 		A00000000000000000000015 /* IOSPushRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSPushRegistration.swift; sourceTree = "<group>"; };
@@ -22,6 +25,9 @@
 		B00000000000000000000012 /* AnimalSOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AnimalSOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C00000000000000000000011 /* PushFoundationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushFoundationTests.swift; sourceTree = "<group>"; };
 		C00000000000000000000012 /* AnimalSOSNativeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AnimalSOSNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000016 /* IOSSupportBilling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSSupportBilling.swift; sourceTree = "<group>"; };
+		C00000000000000000000013 /* BillingFoundationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingFoundationTests.swift; sourceTree = "<group>"; };
+		C00000000000000000000014 /* DEMOSupport.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = DEMOSupport.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXFrameworksBuildPhase section */
 		A00000000000000000000021 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000004 /* FirebaseMessaging in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
@@ -30,15 +36,15 @@
 /* End PBXFrameworksBuildPhase section */
 /* Begin PBXGroup section */
 		A00000000000000000000031 = {isa = PBXGroup; children = (A00000000000000000000032 /* AnimalSOS */, B00000000000000000000031 /* AnimalSOSUITests */, C00000000000000000000031 /* AnimalSOSNativeTests */, A00000000000000000000033 /* Products */,); sourceTree = "<group>"; };
-		A00000000000000000000032 /* AnimalSOS */ = {isa = PBXGroup; children = (A00000000000000000000011 /* AppDelegate.swift */, A00000000000000000000012 /* SceneDelegate.swift */, A00000000000000000000015 /* IOSPushRegistration.swift */, A00000000000000000000013 /* Info.plist */,); path = AnimalSOS; sourceTree = "<group>"; };
+		A00000000000000000000032 /* AnimalSOS */ = {isa = PBXGroup; children = (A00000000000000000000011 /* AppDelegate.swift */, A00000000000000000000012 /* SceneDelegate.swift */, A00000000000000000000015 /* IOSPushRegistration.swift */, A00000000000000000000016 /* IOSSupportBilling.swift */, A00000000000000000000013 /* Info.plist */,); path = AnimalSOS; sourceTree = "<group>"; };
 		A00000000000000000000033 /* Products */ = {isa = PBXGroup; children = (A00000000000000000000014 /* AnimalSOS.app */, B00000000000000000000012 /* AnimalSOSUITests.xctest */, C00000000000000000000012 /* AnimalSOSNativeTests.xctest */,); name = Products; sourceTree = "<group>"; };
 		B00000000000000000000031 /* AnimalSOSUITests */ = {isa = PBXGroup; children = (B00000000000000000000011 /* AnimalSOSUITests.swift */,); path = AnimalSOSUITests; sourceTree = "<group>"; };
-		C00000000000000000000031 /* AnimalSOSNativeTests */ = {isa = PBXGroup; children = (C00000000000000000000011 /* PushFoundationTests.swift */,); path = AnimalSOSNativeTests; sourceTree = "<group>"; };
+		C00000000000000000000031 /* AnimalSOSNativeTests */ = {isa = PBXGroup; children = (C00000000000000000000011 /* PushFoundationTests.swift */, C00000000000000000000013 /* BillingFoundationTests.swift */, C00000000000000000000014 /* DEMOSupport.storekit */,); path = AnimalSOSNativeTests; sourceTree = "<group>"; };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
 		A00000000000000000000041 /* AnimalSOS */ = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000062 /* Build configuration list for PBXNativeTarget "AnimalSOS" */; buildPhases = (A00000000000000000000051 /* Build Compose framework */, A00000000000000000000052 /* Sources */, A00000000000000000000021 /* Frameworks */, A00000000000000000000053 /* Resources */,); buildRules = (); dependencies = (); name = AnimalSOS; packageProductDependencies = (A00000000000000000000092 /* FirebaseMessaging */,); productName = AnimalSOS; productReference = A00000000000000000000014 /* AnimalSOS.app */; productType = "com.apple.product-type.application"; };
 		B00000000000000000000041 /* AnimalSOSUITests */ = {isa = PBXNativeTarget; buildConfigurationList = B00000000000000000000062; buildPhases = (B00000000000000000000052, B00000000000000000000021, B00000000000000000000053,); buildRules = (); dependencies = (B00000000000000000000081,); name = AnimalSOSUITests; productName = AnimalSOSUITests; productReference = B00000000000000000000012; productType = "com.apple.product-type.bundle.ui-testing"; };
-		C00000000000000000000041 /* AnimalSOSNativeTests */ = {isa = PBXNativeTarget; buildConfigurationList = C00000000000000000000062; buildPhases = (C00000000000000000000052 /* Sources */, C00000000000000000000021 /* Frameworks */,); buildRules = (); dependencies = (C00000000000000000000081,); name = AnimalSOSNativeTests; productName = AnimalSOSNativeTests; productReference = C00000000000000000000012 /* AnimalSOSNativeTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+		C00000000000000000000041 /* AnimalSOSNativeTests */ = {isa = PBXNativeTarget; buildConfigurationList = C00000000000000000000062; buildPhases = (C00000000000000000000052 /* Sources */, C00000000000000000000021 /* Frameworks */, C00000000000000000000053 /* Resources */,); buildRules = (); dependencies = (C00000000000000000000081,); name = AnimalSOSNativeTests; productName = AnimalSOSNativeTests; productReference = C00000000000000000000012 /* AnimalSOSNativeTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
 /* End PBXNativeTarget section */
 /* Begin PBXProject section */
 		A00000000000000000000042 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A00000000000000000000041 = {CreatedOnToolsVersion = 16.0; }; B00000000000000000000041 = {CreatedOnToolsVersion = 16.0; TestTargetID = A00000000000000000000041; }; C00000000000000000000041 = {CreatedOnToolsVersion = 16.0; TestTargetID = A00000000000000000000041; }; }; }; buildConfigurationList = A00000000000000000000061 /* Build configuration list for PBXProject "iosApp" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A00000000000000000000031; packageReferences = (A00000000000000000000091 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,); productRefGroup = A00000000000000000000033 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000041 /* AnimalSOS */, B00000000000000000000041 /* AnimalSOSUITests */, C00000000000000000000041 /* AnimalSOSNativeTests */,); };
@@ -46,14 +52,15 @@
 /* Begin PBXResourcesBuildPhase section */
 		A00000000000000000000053 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		B00000000000000000000053 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C00000000000000000000053 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000003 /* DEMOSupport.storekit in Resources */,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 /* Begin PBXShellScriptBuildPhase section */
 		A00000000000000000000051 /* Build Compose framework */ = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build Compose framework"; outputPaths = (); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "\"$SRCROOT/../../scripts/with-mobile-env.sh\" \"$SRCROOT/../gradlew\" -p \"$SRCROOT/..\" :composeApp:embedAndSignAppleFrameworkForXcode\n"; };
 /* End PBXShellScriptBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
-		A00000000000000000000052 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001 /* AppDelegate.swift in Sources */, A00000000000000000000002 /* SceneDelegate.swift in Sources */, A00000000000000000000003 /* IOSPushRegistration.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000052 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001 /* AppDelegate.swift in Sources */, A00000000000000000000002 /* SceneDelegate.swift in Sources */, A00000000000000000000003 /* IOSPushRegistration.swift in Sources */, A00000000000000000000005 /* IOSSupportBilling.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
 		B00000000000000000000052 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
-		C00000000000000000000052 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001 /* PushFoundationTests.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		C00000000000000000000052 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001 /* PushFoundationTests.swift in Sources */, C00000000000000000000002 /* BillingFoundationTests.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 /* Begin PBXContainerItemProxy section */
 		B00000000000000000000082 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000042; proxyType = 1; remoteGlobalIDString = A00000000000000000000041; remoteInfo = AnimalSOS; };

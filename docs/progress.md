@@ -8,6 +8,7 @@ Private repository: https://github.com/DmitryPostolenko/animal-sos
 ASOS-001/002: environment and mobile foundation completed.
 The local ASOS-003/004 map and persistent minimal draft work on Android and iOS.
 ASOS-005 native messaging SDKs compile and remain unconfigured.
+ASOS-006 billing SDKs compile; support remains disabled.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -24,18 +25,22 @@ An operational SOS service has yet to be implemented.
   and four iOS UI scenarios pass.
 - Native Messaging SDKs compile on both platforms. Configuration checks and
   draft startup scenarios pass without provider keys.
+- Play Billing builds and passes the explicit offline client probe. StoreKit local
+  catalog, synthetic purchase and unfinished transaction pass in the final isolated
+  probe and one repeat; the first run on the new simulator returned none.
 
 ## Next steps
 
-ASOS-006: check store billing with external configuration absent.
-Configured push registration and delivery require the inputs listed in push evidence.
-Full reporting, authentication and backend submission follow in later phases.
+ASOS-007: local backend, PostgreSQL/PostGIS, worker and admin shell.
+Configured push and store acceptance still require external setup. The StoreKit
+probe does not establish production cold-start recovery or backend ledger handling.
+Full reporting and authentication follow the local backend.
 
 ## Verification and limitations
 
 [Foundation](test-evidence/p0-foundation.md), [map](test-evidence/p0-map.md),
 [draft](test-evidence/p0-drafts.md), [push evidence](test-evidence/p0-push.md),
-[compatibility](compatibility.md).
+[billing evidence](test-evidence/p0-billing.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

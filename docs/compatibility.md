@@ -4,7 +4,7 @@ The mobile foundation builds on Android, iOS simulator and unsigned iOS device
 targets. The map and manual location flow build and pass native UI tests on
 Android API36 and the iOS26.4 simulator. See [foundation](test-evidence/p0-foundation.md),
 [map](test-evidence/p0-map.md), [draft](test-evidence/p0-drafts.md) and
-[push SDK evidence](test-evidence/p0-push.md). The [inventory](test-evidence/p0-environment.md)
+[push SDK](test-evidence/p0-push.md) and [billing evidence](test-evidence/p0-billing.md). The [inventory](test-evidence/p0-environment.md)
 preserves the environment before additional tools were installed.
 
 | Component | Version / decision | Evidence |
@@ -20,6 +20,8 @@ preserves the environment before additional tools were installed.
 | Native UI tests | AndroidX Compose 1.12.1 v2 / runner 1.7.0; XCTest | Five Android and four iOS scenarios pass; one iOS map test rerun after a test-only wait fix |
 | Firebase Android | BoM35.1.0 / Messaging26.0.1 | Debug build and unconfigured runtime checks pass; no provider registration/delivery |
 | Firebase Apple | FirebaseMessaging13.1.1, exact SwiftPM pin | Simulator build, native configuration check and draft restart pass; no signed APNs/provider proof |
+| Play Billing | 9.1.0 | Android build and explicit disconnected-client check pass offline; store acceptance open |
+| StoreKit2 / StoreKitTest | Xcode27.2 SDK; local probe on iOS27.2 | Final local catalog/purchase/unfinished probe passes twice; first run returned no unfinished transaction; real-store recovery open |
 | Go / Gin / pgx / sqlc | Not selected | Go1.27.1 installed; no backend |
 | PostgreSQL / PostGIS | Not selected | No backend database |
 | Node / TypeScript / Vite | Not selected | Node26.8.2 installed; no admin app |
