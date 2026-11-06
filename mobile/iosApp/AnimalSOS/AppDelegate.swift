@@ -1,7 +1,10 @@
+import ComposeApp
 import UIKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+    let pushRegistration: PushRegistration = IOSPushRegistration()
+
     func application(
         _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
