@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Animal SOS</string>
+    <string name="foundation_title">Report an animal in need</string>
+    <string name="foundation_message">Reporting and coordination are free. A response is not guaranteed.</string>
+</resources>

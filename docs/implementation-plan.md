@@ -1,0 +1,503 @@
+# Animal SOS — MVP implementation breakdown and delivery order
+
+Date: 2026-11-06.
+Status: MVP breakdown. ASOS-001/002 are implemented and verified; ASOS-003 is next. Check status is in docs/progress.md and docs/test-evidence/.
+Requirements source: [Animal_SOS_MVP_TZ.md](../Animal_SOS_MVP_TZ.md), version 1.0.
+All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
+
+## 1. Starting point and current preparation
+
+When first reviewed, the directory contained only Animal_SOS_MVP_TZ.md. There was no local Git repository, source code, AGENTS.md, ADR, CI or working run command. The visual reference from §14.3 was not attached. The directory contents and the full specification were reviewed at that point; builds, devices, SDKs, credentials and integrations were not checked.
+
+Following the owner's request on 2026-11-06, the private GitHub repository was created and the bootstrap and ASOS-001 environment inventory completed. See [docs/progress.md](progress.md) for current status.
+
+The stack follows the specification: KMP + Compose Multiplatform, Ktor, Room KMP; MapLibre/MapTiler; Go/Gin; PostgreSQL/PostGIS, pgx/sqlc; a Go worker with a PostgreSQL outbox; private R2; FCM/APNs; React/TypeScript/Vite; Docker Compose/Caddy. Use one modular monolith and one database, with separate API and worker processes if needed.
+
+Keep the source specification in the root for now. Do not create a second copy in docs/spec that can drift. Moving the file is a separate change that must update links.
+
+## 2. Delivery scope
+
+- **M0, closed operational pilot:** the full SOS lifecycle, responders, coordination, notifications, photos, moderation, admin, data deletion and verified restore. Payments are off.
+- **M1, public release with one-time support:** M0 plus real StoreKit/Play sandbox checks, the ledger and transaction completion, and additional store and release gates.
+- **M1-G, monthly support:** a separate product decision and approval. Outside the mandatory M0/M1 path; flag OFF.
+
+Fixed constraints: SOS and coordination are free; payments do not change permissions or priority; no earmarked fundraising; one primary responder per case; the server controls access and transitions; exact data and photos stay private; no GPS, photo or address is required for a valid SOS; dispatch and rescue are not guaranteed; completion records a concrete outcome.
+
+## 3. Delivery sequence
+
+| Stage | Tasks | Observable result |
+|---|---|---|
+| P0 | ASOS-001–006 | The app runs on Android and iOS with a map, manual pin and persistent draft. Native integrations are checked or concrete blockers are documented. |
+| P1 | ASOS-007–011 | Local monorepo, API contract, auth, staff MFA, migrations and CI |
+| P2 | ASOS-012–016 | Draft → sign-in → one real case in the database → safe map, list and case detail; duplicates and additional observations |
+| P3 | ASOS-017–021 | Responder verification → atomic claim → private communication → outcome; release and blocks |
+| P4 | ASOS-022–024 | In-app notifications and push, retries, no-response flow and operator queue |
+| P5 | ASOS-025–027 | Private photos, processing, reports and working moderation |
+| P6 | ASOS-028–029 | Data deletion, complete mobile flows, accessibility and device verification |
+| P7 | ASOS-030–031 | One-time support and purchase recovery |
+| P8 | ASOS-032–035 | Operational verification and two separate acceptance gates: M0 and M1 |
+| Separate | ASOS-036 | Subscription, only after separate approval |
+
+**First working milestone:** ASOS-001–004 — on Android and iOS, choose a location manually, fill out a minimal SOS draft, close the app, reopen it and see the saved data. Test GPS and map failures separately. This is a local draft; the SOS is unpublished.
+
+**First flow with the backend:** ASOS-012–015 — a guest saves a draft, signs in by email through local Mailpit, publishes a case without a photo and sees its detail screen. A retry after a lost response returns the same case ID.
+
+**First full coordination lifecycle:** P3 + P4 — a verified responder receives a case they can access, only one responder wins a concurrent claim, participants communicate and an outcome is recorded. Demonstrate no-candidate and no-response scenarios separately. Pilot approval requires the other M0 requirements as well.
+
+### Dependencies that must be addressed early
+
+1. Create public and private DTOs, field-level access and safe spatial search before public case listing.
+2. ASOS-013/018/019 require event and outbox tables and writes in one transaction. P4 processes and delivers already persisted events.
+3. P1 includes audit, region scope and staff role checks. Add admin screens with the corresponding feature.
+4. P3 includes blocking between two users and access revocation. P5 adds the full reports queue and media moderation.
+5. Establish i18n, basic UI tokens, error handling and lifecycle behavior from the first mobile screen. P6 completes and verifies them.
+6. Account for private data deletion in every migration. P6 implements full cleanup; P8 proves restore with the deletion journal.
+7. P7 does not block the closed M0 pilot. Start payment checks with a small spike in P0 to expose limitations early.
+8. One task owner changes contracts and migrations. Tasks run sequentially by default, respecting dependencies; this plan does not launch parallel agents.
+
+## 4. P0 tasks — start here
+
+### ASOS-001 — Prepare the project and inventory the environment
+
+- Requirements: §2.3, §11, §18; AC-35. Dependencies: none.
+- Result: minimal working agreements and an inventory of the available environment, without product implementation.
+- Files: AGENTS.md, README.md, .gitignore, docs/progress.md, docs/compatibility.md, docs/test-evidence/p0-environment.md.
+- Check actual macOS/Xcode/SDK/JDK/Gradle/Go/Node/Docker versions, simulators, emulators and available devices. An installed SDK does not prove a working build. A separately authorized bootstrap creates local Git and the private remote; do not create them again. Production and store publication are out of scope.
+- Done when: check results are recorded and unknowns distinguished from absent items. AGENTS.md links to the specification and Definition of Done. ASOS-002 is next.
+- External input: mark Apple team, Firebase, MapTiler and store console availability as checked, not checked or unavailable. Keep secrets out of documents.
+
+### ASOS-002 — Compatible KMP foundation on both platforms
+
+- Requirements: §2.3, §14.1, P0; AC-35. Depends on: ASOS-001.
+- Files: mobile/settings.gradle.kts, mobile/build.gradle.kts, mobile/gradle/libs.versions.toml, mobile/gradlew, mobile/gradlew.bat, mobile/gradle/wrapper/gradle-wrapper.properties, mobile/composeApp/build.gradle.kts, mobile/composeApp/src/commonMain/kotlin/animalsos/App.kt, mobile/iosApp/iosApp.xcodeproj/project.pbxproj, docs/compatibility.md.
+- Contract: shared UI and state with thin platform adapters. Approve a verifiable Kotlin/Compose/Ktor/Room/KSP/MapLibre/AGP/Gradle/JDK/Xcode matrix. Use stable pinned versions without latest. Temporary dev identifiers do not count as approved store IDs.
+- Verification: identify and record real Gradle and Xcode targets after project generation. Run Android build/launch, iOS simulator build/launch and, if possible, device build/launch. Record the difference between simulator, device build and a physical device run.
+- Done when: one shared screen launches on both platforms; record the environment, commands and limitations. Do not mark an untested platform as passing.
+
+### ASOS-003 — Map, manual point selection and provider failure
+
+- Requirements: INV-07, FR-REPORT-01/02, §7; AC-02/03. Depends on: ASOS-002.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/map/AnimalMap.kt, mobile/composeApp/src/commonMain/kotlin/animalsos/location/LocationProvider.kt, mobile/composeApp/src/commonMain/kotlin/animalsos/report/LocationPicker.kt; corresponding adapters in androidMain/iosMain; docs/test-evidence/p0-map.md.
+- Contract: keep SDK types behind AnimalMap, use named lat/lon fields and require the user to confirm the selected point. Keep the MapTiler client key separate from server credentials.
+- Verification: map and attribution, gestures, manual pin, GPS denial, tile errors or unavailability, and valid coordinate entry without a map on Android and iOS.
+- Done when: coordinates can be selected and confirmed without GPS; map failure leaves a working manual path and a clear error.
+- Real integration blocker: MapTiler dev key and an authorized environment. A local fixture checks UI but does not satisfy the provider gate. If incompatible, write an ADR for a native MapLibre adapter before broad UI implementation.
+
+### ASOS-004 — Persistent Room draft
+
+- Requirements: §4.2, §9.4, §14.2; AC-01/02/03 in part. Depends on: ASOS-002, ASOS-003.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/drafts/Draft.kt, DraftRepository.kt, DraftDatabase.kt, DraftDao.kt in the same directory; platform database builders; mobile/composeApp/schemas/; platform backup configuration.
+- Data: client_request_id, form fields, point confirmation, observed_at, local state and last activity time. No session tokens in Room. Clean up on logout, manual deletion and TTL expiry. Exclude private drafts from cloud backup.
+- Verification: process kill and restart, offline mode, screen changes, reopening, account or point changes and stale observations; DAO and UI state tests.
+- Done when: fields and client_request_id persist; an unfinished submission does not appear published. Full AC-01 proof follows ASOS-015.
+
+### ASOS-005 — Native push proof
+
+- Requirements: §6, §14.1, P0; AC-16/17/35 in part. Depends on: ASOS-002.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/push/PushRegistration.kt, platform push adapters, mobile/docs/platform-adapters.md, docs/test-evidence/p0-push.md.
+- Contract: permission, token acquisition and refresh, safe payload, navigation handling. Backend registration and delivery are ASOS-023.
+- Verification: Android and iOS, foreground, background, cold start and denied permission. Real FCM/APNs proof requires project configuration, signing and test devices.
+- Done when: real native integration is verified or the exact blocker and untested scenarios are recorded. A dev adapter does not prove push delivery.
+- External pushes to real devices require separate owner approval under §18.1 and are outside this analysis task.
+
+### ASOS-006 — StoreKit/Play Billing proof
+
+- Requirements: §10, P0; AC-29/30/32/35 in part. Depends on: ASOS-002.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/support/SupportBilling.kt, platform billing adapters, docs/test-evidence/p0-billing.md.
+- Contract: catalog, pending/cancelled/verified/failed, recovery of unfinished transactions; production flags OFF. Rescue modules must not depend on purchases.
+- Verification: local StoreKit testing configuration separate from App Store sandbox; Play test track and license tester separate from a unit-test fake. Record the real access, products and devices required for each.
+- Done when: minimal integration is proven or a blocker is recorded. Final ledger, finish and consume are in P7. Missing billing credentials do not block M0.
+- Out of scope: real charges, app publication, paid accounts or enabling monthly support.
+
+**P0 gate:** verify the map and Room on both platforms before broad UI implementation. For each native push and billing scenario, record evidence or a concrete blocker. Independent backend and contract work continues when blocked, but P0 and the corresponding release gate are not fully passed.
+
+## 5. P1 tasks — foundation
+
+### ASOS-007 — Local backend, database, worker and admin shell
+
+- Requirements: §11, §16. Depends on: ASOS-001.
+- Files: backend/go.mod, backend/cmd/api/main.go, backend/cmd/worker/main.go, backend/internal/platform/{config,db,http,logging}/, backend/db/migrations/0001_extensions_regions.sql, backend/sqlc.yaml, infra/compose.dev.yaml, .env.example, Makefile, admin/package.json, admin/src/main.tsx.
+- Data: PostGIS and the base service_regions schema; dev seed data is DEMO only. API, worker, configuration, health/readiness, Mailpit and explicitly named dev adapters. The admin shell has no private data yet.
+- Verification: local start and stop, health, PostGIS access, migration of an empty database and failure on missing required production configuration.
+- Done when: the dev environment starts reproducibly and the first real make targets have been checked. Pin image and package versions.
+
+### ASOS-008 — OpenAPI, access rules and conflicts
+
+- Requirements: INV-08/10, §3, §12–13; AC-06/21/22/26/34/36. Depends on: ASOS-007.
+- Files: contracts/openapi.yaml, contracts/examples/, docs/adr/0001-api-and-access.md, docs/adr/0002-idempotency-and-refresh.md.
+- Contract: schemas and routes from Appendix A, public/preaccept/participant/staff projections, field visibility, If-Match, idempotency, error codes, cursors, enum fallback and staff session/CSRF/MFA.
+- Verification: schema validation and positive and negative contract examples. The public schema rejects forbidden private fields.
+- Done when: each endpoint and DTO is documented before its handler; replay after access revocation and refresh retries are defined. This does not require implementing all endpoints at once.
+
+### ASOS-009 — Email authentication and mobile session
+
+- Requirements: §9.1, §14.1; AC-01/26. Depends on: ASOS-002, ASOS-004, ASOS-008.
+- Files: backend/internal/identity/, backend/db/migrations/0002_identity.sql, backend/db/queries/identity.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/auth/, SecureSessionStore platform adapters.
+- Contract: challenge/verify/refresh/logout, logout-all, GET/PATCH me; HMAC OTP, rate limits, rotating opaque tokens, reuse detection and safe retry; Terms/Privacy versions.
+- Verification: expiry, attempts and resend, neutral response, refresh replay and races, account suspension and preservation of a draft through login. No secrets in logs.
+- Done when: a real local code from Mailpit creates a session; tokens are stored only in secure platform storage and users cannot grant themselves roles or verification.
+
+### ASOS-010 — Staff MFA, regional permissions and audit
+
+- Requirements: §3, §9.1–2, §15; AC-26/34. Depends on: ASOS-009.
+- Files: backend/cmd/admin-bootstrap/main.go, backend/internal/admin/, backend/internal/identity/staff_sessions.go, backend/db/migrations/0003_staff_audit.sql, admin/src/auth/, admin/src/audit/.
+- Contract: admin auth and MFA routes from Appendix A; HttpOnly Secure SameSite cookies, CSRF, step-up, role assignment and regional scope. The public API does not assign initial permissions.
+- Verification: bootstrap with the owner of the specified email address, MFA enrollment and verification, logout, CSRF, access from another region, revoked role and safe audit.
+- Done when: the staff shell works through a protected session without a permanent bootstrap bypass. A real initial admin email is required before creating a staff account outside tests.
+
+### ASOS-011 — Reproducible checks and CI
+
+- Requirements: §16.6, §17. Depends on: ASOS-002, ASOS-008.
+- Files: .github/workflows/ci.yml, Makefile, backend/tests/{integration,contract}/, admin test configuration, mobile test configuration.
+- Checks: Go unit and integration tests with real PostGIS, OpenAPI, migrations, sqlc drift, lint and formatting, dependency and secret scanning, common tests and Android build, admin typecheck/build/tests; iOS on a macOS runner when available.
+- Done when: the commands actually run locally. A CI file does not count as a successful CI run. Explicitly record an unavailable iOS runner.
+
+## 6. P2 tasks — published SOS
+
+### ASOS-012 — Regions, geodata and reference contacts
+
+- Requirements: §1.4, §7, §15; FR-REPORT-02, AC-02/03/22. Depends on: ASOS-010, ASOS-011.
+- Files: backend/internal/geo/, backend/db/migrations/0004_regional_contacts.sql, backend/db/queries/geo.sql, admin/src/regions/, admin/src/contacts/.
+- Contract: config/regions/regional-contacts/geo search/reverse and staff CRUD; PostGIS geography, named lat/lon fields, public-point policy and pilot area limits.
+- Verification: swapped lon/lat, polygon and radius boundaries, unknown region, disabled area, geocoder timeout and expired contacts.
+- Done when: a location can be validated without a geocoder. Outside-region cases remain drafts and cannot be published. DEMO contacts do not appear as verified.
+
+### ASOS-013 — Core case, idempotency and transactional outbox
+
+- Requirements: INV-05/07/08, FR-REPORT-01–05, §12–13; AC-04/05/06. Depends on: ASOS-012.
+- Files: backend/internal/cases/create.go, backend/db/migrations/0005_cases_idempotency_outbox.sql, backend/db/queries/cases.sql, backend/tests/integration/case_creation_test.go.
+- Data: cases, case_locations, case_private_details, case_events, idempotency_records, outbox_jobs. UNIQUE(author_id, client_request_id); case, event and outbox share one pgx.Tx.
+- Contract: POST cases without photo IDs; return 201 after commit. Reusing an HTTP key with a different body is a conflict. Reusing client_request_id with a changed original command is an explicitly defined conflict, never a silent update.
+- Verification: timeout after commit, concurrent retry, expired HTTP idempotency with an old draft ID, rollback, no photo and invalid time.
+- Done when: one case and one logical publication event are created. Photo, email and push failures are outside the core transaction.
+
+### ASOS-014 — Safe case listing, map and updates
+
+- Requirements: INV-10, §3, §7, §13; AC-21/22/36. Depends on: ASOS-013.
+- Files: backend/internal/cases/{queries,projections,update}.go, backend/db/queries/case_search.sql, backend/tests/integration/case_access_test.go.
+- Contract: cases/me-cases/detail/events/PATCH. Public bounding-box and radius searches, sorting and clusters use the public point. Private responses use no-store. Updates are versioned.
+- Verification: access matrix, IDOR, bounding-box probing, limit/zoom_in_required, pagination ties, stale version and private idempotency replay after access revocation.
+- Done when: public responses exclude names, free text, photos, exact point and exact distance. A reporter moving the point adds an event and a version.
+
+### ASOS-015 — End-to-end mobile publishing
+
+- Requirements: US-01/03, §4.8, §14; AC-01–06/21/22. Depends on: ASOS-014.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/{report,cases,nearby}/, API client and Room draft mapping, common and platform tests.
+- Contract: draft → sign-in → core create → confirmed case detail, map/list and my cases. Use consistent client_request_id, submitting/retry_needed and safe caching.
+- Verification: full Android and iOS flow without GPS or a photo, unavailable map, lost response, process kill/restart and outside-region location. Retry creates no duplicate.
+- Done when: the first backend milestone from §3 is reproducible with the local API and database. Do not claim notification delivery yet.
+
+### ASOS-016 — Duplicates, following and additional observations
+
+- Requirements: US-02, §3.2, §12; AC-24/21/22. Depends on: ASOS-015.
+- Files: backend/internal/cases/duplicates.go, backend/db/migrations/0006_follows_observations.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/DuplicateSuggestion.kt.
+- Contract: possible-duplicates/follow/observations. Suggestions for users rely only on the public projection. private_note does not extend permissions.
+- Verification: publish a separate report for a different incident. Following does not expose another person's chat, coordinates or media. Check unfollow and idempotent retry.
+- Done when: the heuristic does not merge cases automatically. Staff merge and terminal history are completed in ASOS-019.
+
+## 7. P3 tasks — responders and coordination
+
+### ASOS-017 — Responder profile and manual verification
+
+- Requirements: US-04, §3, §6; AC-08/26. Depends on: ASOS-014.
+- Files: backend/internal/responders/, backend/db/migrations/0007_responders.sql, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responders/.
+- Contract: application/profile/responder-cases and staff review. Verification is separate from capabilities, organization and availability. No background tracking.
+- Verification: no self-verification; reviewers are region-scoped; wildlife requires relevant capabilities; pausing does not revoke an existing assignment.
+- Done when: a responder application receives a real staff decision and the responder sees the appropriate preaccept projection.
+
+### ASOS-018 — Concurrent claim and release
+
+- Requirements: INV-08/09, US-05, §13.4; AC-07–10/21. Depends on: ASOS-017, ASOS-013.
+- Files: backend/internal/cases/{claim,release}.go, backend/db/migrations/0008_assignments.sql, backend/tests/integration/claim_race_test.go, mobile case actions.
+- Contract: recheck eligibility in a transaction that keeps it consistent with the claim; enforce one active assignment; persist case, event and outbox together. Release revokes access and increments dispatch_generation.
+- Verification: 20 real competing transactions, self-claim, ineligible or blocked responder, role change during the race, timeout/retry and private replay after release.
+- Done when: one claim succeeds and the rest conflict without private data. Assignment history persists. The UI shows the server result.
+
+### ASOS-019 — Transitions, outcomes and operator coordination
+
+- Requirements: INV-05/06/11, §5; AC-11/12/36. Depends on: ASOS-018, ASOS-016.
+- Files: backend/internal/cases/{transitions,events,outcomes}.go, backend/internal/admin/cases.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
+- Contract: progress/complete/cancel/reopen-request/events; staff assign/release/reopen/merge. Expected version, reason, outcome_note and audit are mandatory where applicable.
+- Verification: allowed transition matrix, repeated progress, closure releases the assignment, handover does not imply the animal was rescued, and the reporter cannot overwrite the responder's outcome.
+- Done when: the complete open → accepted → in_progress → completed flow works, with reasons for release/cancellation and a limited post-closure summary. Merge does not combine private chats.
+
+### ASOS-020 — Private text chat
+
+- Requirements: §3, §13, §14.2; AC-21/25. Depends on: ASOS-019.
+- Files: backend/internal/messaging/, backend/db/migrations/0009_messages.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/messaging/.
+- Contract: GET/POST messages, client_message_id, cursor(sent_at,id), foreground polling, plain text and no chat body in outbox.
+- Verification: retry after timeout, equal timestamps, reassignment, closure or backgrounding, forbidden access and staff reading only for a justified task with audit.
+- Done when: a repeated command creates only one message. A former responder cannot read or send messages. A local message draft is not sent after access is revoked.
+
+### ASOS-021 — Blocking between two users and revoking access
+
+- Requirements: §8.5, §9.2; AC-23/21. Depends on: ASOS-020.
+- Files: backend/internal/moderation/blocks.go, backend/db/migrations/0010_blocks.sql, backend/tests/integration/block_assignment_test.go, mobile block action.
+- Contract: POST/DELETE blocks. Remove the active assignment atomically, return the case to open and persist the operator event and new dispatch generation.
+- Verification: block/claim/message races, delayed delivery of a blocked message, idempotency and old media or session permissions.
+- Done when: direct communication stops and the SOS remains available for alternative help. Unblocking does not restore the old assignment by itself.
+
+## 8. P4 tasks — delivery and no response
+
+### ASOS-022 — Worker, in-app inbox and retries
+
+- Requirements: §6.3; AC-15/17. Depends on: ASOS-019, ASOS-011.
+- Files: backend/internal/notifications/, backend/internal/platform/jobs/, backend/db/migrations/0011_notifications.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/notifications/.
+- Contract: leases, SKIP LOCKED, backoff/jitter, deduplication and dead-letter handling. Persist notifications independently of push. GET notifications/read.
+- Verification: kill after lease acquisition and after the side effect, lease expiry, duplicate job, stale dispatch generation, and cancellation or closure before processing.
+- Done when: inbox entries are neither lost nor duplicated. External calls run outside the database lock. Document at-least-once semantics.
+
+### ASOS-023 — Device registry, FCM/APNs and deep links
+
+- Requirements: §6.2–3, §14; AC-16/17/35. Depends on: ASOS-005, ASOS-022, ASOS-021.
+- Files: backend/internal/notifications/{devices,fcm,delivery}.go, backend/db/migrations/0012_devices.sql, mobile platform push adapters and deep-link router.
+- Contract: POST/DELETE devices, token refresh and unbinding on logout, safe payload, TTL by event type and eligibility check before sending.
+- Verification: foreground, background and cold start on both platforms, late push, revoked token, denied permission and inaccessible or deleted case detail.
+- Done when: the deep link fetches current data. Provider acceptance is not shown as reading the notification or dispatch. Send real notifications only in an authorized test environment.
+
+### ASOS-024 — No-response flow and staff queues
+
+- Requirements: US-06, §6, §15; AC-13/14. Depends on: ASOS-023, ASOS-017.
+- Files: backend/internal/notifications/escalation.go, backend/db/migrations/0013_operator_tasks.sql, admin/src/{queues,jobs,contacts}/, response_state on the case screen.
+- Contract: no-candidates and no-response are separate from case status; configurable 15/60-minute thresholds; contacts, stale jobs and manual requeue.
+- Verification: fake clock plus real database for deadlines, already claimed case, no qualified candidates, pause, expired contact and job retry.
+- Done when: the operator sees the problem and the reporter gets a truthful status and reference information. Radius and capabilities do not expand automatically.
+
+## 9. P5 tasks — photos and moderation
+
+### ASOS-025 — Private upload and verified derivative
+
+- Requirements: §8.1–3, §12; AC-18–20. Depends on: ASOS-022, ASOS-010.
+- Files: backend/internal/media/{uploads,processor,storage}.go, backend/db/migrations/0014_media.sql, backend/tests/integration/media_pipeline_test.go, infra/media-worker.Dockerfile.
+- Start with a small libvips build spike using fixtures, then implement upload session → private quarantine → idempotent completion → immutable final object. Enforce format, byte, pixel and resource limits. Strip EXIF after correcting orientation.
+- Verification: corrupted file, invalid magic bytes, limit violations, quarantine overwrite after completion, another user's upload and account or case deletion during processing.
+- Done when: media failure does not change the core SOS, the verified final object cannot be replaced and the raw object expires by TTL. R2 proof is separate from a local S3-compatible or fake adapter.
+
+### ASOS-026 — Authorized access and mobile media viewer
+
+- Requirements: INV-10, §3, §8.4; AC-21/34. Depends on: ASOS-025, ASOS-018, ASOS-021.
+- Files: backend/internal/media/access.go, mobile/composeApp/src/commonMain/kotlin/animalsos/media/, platform PhotoPicker/Camera adapters.
+- Contract: media access/delete, short GET up to 60 seconds, authenticated stream for extreme content or staff access, explicit reveal, HEIC → JPEG/PNG before upload and no public original or cache.
+- Verification: preaccept eligibility, revoked assignment, another region, hidden/deleted media, expired URL, cache clearing and photo permissions on Android and iOS.
+- Done when: the public map never shows photos. Restricted content stays behind an opaque placeholder. Account for the remaining TTL of any URL already issued.
+
+### ASOS-027 — Reports, moderator decisions and queue UI
+
+- Requirements: §8.5, §15; AC-23/24/34. Depends on: ASOS-026, ASOS-020, ASOS-021.
+- Files: backend/internal/moderation/{reports,decisions}.go, backend/db/migrations/0015_reports.sql, admin/src/moderation/, mobile report form.
+- Contract: reports on a case, media, message or user; staff hide/restrict/remove/warn/suspend; reason and audit, safe response to the reporting user and a way to appeal an incorrect decision.
+- Verification: one report does not close a case, out-of-region access, CSRF/step-up and correct coordination after account suspension.
+- Done when: an operator can address a violation while keeping help available. Audit decisions and access to raw content.
+
+## 10. P6 tasks — mobile M0 readiness
+
+### ASOS-028 — Account deletion and retention
+
+- Requirements: §9.3–4, §14.2; AC-27/28 in part. Depends on: ASOS-027, ASOS-024.
+- Files: backend/internal/identity/deletion.go, backend/internal/platform/retention/, backend/db/migrations/0016_deletion.sql, mobile account-deletion flow, admin/src/deletion/, admin/src/public/AccountDeletionPage.tsx.
+- Contract: deletion requires fresh authentication. The public web request page uses its own user authentication. Revoke sessions and tokens immediately, remove the assignment and create a safe task for the operator. Implement cleanup and a separate deletion and revocation journal for restore.
+- Verification: active case reported or claimed by the user, retries, late media worker, outbound jobs, event payload, logging, TTL and ledger exceptions.
+- Done when: deletion does not require closing a case or contacting support. The job and deadlines are observable. Full restore evidence is ASOS-032.
+
+### ASOS-029 — Complete mobile flows and accessibility
+
+- Requirements: §4.8, §14; AC-01–28 for their scenarios, AC-32 with payments OFF, AC-33/35/36. Depends on: ASOS-028, ASOS-015, ASOS-016.
+- Files: shared navigation/design/resources, common and platform UI tests, docs/test-evidence/m0-device-scenarios.md.
+- Result: all M0 screens, en resources and bg for the proposed pilot. Loading, empty, error, offline, conflict and access-revoked states; font scaling, VoiceOver/TalkBack, lifecycle polling, stale cache and privacy/terms links.
+- Verification: actual Android and iOS scenarios, permissions, accessibility, restart and network failures. Do not claim translation or policy text approval.
+- Done when: the M0 screens in §14.4 work with the API, payments are absent when OFF, and the final checklist maps ACs to evidence beyond screenshots.
+
+## 11. P7 tasks — one-time support
+
+### ASOS-030 — Server purchase verification and ledger
+
+- Requirements: INV-01–04, §10.3; AC-30/31. Depends on: ASOS-006, ASOS-009, ASOS-008.
+- Files: backend/internal/support/, backend/db/migrations/0017_support.sql, backend/tests/integration/support_ledger_test.go.
+- Contract: support config/transactions, store proof, evidence_status, UNIQUE(store, transaction_ref). Client amount and success do not count as evidence.
+- Verification: forged or replayed proof, store unavailability, duplicate callbacks, invalid environment or product ID, and a negative test showing no impact on rescue.
+- Done when: verified entries are separate from client_reported. Purchase processing does not depend on optional analytics.
+
+### ASOS-031 — Checkout, recovery and sandbox acceptance
+
+- Requirements: §10; AC-29–32/35. Depends on: ASOS-030, ASOS-015.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/support/, native billing adapters, docs/test-evidence/store-sandbox.md.
+- Contract: localized store price, consumable tiers, pending/cancelled/failed/success, recovery of unfinished transactions on startup. Finish or consume only after correct processing.
+- Verification: Android and iOS sandbox, restart after store success and before backend response or finish, network loss, repeated callbacks, unavailable catalog and monthly support OFF.
+- Done when: repeat one-time purchases work without duplicate ledger entries or false success. Sandbox does not count as store approval. M0 remains available with all payments off.
+
+## 12. P8 tasks — operations and acceptance gates
+
+### ASOS-032 — Environment, backup and real restore drill
+
+- Requirements: §16; AC-28/35. Depends on: ASOS-028, ASOS-024, ASOS-011.
+- Files: infra/compose.prod.yaml, infra/Caddyfile, infra/scripts/{backup,restore,migrate}/, docs/runbooks/, docs/test-evidence/restore-drill.md.
+- Result: TLS, configuration and secrets, readiness and resource limits, safe logs and metrics, an encrypted independent backup, an R2 object strategy and a deletion and revocation journal outside the old snapshot being restored.
+- Verification: restore a real test backup into an isolated environment, apply the journal, keep outbound email and push off until verification, and measure RPO/RTO.
+- Done when: deleted data and revoked permissions do not reappear. Confirm RPO ≤24 h and RTO ≤4 h in the test environment or explicitly record the deviation. Production deployment requires separate authorization.
+
+### ASOS-033 — Load, failures and operational limits
+
+- Requirements: §16.3–6, §17. Depends on: ASOS-032, ASOS-029.
+- Files: backend/tests/load/, docs/test-evidence/performance.md, docs/runbooks/provider-failure.md, docs/runbooks/key-rotation.md.
+- Verification: profile with 10k/1k cases, 500 responders, 50 active clients and 10 write RPS; reads p95 <700 ms, create/claim <1 s, internal lag p95 <10 s. Check the actual environment, polling, external provider failures, budget flags and database/worker recovery.
+- Done when: measurements and limits are reproducible and privacy and claim correctness hold under load. Do not guarantee cost in advance.
+
+### ASOS-034 — Closed pilot M0 acceptance
+
+- Requirements: §19.1; all M0 ACs, including AC-35. Depends on: ASOS-033.
+- Files: docs/release/m0-checklist.md, docs/progress.md, docs/test-evidence/m0-acceptance.md.
+- Verification: real responder network and operator, boundaries, hours and contacts, working email/FCM/R2/MapTiler, device E2E, moderation/deletion/restore and no DEMO or bypass in the build.
+- Done when: each gate has evidence and an owner. An open gate leaves the pilot unapproved. Payments may remain OFF.
+- Out of scope: invitations, real SOS reports or notifications, publication and production deployment without a separate owner request.
+
+### ASOS-035 — M1 acceptance and publication package
+
+- Requirements: §19.2; AC-29–32 plus M0. Depends on: ASOS-034, ASOS-031.
+- Files: docs/release/m1-checklist.md, docs/release/store-metadata.md, docs/release/privacy-inventory.md.
+- Verification: sandbox evidence, policy/UGC/Terms and data disclosures, public deletion page, identifiers/assets/rights, current target SDK/Xcode requirements, review roles, monthly flag and owner approval.
+- Done when: a reviewable release package exists. Unverified store, legal and device checks remain open. Submission and publication require separate authorization and are not automatic outcomes of this plan.
+
+### ASOS-036 — Conditional monthly support
+
+- Requirements: M1-G, §10.4. Depends on: ASOS-035 and a separate owner decision.
+- Files: separate product ADR, extensions to contracts/openapi.yaml and support adapters and ledger, docs/test-evidence/subscriptions.md.
+- Before implementation: agree on the value proposition, store terms and lifecycle. Then cover restore, auto-renew/cancel/grace/hold/expire/refund, verified server events and prevention of duplicate subscriptions.
+- Done when: the separate gate passes on both platforms. Until then monthly support stays OFF. The task does not add to the mandatory M0/M1 scope.
+
+## 13. Questions to resolve before the relevant tasks
+
+These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
+
+| Question | When to resolve | What to do before a decision |
+|---|---|---|
+| Can a paused responder manually claim a new case? §6 explicitly defines how pause affects recommendations but does not set out the full canClaim contract. | ASOS-008/017, before implementing claim | Separate notification eligibility from authorization and record the chosen behavior in an ADR. |
+| What happens to an active assignment when a responder's verification or capability is suspended? | ASOS-008/018/027 | Define revocation of new grants and transfer of existing coordination separately. Do not leave responsibility in limbo. |
+| A reporter moves the point of a claimed case outside the current region or capability scope. | ASOS-008/014/019 | Decide whether an operator must intervene and access must be reevaluated. Avoid accidentally retaining prior access. |
+| Possible duplicates: 300 m with a public grid of about 500 m. | ASOS-008/016 | User-facing results and thresholds use only the public point. Record the accepted loss of heuristic accuracy. Keep exact staff search separate and audited. |
+| Real accounts, keys, devices and store IDs. | As needed for ASOS-003/005/006/025/031 | Name the missing input and exact open test. Independent dev adapter work continues. |
+| Pilot, operator, responder network, verified contacts, documents and brand. | Before ASOS-034/035 | Use DEMO and specification defaults. Do not treat Burgas or public contacts as approved. |
+
+## 14. Verification and evidence
+
+ASOS-002 created the mobile Gradle wrapper and Xcode project. Build results are recorded separately. The Makefile, Go module and CI do not exist yet.
+
+ASOS-007/011 will create and actually verify the specification's targets: make dev-up, make db-migrate, make test-backend, make test-integration, make lint, make contract-check, make admin-check. These are **future commands** until they exist. See the [testing standards](standards/testing.md) for mobile commands. Their presence does not prove a successful build.
+
+For each task, save the date, commit and file state, environment, command, result and limitations in docs/test-evidence/. Keep device evidence separate from build, sandbox separate from store approval and fake adapters separate from provider proof. Do not repeat a passing check on unchanged behavior without a reason.
+
+Tests must detect missing behavior in critical scenarios: concurrent claim, idempotency, private projections, worker crash and recovery, media substitution, access revocation and deletion, and purchase recovery. The primary integration layer uses real PostgreSQL/PostGIS.
+
+### Acceptance criteria traceability
+
+| AC | Main evidence tasks |
+|---|---|
+| AC-01 | ASOS-004, ASOS-009, ASOS-015 |
+| AC-02, AC-03 | ASOS-003, ASOS-012, ASOS-015 |
+| AC-04, AC-05, AC-06 | ASOS-013, ASOS-015 |
+| AC-07, AC-08, AC-09, AC-10 | ASOS-017, ASOS-018 |
+| AC-11, AC-12 | ASOS-019 |
+| AC-13, AC-14 | ASOS-024 |
+| AC-15 | ASOS-022 |
+| AC-16, AC-17 | ASOS-005, ASOS-022, ASOS-023 |
+| AC-18, AC-19, AC-20 | ASOS-025 |
+| AC-21 | ASOS-014, ASOS-018, ASOS-020, ASOS-026 |
+| AC-22 | ASOS-012, ASOS-014, ASOS-016 |
+| AC-23 | ASOS-021, ASOS-027 |
+| AC-24 | ASOS-016, ASOS-019 |
+| AC-25 | ASOS-020 |
+| AC-26 | ASOS-009, ASOS-010, ASOS-017 |
+| AC-27 | ASOS-028 |
+| AC-28 | ASOS-032 |
+| AC-29, AC-30, AC-31 | ASOS-006, ASOS-030, ASOS-031 |
+| AC-32 | ASOS-029 when OFF; ASOS-031 for M1 |
+| AC-33 | ASOS-029 |
+| AC-34 | ASOS-010, ASOS-026, ASOS-027 |
+| AC-35 | ASOS-001–006, ASOS-023, ASOS-025, ASOS-031, ASOS-034/035 |
+| AC-36 | ASOS-014, ASOS-019 |
+
+## Appendix A. Proposed contract for ASOS-008
+
+This is a planning outline; OpenAPI and the routes have yet to be implemented. All API routes use the /api/v1 prefix. Before implementing each endpoint, add its exact required and nullable fields, limits, errors, request and response examples, and auth to contracts/openapi.yaml. Fields and enums from the specification take precedence. Finalize the additional proposed names below in ASOS-008.
+
+Common types: Id = UUID; Instant = UTC ISO 8601; Point = {lat:number[-90,90], lon:number[-180,180]}; Cursor = opaque string without private fields. Page<T> = {items:T[], next_cursor:Cursor|null}; list default 30/max 100, spatial search separately up to 500 items with zoom_in_required. Client-supplied IDs do not grant permissions. Response DTOs are distinct from database structs.
+
+Common commands: Versioned = If-Match/expected_version; Idempotent = Idempotency-Key with a body hash and current access check on replay; StaffAction = {reason:string} + Versioned for the case being changed. Reason and free text are private by default. Error = {error:{code,message_key,request_id,field_errors:[{field,code}],retry_after_seconds:number|null}}. Successful deletion or logout may return 204 without a DTO.
+
+### A1. Core DTOs
+
+| DTO / command | Fields and access boundaries |
+|---|---|
+| PublicConfig | flags, public limits, enabled regions, terms_version, privacy_version; no keys or server secrets |
+| ServiceRegion | id, name, polygon, enabled, timezone, operator_hours, locale; public policy subset |
+| RegionalContact | id, region_id, category/capability, organization/name, phone/URL, hours, verified_at, expires_at; show when expired |
+| GeoSearchRequest / GeoReverseRequest | query + region/locale, or Point; rate and length limits and processing purposes |
+| GeocodeResult | provider reference, display label, Point, accuracy if known; do not log private requests or responses |
+| EmailChallengeRequest / EmailChallenge | email, locale → challenge_id, expires_at, resend_after; neutral response |
+| EmailVerifyRequest | challenge_id, code, terms_version, privacy_version; the server records which documents were shown |
+| MobileSession / RefreshRequest | opaque access_token, refresh_token, expiries; refresh request with a separate retry key; tokens go only to the mobile auth endpoint |
+| Me / UpdateMe | id, display_name, locale, account state, safe role indicators; only allow approved display_name/locale/contact updates, without role or verification changes |
+| PublicCase | id, animal_type, situation, public status, observed_at/updated_at, public point\|null, public_area; no free text, photos, private events or sequences, or exact distance |
+| PreacceptCase | PublicCase + allowed structured observations and urgency, approximate distance from the public point and available action permissions; media descriptor only through a separate access request |
+| ParticipantCase | case id/version, status/response state, observations, exact location, private details, active assignment and contact only with consent; check current access for each request |
+| ClosedCaseSummary | safe short outcome and history, without new exact location, media or chat grants; separate read-only access period for the former responder |
+| CreateCase | client_request_id, animal_type, situation, observations, urgency, observed_at, location{lat,lon,source,accuracy_m?}, private_landmark?, description?, reporter_is_nearby; no media IDs |
+| UpdateCase | Versioned + fields the reporter can edit; the allowed subset depends on state; coordinates → event |
+| ClaimCase / ReleaseCase | Versioned + Idempotent; claim does not accept responder_id; release requires reason; returns the currently authorized case detail |
+| ProgressCase | Versioned + Idempotent + event type from the allowed set; retries do not duplicate history |
+| CompleteCase / CancelCase | Versioned + Idempotent + outcome/outcome_note or cancel_reason/note; role rules from §5 |
+| ReopenRequest | reason and disputed outcome or observation; does not change status directly |
+| CaseEvent | id, type, actor label only if authorized, created_at, allowed payload; private reference stays outside the public projection |
+| Follow / Observation | case id; observation: structured facts, observed_at, private_note?; response does not grant participant access |
+| ResponderApplication / ResponderProfile | name/organization, contact for verification, area_center/radius, animal types, requested capabilities, availability; approved capabilities appear only in read responses |
+| CaseMessage / SendMessage | id, sender, sent_at, plain_text; command client_message_id/plain_text; current participants only; staff have separate authorized read access for a justified task, with audit, and cannot send through participant chat |
+| DeviceRegistration / Device | device_id, platform, provider_token, locale → id/state; associated only with the current user |
+| Notification | id, event/type, safe case reference and payload, created_at/read_at; no exact point, photos, phone number or message text |
+| UploadRequest / UploadSession | declared type/size → id, short PUT URL, required headers, expires_at, limits; check quota and ownership before issuing |
+| CompleteUpload / MediaState | idempotent completion command → media id, processing_state, sensitivity, moderation_state; raw and final bucket keys are not client identifiers |
+| MediaAccess | short GET descriptor or authenticated stream descriptor, expires_at, content type; depends on current access and state, no-store |
+| ReportRequest / ReportReceipt | target type/id, reason, private explanation → id/status; do not return another participant's content |
+| BlockRequest / BlockResult | blocked_user_id → block state and permitted state of the affected case, without another user's data |
+| DeletionRequest / DeletionStatus | fresh auth proof, confirmation → request id/status, requested_at, disclosed deadlines and exceptions; staff summary without raw content |
+| SupportConfig | enabled flags, platform product IDs; localized checkout prices come from the store |
+| SupportTransactionRequest / SupportTransaction | store, product_id, signed proof/purchase token → id, evidence_status, processing state; amount is not accepted as trusted proof |
+
+### A2. Admin routes and DTOs
+
+All routes require staff auth, server-side role and region policy, and safe audit. CSRF protects changes; critical actions require fresh MFA. Check object scope independently of region_id in the request. Staff do not get generic public CRUD over tables.
+
+| Route | Request / response |
+|---|---|
+| POST /admin/auth/email/challenge | EmailChallengeRequest → EmailChallenge; same external response shape for unknown and non-staff addresses |
+| POST /admin/auth/email/verify | EmailVerifyRequest → StaffLoginState{mfa_required,enrollment_required}; short-lived preauth cookie only, without full staff access |
+| POST /admin/auth/mfa/enroll; POST /admin/auth/mfa/verify | fresh preauth/enrollment session; enrollment → TOTP setup secret and recovery material once, with no-store; verify{code} → StaffSession{user,role,regions,expires_at,csrf_token}, cookie |
+| POST /admin/auth/step-up; POST /admin/auth/logout; GET /admin/me | fresh factor → step-up expiry; logout 204; me → StaffSession without reusable secrets |
+| GET /admin/cases; GET /admin/cases/{id} | region/status/urgent/unassigned/stale/cursor filters → Page<StaffCaseSummary>; detail → StaffCase, private data only as needed and audited |
+| POST /admin/cases/{id}/assign | StaffAction + responder_id → ParticipantCase/StaffCase; server-side eligibility and one active assignment |
+| POST /admin/cases/{id}/release, /progress, /complete, /cancel, /reopen | StaffAction + corresponding lifecycle command → current StaffCase; same domain invariants |
+| POST /admin/cases/{id}/merge | StaffAction + target_case_id + expected versions of both cases → MergeResult{source,target}; source becomes cancelled/duplicate, chats stay separate |
+| GET /admin/responders; GET /admin/responders/{id}; POST /admin/responders/{id}/review | queue → Page<ResponderReviewItem>; review{outcome,approved_capabilities,reason} → ResponderProfile + ReviewRecord{id,reviewer,time,reason} |
+| GET /admin/reports; GET /admin/reports/{id}; POST /admin/reports/{id}/decision | queue → Page<ReportSummary>; detail subject to scope; decision{action,reason,target} → ReportDecision{id,status,action,actor,time} |
+| GET /admin/media; POST /admin/media/{id}/access; POST /admin/media/{id}/decision | restricted/pending queue → Page<MediaReviewItem> without bytes or URLs; access{reason} → MediaAccess; decision{moderation_state,sensitivity,reason} → MediaState |
+| POST /admin/cases/{id}/moderation; POST /admin/messages/{id}/moderation | StaffAction + visibility/moderation action → permitted case/message status; no raw text in audit |
+| GET /admin/users/{id}; POST /admin/users/{id}/status; POST /admin/users/{id}/deletion-request | UserAdminView with minimal contact data; status{status,reason}/deletion{reason,fresh_auth} → result and coordination task; destructive actions require explicit confirmation |
+| GET/POST /admin/contacts; PATCH/DELETE /admin/contacts/{id} | ContactInput{region,category,name,phone/URL,hours,verified_at,expires_at,reason} → RegionalContact/204 |
+| GET /admin/jobs; POST /admin/jobs/{id}/requeue | Page<JobSummary>{id,kind,state,attempts,due,last_safe_error}; requeue{reason} → JobSummary; no raw payload |
+| GET /admin/operator-tasks; POST /admin/operator-tasks/{id}/resolve | Page<OperatorTask>{id,type,case_id,created_at,due,state}; resolve{reason} → state; does not close the case |
+| GET /admin/deletion-jobs | Page<DeletionStatus>; audit by scope, without returning deleted fields |
+| GET /admin/audit | cursor/actor/action/region/target filters → Page<AuditEvent>{id,actor,action,target,region,reason,request_id,time}; no PII |
+| GET/POST /admin/regions; PATCH /admin/regions/{id}; PATCH /admin/config | admin-only RegionInput/ConfigPatch with reason → safe configuration; this API does not edit secrets |
+| POST /admin/staff/{user_id}/roles; DELETE /admin/staff/{user_id}/roles/{role_id} | admin + fresh MFA; StaffRoleInput{role,region_id,reason} → StaffRole{id,user,role,region,assigned_at}; no self-promotion through a moderator endpoint |
+
+StaffCaseSummary contains safe queue fields and technical state. StaffCase extends ParticipantCase only with allowed moderation and coordination data. StaffLoginState and incomplete MFA do not grant access to admin routes. Access to chat, contacts or extreme media requires a reason and a separate audit event even with a staff role. The public web deletion page API uses user reauthentication instead of staff cookies.
+
+## Appendix B. Basis for the initial spike
+
+Official pages were reviewed on 2026-11-06. They establish the need for checks but do not prove compatibility of a particular build:
+
+- [MapLibre Compose](https://maplibre.org/maplibre-compose/) supports Android and iOS and warns that the API is unstable. Keep AnimalMap as a separate boundary and pin versions.
+- [Room KMP setup](https://developer.android.com/kotlin/multiplatform/room) requires platform database builders and KSP target setup. The example at the time used an alpha dependency; do not automatically adopt its version as the selected stable stack.
+- [Compose compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html) ties compatibility to Kotlin, Gradle, AGP and Xcode. A documented version list does not replace Android and iOS build and device evidence.
+
+Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
+
+**Next task: ASOS-003**, then ASOS-004. The mobile foundation builds and launches on both platforms; the map, Room and infrastructure have yet to be implemented.
