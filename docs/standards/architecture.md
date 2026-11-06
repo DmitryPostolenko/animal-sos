@@ -1,0 +1,65 @@
+# Architecture and placement
+
+## Backend
+
+Use a modular Go/Gin monolith. The API and worker can run in separate processes.
+Modules: identity, cases, responders, geo, media, messaging, notifications,
+moderation, support, admin. Shared infrastructure lives in internal/platform.
+
+A handler parses the request and calls the use case. The use case enforces
+current permissions, business rules and transaction boundaries. Persistence uses
+pgx/sqlc. HTTP DTOs and database rows do not automatically become domain APIs.
+Use explicit constructors for dependency injection. Avoid generic repository
+and framework layers.
+
+One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
+retries are separate from external calls. External delivery is at least once.
+History does not replace current state or turn the app into an event-sourced system.
+
+## Geodata and permissions
+
+Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields
+in JSON. Public bounding-box and radius searches, clustering and sorting use only
+the public projection. Exact points, private text, contacts, chat and media are
+served according to current access rights. Release, block and deletion stop new
+private grants. Idempotency replay rechecks access.
+
+## Mobile
+
+The planned mobile/composeApp area contains shared UI, domain and data code and
+platform source sets. mobile/iosApp is the native host. Determine the exact
+Android shell and Gradle topology after the compatibility spike. If it changes
+the specification, record the decision in an ADR.
+
+Dependency direction:
+
+- UI → presentation → domain/core;
+- data adapters → domain/core;
+- bootstrap wires implementations together;
+- platform source sets implement common interfaces.
+
+The domain does not import Compose, Room, Ktor, map SDKs or billing.
+UI displays immutable state and sends actions.
+Presentation manages the lifecycle and loading, error, conflict and offline states.
+Data performs I/O and converts DTOs and Room entities to domain models.
+
+AnimalMap isolates MapLibre. Use separate interfaces for location, photos,
+secure sessions, push, external navigation and billing.
+Do not store tokens in Room. By default, do not save another person's exact
+location or private media to disk. Exclude the user's own drafts from cloud backup.
+
+## Admin and contract
+
+Use a React/TypeScript/Vite SPA, same-origin API and staff cookies, MFA and CSRF
+protection. The backend enforces region scope and reason/audit requirements.
+The UI does not assign permissions. The public deletion page uses user authentication.
+
+Create contracts/openapi.yaml before the corresponding handlers. It describes
+auth, projections, enums, errors, limits, idempotency, versioning and pagination.
+This file does not exist yet. ASOS-008 covers its development.
+
+## Changes
+
+Add migrations and constraints alongside use cases and tests.
+Billing is independent of cases and eligibility and does not change rescue permissions.
+Do not add Redis, Kafka, Kubernetes, Supabase or RevenueCat for convenience.

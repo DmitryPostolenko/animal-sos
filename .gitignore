@@ -1,0 +1,47 @@
+# Local OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.iml
+tmp/
+.local/
+.codex/
+# Secrets and machine configuration
+.env
+.env.*
+!.env.example
+local.properties
+**/local.properties
+**/keystore.properties
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+# Build artifacts
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+**/build/
+**/DerivedData/
+**/xcuserdata/
+**/Pods/
+**/node_modules/
+**/dist/
+coverage/
+*.log
+*.aab
+*.apk
+*.ipa
+# Private local state
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.dump
+# Explicit dependency locks, Xcode projects and Gradle wrappers remain tracked.
