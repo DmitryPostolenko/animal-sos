@@ -36,8 +36,9 @@ complete while a mandatory check remains open.
 ## Architecture boundaries
 
 The target stack is KMP/Compose + Go/Gin + PostgreSQL/PostGIS. The target monorepo includes
-mobile, backend, admin and infrastructure. Mobile has a minimal shared screen
-and platform hosts; the other areas and integrations are not implemented yet. Keep Room and Ktor outside the domain and platform SDKs in adapters.
+mobile, backend, admin and infrastructure. Mobile has Android/iOS hosts, an offline
+demo map and manual location confirmation; the other areas are not implemented yet.
+Keep Room and Ktor outside the domain and platform SDKs in adapters.
 The server determines roles, eligibility, assignments and transitions.
 
 External SDK boundaries: AnimalMap, LocationProvider, SecureSessionStore,

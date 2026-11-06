@@ -1,9 +1,10 @@
 # Compatibility matrix
 
-ASOS-002 status: Android and iOS simulator builds and runs and an unsigned iOS
-device build completed. See [P0 foundation](test-evidence/p0-foundation.md) for
-evidence. The [inventory](test-evidence/p0-environment.md) preserves the snapshot
-from before additional tools were installed.
+The mobile foundation builds on Android, iOS simulator and unsigned iOS device
+targets. The map and manual location flow build and pass native UI tests on
+Android API36 and the iOS26.4 simulator. See [foundation](test-evidence/p0-foundation.md)
+and [map evidence](test-evidence/p0-map.md). The [inventory](test-evidence/p0-environment.md)
+preserves the environment before additional tools were installed.
 
 | Component | Version / decision | Evidence |
 |---|---|---|
@@ -13,7 +14,8 @@ from before additional tools were installed.
 | Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; unsigned device build PASS |
 | Ktor / serialization / Coroutines | Candidates 3.6.1 / 1.11.0 / 1.11.0 | Not yet direct dependencies |
 | Room / SQLite / KSP | Candidates 2.8.5 / 2.7.1 / 2.3.13 | ASOS-004; no integration yet |
-| MapLibre Compose | Candidate 0.20.0 | ASOS-003; no map proof yet |
+| MapLibre Compose | 0.20.0; Android OpenGL runtime | Offline style, pin, gestures and failure fallback pass on Android/iOS simulators; MapTiler unverified |
+| Native UI tests | AndroidX Compose 1.12.1 v2 / runner 1.7.0; XCTest | Four Android and three iOS scenarios pass |
 | Go / Gin / pgx / sqlc | Not selected | Go1.27.1 installed; no backend |
 | PostgreSQL / PostGIS | Not selected | No database |
 | Node / TypeScript / Vite | Not selected | Node26.8.2 installed; no admin app |

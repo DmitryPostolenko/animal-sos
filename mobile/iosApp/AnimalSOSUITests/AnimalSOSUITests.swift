@@ -9,7 +9,7 @@ final class AnimalSOSUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     }
 
-    func testMapPinAndGestures() throws {
+    func testMapPanChangesSelectedLongitude() throws {
         app.launch()
         let map = element("animal_map")
         XCTAssertTrue(map.waitForExistence(timeout: 30))
@@ -21,12 +21,21 @@ final class AnimalSOSUITests: XCTestCase {
         XCTAssertTrue(longitude.waitForExistence(timeout: 10))
         XCTAssertFalse(fieldValue(latitude).isEmpty)
         XCTAssertFalse(fieldValue(longitude).isEmpty)
+        let initialLongitude = try XCTUnwrap(Double(fieldValue(longitude)))
         attach("map-pin")
         let start = map.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         let end = map.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: end)
+        map.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.45)).tap()
+        let changedLongitude = NSPredicate { [self] _, _ in
+            guard let value = Double(fieldValue(longitude)) else { return false }
+            return abs(value - initialLongitude) > 0.0001
+        }
+        let moved = XCTNSPredicateExpectation(predicate: changedLongitude, object: longitude)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 10), .completed)
+        attach("map-pan-verified")
         map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
-        attach("map-gestures")
+        attach("map-zoom")
     }
 
     func testGPSUnavailableAndManualConfirmationResetsOnEdit() throws {
@@ -81,6 +90,7 @@ final class AnimalSOSUITests: XCTestCase {
                 from.press(forDuration: 0.1, thenDragTo: to)
             }
         }
+        attach("unreachable-control")
         XCTAssertTrue(target.exists && target.isHittable, "Element is not reachable: \(target)")
     }
 
@@ -104,7 +114,7 @@ final class AnimalSOSUITests: XCTestCase {
         }
         field.typeText(text)
         let done = app.keyboards.buttons["Done"]
-        if done.waitForExistence(timeout: 2) {
+        if done.waitForExistence(timeout: 2) && done.isHittable {
             done.tap()
         } else {
             field.typeText("\n")

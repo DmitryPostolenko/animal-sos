@@ -11,8 +11,9 @@ from the specification and need confirmation in P0.
 
 The foundation uses Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
 and Gradle 9.5. The local helper selects JDK 25 and Android SDK (JBR 25 is
-available locally). The future Room and MapLibre integrations need separate
-build and compatibility checks. ADR-0001 describes the separate Android host.
+available locally). MapLibre Compose 0.20.0 and the Android OpenGL runtime build
+and run with the offline demo on both platforms. Room still needs its integration
+checks. ADR-0001 describes the separate Android host.
 
 Check Kotlin, Compose, KSP, Room, MapLibre, AGP, Gradle, JDK and Xcode together.
 Pin stable versions. Alpha, beta and RC versions require an ADR

@@ -1,7 +1,7 @@
 # ExecPlan: ASOS-003 — map and manual location
 
 Status: Active
-Created: 2026-11-06 / Agent
+Created: 2026-11-06
 Task: ASOS-003
 
 ## Purpose / Big Picture
@@ -21,8 +21,9 @@ street map or proof of MapTiler integration. Do not invent local contacts.
 - [x] (2026-11-06) MapLibre0.20 APIs/native linkage checked against primary sources.
 - [x] (2026-11-06) Seven domain tests pass: validation, explicit confirmation, reset on edits.
 - [x] (2026-11-06) MapLibre adapter, offline DEMO style, pin and EN/BG form implemented; Android build passes.
-- [ ] Native UI tests: manual entry, map taps/gestures, failed style, unavailable GPS.
-- [ ] iOS map build/run, evidence, compatibility, independent/self review and a separate PR.
+- [x] (2026-11-06) Four Android and three iOS native UI scenarios pass: manual entry, map taps/gestures, failed style and unavailable GPS.
+- [x] (2026-11-06) iOS map build/run, screenshots, evidence and compatibility recorded.
+- [ ] Independent review, current-head self-review and PR review gates.
 
 ## Surprises & Discoveries
 
@@ -31,33 +32,37 @@ Its iOS runtime is supplied through Maven; Xcode links the system libraries.
 Style Ready does not prove remote tile availability.
 The Android SDK declares INTERNET/ACCESS_NETWORK_STATE through its manifest;
 the fixture contains no remote data sources. No GPS/background permissions are added.
-Simulator GUI is unavailable here; native XCTest UI tests use the CLI-run simulator.
+Native XCTest UI tests run on a dedicated simulator.
+The Android v1 Compose test rule resumed a map callback off the main thread;
+the v2 rule fixes dispatcher scheduling. Normal debug launches also render the map.
+testTagsAsResourceId is Android-only and is excluded from commonMain.
+XCTest checks that the keyboard Done button is hittable before tapping it.
 
 ## Decision Log
 
 - Decision: use a keyless local DEMO style with synthetic geometry.
   Rationale: external configuration is unavailable; the provider gate remains open.
-  Date/Author: 2026-11-06 / Agent.
+  Date: 2026-11-06.
 - Decision: keep coordinate/selection domain free of Compose/SDK types and validate finite named lat/lon.
   Rationale: prevent coordinate reversal and stale confirmation after edits.
-  Date/Author: 2026-11-06 / Agent.
+  Date: 2026-11-06.
 - Decision: ManualOnlyLocationProvider returns Unavailable and requests no GPS permission.
   Rationale: P0 verifies the independent manual path; real GPS adapters and
   permission proof remain separate work before product acceptance.
-  Date/Author: 2026-11-06 / Agent.
+  Date: 2026-11-06.
 - Decision: inject invalid-style scenarios through dev launch arguments/intent extras.
   Rationale: reproduce native style failure without provider keys or debug controls in the form.
-  Date/Author: 2026-11-06 / Agent.
+  Date: 2026-11-06.
 - Decision: use the ASCII keyboard and disable autocorrection for coordinates.
   Rationale: decimal keypads can omit the minus sign on either platform.
-  Date/Author: 2026-11-06 / Agent.
+  Date: 2026-11-06.
 
 ## Outcomes & Retrospective
 
-Android build and seven common tests pass. Instrumentation APK builds.
-Android instrumentation failed with MapLibre's main-thread guard; diagnosis is
-pending. iOS map compilation is not yet verified.
-MapTiler provider proof and native GPS permission scenarios have not run.
+Android/iOS builds, four Android UI scenarios and three iOS UI scenarios pass. Seven
+unchanged domain tests pass. Screenshots show the pin, moved viewport and manual
+confirmation after style failure. The local flow is verified; MapTiler provider
+proof and native GPS permission scenarios have not run.
 
 ## Context and Orientation
 
@@ -97,7 +102,7 @@ Failure injection: Android boolean extra simulate_map_failure; iOS argument
 
 Test finite/range boundaries, lat/lon ordering, decimal comma and invalid text,
 explicit confirmation and reset on edits/map selection; unavailable GPS is safe.
-On dedicated Android API36 and iOS26.4 devices: inspect the fixture/pin and gestures,
+On the dedicated Android API36 emulator and iOS26.4 simulator: inspect the fixture/pin and gestures,
 confirm valid coordinates without GPS, then verify failed-style fallback.
 No publication or persistence is claimed before the corresponding tasks.
 Real MapTiler tiles/attribution, native GPS permission handling, minimum OS versions
@@ -108,7 +113,8 @@ and physical devices remain explicitly unverified gates.
 Clearly label the synthetic style DEMO. Do not show raw native error reasons,
 which could later contain URLs/client keys. Map errors must not clear selection.
 Do not log coordinates; test fixtures are synthetic.
-A slow build does not justify combining plans or skipping review.
+Map camera state is excluded from saved UI state; activity recreation resets
+the form and viewport together. Persistent restoration belongs to ASOS-004.
 
 ## Idempotence and Recovery
 
@@ -123,10 +129,14 @@ Spatial K types stay inside the map adapter. iOS uses -lc++/-lz and the system
 frameworks from MapLibre's official setup. Minimum versions remain API28/iOS16.
 Android UI tests use AndroidX Compose1.12.1/runner1.7.0; iOS uses XCTest.
 These native tests are distinct from common tests and provider proof.
+MapLibre Compose declares BSD-3-Clause; retain required notices before distribution.
+The native renderer adds package weight (current debug APK: 66.6 MiB, all bundled
+ABIs; not a store download size). The fixture makes no provider requests. A native
+adapter remains the alternative if shared-map compatibility later fails.
 
 ## Artifacts and Notes
 
-Evidence: docs/test-evidence/p0-map.md, to be written after execution.
+Evidence: docs/test-evidence/p0-map.md.
 Primary: https://maplibre.org/maplibre-compose/getting-started/
 https://maplibre.org/maplibre-compose/interaction/
 https://kotlinlang.org/docs/multiplatform/compose-test.html

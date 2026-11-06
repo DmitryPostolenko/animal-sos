@@ -3,8 +3,9 @@
 ## Current checks
 
 For documentation, run git diff --check, verify local Markdown links, check task
-IDs, dependencies and AC coverage, and scan the diff for secrets. The minimal
-shared screen has no unit tests. Record build and device evidence separately.
+IDs, dependencies and AC coverage, and scan the diff for secrets. Location domain
+tests run on the host; map/manual-entry scenarios use Android instrumentation
+and XCTest. Record build and device evidence separately.
 A missing check does not establish product success.
 
 ## Behavior checks
@@ -35,7 +36,17 @@ scripts/with-mobile-env.sh mobile/gradlew -p mobile :androidApp:assembleDebug
 xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/ios-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-Record results and limits in docs/test-evidence/p0-foundation.md.
+Run the location domain tests and build the Android UI test APK:
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile :composeApp:testAndroidHostTest :androidApp:assembleDebugAndroidTest
+```
+
+Run native map scenarios on a dedicated emulator/simulator using the commands in
+[map evidence](../test-evidence/p0-map.md). Android Compose tests use the v2 rule
+so native map callbacks stay on the main thread.
+
+Record foundation results in docs/test-evidence/p0-foundation.md.
 Backend Makefile targets and CI are planned for P1.
 
 ## Evidence

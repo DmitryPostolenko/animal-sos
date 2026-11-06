@@ -6,7 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -82,6 +82,37 @@ class LocationPickerTest {
             longitude != null && abs(longitude - initialLongitude) > 0.0001
         }
         node("location_confirmed").assertDoesNotExist()
+    }
+
+    @Test
+    fun recreationClearsSelectionAndMapCamera() {
+        awaitMapStatus("Tap the map to place a pin", "Докоснете картата")
+        val map = node("animal_map")
+        map.performScrollTo().performTouchInput { click(center) }
+        compose.waitUntil(timeoutMillis = MAP_TIMEOUT_MS) {
+            coordinate("latitude_input") != null && coordinate("longitude_input") != null
+        }
+        val initialLatitude = checkNotNull(coordinate("latitude_input"))
+        val initialLongitude = checkNotNull(coordinate("longitude_input"))
+
+        edit("latitude_input", "-12.5")
+        edit("longitude_input", "130.25")
+        tapButton("confirm_location")
+        node("location_confirmed").performScrollTo().assertIsDisplayed()
+
+        compose.activityRule.scenario.recreate()
+        awaitMapStatus("Tap the map to place a pin", "Докоснете картата")
+        node("location_confirmed").assertDoesNotExist()
+        check(coordinate("latitude_input") == null && coordinate("longitude_input") == null)
+
+        map.performScrollTo().performTouchInput { click(center) }
+        compose.waitUntil(timeoutMillis = MAP_TIMEOUT_MS) {
+            val lat = coordinate("latitude_input")
+            val lon = coordinate("longitude_input")
+            lat != null && lon != null &&
+                abs(lat - initialLatitude) < 0.0001 &&
+                abs(lon - initialLongitude) < 0.0001
+        }
     }
 
     private fun node(tag: String) = compose.onNodeWithTag(tag)

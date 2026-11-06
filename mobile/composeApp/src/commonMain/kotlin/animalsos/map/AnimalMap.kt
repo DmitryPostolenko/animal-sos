@@ -1,9 +1,11 @@
 package animalsos.map
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -37,60 +39,63 @@ fun AnimalMap(
     modifier: Modifier = Modifier,
     recenterPoint: GeoPoint? = null,
 ) {
-    val style = when (mode) {
-        MapPreviewMode.Demo -> demoStyle
-        MapPreviewMode.StyleFailure -> failedStyle
-    }
-    val state = rememberMapState(baseStyle = style, initialCameraPosition = demoCamera) {
-        if (point != null) {
-            val source = rememberGeoJsonSource(
-                GeoJsonData.Features(Point(longitude = point.lon, latitude = point.lat)),
-            )
-            CircleLayer(
-                id = "selected-point",
-                source = source,
-                color = const(Color(0xFFB3261E)),
-                radius = const(8.dp),
-                strokeColor = const(Color.White),
-                strokeWidth = const(2.dp),
-            )
+    // Do not let saved UI state retain exact map positions.
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        val style = when (mode) {
+            MapPreviewMode.Demo -> demoStyle
+            MapPreviewMode.StyleFailure -> failedStyle
         }
-    }
-    LaunchedEffect(recenterPoint) {
-        if (recenterPoint != null) {
-            state.setCameraPosition(
-                state.cameraPosition.copy(
-                    center = Position(longitude = recenterPoint.lon, latitude = recenterPoint.lat),
-                ),
-            )
-        }
-    }
-    val status = when (state.style.loadState) {
-        StyleLoadState.Ready -> MapStatus.Ready
-        is StyleLoadState.Failed -> MapStatus.Unavailable
-        else -> MapStatus.Loading
-    }
-    val reportStatus by rememberUpdatedState(onStatusChanged)
-    LaunchedEffect(status) { reportStatus(status) }
-
-    val selectPoint: (ClickEvent) -> ClickResult = select@{ event ->
-        if (status != MapStatus.Ready) return@select ClickResult.Pass
-        val position = event.position?.wrapped() ?: return@select ClickResult.Pass
-        val selection = GeoPoint.create(lat = position.latitude, lon = position.longitude)
-            ?: return@select ClickResult.Pass
-        onPointSelected(selection)
-        ClickResult.Consume
-    }
-    MaplibreMap(
-        modifier = modifier,
-        state = state,
-        interactions = MapInteractions {
-            callbacks {
-                click { onEvent(selectPoint) }
-                longClick { onEvent(selectPoint) }
+        val state = rememberMapState(baseStyle = style, initialCameraPosition = demoCamera) {
+            if (point != null) {
+                val source = rememberGeoJsonSource(
+                    GeoJsonData.Features(Point(longitude = point.lon, latitude = point.lat)),
+                )
+                CircleLayer(
+                    id = "selected-point",
+                    source = source,
+                    color = const(Color(0xFFB3261E)),
+                    radius = const(8.dp),
+                    strokeColor = const(Color.White),
+                    strokeWidth = const(2.dp),
+                )
             }
-        },
-    )
+        }
+        LaunchedEffect(recenterPoint) {
+            if (recenterPoint != null) {
+                state.setCameraPosition(
+                    state.cameraPosition.copy(
+                        center = Position(longitude = recenterPoint.lon, latitude = recenterPoint.lat),
+                    ),
+                )
+            }
+        }
+        val status = when (state.style.loadState) {
+            StyleLoadState.Ready -> MapStatus.Ready
+            is StyleLoadState.Failed -> MapStatus.Unavailable
+            else -> MapStatus.Loading
+        }
+        val reportStatus by rememberUpdatedState(onStatusChanged)
+        LaunchedEffect(status) { reportStatus(status) }
+
+        val selectPoint: (ClickEvent) -> ClickResult = select@{ event ->
+            if (status != MapStatus.Ready) return@select ClickResult.Pass
+            val position = event.position?.wrapped() ?: return@select ClickResult.Pass
+            val selection = GeoPoint.create(lat = position.latitude, lon = position.longitude)
+                ?: return@select ClickResult.Pass
+            onPointSelected(selection)
+            ClickResult.Consume
+        }
+        MaplibreMap(
+            modifier = modifier,
+            state = state,
+            interactions = MapInteractions {
+                callbacks {
+                    click { onEvent(selectPoint) }
+                    longClick { onEvent(selectPoint) }
+                }
+            },
+        )
+    }
 }
 
 private val demoCamera = CameraPosition(
