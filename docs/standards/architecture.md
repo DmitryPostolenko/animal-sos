@@ -25,9 +25,9 @@ Idempotency replay повторно проверяет доступ.
 
 ## Mobile
 
-Целевая область mobile/composeApp содержит common UI/domain/data и platform
-source sets; mobile/iosApp — native host. Конкретная Android shell/Gradle
-топология фиксируется после compatibility spike через ADR при изменении ТЗ.
+mobile/composeApp содержит shared UI и platform source sets; domain/data
+добавляются по задачам. mobile/androidApp — Android shell; mobile/iosApp —
+UIKit host. Топология Android-KMP library зафиксирована в ADR0001.
 
 Направление зависимостей:
 - UI → presentation → domain/core;

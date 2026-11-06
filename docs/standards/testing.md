@@ -2,12 +2,12 @@
 
 ## Сейчас
 
-Изменения только документационные. Выполнять git diff --check, проверять локальные
-Markdown-ссылки, task IDs/dependencies/AC coverage и diff на секреты.
-Product unit/build/device/integration tests пока отсутствуют; их отсутствие
-не является успешной проверкой продукта.
+Для документов выполнять git diff --check, проверять локальные Markdown-ссылки,
+task IDs/dependencies/AC coverage и diff на секреты. Минимальный общий экран
+не имеет unit tests; build и device evidence фиксируются отдельно. Отсутствие
+проверки не является успешной проверкой продукта.
 
-## После появления кода
+## Проверки поведения
 
 | Изменение | Проверка |
 |---|---|
@@ -27,9 +27,15 @@ late worker/restore; payment не меняет rescue.
 
 ## Команды
 
-Makefile/Gradle/Xcode targets появляются с ASOS-002/007/011 и фиксируются здесь
-после реального запуска. До этого не использовать команды из PrioPick.
-CI pipeline создаётся в P1 по §16.6 ТЗ; GitHub Actions пока не настроены.
+Команды foundation из корня репозитория; их наличие не означает успешную сборку:
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile :androidApp:assembleDebug
+xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/ios-build CODE_SIGNING_ALLOWED=NO build
+```
+
+Результаты и ограничения записываются в docs/test-evidence/p0-foundation.md.
+Backend Makefile targets и CI создаются в P1; команды из PrioPick не использовать.
 
 ## Доказательства
 
