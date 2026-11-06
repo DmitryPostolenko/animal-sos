@@ -7,6 +7,7 @@ Date: 2026-11-06.
 Private repository: https://github.com/DmitryPostolenko/animal-sos
 ASOS-001/002: environment and mobile foundation completed.
 The local ASOS-003/004 map and persistent minimal draft work on Android and iOS.
+ASOS-005 native messaging SDKs compile and remain unconfigured.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -21,17 +22,20 @@ An operational SOS service has yet to be implemented.
 - Android no_backup placement and the iOS backup-exclusion attribute are verified.
 - Twenty-five common tests, native Room round trips, five Android UI scenarios
   and four iOS UI scenarios pass.
+- Native Messaging SDKs compile on both platforms. Configuration checks and
+  draft startup scenarios pass without provider keys.
 
 ## Next steps
 
-ASOS-005/006: check native push and store billing with external configuration
-absent. Record each unsupported scenario and required input explicitly.
+ASOS-006: check store billing with external configuration absent.
+Configured push registration and delivery require the inputs listed in push evidence.
 Full reporting, authentication and backend submission follow in later phases.
 
 ## Verification and limitations
 
 [Foundation](test-evidence/p0-foundation.md), [map](test-evidence/p0-map.md),
-[draft evidence](test-evidence/p0-drafts.md), [compatibility](compatibility.md).
+[draft](test-evidence/p0-drafts.md), [push evidence](test-evidence/p0-push.md),
+[compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

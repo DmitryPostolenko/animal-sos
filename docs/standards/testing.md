@@ -51,6 +51,10 @@ For Room round trips and process-restart checks, use the exact native commands i
 [draft evidence](../test-evidence/p0-drafts.md). Schema version1 is exported under
 mobile/composeApp/schemas/; do not use destructive migration fallback.
 
+For native messaging compilation and unconfigured startup, use the Android
+instrumentation and hosted XCTest commands in [push evidence](../test-evidence/p0-push.md).
+Provider registration and delivery require separate configured-device evidence.
+
 Record foundation results in docs/test-evidence/p0-foundation.md.
 Backend Makefile targets and CI are planned for P1.
 

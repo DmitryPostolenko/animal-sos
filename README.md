@@ -20,8 +20,8 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next integration checks cover native push and store support. Full reporting
-and sign-in follow the local draft.
+The next integration checks cover store support and configured push delivery.
+Full reporting and sign-in follow the local draft.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.
