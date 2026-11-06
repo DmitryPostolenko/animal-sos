@@ -19,11 +19,9 @@ support without paid rescue features.
 
 ## Current and target structure
 
-The specification, plans, standards and GitHub metadata exist. Source code has
-yet to be created.
-
-The specification identifies mobile/, backend/, admin/, contracts/ and infra/
-as planned areas. P0 determines the exact Gradle topology.
+mobile/ contains a minimal KMP foundation with Android and iOS hosts. Backend,
+admin, contracts and infra are planned areas. ADR-0001 describes the
+separate Android host.
 docs/compatibility.md lists the versions that were actually checked.
 docs/progress.md identifies the next step.
 

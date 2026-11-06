@@ -1,14 +1,18 @@
 # Stack and compatibility
 
-Specification §2 defines the stack. Versions have yet to be selected.
-docs/compatibility.md records verification status. Future manifests and lockfiles
-will provide the executable source of truth.
+Specification §2 defines the stack. Mobile manifests pin the selected versions.
+docs/compatibility.md records verification status and limits.
 
 ## Mobile
 
 Kotlin/Compose Multiplatform, Ktor, kotlinx.serialization, Coroutines/Flow,
 Room KMP and MapLibre Compose/MapTiler. Android API 28+ and iOS 16+ are targets
 from the specification and need confirmation by the end of P0.
+
+The foundation uses Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.3.1
+and Gradle 9.5. The local helper selects JDK 25 and Android SDK (JBR 25 is
+available locally). The future Room and MapLibre integrations need separate
+build and compatibility checks. ADR-0001 describes the separate Android host.
 
 Check Kotlin, Compose, KSP, Room, MapLibre, AGP, Gradle, JDK and Xcode together.
 Pin stable versions. Alpha, beta and RC versions require an ADR

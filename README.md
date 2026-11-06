@@ -6,8 +6,9 @@ responder and record the case outcome.
 ## Current state
 
 The specification, implementation plan and development rules are in place.
-The app, backend, integrations and CI have yet to be implemented. This is not
-an operational emergency service.
+ASOS-002 delivered the Android/iOS foundation with a shared static screen.
+Builds and launches were verified. The backend, map, Room, push notifications,
+payments and CI have yet to be implemented. This is not an operational emergency service.
 
 - [Technical specification](Animal_SOS_MVP_TZ.md)
 - [Implementation plan: 36 tasks](docs/implementation-plan.md)
@@ -30,5 +31,7 @@ Kotlin Multiplatform / Compose Multiplatform, Room, Ktor, MapLibre/MapTiler;
 Go/Gin, PostgreSQL/PostGIS, pgx/sqlc, worker/outbox; private R2, FCM/APNs;
 React/TypeScript/Vite; Docker Compose/Caddy.
 
-P0 will determine the versions and actual mobile topology. Build commands are
-not available yet.
+The [testing standards](docs/standards/testing.md) describe the current mobile
+manifests and build commands. The [compatibility matrix](docs/compatibility.md)
+records results and limitations. Physical device and store acceptance remain
+separate checks.

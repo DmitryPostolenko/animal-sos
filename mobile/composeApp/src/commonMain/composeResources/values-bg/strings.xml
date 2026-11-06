@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Animal SOS</string>
+    <string name="foundation_title">Подайте сигнал за животно в беда</string>
+    <string name="foundation_message">Подаването на сигнали и координацията са безплатни. Отзоваването не е гарантирано.</string>
+</resources>

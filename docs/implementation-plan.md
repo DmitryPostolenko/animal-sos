@@ -1,15 +1,15 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-06.
-Status: MVP breakdown. Repository preparation was authorized on 2026-11-06. Product development and verification have yet to start.
+Status: MVP breakdown. ASOS-001/002 are implemented and verified; ASOS-003 is next. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Animal_SOS_MVP_TZ.md](../Animal_SOS_MVP_TZ.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
 ## 1. Starting point and current preparation
 
-When first reviewed, the directory contained only Animal_SOS_MVP_TZ.md. There was no local Git repository, source code, AGENTS.md, ADR, CI or working run command. The visual reference from §14.3 was not attached. The directory contents and the full specification have been reviewed. Builds, devices, SDKs, credentials and integrations still await verification.
+When first reviewed, the directory contained only Animal_SOS_MVP_TZ.md. There was no local Git repository, source code, AGENTS.md, ADR, CI or working run command. The visual reference from §14.3 was not attached. The directory contents and the full specification were reviewed at that point; builds, devices, SDKs, credentials and integrations were not checked.
 
-Following the owner's request on 2026-11-06, the private GitHub repository was created and the documentation bootstrap began. See [docs/progress.md](progress.md) for current status. The full ASOS-001 environment inventory remains the next step.
+Following the owner's request on 2026-11-06, the private GitHub repository was created and the bootstrap and ASOS-001 environment inventory completed. See [docs/progress.md](progress.md) for current status.
 
 The stack follows the specification: KMP + Compose Multiplatform, Ktor, Room KMP; MapLibre/MapTiler; Go/Gin; PostgreSQL/PostGIS, pgx/sqlc; a Go worker with a PostgreSQL outbox; private R2; FCM/APNs; React/TypeScript/Vite; Docker Compose/Caddy. Use one modular monolith and one database, with separate API and worker processes if needed.
 
@@ -379,9 +379,9 @@ These do not block the start of P0. Permissions and claims of integration readin
 
 ## 14. Verification and evidence
 
-After the documentation bootstrap, the Makefile, Gradle wrapper, Xcode project, Go module and CI are still pending. The report records no project build commands because none have been run.
+ASOS-002 created the mobile Gradle wrapper and Xcode project. Build results are recorded separately. The Makefile, Go module and CI do not exist yet.
 
-ASOS-007/011 will create and actually verify the specification's targets: make dev-up, make db-migrate, make test-backend, make test-integration, make lint, make contract-check, make admin-check. These are **future commands** until they exist. After ASOS-002, record mobile commands based on the actual Gradle targets and Xcode scheme.
+ASOS-007/011 will create and actually verify the specification's targets: make dev-up, make db-migrate, make test-backend, make test-integration, make lint, make contract-check, make admin-check. These are **future commands** until they exist. See the [testing standards](standards/testing.md) for mobile commands. Their presence does not prove a successful build.
 
 For each task, save the date, commit and file state, environment, command, result and limitations in docs/test-evidence/. Keep device evidence separate from build, sandbox separate from store approval and fake adapters separate from provider proof. Do not repeat a passing check on unchanged behavior without a reason.
 
@@ -500,4 +500,4 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 
 Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
 
-**Next development task: ASOS-001, followed by ASOS-002–004.** The current deliverables are the specification review, this plan and a separate documentation bootstrap. Product code and infrastructure are still pending.
+**Next task: ASOS-003**, then ASOS-004. The mobile foundation builds and launches on both platforms; the map, Room and infrastructure have yet to be implemented.

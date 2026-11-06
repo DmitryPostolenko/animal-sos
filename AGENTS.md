@@ -30,7 +30,8 @@ complete while a mandatory check remains open.
 ## Architecture boundaries
 
 The target stack is KMP/Compose + Go/Gin + PostgreSQL/PostGIS. Mobile, backend,
-admin and infrastructure are parts of one repository. There is no product code yet.
+admin and infrastructure are parts of one repository. Mobile has a minimal
+shared screen and platform hosts. Backend and integrations are still pending.
 Keep Room and Ktor outside the domain and platform SDKs in adapters. The server
 determines roles, eligibility, assignments and transitions.
 

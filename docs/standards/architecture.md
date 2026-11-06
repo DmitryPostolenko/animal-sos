@@ -26,10 +26,9 @@ private grants. Idempotency replay rechecks access.
 
 ## Mobile
 
-The planned mobile/composeApp area contains shared UI, domain and data code and
-platform source sets. mobile/iosApp is the native host. Determine the exact
-Android shell and Gradle topology after the compatibility spike. If it changes
-the specification, record the decision in an ADR.
+mobile/composeApp contains the shared UI and platform source sets. Domain and
+data layers are added as their tasks require. mobile/androidApp is the Android
+shell; mobile/iosApp is the UIKit host. ADR0001 records the Android-KMP library topology.
 
 Dependency direction:
 

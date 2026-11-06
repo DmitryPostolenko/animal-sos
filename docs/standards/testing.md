@@ -2,12 +2,12 @@
 
 ## Current checks
 
-Changes are currently limited to documentation. Run git diff --check, verify
-local Markdown links, check task IDs, dependencies and AC coverage, and scan the
-diff for secrets. Product unit, build, device and integration tests are not yet
-available. Their absence does not count as a product pass.
+For documentation, run git diff --check, verify local Markdown links, check task
+IDs, dependencies and AC coverage, and scan the diff for secrets. The minimal
+shared screen has no unit tests. Record build and device evidence separately.
+A missing check does not establish product success.
 
-## After code is introduced
+## Behavior checks
 
 | Change | Check |
 |---|---|
@@ -27,10 +27,16 @@ deleted data is not resurrected by a late worker or restore; payment does not af
 
 ## Commands
 
-Add Makefile, Gradle and Xcode targets with ASOS-002/007/011 and document them
-here after running them. Use only commands defined in this repository.
-P1 introduces the CI pipeline under specification §16.6. GitHub Actions has yet
-to be configured.
+Run these foundation commands from the repository root. The commands' presence
+does not prove a successful build:
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile :androidApp:assembleDebug
+xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/ios-build CODE_SIGNING_ALLOWED=NO build
+```
+
+Record results and limits in docs/test-evidence/p0-foundation.md.
+Backend Makefile targets and CI are planned for P1.
 
 ## Evidence
 
