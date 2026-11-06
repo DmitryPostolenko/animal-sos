@@ -5,37 +5,39 @@ Date: 2026-11-06.
 ## Current state
 
 Private repository: https://github.com/DmitryPostolenko/animal-sos
-ASOS-001/002: environment inventory and KMP foundation completed.
-ASOS-003: offline map and manual location flow verified on Android and iOS.
-MapTiler and native GPS permission checks remain open. An operational SOS service
-has yet to be implemented.
+ASOS-001/002: environment and mobile foundation completed.
+The local ASOS-003/004 map and persistent minimal draft work on Android and iOS.
+An operational SOS service has yet to be implemented.
 
 ## Completed
 
 - Reviewed the specification and mapped ASOS-001–036 to acceptance criteria.
-- Created the private repository, Android/iOS hosts and Gradle wrapper.
-- Android API36 and iOS26.4 simulator builds and launches pass.
-- The foundation also passes an unsigned iOS device build and EN/BG rendering checks.
-- MapLibre renders a local demo style and pin; gestures update the viewport.
-- Valid coordinates require explicit confirmation. Editing clears confirmation.
-- Manual entry works with unavailable GPS and a failed map style.
-- Seven common domain tests, four Android UI scenarios and three iOS UI scenarios pass.
-- Android activity recreation resets both form and map camera.
+- Built Android/iOS hosts, shared UI and an offline demo map.
+- Manual coordinates work without GPS or a working map; confirmation is explicit.
+- Room preserves coordinates, description, observation time and request ID after
+  process restart on both platforms.
+- The draft shows Not sent, requires review after restoration and supports deletion.
+- Retention, account-boundary rules and save failures are covered by common tests.
+- Android no_backup placement and the iOS backup-exclusion attribute are verified.
+- Twenty-five common tests, native Room round trips, five Android UI scenarios
+  and four iOS UI scenarios pass.
 
-## Next step
+## Next steps
 
-ASOS-004: persist the local draft with Room, restore it after process restart,
-exclude it from cloud backup and verify cleanup.
-P0 uses local adapters without external keys. The local map fixture does not
-satisfy the MapTiler provider gate. Push and billing require separate evidence.
+ASOS-005/006: check native push and store billing with external configuration
+absent. Record each unsupported scenario and required input explicitly.
+Full reporting, authentication and backend submission follow in later phases.
 
 ## Verification and limitations
 
-[Foundation evidence](test-evidence/p0-foundation.md),
-[map evidence](test-evidence/p0-map.md), [compatibility matrix](compatibility.md).
+[Foundation](test-evidence/p0-foundation.md), [map](test-evidence/p0-map.md),
+[draft evidence](test-evidence/p0-drafts.md), [compatibility](compatibility.md).
 
-Physical devices, Android API28/iOS16 runtime, release signing and store/provider
-acceptance are unverified. Backend, Room, native push/billing and CI are absent.
+The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
+store sandbox acceptance remain unverified. P0 is not fully passed.
+Backend, authentication UI, full SOS fields, photo handling and CI are absent.
+Account attachment, switch and sign-out are tested only at the draft repository
+boundary. Physical devices, Android API28/iOS16 runtime and release signing remain
+open. The foundation's unsigned device build predates map and Room integrations.
 The visual reference assets/design/reference.jpg was not provided.
-Product questions to resolve before claim are in §13 of the implementation plan.
-They do not block P0.
+Product questions before claim are in implementation-plan.md §13.

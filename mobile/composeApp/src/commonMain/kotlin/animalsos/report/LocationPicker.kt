@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import animalsos.location.GeoPoint
 import animalsos.location.LocationProvider
 import animalsos.location.LocationResult
 import animalsos.location.ManualOnlyLocationProvider
@@ -54,16 +54,19 @@ private val Error = Color(0xFF9E3030)
 @Composable
 fun LocationPicker(
     mapMode: MapPreviewMode,
+    selection: LocationSelection,
+    onEditLatitude: (String) -> Unit,
+    onEditLongitude: (String) -> Unit,
+    onSelectPoint: (GeoPoint) -> Unit,
+    onConfirmPoint: () -> Unit,
     locationProvider: LocationProvider = ManualOnlyLocationProvider,
 ) {
-    var selection by remember { mutableStateOf(LocationSelection()) }
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
     var locationUnavailable by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Column(
         modifier = Modifier.fillMaxSize()
             .background(Color(0xFFF8F9F3))
-            .safeDrawingPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
@@ -82,7 +85,7 @@ fun LocationPicker(
             point = selection.point,
             recenterPoint = selection.confirmedPoint,
             mode = mapMode,
-            onPointSelected = { selection = selection.select(it) },
+            onPointSelected = onSelectPoint,
             onStatusChanged = { mapStatus = it },
             modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
         )
@@ -100,7 +103,7 @@ fun LocationPicker(
             when (val result = locationProvider.currentLocation()) {
                 is LocationResult.Found -> {
                     locationUnavailable = false
-                    selection = selection.select(result.point)
+                    onSelectPoint(result.point)
                 }
                 LocationResult.Unavailable -> locationUnavailable = true
             }
@@ -116,13 +119,13 @@ fun LocationPicker(
             label = stringResource(Res.string.latitude),
             value = selection.latitudeText,
             tag = "latitude_input",
-            onValueChange = { selection = selection.editLatitude(it) },
+            onValueChange = onEditLatitude,
         )
         CoordinateField(
             label = stringResource(Res.string.longitude),
             value = selection.longitudeText,
             tag = "longitude_input",
-            onValueChange = { selection = selection.editLongitude(it) },
+            onValueChange = onEditLongitude,
         )
         if (selection.showValidationError) {
             BasicText(
@@ -133,7 +136,7 @@ fun LocationPicker(
         }
         ActionButton(stringResource(Res.string.confirm_location), "confirm_location") {
             focus.clearFocus()
-            selection = selection.confirm()
+            onConfirmPoint()
         }
         if (selection.isConfirmed) {
             BasicText(
@@ -172,7 +175,7 @@ private fun CoordinateField(label: String, value: String, tag: String, onValueCh
 }
 
 @Composable
-private fun ActionButton(text: String, tag: String, onClick: () -> Unit) {
+internal fun ActionButton(text: String, tag: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxWidth().height(48.dp)
             .background(Ink, RoundedCornerShape(12.dp))

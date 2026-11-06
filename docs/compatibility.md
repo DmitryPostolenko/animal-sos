@@ -2,8 +2,8 @@
 
 The mobile foundation builds on Android, iOS simulator and unsigned iOS device
 targets. The map and manual location flow build and pass native UI tests on
-Android API36 and the iOS26.4 simulator. See [foundation](test-evidence/p0-foundation.md)
-and [map evidence](test-evidence/p0-map.md). The [inventory](test-evidence/p0-environment.md)
+Android API36 and the iOS26.4 simulator. See [foundation](test-evidence/p0-foundation.md),
+[map](test-evidence/p0-map.md) and [draft evidence](test-evidence/p0-drafts.md). The [inventory](test-evidence/p0-environment.md)
 preserves the environment before additional tools were installed.
 
 | Component | Version / decision | Evidence |
@@ -11,13 +11,14 @@ preserves the environment before additional tools were installed.
 | Kotlin / Compose | 2.4.21 / 1.12.2 | Shared UI built for Android and iOS simulator |
 | Gradle / AGP / JDK | 9.5.0 / 9.3.1 / JBR25.0.4 | Wrapper checksum; Android build PASS, JVM bytecode17 |
 | Android SDK | compile37.0 / target36 / min28 | Platform37.0 rev2 installed; API36 emulator run PASS |
-| Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; unsigned device build PASS |
-| Ktor / serialization / Coroutines | Candidates 3.6.1 / 1.11.0 / 1.11.0 | Not yet direct dependencies |
-| Room / SQLite / KSP | Candidates 2.8.5 / 2.7.1 / 2.3.13 | ASOS-004; no integration yet |
+| Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; foundation-only unsigned device build PASS |
+| Ktor / serialization | Candidates 3.6.1 / 1.11.0 | Not yet direct dependencies |
+| Coroutines | 1.11.0 | Draft write ordering and failure tests pass |
+| Room / SQLite / KSP | 2.8.5 / 2.7.1 / 2.3.13 | Android/iOS Room round trips and app process restart pass; schema v1 exported |
 | MapLibre Compose | 0.20.0; Android OpenGL runtime | Offline style, pin, gestures and failure fallback pass on Android/iOS simulators; MapTiler unverified |
-| Native UI tests | AndroidX Compose 1.12.1 v2 / runner 1.7.0; XCTest | Four Android and three iOS scenarios pass |
+| Native UI tests | AndroidX Compose 1.12.1 v2 / runner 1.7.0; XCTest | Five Android and four iOS scenarios pass; one iOS map test rerun after a test-only wait fix |
 | Go / Gin / pgx / sqlc | Not selected | Go1.27.1 installed; no backend |
-| PostgreSQL / PostGIS | Not selected | No database |
+| PostgreSQL / PostGIS | Not selected | No backend database |
 | Node / TypeScript / Vite | Not selected | Node26.8.2 installed; no admin app |
 
 Executable versions are in mobile/gradle/libs.versions.toml and wrapper properties.
