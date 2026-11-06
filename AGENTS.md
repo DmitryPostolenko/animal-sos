@@ -37,7 +37,8 @@ complete while a mandatory check remains open.
 
 The target stack is KMP/Compose + Go/Gin + PostgreSQL/PostGIS. The target monorepo includes
 mobile, backend, admin and infrastructure. Mobile has Android/iOS hosts, an offline
-demo map, manual location confirmation and a Room draft; the other areas are not implemented yet.
+demo map, manual location confirmation and a Room draft. Docker Compose starts
+the local API, worker, PostGIS, Mailpit and admin status shell.
 Keep Room and Ktor outside the domain and platform SDKs in adapters.
 The server determines roles, eligibility, assignments and transitions.
 

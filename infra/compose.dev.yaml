@@ -1,0 +1,144 @@
+name: animal-sos
+
+x-postgis: &postgis
+  image: postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef
+  platform: linux/amd64
+
+x-database-client: &database-client
+  <<: *postgis
+  user: postgres
+  environment:
+    PGHOST: postgres
+    PGDATABASE: animalsos
+    PGUSER: animalsos
+    PGPASSWORD: animalsos-local-dev
+    PGCONNECT_TIMEOUT: "5"
+
+x-backend-runtime: &backend-runtime
+  build:
+    context: ../backend
+    target: runtime
+  environment: &backend-environment
+    APP_ENV: dev
+    DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/animalsos?sslmode=disable
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    <<: *postgis
+    environment:
+      POSTGRES_DB: animalsos
+      POSTGRES_USER: animalsos
+      POSTGRES_PASSWORD: animalsos-local-dev
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "animalsos", "-d", "animalsos"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    <<: *database-client
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ../backend/db/migrations:/migrations/versions:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/migrations/run.sql"]
+
+  seed:
+    <<: *database-client
+    profiles: [tools]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ../backend/db/seed:/seed:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/seed/demo_regions.sql"]
+
+  worker:
+    <<: *backend-runtime
+    command: ["/worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/worker", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  api:
+    <<: *backend-runtime
+    command: ["/api"]
+    environment:
+      <<: *backend-environment
+      WORKER_READY_URL: http://worker:8080/readyz
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${ANIMAL_SOS_API_PORT:-18080}:8080"
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  admin:
+    build:
+      context: ../admin
+      target: runtime
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${ANIMAL_SOS_ADMIN_PORT:-13000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    command: ["--disable-version-check"]
+    ports:
+      - "127.0.0.1:${ANIMAL_SOS_MAILPIT_PORT:-18025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    command: ["go", "test", "./..."]
+
+  admin-check:
+    profiles: [tools]
+    build:
+      context: ../admin
+      target: tooling
+    command: ["npm", "run", "check"]
+
+  sqlc:
+    profiles: [tools]
+    image: sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537
+    working_dir: /src
+    volumes:
+      - ../backend:/src
+    command: ["generate"]
+
+volumes:
+  postgres-data:

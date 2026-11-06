@@ -16,6 +16,12 @@ One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
 retries are separate from external calls. External delivery is at least once.
 History does not replace current state or turn the app into an event-sourced system.
 
+The development stack builds the API and worker in Docker. A one-shot migration
+applies the schema before both processes start. `/healthz` reports liveness.
+`/readyz` checks PostGIS and the region schema. API readiness also checks the
+worker over the Compose network. The admin status shell serves static assets
+and proxies just that readiness request under its own origin.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

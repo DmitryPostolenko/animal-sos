@@ -29,6 +29,26 @@ deleted data is not resurrected by a late worker or restore; payment does not af
 
 ## Commands
 
+### Local stack
+
+Run from the repository root with Docker Engine and Compose. Go, npm, sqlc,
+PostgreSQL and the servers run in containers.
+
+| Command | Check or operation |
+|---|---|
+| `make dev-up` | Build images, apply migrations and start the local stack |
+| `make db-migrate` | Run the versioned migration against the Compose database |
+| `make db-seed` | Add the optional disabled DEMO region |
+| `make test-backend` | Run the Go tests in the tooling image |
+| `make admin-check` | Typecheck and build the admin assets in Docker |
+| `make sqlc-generate` | Regenerate the committed query bindings in Docker |
+| `make dev-down` | Stop the project and preserve its database volume |
+
+See the [ASOS-007 evidence](../test-evidence/asos-007-local-stack.md) for the
+observed health, migration, failure and restart behavior.
+
+### Mobile
+
 Run these foundation commands from the repository root. The commands' presence
 does not prove a successful build:
 
@@ -62,7 +82,7 @@ probe. Both are separate from the ordinary native suite. See
 [billing evidence](../test-evidence/p0-billing.md) for commands and unresolved results.
 
 Record foundation results in docs/test-evidence/p0-foundation.md.
-Backend Makefile targets and CI are planned for P1.
+CI and the remaining contract and integration targets follow in ASOS-011.
 
 ## Evidence
 

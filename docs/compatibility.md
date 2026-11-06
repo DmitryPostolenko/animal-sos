@@ -22,11 +22,14 @@ preserves the environment before additional tools were installed.
 | Firebase Apple | FirebaseMessaging13.1.1, exact SwiftPM pin | Simulator build, native configuration check and draft restart pass; no signed APNs/provider proof |
 | Play Billing | 9.1.0 | Android build and explicit disconnected-client check pass offline; store acceptance open |
 | StoreKit2 / StoreKitTest | Xcode27.2 SDK; local probe on iOS27.2 | Final local catalog/purchase/unfinished probe passes twice; first run returned no unfinished transaction; real-store recovery open |
-| Go / Gin / pgx / sqlc | Not selected | Go1.27.1 installed; no backend |
-| PostgreSQL / PostGIS | Not selected | No backend database |
-| Node / TypeScript / Vite | Not selected | Node26.8.2 installed; no admin app |
+| Go / Gin / pgx / sqlc | 1.27.3 / 1.12.0 / 5.12.0 / 1.31.1 | Native arm64 Docker builds, Go checks and query generation |
+| PostgreSQL / PostGIS | 18.6 / 3.6.4 | Pinned official amd64 image verified through emulation on the arm64 Docker Engine |
+| Node / React / TypeScript / Vite | 24.22.0 / 19.3.1 / 7.0.2 / 8.3.6 | Docker build and Chromium check of the admin shell |
+| NGINX / Mailpit | 1.30.6 / 1.33.0 | Same-origin readiness proxy and local SMTP capture |
 
-Executable versions are in mobile/gradle/libs.versions.toml and wrapper properties.
+Executable versions are in mobile/gradle/libs.versions.toml, wrapper properties,
+backend/go.mod, admin/package-lock.json and the Docker build and Compose files.
+See [ASOS-007 evidence](test-evidence/asos-007-local-stack.md) for container checks.
 See [ADR0001](adr/0001-mobile-foundation.md) for topology and primary sources.
 Kotlin officially lists Xcode26.4. The installed 27.2 is checked locally and
 is not claimed to have upstream support. The iOS simulator uses arm64 only.

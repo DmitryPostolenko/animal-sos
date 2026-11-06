@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-06.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker and ASOS-008 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -116,7 +116,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-007 — Local backend, database, worker and admin shell
 
 - Requirements: §11, §16. Depends on: ASOS-001.
-- Files: backend/go.mod, backend/cmd/api/main.go, backend/cmd/worker/main.go, backend/internal/platform/{config,db,http,logging}/, backend/db/migrations/0001_extensions_regions.sql, backend/sqlc.yaml, infra/compose.dev.yaml, .env.example, Makefile, admin/package.json, admin/src/main.tsx.
+- Files: backend/go.mod, backend/cmd/api/main.go, backend/cmd/worker/main.go, backend/internal/platform/, backend/db/migrations/0001_extensions_regions.sql, backend/sqlc.yaml, infra/compose.dev.yaml, .env.example, Makefile, admin/package.json, admin/src/main.tsx.
 - Data: PostGIS and the base service_regions schema; dev seed data is DEMO only. API, worker, configuration, health/readiness, Mailpit and explicitly named dev adapters. The admin shell has no private data yet.
 - Verification: local start and stop, health, PostGIS access, migration of an empty database and failure on missing required production configuration.
 - Done when: the dev environment starts reproducibly and the first real make targets have been checked. Pin image and package versions.
@@ -379,9 +379,11 @@ These do not block the start of P0. Permissions and claims of integration readin
 
 ## 14. Verification and evidence
 
-ASOS-002 created the mobile Gradle wrapper and Xcode project. Build results are recorded separately. The Makefile, Go module and CI do not exist yet.
-
-ASOS-007/011 will create and actually verify the specification's targets: make dev-up, make db-migrate, make test-backend, make test-integration, make lint, make contract-check, make admin-check. These are **future commands** until they exist. See the [testing standards](standards/testing.md) for mobile commands. Their presence does not prove a successful build.
+ASOS-002 added the mobile Gradle wrapper and Xcode project. ASOS-007 added the
+Go module and checked `make dev-up`, `make db-migrate`, `make test-backend`
+and `make admin-check` with Docker. See the [testing standards](standards/testing.md)
+for the commands and evidence. CI and the remaining `test-integration`, `lint`
+and `contract-check` targets follow in ASOS-011.
 
 For each task, save the date, commit and file state, environment, command, result and limitations in docs/test-evidence/. Keep device evidence separate from build, sandbox separate from store approval and fake adapters separate from provider proof. Do not repeat a passing check on unchanged behavior without a reason.
 
@@ -500,4 +502,6 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 
 Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
 
-**Next task: ASOS-007.** The local mobile map and persistent draft work on both platforms. Push/billing SDK checks and exact provider blockers are documented. The final local StoreKit catalog/purchase/unfinished probe passes; an earlier empty result and real-store recovery remain documented limits. Backend infrastructure, MapTiler, native GPS, configured push and store acceptance remain open; P0 is not fully passed.
+**Next task: ASOS-008.** The local mobile map, draft and Docker stack are ready
+for contract development. MapTiler, native GPS, configured push and store
+acceptance remain open. P0 is not fully passed.
