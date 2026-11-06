@@ -19,8 +19,8 @@ support without paid rescue features.
 
 ## Current and target structure
 
-mobile/ contains a minimal KMP foundation with Android and iOS hosts. Backend,
-admin, contracts and infrastructure are planned areas. ADR-0001 describes the
+mobile/ contains KMP UI, Android/iOS hosts, the MapLibre adapter and location
+selection domain. Backend, admin, contracts and infrastructure are planned areas. ADR-0001 describes the
 separate Android host.
 docs/compatibility.md lists the versions that were actually checked.
 docs/progress.md identifies the next step.

@@ -12,6 +12,7 @@ android {
         applicationId = "dev.animalsos.spike"
         minSdk = 28
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0-dev"
     }
@@ -23,6 +24,8 @@ android {
 }
 
 dependencies {
+    androidTestImplementation(libs.androidx.compose.ui.test)
+    androidTestImplementation(libs.androidx.test.runner)
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)

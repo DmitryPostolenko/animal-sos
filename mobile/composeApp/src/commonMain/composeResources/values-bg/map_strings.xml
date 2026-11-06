@@ -1,0 +1,14 @@
+<resources>
+    <string name="location_title">Изберете местоположение</string>
+    <string name="map_demo_notice">ДЕМО карта. Това не е улична карта. Въведете координати за реално място.</string>
+    <string name="map_loading">Картата се зарежда. Можете да въведете координати по-долу.</string>
+    <string name="map_ready">Докоснете картата, за да поставите маркер, или въведете координати.</string>
+    <string name="map_unavailable">Картата не е достъпна. Въведете координати по-долу; изборът ви се запазва.</string>
+    <string name="use_current_location">Текущо местоположение</string>
+    <string name="location_unavailable">GPS местоположението не е достъпно. Изберете точка ръчно или въведете координати.</string>
+    <string name="latitude">Географска ширина (−90 до 90)</string>
+    <string name="longitude">Географска дължина (−180 до 180)</string>
+    <string name="invalid_coordinates">Въведете валидни координати в посочените граници.</string>
+    <string name="confirm_location">Потвърдете местоположението</string>
+    <string name="location_confirmed">Местоположението е потвърдено. Не е изпратен сигнал.</string>
+</resources>
