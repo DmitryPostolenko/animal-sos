@@ -4,11 +4,14 @@ Date: 2026-11-06.
 
 ## Current state
 
-The documentation bootstrap is complete. Private GitHub repository:
+ASOS-001 completed the bootstrap and environment inventory. Private GitHub repository:
 https://github.com/DmitryPostolenko/animal-sos
 
-Completed ExecPlan: docs/plans/completed/001-project-foundation.md.
-Bootstrap branch: chore/project-foundation. Product implementation has yet to start.
+Completed ExecPlans:
+- docs/plans/completed/001-project-foundation.md
+- docs/plans/completed/002-p0-environment.md
+
+Product implementation has yet to start. ASOS-002 is next.
 
 ## Completed
 
@@ -17,11 +20,14 @@ Bootstrap branch: chore/project-foundation. Product implementation has yet to st
 - Defined the development workflow and standards.
 - Pushed the specification and technical documents to the remote. Delivery to main follows the selected skill's PR workflow.
 
+- ASOS-001 checked tools, SDKs, devices and Docker daemon state.
+- The owner authorized P0 with parallel agents. External keys remain unavailable.
+
 ## Next step
 
-Continue ASOS-001 with an inventory of the environment and available Android/iOS
-targets. Then complete ASOS-002–004 for the KMP hosts, map and Room draft.
-ASOS-001 remains open. No product ASOS task is marked done.
+ASOS-002 will select the matrix and build and run the minimal KMP hosts.
+ASOS-003/004 will add the map and Room draft. Local adapters and tests can run
+without external keys. Real provider gates remain open.
 
 ## Verification and limitations
 
@@ -30,7 +36,8 @@ and Git whitespace checks all passed. The initial push's local and remote
 SHAs matched at the recorded checkpoint.
 The completed ExecPlan records the evidence. PR delivery has a separate review gate.
 Code, Makefile, Gradle wrapper, Xcode project, backend, CI and integrations are absent.
-Credentials, physical devices and provider/store proofs are unverified.
+The environment inventory is in docs/test-evidence/p0-environment.md.
+Physical devices and provider/store proofs are unverified. Work proceeds without keys.
 The visual reference assets/design/reference.jpg was not provided, so an exact
 match remains unverified.
 
