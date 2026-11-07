@@ -39,13 +39,14 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next development step is the API contract and access rules. Configured push
-delivery and store acceptance remain open.
+The next development step is email authentication and mobile sessions.
+Configured push delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.
 Provider integrations include MapTiler, private R2, FCM/APNs and store billing.
 
+- [Product API contract](contracts/openapi.yaml)
 - [Product specification](docs/specification.md)
 - [Implementation roadmap](docs/implementation-plan.md)
 - [Architecture and module boundaries](docs/standards/architecture.md)

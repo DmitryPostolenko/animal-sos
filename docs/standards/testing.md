@@ -15,7 +15,7 @@ A missing check does not establish product success.
 |---|---|
 | Go domain and permissions | Unit tests and negative scenarios |
 | SQL, transactions and geo | Integration tests with real PostgreSQL/PostGIS |
-| API and DTOs | OpenAPI, handler and client contract checks and privacy filtering |
+| API and DTOs | `make contract-check`, handler and client contract checks, and privacy filtering |
 | Mobile state and drafts | Common tests and Room or native persistence checks as applicable |
 | Map, push, photo and auth adapters | Android and iOS platform or device scenarios |
 | Purchases | Lifecycle tests and real store sandbox scenarios |
@@ -40,12 +40,15 @@ PostgreSQL and the servers run in containers.
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image |
+| `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
 | `make admin-check` | Typecheck and build the admin assets in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
 | `make dev-down` | Stop the project and preserve its database volume |
 
 See the [ASOS-007 evidence](../test-evidence/asos-007-local-stack.md) for the
-observed health, migration, failure and restart behavior.
+observed health, migration, failure and restart behavior. See the
+[ASOS-008 evidence](../test-evidence/asos-008-api-contract.md) for schema and
+fixture validation.
 
 ### Mobile
 
@@ -82,7 +85,7 @@ probe. Both are separate from the ordinary native suite. See
 [billing evidence](../test-evidence/p0-billing.md) for commands and unresolved results.
 
 Record foundation results in docs/test-evidence/p0-foundation.md.
-CI and the remaining contract and integration targets follow in ASOS-011.
+CI and runtime integration checks follow in ASOS-011 and the owning feature tasks.
 
 ## Evidence
 

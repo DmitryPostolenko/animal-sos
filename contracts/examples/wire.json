@@ -1,0 +1,1355 @@
+[
+  {
+    "name": "DEMO public list",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "DEMO omitted point for sensitive wildlife",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "wild_mammal",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": null,
+          "district": "DEMO District"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects description",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "description": "DEMO private text"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects private_landmark",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "private_landmark": "DEMO private landmark"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects location",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "location": {
+            "lat": 0.001,
+            "lon": 0.002
+          }
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects reporter_phone",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "reporter_phone": "DEMO"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects reporter_id",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "reporter_id": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects media",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "media": []
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects messages",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "messages": []
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects distance_m",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "distance_m": 1
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects version",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "version": 1
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects private_events",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0
+          },
+          "district": "DEMO District",
+          "private_events": []
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public point rejects nested exact coordinates",
+    "response": [
+      "/cases",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "animal_type": "dog",
+          "situation": "injured",
+          "status": "open",
+          "observed_at": "2026-11-07T06:00:00Z",
+          "updated_at": "2026-11-07T06:01:00Z",
+          "approximate_point": {
+            "lat": 0,
+            "lon": 0,
+            "exact": {
+              "lat": 0.001,
+              "lon": 0.002
+            }
+          },
+          "district": "DEMO District"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Public response rejects out-of-range latitude",
+    "schema": "#/components/schemas/ApproximatePoint",
+    "valid": false,
+    "keyword": "maximum",
+    "value": {
+      "lat": 91,
+      "lon": 0
+    }
+  },
+  {
+    "name": "DEMO eligible responder view",
+    "schema": "#/components/schemas/PreAcceptCase",
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "animal_type": "dog",
+      "situation": "injured",
+      "status": "open",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "updated_at": "2026-11-07T06:01:00Z",
+      "approximate_point": {
+        "lat": 0,
+        "lon": 0
+      },
+      "district": "DEMO District",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "version": 1,
+      "approximate_distance_m": 500,
+      "media_placeholders": []
+    }
+  },
+  {
+    "name": "Eligible responder view rejects exact location",
+    "schema": "#/components/schemas/PreAcceptCase",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "animal_type": "dog",
+      "situation": "injured",
+      "status": "open",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "updated_at": "2026-11-07T06:01:00Z",
+      "approximate_point": {
+        "lat": 0,
+        "lon": 0
+      },
+      "district": "DEMO District",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "version": 1,
+      "approximate_distance_m": 500,
+      "media_placeholders": [],
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002
+      }
+    }
+  },
+  {
+    "name": "Release can return a narrowed public projection",
+    "response": [
+      "/cases/{id}/release",
+      "post",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "animal_type": "dog",
+      "situation": "injured",
+      "status": "open",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "updated_at": "2026-11-07T06:01:00Z",
+      "approximate_point": {
+        "lat": 0,
+        "lon": 0
+      },
+      "district": "DEMO District"
+    }
+  },
+  {
+    "name": "DEMO valid SOS command without photo",
+    "schema": "#/paths/~1cases/post/requestBody/content/application~1json/schema",
+    "valid": true,
+    "value": {
+      "client_request_id": "00000000-0000-4000-8000-000000000002",
+      "animal_type": "dog",
+      "situation": "injured",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "reporter_is_nearby": true
+    }
+  },
+  {
+    "name": "SOS command rejects private grant injection",
+    "schema": "#/paths/~1cases/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "client_request_id": "00000000-0000-4000-8000-000000000002",
+      "animal_type": "dog",
+      "situation": "injured",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "reporter_is_nearby": true,
+      "reporter_id": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "SOS command rejects media IDs on create",
+    "schema": "#/paths/~1cases/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "client_request_id": "00000000-0000-4000-8000-000000000002",
+      "animal_type": "dog",
+      "situation": "injured",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "reporter_is_nearby": true,
+      "media_ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ]
+    }
+  },
+  {
+    "name": "SOS command rejects unknown animal type",
+    "schema": "#/paths/~1cases/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "enum",
+    "value": {
+      "client_request_id": "00000000-0000-4000-8000-000000000002",
+      "animal_type": "new_type",
+      "situation": "injured",
+      "observations": [
+        "cannot_stand"
+      ],
+      "urgency": "urgent",
+      "observed_at": "2026-11-07T06:00:00Z",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "reporter_is_nearby": true
+    }
+  },
+  {
+    "name": "GPS point needs user confirmation",
+    "schema": "#/components/schemas/ConfirmedCaseLocation",
+    "valid": false,
+    "keyword": "required",
+    "value": {
+      "lat": 0.001,
+      "lon": 0.002,
+      "source": "gps"
+    }
+  },
+  {
+    "name": "DEMO explicit GPS confirmation",
+    "schema": "#/components/schemas/ConfirmedCaseLocation",
+    "valid": true,
+    "value": {
+      "lat": 0.001,
+      "lon": 0.002,
+      "source": "gps",
+      "confirmed": true
+    }
+  },
+  {
+    "name": "Completion rejects missing outcome",
+    "schema": "#/paths/~1cases~1{id}~1complete/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "required",
+    "value": {
+      "outcome_note": "DEMO note"
+    }
+  },
+  {
+    "name": "Profile patch rejects self-assigned role",
+    "schema": "#/paths/~1me/patch/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "display_name": "DEMO Reporter",
+      "roles": [
+        "admin"
+      ]
+    }
+  },
+  {
+    "name": "Responder patch rejects self-verification",
+    "schema": "#/paths/~1me~1responder-profile/patch/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "availability": "available",
+      "verification_status": "approved"
+    }
+  },
+  {
+    "name": "Claim race conflict",
+    "response": [
+      "/cases/{id}/claim",
+      "post",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "CASE_ALREADY_ASSIGNED",
+        "message_key": "errors.case_already_assigned",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Stale progress version",
+    "response": [
+      "/cases/{id}/progress",
+      "post",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "VERSION_CONFLICT",
+        "message_key": "errors.version_conflict",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Required case version",
+    "response": [
+      "/cases/{id}/progress",
+      "post",
+      "428"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "VERSION_REQUIRED",
+        "message_key": "errors.version_required",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Changed idempotent create command",
+    "response": [
+      "/cases",
+      "post",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "IDEMPOTENCY_KEY_REUSED",
+        "message_key": "errors.idempotency_key_reused",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "No private replay after release",
+    "response": [
+      "/cases/{id}/claim",
+      "post",
+      "404"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message_key": "errors.not_found",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Expired or revoked refresh",
+    "response": [
+      "/auth/refresh",
+      "post",
+      "401"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "AUTH_REQUIRED",
+        "message_key": "errors.auth_required",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Staff write with invalid CSRF",
+    "response": [
+      "/admin/cases/{id}/assign",
+      "post",
+      "403"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "CSRF_INVALID",
+        "message_key": "errors.csrf_invalid",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Error response rejects private data about a winner",
+    "response": [
+      "/cases/{id}/claim",
+      "post",
+      "409"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "error": {
+        "code": "CASE_ALREADY_ASSIGNED",
+        "message_key": "errors.case_already_assigned",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null,
+        "winner_id": "00000000-0000-4000-8000-000000000001"
+      }
+    }
+  },
+  {
+    "name": "Quoted current case version",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": true,
+    "value": "\"7\""
+  },
+  {
+    "name": "Invalid version form *",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": false,
+    "keyword": "pattern",
+    "value": "*"
+  },
+  {
+    "name": "Invalid version form W/\"7\"",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": false,
+    "keyword": "pattern",
+    "value": "W/\"7\""
+  },
+  {
+    "name": "Invalid version form \"0\"",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": false,
+    "keyword": "pattern",
+    "value": "\"0\""
+  },
+  {
+    "name": "Invalid version form \"7\", \"8\"",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": false,
+    "keyword": "pattern",
+    "value": "\"7\", \"8\""
+  },
+  {
+    "name": "DEMO refresh attempt",
+    "schema": "#/paths/~1auth~1refresh/post/requestBody/content/application~1json/schema",
+    "valid": true,
+    "value": {
+      "refresh_token": "DEMO_ONLY_parent_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  {
+    "name": "DEMO stable refresh response",
+    "response": [
+      "/auth/refresh",
+      "post",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "access_token": "DEMO_ONLY_access_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "refresh_token": "DEMO_ONLY_child_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "access_expires_at": "2026-11-07T06:15:00Z",
+      "refresh_expires_at": "2026-12-07T06:00:00Z"
+    }
+  },
+  {
+    "name": "Refresh rejects a second client retry key in the body",
+    "schema": "#/paths/~1auth~1refresh/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "refresh_token": "DEMO_ONLY_parent_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "retry_key": "DEMO"
+    }
+  },
+  {
+    "name": "DEMO pending MFA response",
+    "schema": "#/components/schemas/StaffLoginState",
+    "valid": true,
+    "value": {
+      "state": "mfa_required",
+      "expires_at": "2026-11-07T06:05:00Z",
+      "csrf_token": "DEMO_ONLY_preauth_csrf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  {
+    "name": "Pending login cannot include staff grants",
+    "schema": "#/components/schemas/StaffLoginState",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "state": "mfa_required",
+      "expires_at": "2026-11-07T06:05:00Z",
+      "csrf_token": "DEMO_ONLY_preauth_csrf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "roles": [
+        "admin"
+      ]
+    }
+  },
+  {
+    "name": "Store evidence rejects client-priced transaction",
+    "schema": "#/paths/~1support~1transactions/post/requestBody/content/application~1json/schema",
+    "valid": false,
+    "keyword": "oneOf",
+    "value": {
+      "store": "google_play",
+      "product_id": "demo.product",
+      "purchase_token": "DEMO_INVALID_PROOF",
+      "amount": 9999
+    }
+  },
+  {
+    "name": "DEMO current assignee case",
+    "response": [
+      "/cases/{id}",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "animal_type": "dog",
+      "situation": "injured",
+      "status": "accepted",
+      "observed_at": "2026-11-07T06:01:00Z",
+      "updated_at": "2026-11-07T06:01:00Z",
+      "approximate_point": {
+        "lat": 0,
+        "lon": 0
+      },
+      "district": "DEMO District",
+      "version": 2,
+      "region_id": "00000000-0000-4000-8000-000000000003",
+      "observations": [
+        "visible_injury"
+      ],
+      "urgency": "standard",
+      "response_state": "assigned",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "location_updated_at": null,
+      "private_landmark": null,
+      "description": "DEMO private observation",
+      "reporter_is_nearby": false,
+      "assignment": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "responder_id": "00000000-0000-4000-8000-000000000005",
+        "responder_display_name": "DEMO Responder",
+        "organization_id": null,
+        "started_at": "2026-11-07T06:01:00Z"
+      },
+      "media": [],
+      "closed_at": null,
+      "outcome": null,
+      "outcome_note": null,
+      "cancel_reason": null,
+      "related_case_id": null,
+      "duplicate_of_case_id": null,
+      "reporter_phone": null,
+      "reporter_id": "00000000-0000-4000-8000-000000000006"
+    }
+  },
+  {
+    "name": "Release does not replay a participant projection",
+    "response": [
+      "/cases/{id}/release",
+      "post",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "oneOf",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "animal_type": "dog",
+      "situation": "injured",
+      "status": "accepted",
+      "observed_at": "2026-11-07T06:01:00Z",
+      "updated_at": "2026-11-07T06:01:00Z",
+      "approximate_point": {
+        "lat": 0,
+        "lon": 0
+      },
+      "district": "DEMO District",
+      "version": 2,
+      "region_id": "00000000-0000-4000-8000-000000000003",
+      "observations": [
+        "visible_injury"
+      ],
+      "urgency": "standard",
+      "response_state": "assigned",
+      "location": {
+        "lat": 0.001,
+        "lon": 0.002,
+        "source": "manual",
+        "accuracy_m": null
+      },
+      "location_updated_at": null,
+      "private_landmark": null,
+      "description": "DEMO private observation",
+      "reporter_is_nearby": false,
+      "assignment": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "responder_id": "00000000-0000-4000-8000-000000000005",
+        "responder_display_name": "DEMO Responder",
+        "organization_id": null,
+        "started_at": "2026-11-07T06:01:00Z"
+      },
+      "media": [],
+      "closed_at": null,
+      "outcome": null,
+      "outcome_note": null,
+      "cancel_reason": null,
+      "related_case_id": null,
+      "duplicate_of_case_id": null,
+      "reporter_phone": null,
+      "reporter_id": "00000000-0000-4000-8000-000000000006"
+    }
+  },
+  {
+    "name": "Location edit requires reassignment",
+    "response": [
+      "/cases/{id}",
+      "patch",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "CASE_REASSIGNMENT_REQUIRED",
+        "message_key": "errors.case_reassignment_required",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Stale chat assignment conflict",
+    "response": [
+      "/cases/{id}/messages",
+      "post",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "CASE_ASSIGNMENT_CHANGED",
+        "message_key": "errors.case_assignment_changed",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "Replaced area proposal conflict",
+    "response": [
+      "/admin/responders/{id}/review",
+      "post",
+      "409"
+    ],
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "RESPONDER_AREA_REQUEST_CONFLICT",
+        "message_key": "errors.responder_area_request_conflict",
+        "request_id": "DEMO-request",
+        "field_errors": [],
+        "retry_after_seconds": null
+      }
+    }
+  },
+  {
+    "name": "DEMO message tied to current assignment",
+    "schema": "#/components/schemas/MessageCreateRequest",
+    "valid": true,
+    "value": {
+      "assignment_id": "00000000-0000-4000-8000-000000000004",
+      "client_message_id": "00000000-0000-4000-8000-000000000008",
+      "plain_text": "DEMO text"
+    }
+  },
+  {
+    "name": "Message send needs an assignment",
+    "schema": "#/components/schemas/MessageCreateRequest",
+    "valid": false,
+    "keyword": "required",
+    "value": {
+      "client_message_id": "00000000-0000-4000-8000-000000000008",
+      "plain_text": "DEMO text"
+    }
+  },
+  {
+    "name": "Contact sharing needs an assignment",
+    "schema": "#/components/schemas/CaseContactSharing",
+    "valid": false,
+    "keyword": "required",
+    "value": {
+      "phone": "+12025550101",
+      "share_with_assignee": true
+    }
+  },
+  {
+    "name": "DEMO consent tied to current assignment",
+    "schema": "#/components/schemas/CaseContactSharing",
+    "valid": true,
+    "value": {
+      "phone": "+12025550101",
+      "share_with_assignee": true,
+      "assignment_id": "00000000-0000-4000-8000-000000000004"
+    }
+  },
+  {
+    "name": "DEMO pending responder area",
+    "response": [
+      "/responders/application",
+      "post",
+      "201"
+    ],
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "verification_status": "pending_review",
+      "display_name": "DEMO Applicant",
+      "organization_name": null,
+      "verification_contact": {
+        "type": "email",
+        "value": "demo@example.invalid"
+      },
+      "region_id": "00000000-0000-4000-8000-000000000003",
+      "area_center": null,
+      "radius_m": null,
+      "animal_types": [
+        "dog"
+      ],
+      "requested_capabilities": [
+        "basic_assistance"
+      ],
+      "approved_capabilities": [],
+      "availability": "paused",
+      "notification_preferences": {
+        "new_case_push": true
+      },
+      "requested_area": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "area_center": {
+          "lat": 0.25,
+          "lon": 0.25
+        },
+        "radius_m": 2000
+      }
+    }
+  },
+  {
+    "name": "Pending applicant cannot have an effective area",
+    "response": [
+      "/responders/application",
+      "post",
+      "201"
+    ],
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "verification_status": "pending_review",
+      "display_name": "DEMO Applicant",
+      "organization_name": null,
+      "verification_contact": {
+        "type": "email",
+        "value": "demo@example.invalid"
+      },
+      "region_id": "00000000-0000-4000-8000-000000000003",
+      "area_center": {
+        "lat": 0.25,
+        "lon": 0.25
+      },
+      "radius_m": 2000,
+      "animal_types": [
+        "dog"
+      ],
+      "requested_capabilities": [
+        "basic_assistance"
+      ],
+      "approved_capabilities": [],
+      "availability": "paused",
+      "notification_preferences": {
+        "new_case_push": true
+      },
+      "requested_area": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "area_center": {
+          "lat": 0.25,
+          "lon": 0.25
+        },
+        "radius_m": 2000
+      }
+    }
+  },
+  {
+    "name": "DEMO approved responder with replacement proposal",
+    "schema": "#/components/schemas/ResponderProfile",
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "verification_status": "approved",
+      "display_name": "DEMO Applicant",
+      "organization_name": null,
+      "verification_contact": {
+        "type": "email",
+        "value": "demo@example.invalid"
+      },
+      "region_id": "00000000-0000-4000-8000-000000000003",
+      "area_center": {
+        "lat": 0,
+        "lon": 0
+      },
+      "radius_m": 3000,
+      "animal_types": [
+        "dog"
+      ],
+      "requested_capabilities": [
+        "basic_assistance"
+      ],
+      "approved_capabilities": [
+        "basic_assistance"
+      ],
+      "availability": "paused",
+      "notification_preferences": {
+        "new_case_push": true
+      },
+      "requested_area": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "area_center": {
+          "lat": 0.25,
+          "lon": 0.25
+        },
+        "radius_m": 2000
+      }
+    }
+  },
+  {
+    "name": "DEMO review of an exact area proposal",
+    "schema": "#/components/schemas/StaffResponderReviewRequest",
+    "valid": true,
+    "value": {
+      "outcome": "approved",
+      "approved_capabilities": [
+        "basic_assistance"
+      ],
+      "reason": "DEMO verification reason",
+      "approved_area_request_id": "00000000-0000-4000-8000-000000000007"
+    }
+  },
+  {
+    "name": "Area proposal cannot grant its own approval",
+    "schema": "#/components/schemas/ResponderProfilePatch",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "area_center": {
+        "lat": 0.25,
+        "lon": 0.25
+      },
+      "radius_m": 2000,
+      "approved_area_request_id": "00000000-0000-4000-8000-000000000007"
+    }
+  },
+  {
+    "name": "Maximum If-Match version",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": true,
+    "value": "\"9007199254740991\""
+  },
+  {
+    "name": "Overflow If-Match version",
+    "schema": "#/components/parameters/IfMatch/schema",
+    "valid": false,
+    "keyword": "pattern",
+    "value": "\"9007199254740992\""
+  },
+  {
+    "name": "DEMO complaint owner receives approved reply",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply rejects staff reason",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null,
+          "reason": "DEMO staff reason"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply rejects a free-form key",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "enum",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.internal_note",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Unrelated notification cannot carry a complaint reply",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "case_message_received",
+          "case_id": null,
+          "report_id": null,
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply requires a report reference",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": null,
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  }
+]

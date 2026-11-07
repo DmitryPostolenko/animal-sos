@@ -21,7 +21,8 @@ support without paid rescue features.
 
 mobile/ contains KMP UI, Android/iOS hosts, the MapLibre adapter and location
 selection domain plus a Room-backed local draft. backend/, admin/ and infra/
-contain the Docker development stack. Product contracts follow in ASOS-008.
+contain the Docker development stack. [OpenAPI](../../contracts/openapi.yaml)
+defines the product wire contract.
 ADR-0001 describes the
 separate Android host.
 docs/compatibility.md lists the versions that were actually checked.
