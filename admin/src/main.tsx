@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { StaffConsole } from "./auth/StaffConsole";
 import "./styles.css";
 
 type ServiceStatus = "ready" | "unavailable";
@@ -53,7 +54,7 @@ async function getReadiness(signal: AbortSignal): Promise<Readiness> {
   return readiness;
 }
 
-function App() {
+function ReadinessPanel() {
   const [view, setView] = useState<StatusView>({ kind: "loading" });
   const [request, setRequest] = useState(0);
 
@@ -101,6 +102,33 @@ function App() {
   const state = readiness?.status ?? (view.kind === "loading" ? "loading" : "failed");
 
   return (
+    <section className="status-card" aria-labelledby="readiness-heading">
+      <h2 id="readiness-heading">Service status</h2>
+      <p className="summary" data-state={state} role="status">
+        {summary[state]}
+      </p>
+      <dl className="services">
+        {serviceNames.map(([key, label]) => {
+          const status = readiness?.[key];
+          return (
+            <div className="service" key={key}>
+              <dt>{label}</dt>
+              <dd data-state={status}>
+                {serviceLabels[status ?? "unknown"]}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      <button type="button" aria-disabled={view.kind === "loading"} onClick={refresh}>
+        Refresh status
+      </button>
+    </section>
+  );
+}
+
+function App() {
+  return (
     <>
       <header className="site-header">
         <div className="page-width header-content">
@@ -109,28 +137,9 @@ function App() {
         </div>
       </header>
       <main className="page-width">
-        <h1>Service status</h1>
-        <section className="status-card" aria-label="Local service readiness">
-          <p className="summary" data-state={state} role="status">
-            {summary[state]}
-          </p>
-          <dl className="services">
-            {serviceNames.map(([key, label]) => {
-              const status = readiness?.[key];
-              return (
-                <div className="service" key={key}>
-                  <dt>{label}</dt>
-                  <dd data-state={status}>
-                    {serviceLabels[status ?? "unknown"]}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-          <button type="button" aria-disabled={view.kind === "loading"} onClick={refresh}>
-            Refresh status
-          </button>
-        </section>
+        <h1>Admin console</h1>
+        <ReadinessPanel />
+        <StaffConsole />
       </main>
     </>
   );

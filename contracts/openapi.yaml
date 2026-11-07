@@ -206,8 +206,7 @@ paths:
       description: Accept same-origin browser requests with a matching Origin and enforce same-origin
         JSON for requests with bodies. Use a neutral response regardless of account existence or eligibility.
         Codes expire after 10 minutes, with up to 5 verification attempts. Require at least 60 seconds
-        between sends and limit sends to 5 per hour per normalized address plus configurable IP and device
-        limits. Issuing a new code invalidates the previous one in the same purpose. Return the same response
+        between sends and limit sends to 5 per hour per normalized address plus a configurable IP limit. Issuing a new code invalidates the previous one in the same purpose. Return the same response
         and preauth cookie shape for unknown and non-staff addresses. Issue a browser-bound pending session
         and CSRF proof for email verification only. Limit the pending cookie to the challenge expiry.
       security: []
@@ -2698,7 +2697,7 @@ paths:
       operationId: grantStaffRole
       summary: Manually grant staff authority
       description: Require a current admin grant. Require current staff grants, object scope and CSRF.
-        A caller-supplied region never establishes scope. Audit actor, scope, target, reason and time.
+        A caller-supplied region never establishes scope. Audit actor, scope, target, a controlled operational reason and time.
         Require a current step-up for this staff session. Recheck current permissions before replaying
         the result. Grant only to a current eligible account. A moderator grant requires a concrete authorized
         region. An admin grant is global. Reject any grant outside the actor's authority. An added grant
@@ -2756,7 +2755,7 @@ paths:
       operationId: revokeStaffRole
       summary: Revoke a staff role grant
       description: Require a current admin grant. Require current staff grants, object scope and CSRF.
-        A caller-supplied region never establishes scope. Audit actor, scope, target, reason and time.
+        A caller-supplied region never establishes scope. Audit actor, scope, target, a controlled operational reason and time.
         Require a current step-up for this staff session. Check that the grant belongs to the target account
         and is within authority. Reject revocation of the last active admin grant. Revoked privileges
         stop immediately and invalidate affected staff sessions and step-ups. Recheck current permissions

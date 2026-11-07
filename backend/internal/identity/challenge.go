@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type challenge struct {
+type EmailChallenge struct {
 	ID          string    `json:"challenge_id"`
 	ExpiresAt   time.Time `json:"expires_at"`
 	ResendAfter time.Time `json:"resend_after"`
@@ -36,14 +36,22 @@ type rateScope struct {
 	checkResend bool
 }
 
-func (s *Service) startChallenge(ctx context.Context, email, locale, ip string, device pgtype.UUID) (challenge, error) {
+func (s *Service) startChallenge(ctx context.Context, email, locale, ip string, device pgtype.UUID) (EmailChallenge, error) {
+	return s.startEmailChallenge(ctx, email, locale, ip, device, "mobile")
+}
+
+func (s *Service) startEmailChallenge(ctx context.Context, email, locale, ip string, device pgtype.UUID, purpose string) (EmailChallenge, error) {
 	codeNumber, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
-		return challenge{}, err
+		return EmailChallenge{}, err
 	}
 	code := fmt.Sprintf("%06d", codeNumber.Int64())
 	id := randomUUID()
-	emailKey := s.keyedDigest("send-email", []byte(email))
+	emailScope := "send-email"
+	if purpose == "staff" {
+		emailScope = "staff-send-email"
+	}
+	emailKey := s.keyedDigest(emailScope, []byte(email))
 	scopes := []rateScope{
 		{key: emailKey, limit: 5, checkResend: true},
 		{key: s.keyedDigest("send-ip", []byte(ip)), limit: s.cfg.IPSendsPerHour},
@@ -51,7 +59,7 @@ func (s *Service) startChallenge(ctx context.Context, email, locale, ip string, 
 	if device.Valid {
 		scopes = append(scopes, rateScope{key: s.keyedDigest("send-device", device.Bytes[:]), limit: s.cfg.DeviceSendsPerHour})
 	}
-	var result challenge
+	var result EmailChallenge
 	err = s.transact(ctx, func(q *sqlc.Queries) error {
 		createdAt, err := reserveRateEvents(ctx, q, scopes)
 		if err != nil {
@@ -62,19 +70,19 @@ func (s *Service) startChallenge(ctx context.Context, email, locale, ip string, 
 		}); err != nil {
 			return err
 		}
-		result = challenge{ID: id.String(), ExpiresAt: createdAt.Time.Add(challengeTTL), ResendAfter: createdAt.Time.Add(resendDelay)}
+		result = EmailChallenge{ID: id.String(), ExpiresAt: createdAt.Time.Add(challengeTTL), ResendAfter: createdAt.Time.Add(resendDelay)}
 		return q.CreateIdentityChallenge(ctx, sqlc.CreateIdentityChallengeParams{
-			ID: id, Email: email, Locale: locale, EmailKey: emailKey,
+			ID: id, Email: email, Locale: locale, EmailKey: emailKey, Purpose: purpose,
 			CodeDigest: s.keyedDigest("otp", id.Bytes[:], []byte(code)), CreatedAt: createdAt,
 			ExpiresAt: timestamp(result.ExpiresAt), ResendAfter: timestamp(result.ResendAfter),
 		})
 	})
 	if err != nil {
-		return challenge{}, err
+		return EmailChallenge{}, err
 	}
 	// Count the send even if SMTP loses its reply after accepting the message.
 	if err := sendLocalCode(ctx, email, code); err != nil {
-		return challenge{}, err
+		return EmailChallenge{}, err
 	}
 	return result, nil
 }
@@ -91,25 +99,11 @@ func (s *Service) verify(ctx context.Context, input verifyInput, ip string) (ses
 		if _, err := reserveRateEvents(ctx, q, scopes); err != nil {
 			return err
 		}
-		stored, err := q.LockIdentityChallenge(ctx, input.ID)
-		if isMissing(err) {
-			return errChallengeInvalid
-		}
+		stored, err := s.lockEmailProof(ctx, q, input.ID, input.Code, "mobile")
 		if err != nil {
 			return err
 		}
 		at := now()
-		if stored.InvalidatedAt.Valid || stored.ConsumedAt.Valid || stored.Attempts >= maxAttempts ||
-			!at.Time.Before(stored.ExpiresAt.Time) {
-			return errChallengeInvalid
-		}
-		digest := s.keyedDigest("otp", input.ID.Bytes[:], []byte(input.Code))
-		if !hmac.Equal(stored.CodeDigest, digest) {
-			if err := q.CountIdentityChallengeAttempt(ctx, input.ID); err != nil {
-				return err
-			}
-			return errChallengeInvalid
-		}
 		if input.TermsVersion != s.cfg.TermsVersion || input.PrivacyVersion != s.cfg.PrivacyVersion {
 			return errDocumentsStale
 		}
@@ -138,6 +132,27 @@ func (s *Service) verify(ctx context.Context, input verifyInput, ip string) (ses
 		return err
 	})
 	return result, err
+}
+
+func (s *Service) lockEmailProof(ctx context.Context, q *sqlc.Queries, id pgtype.UUID, code, purpose string) (sqlc.LockIdentityChallengeRow, error) {
+	stored, err := q.LockIdentityChallenge(ctx, sqlc.LockIdentityChallengeParams{ID: id, Purpose: purpose})
+	if isMissing(err) {
+		return stored, errChallengeInvalid
+	}
+	if err != nil {
+		return stored, err
+	}
+	if stored.InvalidatedAt.Valid || stored.ConsumedAt.Valid || stored.Attempts >= maxAttempts ||
+		!time.Now().Before(stored.ExpiresAt.Time) {
+		return stored, errChallengeInvalid
+	}
+	if !hmac.Equal(stored.CodeDigest, s.keyedDigest("otp", id.Bytes[:], []byte(code))) {
+		if err := q.CountIdentityChallengeAttempt(ctx, id); err != nil {
+			return stored, err
+		}
+		return stored, errChallengeInvalid
+	}
+	return stored, nil
 }
 
 // Lock every participating scope in a consistent order, then test and record the

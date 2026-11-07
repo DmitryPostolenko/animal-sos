@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
@@ -91,6 +93,22 @@ func serve(service Service, logger *slog.Logger) error {
 		}
 		routes := router.Group("/api/v1")
 		auth.Register(routes)
+		staffKey, err := readIdentityKey("STAFF_AUTH_KEY")
+		if err != nil {
+			return err
+		}
+		if staffKey == identityCfg.OTPKey || staffKey == identityCfg.ReplayKey {
+			return errors.New("staff auth key must be distinct")
+		}
+		origin := os.Getenv("STAFF_ADMIN_ORIGIN")
+		if !validStaffOrigin(origin) {
+			return errors.New("STAFF_ADMIN_ORIGIN must be a valid admin origin")
+		}
+		staff, err := admin.New(pool, auth, origin, staffKey)
+		if err != nil {
+			return errors.New("failed to initialize staff identity")
+		}
+		staff.Register(routes)
 		publicconfig.Register(routes, identityCfg.TermsVersion, identityCfg.PrivacyVersion)
 	}
 	server := &http.Server{
@@ -109,7 +127,7 @@ func serve(service Service, logger *slog.Logger) error {
 	if service == Worker {
 		pruneCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		go pruneIdentity(pruneCtx, queries, logger)
+		go pruneIdentity(pruneCtx, pool, queries, logger)
 	}
 
 	done := make(chan error, 1)
@@ -133,7 +151,16 @@ func serve(service Service, logger *slog.Logger) error {
 	}
 }
 
-func pruneIdentity(ctx context.Context, queries *sqlc.Queries, logger *slog.Logger) {
+func validStaffOrigin(value string) bool {
+	origin, err := url.Parse(value)
+	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.Opaque != "" ||
+		origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || origin.String() != value {
+		return false
+	}
+	return origin.Scheme == "https" || (origin.Scheme == "http" && origin.Hostname() == "localhost")
+}
+
+func pruneIdentity(ctx context.Context, pool *pgxpool.Pool, queries *sqlc.Queries, logger *slog.Logger) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -142,7 +169,7 @@ func pruneIdentity(ctx context.Context, queries *sqlc.Queries, logger *slog.Logg
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := identity.Prune(probe, queries)
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("identity retention cleanup failed")

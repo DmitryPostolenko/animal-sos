@@ -46,8 +46,8 @@ func (s *Service) Register(parent *gin.RouterGroup) {
 }
 
 func (s *Service) handleChallenge(c *gin.Context) {
-	body, ok := readStringObject(c, "email", "locale")
-	email, validEmail := normalizeEmail(body["email"])
+	body, ok := ReadStringObject(c, "email", "locale")
+	email, validEmail := NormalizeEmail(body["email"])
 	device, validDevice := optionalUUIDHeader(c.Request.Header.Values("X-Device-ID"))
 	if !ok || !validEmail || !validLocale(body["locale"]) || !validDevice {
 		writeError(c, errInvalidInput)
@@ -62,7 +62,7 @@ func (s *Service) handleChallenge(c *gin.Context) {
 }
 
 func (s *Service) handleVerify(c *gin.Context) {
-	body, ok := readStringObject(c, "challenge_id", "code", "terms_version", "privacy_version", "device_id")
+	body, ok := ReadStringObject(c, "challenge_id", "code", "terms_version", "privacy_version", "device_id")
 	id := parseUUID(body["challenge_id"])
 	var device pgtype.UUID
 	if value, supplied := body["device_id"]; supplied {
@@ -88,7 +88,7 @@ func (s *Service) handleVerify(c *gin.Context) {
 }
 
 func (s *Service) handleRefresh(c *gin.Context) {
-	body, ok := readStringObject(c, "refresh_token")
+	body, ok := ReadStringObject(c, "refresh_token")
 	keys := c.Request.Header.Values("Idempotency-Key")
 	if !ok || !tokenPattern.MatchString(body["refresh_token"]) || len(keys) != 1 || !attemptKeyPattern.MatchString(keys[0]) {
 		writeError(c, errInvalidInput)
@@ -176,7 +176,7 @@ func bearerToken(request *http.Request) (string, bool) {
 }
 
 func readProfilePatch(c *gin.Context) (profilePatch, bool) {
-	body, ok := readStringObject(c, "display_name", "locale")
+	body, ok := ReadStringObject(c, "display_name", "locale")
 	if !ok || len(body) == 0 {
 		return profilePatch{}, false
 	}
@@ -202,7 +202,7 @@ func readProfilePatch(c *gin.Context) (profilePatch, bool) {
 
 // These requests are flat objects with string members. Read one member at a
 // time so duplicate names, explicit nulls and unknown fields are rejected.
-func readStringObject(c *gin.Context, allowed ...string) (map[string]string, bool) {
+func ReadStringObject(c *gin.Context, allowed ...string) (map[string]string, bool) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		return nil, false
@@ -250,7 +250,7 @@ func allowedField(field string, allowed []string) bool {
 	return false
 }
 
-func normalizeEmail(input string) (string, bool) {
+func NormalizeEmail(input string) (string, bool) {
 	if strings.ContainsFunc(input, unicode.IsControl) {
 		return "", false
 	}

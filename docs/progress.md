@@ -12,6 +12,7 @@ ASOS-006 billing SDKs compile; support remains disabled.
 ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Docker.
 ASOS-008 defines the product API and access and conflict rules.
 ASOS-009 adds local email sign-in and mobile sessions.
+ASOS-010 adds staff MFA, regional grants and audit.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -38,10 +39,12 @@ An operational SOS service has yet to be implemented.
   Validated the OpenAPI and wire examples in Docker.
 - Verified email code delivery, profile access and session revocation in Docker
   with Mailpit and PostgreSQL.
+- Verified staff bootstrap, MFA, regional scope, revocation and audit in Docker.
+  Chromium verified staff sign-in, session reload and logout.
 
 ## Next steps
 
-ASOS-010 implements staff MFA, regional permissions and audit.
+ASOS-011 adds reproducible checks and CI.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting follows the local backend and mobile authentication.
@@ -53,7 +56,8 @@ Full reporting follows the local backend and mobile authentication.
 [billing evidence](test-evidence/p0-billing.md),
 [local stack](test-evidence/asos-007-local-stack.md),
 [API contract](test-evidence/asos-008-api-contract.md),
-[mobile authentication](test-evidence/asos-009-mobile-auth.md), [compatibility](compatibility.md).
+[mobile authentication](test-evidence/asos-009-mobile-auth.md),
+[staff authentication](test-evidence/asos-010-staff-auth.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
