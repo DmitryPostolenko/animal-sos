@@ -11,6 +11,7 @@ ASOS-005 native messaging SDKs compile and remain unconfigured.
 ASOS-006 billing SDKs compile; support remains disabled.
 ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Docker.
 ASOS-008 defines the product API and access and conflict rules.
+ASOS-009 adds local email sign-in and mobile sessions.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -35,13 +36,15 @@ An operational SOS service has yet to be implemented.
   service readiness, dependency failures and recovery in Docker.
 - Defined the versioned product API, privacy projections and retry behavior.
   Validated the OpenAPI and wire examples in Docker.
+- Verified email code delivery, profile access and session revocation in Docker
+  with Mailpit and PostgreSQL.
 
 ## Next steps
 
-ASOS-009 implements email authentication and mobile sessions.
+ASOS-010 implements staff MFA, regional permissions and audit.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
-Full reporting and authentication follow the local backend.
+Full reporting follows the local backend and mobile authentication.
 
 ## Verification and limitations
 
@@ -49,15 +52,16 @@ Full reporting and authentication follow the local backend.
 [draft](test-evidence/p0-drafts.md), [push evidence](test-evidence/p0-push.md),
 [billing evidence](test-evidence/p0-billing.md),
 [local stack](test-evidence/asos-007-local-stack.md),
-[API contract](test-evidence/asos-008-api-contract.md), [compatibility](compatibility.md).
+[API contract](test-evidence/asos-008-api-contract.md),
+[mobile authentication](test-evidence/asos-009-mobile-auth.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
-The worker exposes readiness. Outbox processing, authentication, full SOS
-fields, photo handling and CI are future tasks.
-Account attachment, switch and sign-out are tested only at the draft repository
-boundary. Physical devices, Android API28/iOS16 runtime and release signing remain
-open. The foundation's unsigned device build predates map and Room integrations.
+The worker exposes readiness and prunes expired identity data. Outbox
+processing, full SOS fields, photo handling and CI are future tasks.
+The Android emulator verified sign-in with draft attachment and sign-out.
+The iOS simulator verified live auth transport and the hosted Keychain adapter.
+Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.
 The visual reference assets/design/reference.jpg was not provided.
 The product contract checks validate wire shapes. Authorization, races and
 replay behavior require handler and database tests in the owning tasks.

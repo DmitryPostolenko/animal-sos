@@ -176,10 +176,15 @@ private fun CoordinateField(label: String, value: String, tag: String, onValueCh
 
 @Composable
 internal fun ActionButton(text: String, tag: String, onClick: () -> Unit) {
+    ActionButton(text, tag, enabled = true, onClick = onClick)
+}
+
+@Composable
+internal fun ActionButton(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxWidth().height(48.dp)
-            .background(Ink, RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(if (enabled) Ink else Color(0xFF5A6D73), RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {

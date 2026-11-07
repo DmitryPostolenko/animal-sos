@@ -8,8 +8,8 @@ responder and record the case outcome.
 The Android and iOS app includes an offline demo map, manual location confirmation
 and a local draft in English and Bulgarian. Coordinates, description and observation
 time survive process restart. The draft is not sent to a server.
-The local backend foundation is available in Docker. Reporting, notifications
-and payments are future product flows.
+The local backend runs in Docker and supports mobile sign-in with email codes
+captured by Mailpit. Reporting, notifications and payments are future product flows.
 
 See [local build commands](docs/standards/testing.md#commands),
 [verified toolchains](docs/compatibility.md) and [current progress](docs/progress.md).
@@ -29,7 +29,10 @@ containers. Copy `.env.example` to `.env` to override the local ports.
 
 PostgreSQL, SMTP and the worker use the Compose network. `make db-seed` adds a
 disabled synthetic region for local inspection. The database starts empty by
-default. `make dev-down` stops the stack and keeps the database volume.
+default. `make dev-down` stops the stack and keeps the database and local auth
+key volumes. Use a synthetic address ending in `@example.invalid` to try
+sign-in in a debug build on the Android emulator or iOS simulator. Keep the
+API on its default port 18080 and read the code in Mailpit.
 See [container commands](docs/standards/testing.md#local-stack) for migration
 and checks.
 
@@ -39,7 +42,7 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next development step is email authentication and mobile sessions.
+The next development step is staff MFA, regional permissions and audit.
 Configured push delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;

@@ -9,6 +9,7 @@
         android:allowBackup="false"
         android:label="Animal SOS Dev"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"

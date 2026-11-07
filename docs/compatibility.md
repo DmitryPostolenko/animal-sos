@@ -13,7 +13,7 @@ preserves the environment before additional tools were installed.
 | Gradle / AGP / JDK | 9.5.0 / 9.3.1 / JBR25.0.4 | Wrapper checksum; Android build PASS, JVM bytecode17 |
 | Android SDK | compile37.0 / target36 / min28 | Platform37.0 rev2 installed; API36 emulator run PASS |
 | Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; foundation-only unsigned device build PASS |
-| Ktor / serialization | Candidates 3.6.1 / 1.11.0 | Not yet direct dependencies |
+| Ktor / serialization | 3.4.2 / 1.11.0 | Android OkHttp and iOS Darwin email authentication against the local API |
 | Coroutines | 1.11.0 | Draft write ordering and failure tests pass |
 | Room / SQLite / KSP | 2.8.5 / 2.7.1 / 2.3.13 | Android/iOS Room round trips and app process restart pass; schema v1 exported |
 | MapLibre Compose | 0.20.0; Android OpenGL runtime | Offline style, pin, gestures and failure fallback pass on Android/iOS simulators; MapTiler unverified |

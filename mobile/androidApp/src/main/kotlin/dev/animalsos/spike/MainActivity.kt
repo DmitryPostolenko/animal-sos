@@ -10,7 +10,7 @@ import animalsos.map.MapPreviewMode
 class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
-        (application as AnimalSosApplication).draftController.onForeground()
+        (application as AnimalSosApplication).appController.onForeground()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         } else {
             MapPreviewMode.Demo
         }
-        val controller = (application as AnimalSosApplication).draftController
+        val controller = (application as AnimalSosApplication).appController
         setContent { App(controller = controller, mapMode = mode) }
     }
 }

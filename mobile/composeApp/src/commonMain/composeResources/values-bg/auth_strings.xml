@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_sign_in">Вход</string>
+    <string name="auth_account">Профил</string>
+    <string name="auth_session_help">Помощ за сесията</string>
+    <string name="auth_restoring">Проверка на сесията…</string>
+    <string name="auth_signing_out">Излизане…</string>
+    <string name="auth_demo_label">Локален тестов вход. Използвайте тестов имейл адрес.</string>
+    <string name="auth_email">Имейл адрес</string>
+    <string name="auth_send_code">Изпрати код</string>
+    <string name="auth_code">Шестцифрен код</string>
+    <string name="auth_code_neutral">Ако този адрес може да се използва за вход, ще получите код по имейл.</string>
+    <string name="auth_demo_terms">Тестови условия (%1$s). Използвайте тестови данни. Тази процедура запазва чернова и регистрира вход. Тя не подава SOS сигнал и не изпраща помощ.</string>
+    <string name="auth_demo_privacy">Тестово уведомление за поверителност (%1$s). Локалният сървър използва имейла за изпращане на кода и идентифициране на профила. Приложението съхранява сесията защитено и пази черновата на това устройство.</string>
+    <string name="auth_accept">Приемам тестовите условия и се запознах с тестовото уведомление за поверителност</string>
+    <string name="auth_accepted">Тестовите условия са приети и уведомлението за поверителност е прочетено</string>
+    <string name="auth_verify">Потвърди кода</string>
+    <string name="auth_resend">Изпрати нов код</string>
+    <string name="auth_resend_wait">Нов код след %1$d сек.</string>
+    <string name="auth_code_expired">Валидността на кода изтече. Поискайте нов.</string>
+    <string name="auth_reload_documents">Презареди тестовите документи</string>
+    <string name="auth_finish">Завърши влизането</string>
+    <string name="auth_close">Затвори</string>
+    <string name="auth_retry">Опитай отново</string>
+    <string name="auth_working">Обработка…</string>
+    <string name="auth_display_name">Показвано име</string>
+    <string name="auth_save_profile">Запази името</string>
+    <string name="auth_sign_out">Изход</string>
+    <string name="auth_sign_out_all">Изход от всички устройства</string>
+    <string name="auth_invalid_input">Проверете въведените данни и опитайте отново.</string>
+    <string name="auth_code_invalid">Кодът не може да бъде потвърден. Проверете го или поискайте нов.</string>
+    <string name="auth_document_changed">Тестовите документи се промениха. Прочетете ги и потвърдете отново.</string>
+    <string name="auth_documents_unavailable">Версиите на документите на сървъра не са достъпни за тази тестова версия.</string>
+    <string name="auth_rate_limited">Твърде много заявки. Изчакайте и опитайте отново.</string>
+    <string name="auth_unavailable">Услугата за вход е недостъпна. Опитайте отново.</string>
+    <string name="auth_storage_unavailable">Защитеното хранилище за сесията е недостъпно. Опитайте отново.</string>
+    <string name="auth_session_ended">Сесията приключи. Влезте отново.</string>
+    <string name="auth_sign_out_unconfirmed">Излязохте от профила на това устройство. Сървърът не потвърди прекратяването на сесията.</string>
+</resources>

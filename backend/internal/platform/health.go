@@ -24,8 +24,9 @@ type readinessResponse struct {
 	Worker   string `json:"worker,omitempty"`
 }
 
-func healthRouter(logger *slog.Logger, databaseReady, workerReady readinessCheck) http.Handler {
+func healthRouter(logger *slog.Logger, databaseReady, workerReady readinessCheck) *gin.Engine {
 	router := gin.New()
+	_ = router.SetTrustedProxies(nil)
 	router.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
 		logger.Error("request handler panicked")
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"status": unavailable})

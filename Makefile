@@ -1,7 +1,7 @@
 COMPOSE_PROJECT_NAME ?= animal-sos
 COMPOSE = docker compose --project-name $(COMPOSE_PROJECT_NAME) --file infra/compose.dev.yaml
 
-.PHONY: dev-up dev-down db-migrate db-seed test-backend admin-check sqlc-generate contract-check
+.PHONY: dev-up dev-down db-migrate db-seed test-backend admin-check sqlc-generate contract-check test-mobile-auth
 
 dev-up:
 	$(COMPOSE) up --build --wait --wait-timeout 120
@@ -17,6 +17,10 @@ db-seed:
 
 test-backend:
 	$(COMPOSE) run --rm --build backend-test
+
+test-mobile-auth:
+	$(COMPOSE) up --build --wait --wait-timeout 120 api
+	$(COMPOSE) run --rm --no-deps --build mobile-auth-test
 
 admin-check:
 	$(COMPOSE) run --rm --build admin-check
