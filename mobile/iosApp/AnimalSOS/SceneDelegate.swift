@@ -15,8 +15,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
+        #if DEBUG && targetEnvironment(simulator)
+        let localAuth = true
+        #else
+        let localAuth = false
+        #endif
         window.rootViewController = MainViewControllerKt.MainViewController(
-            mapFailure: ProcessInfo.processInfo.arguments.contains("-AnimalSOSMapFailure")
+            mapFailure: ProcessInfo.processInfo.arguments.contains("-AnimalSOSMapFailure"),
+            localAuth: localAuth,
+            secureSessionAccess: IOSSecureSessionAccess()
         )
         self.window = window
         window.makeKeyAndVisible()

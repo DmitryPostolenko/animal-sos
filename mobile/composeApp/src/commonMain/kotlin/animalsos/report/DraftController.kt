@@ -36,20 +36,40 @@ data class DraftUiState(
 class DraftController(
     private val repository: DraftRepository,
     scope: CoroutineScope,
+    openOnStart: Boolean = true,
 ) {
     private val mutableState = MutableStateFlow(DraftUiState())
     val state: StateFlow<DraftUiState> = mutableState.asStateFlow()
 
-    // A pending write can be replaced by a newer edit or deletion. The worker
-    // finishes any in-flight write before starting the next operation.
-    private val operations = Channel<suspend () -> Unit>(Channel.CONFLATED)
+    // Ownership changes and deletion are ordered with in-flight storage I/O.
+    // Superseded edits are skipped before they reach the repository.
+    private val operations = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private var version = 0L
+    private var ownerVersion = 0L
+    private var ownerId: String? = null
+    private var pendingTransfer: Draft? = null
+    private var pendingDeletion = false
 
     init {
         scope.launch {
-            loadDraft()
             for (operation in operations) operation()
         }
+        if (openOnStart) changeOwner(null)
+    }
+
+    internal fun changeOwner(nextOwnerId: String?) {
+        if (ownerVersion != 0L && ownerId == nextOwnerId) return
+        val current = state.value
+        val guest = current.draft?.takeIf { it.ownerId == null && !repository.isExpired(it) }
+        pendingTransfer = guest?.takeIf {
+            nextOwnerId != null &&
+                (current.saveStatus == DraftSaveStatus.Saving || current.errorOperation == DraftErrorOperation.Save)
+        }
+        ownerId = nextOwnerId
+        val nextVersion = ++ownerVersion
+        version++
+        mutableState.value = DraftUiState()
+        operations.trySend { loadDraft(nextVersion) }
     }
 
     fun editDescription(text: String) = edit { it.copy(description = text) }
@@ -103,7 +123,8 @@ class DraftController(
         when (current.errorOperation) {
             DraftErrorOperation.Open -> {
                 mutableState.value = DraftUiState()
-                operations.trySend { loadDraft() }
+                val currentOwner = ownerVersion
+                operations.trySend { loadDraft(currentOwner) }
             }
             DraftErrorOperation.Save -> {
                 val draft = current.draft ?: return
@@ -121,11 +142,15 @@ class DraftController(
     }
 
     private fun deleteDraft(recoveryState: DraftUiState) {
+        pendingDeletion = true
         version++
         mutableState.value = DraftUiState()
+        val currentOwner = ownerVersion
         operations.trySend {
-            if (storageResult { repository.delete() }.isSuccess) {
-                loadDraft()
+            val deleted = storageResult { finishDeletion() }.isSuccess
+            if (currentOwner != ownerVersion) return@trySend
+            if (deleted) {
+                loadDraft(currentOwner)
             } else {
                 val recovery = if (recoveryState.draft?.let(repository::isExpired) == true) {
                     DraftUiState()
@@ -161,6 +186,7 @@ class DraftController(
             errorOperation = null,
         )
         operations.trySend {
+            if (savingVersion != version) return@trySend
             val result = storageResult { repository.save(draft) }
             if (savingVersion == version) {
                 mutableState.value = state.value.copy(
@@ -171,8 +197,20 @@ class DraftController(
         }
     }
 
-    private suspend fun loadDraft() {
-        mutableState.value = storageResult { repository.open() }.fold(
+    private suspend fun loadDraft(expectedOwnerVersion: Long) {
+        if (expectedOwnerVersion != ownerVersion) return
+        val targetOwner = ownerId
+        val transfer = pendingTransfer
+        val result = storageResult {
+            if (pendingDeletion) finishDeletion()
+            if (transfer != null && !repository.isExpired(transfer)) {
+                repository.save(transfer)
+            }
+            if (expectedOwnerVersion == ownerVersion) pendingTransfer = null
+            repository.open(targetOwner)
+        }
+        if (expectedOwnerVersion != ownerVersion) return
+        mutableState.value = result.fold(
             onSuccess = {
                 DraftUiState(
                     draft = it,
@@ -184,6 +222,11 @@ class DraftController(
                 DraftUiState(saveStatus = DraftSaveStatus.Error, errorOperation = DraftErrorOperation.Open)
             },
         )
+    }
+
+    private suspend fun finishDeletion() {
+        repository.delete()
+        pendingDeletion = false
     }
 
     private suspend fun <T> storageResult(operation: suspend () -> T): Result<T> = try {

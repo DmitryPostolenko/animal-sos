@@ -138,6 +138,36 @@ class DraftControllerTest {
     }
 
     @Test
+    fun failedGuestDeletionCannotAttachOldFieldsDuringSignIn() = runTest {
+        val controller = controller()
+        controller.editDescription("DEMO draft pending deletion")
+        runCurrent()
+        val previousId = storage.draft?.clientRequestId
+        val releaseDeletion = CompletableDeferred<Unit>()
+        storage.beforeDelete = {
+            releaseDeletion.await()
+            error("DEMO delete failure")
+        }
+        controller.deleteDraft()
+        runCurrent()
+        controller.changeOwner("demo-account")
+        releaseDeletion.complete(Unit)
+        runCurrent()
+
+        assertNull(controller.state.value.draft)
+        assertEquals(DraftErrorOperation.Open, controller.state.value.errorOperation)
+        assertEquals(previousId, storage.draft?.clientRequestId)
+
+        storage.beforeDelete = {}
+        controller.retry()
+        runCurrent()
+        val attached = assertNotNull(controller.state.value.draft)
+        assertEquals("demo-account", attached.ownerId)
+        assertEquals("", attached.description)
+        assertNotEquals(previousId, attached.clientRequestId)
+    }
+
+    @Test
     fun foregroundExpiryHidesPrivateFieldsEvenWhenCleanupFails() = runTest {
         val controller = controller()
         controller.editDescription("DEMO private observation")

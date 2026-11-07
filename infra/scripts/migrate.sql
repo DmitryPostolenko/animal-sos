@@ -18,3 +18,12 @@ SELECT NOT EXISTS (
     \ir versions/0001_extensions_regions.sql
     INSERT INTO public.schema_migrations (version) VALUES (1);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 2
+) AS apply_0002 \gset
+
+\if :apply_0002
+    \ir versions/0002_identity.sql
+    INSERT INTO public.schema_migrations (version) VALUES (2);
+\endif

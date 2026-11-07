@@ -17,7 +17,10 @@ FROM (
     SELECT id, name, polygon, enabled, timezone, operator_hours, locale, policy_config
     FROM public.service_regions
     LIMIT 0
-) AS region_schema
+) AS region_schema,
+(
+    SELECT id, email, locale, status, responder_verified FROM public.identity_accounts LIMIT 0
+) AS identity_schema
 `
 
 type CheckReadinessRow struct {

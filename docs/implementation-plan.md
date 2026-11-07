@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-06.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract is verified in Docker and ASOS-009 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract and ASOS-009 mobile identity API are verified in Docker and ASOS-010 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -502,6 +502,6 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 
 Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
 
-**Next task: ASOS-009.** Email authentication and mobile sessions build on the
-Docker stack and the product contract. MapTiler, native GPS, configured push
+**Next task: ASOS-010.** Staff MFA, regional permissions and audit build on the
+local identity API and the product contract. MapTiler, native GPS, configured push
 and store acceptance remain open. P0 is not fully passed.

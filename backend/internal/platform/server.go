@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -76,8 +78,23 @@ func serve(service Service, logger *slog.Logger) error {
 		}
 	}
 	gin.SetMode(gin.ReleaseMode)
+	queries := sqlc.New(pool)
+	router := healthRouter(logger, databaseCheck(queries), workerReady)
+	if service == API {
+		identityCfg, err := loadIdentityConfig()
+		if err != nil {
+			return err
+		}
+		auth, err := identity.New(pool, identityCfg)
+		if err != nil {
+			return errors.New("failed to initialize mobile identity")
+		}
+		routes := router.Group("/api/v1")
+		auth.Register(routes)
+		publicconfig.Register(routes, identityCfg.TermsVersion, identityCfg.PrivacyVersion)
+	}
 	server := &http.Server{
-		Handler:           healthRouter(logger, databaseCheck(sqlc.New(pool)), workerReady),
+		Handler:           router,
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      5 * time.Second,
@@ -89,6 +106,11 @@ func serve(service Service, logger *slog.Logger) error {
 		return errors.New("failed to listen for HTTP")
 	}
 	logger.Info("HTTP server started", "address", listenAddress)
+	if service == Worker {
+		pruneCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go pruneIdentity(pruneCtx, queries, logger)
+	}
 
 	done := make(chan error, 1)
 	go func() {
@@ -108,5 +130,23 @@ func serve(service Service, logger *slog.Logger) error {
 		}
 		logger.Info("HTTP server stopped")
 		return nil
+	}
+}
+
+func pruneIdentity(ctx context.Context, queries *sqlc.Queries, logger *slog.Logger) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			probe, cancel := context.WithTimeout(ctx, time.Second)
+			err := identity.Prune(probe, queries)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("identity retention cleanup failed")
+			}
+		}
 	}
 }

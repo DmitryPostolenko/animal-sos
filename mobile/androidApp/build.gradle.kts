@@ -15,8 +15,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0-dev"
+        buildConfigField("boolean", "LOCAL_AUTH", "false")
     }
     buildFeatures.compose = true
+    buildFeatures.buildConfig = true
+    buildTypes.named("debug") {
+        buildConfigField("boolean", "LOCAL_AUTH", "true")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

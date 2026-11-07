@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="auth_account">Account</string>
+    <string name="auth_session_help">Session help</string>
+    <string name="auth_restoring">Checking session…</string>
+    <string name="auth_signing_out">Signing out…</string>
+    <string name="auth_demo_label">Local test sign-in. Use a synthetic email address.</string>
+    <string name="auth_email">Email address</string>
+    <string name="auth_send_code">Send code</string>
+    <string name="auth_code">Six-digit code</string>
+    <string name="auth_code_neutral">If this address can sign in, a code will arrive by email.</string>
+    <string name="auth_demo_terms">Demo Terms (%1$s). Use synthetic data for this local test. This flow saves a draft and records sign-in. It does not submit an SOS or dispatch help.</string>
+    <string name="auth_demo_privacy">Demo Privacy Notice (%1$s). The local test server uses the address to send a code and identify the account. The app stores the session securely and keeps the draft on this device.</string>
+    <string name="auth_accept">Accept the Demo Terms and acknowledge the Demo Privacy Notice</string>
+    <string name="auth_accepted">Demo Terms accepted and Demo Privacy Notice acknowledged</string>
+    <string name="auth_verify">Verify code</string>
+    <string name="auth_resend">Send a new code</string>
+    <string name="auth_resend_wait">New code in %1$d s</string>
+    <string name="auth_code_expired">This code has expired. Request a new one.</string>
+    <string name="auth_reload_documents">Reload demo documents</string>
+    <string name="auth_finish">Finish signing in</string>
+    <string name="auth_close">Close</string>
+    <string name="auth_retry">Try again</string>
+    <string name="auth_working">Working…</string>
+    <string name="auth_display_name">Display name</string>
+    <string name="auth_save_profile">Save name</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="auth_sign_out_all">Sign out on all devices</string>
+    <string name="auth_invalid_input">Check the value and try again.</string>
+    <string name="auth_code_invalid">This code could not be verified. Check it or request a new one.</string>
+    <string name="auth_document_changed">The demo documents changed. Review and confirm them again.</string>
+    <string name="auth_documents_unavailable">The server document versions are unavailable for this test build.</string>
+    <string name="auth_rate_limited">Too many requests. Wait before trying again.</string>
+    <string name="auth_unavailable">The sign-in service is unavailable. Try again.</string>
+    <string name="auth_storage_unavailable">Secure session storage is unavailable. Try again.</string>
+    <string name="auth_session_ended">Your session ended. Sign in again.</string>
+    <string name="auth_sign_out_unconfirmed">Signed out on this device. The server could not confirm revocation.</string>
+</resources>

@@ -1,0 +1,154 @@
+package animalsos.auth
+
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.accept
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+
+internal expect fun platformAuthHttpClient(): HttpClient
+
+internal fun HttpClientConfig<*>.configureAuthClient() {
+    // Credentials and one-time codes must never follow redirects.
+    followRedirects = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 15_000
+        connectTimeoutMillis = 5_000
+    }
+}
+
+internal class HttpAuthApi(
+    private val client: HttpClient,
+    private val baseUrl: String,
+) : AuthApi {
+    override suspend fun documents(): DocumentVersions =
+        request(HttpMethod.Get, "/config").let {
+            DocumentVersions(it.text("terms_version"), it.text("privacy_version"))
+        }
+
+    override suspend fun requestCode(email: String, locale: String, deviceId: String): EmailChallenge =
+        request(
+            HttpMethod.Post,
+            "/auth/email/challenge",
+            buildJsonObject {
+                put("email", email)
+                put("locale", locale)
+            },
+            extraHeader = "X-Device-ID" to deviceId,
+        ).let {
+            EmailChallenge(
+                id = Uuid.parse(it.text("challenge_id")).toString(),
+                expiresAt = Instant.parse(it.text("expires_at")),
+                resendAfter = Instant.parse(it.text("resend_after")),
+            )
+        }
+
+    override suspend fun verify(
+        challengeId: String,
+        code: String,
+        versions: DocumentVersions,
+        deviceId: String,
+    ): TokenPair = request(
+        HttpMethod.Post,
+        "/auth/email/verify",
+        buildJsonObject {
+            put("challenge_id", challengeId)
+            put("code", code)
+            put("terms_version", versions.terms)
+            put("privacy_version", versions.privacy)
+            put("device_id", deviceId)
+        },
+    ).toTokenPair()
+
+    override suspend fun refresh(refreshToken: String, key: String): TokenPair = request(
+        HttpMethod.Post,
+        "/auth/refresh",
+        buildJsonObject { put("refresh_token", refreshToken) },
+        extraHeader = "Idempotency-Key" to key,
+    ).toTokenPair()
+
+    override suspend fun me(accessToken: String): AccountProfile =
+        request(HttpMethod.Get, "/me", accessToken = accessToken).toAccount()
+
+    override suspend fun updateDisplayName(accessToken: String, displayName: String): AccountProfile =
+        request(
+            HttpMethod.Patch,
+            "/me",
+            buildJsonObject { put("display_name", displayName) },
+            accessToken = accessToken,
+        ).toAccount()
+
+    override suspend fun logout(accessToken: String, all: Boolean) {
+        request(HttpMethod.Post, if (all) "/auth/logout-all" else "/auth/logout", accessToken = accessToken)
+    }
+
+    private suspend fun request(
+        verb: HttpMethod,
+        path: String,
+        body: JsonObject? = null,
+        accessToken: String? = null,
+        extraHeader: Pair<String, String>? = null,
+    ): JsonObject {
+        val response = client.request("$baseUrl/api/v1$path") {
+            method = verb
+            accept(ContentType.Application.Json)
+            header(HttpHeaders.CacheControl, "no-store")
+            if (accessToken != null) bearerAuth(accessToken)
+            if (extraHeader != null) header(extraHeader.first, extraHeader.second)
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+        val status = response.status.value
+        if (status == 204) return JsonObject(emptyMap())
+        val payload = response.bodyAsText()
+        if (status !in 200..299) {
+            val error = runCatching { parseObject(payload)["error"]?.jsonObject }.getOrNull()
+            val code = runCatching { error?.get("code")?.jsonPrimitive?.contentOrNull }.getOrNull()
+            val retry = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+                ?: runCatching { error?.get("retry_after_seconds")?.jsonPrimitive?.longOrNull }.getOrNull()
+            throw AuthApiError(status, code, retry)
+        }
+        return parseObject(payload)
+    }
+}
+
+internal fun parseObject(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+internal fun JsonObject.text(name: String): String =
+    requireNotNull(getValue(name).jsonPrimitive.contentOrNull)
+
+internal fun JsonObject.toTokenPair() = TokenPair(
+    accessToken = text("access_token"),
+    accessExpiresAt = Instant.parse(text("access_expires_at")),
+    refreshToken = text("refresh_token"),
+    refreshExpiresAt = Instant.parse(text("refresh_expires_at")),
+)
+
+private fun JsonObject.toAccount(): AccountProfile {
+    if (text("status") != "active") throw AuthApiError(403, null, null)
+    return AccountProfile(
+        id = Uuid.parse(text("id")).toString(),
+        displayName = getValue("display_name").jsonPrimitive.contentOrNull,
+        locale = text("locale"),
+    )
+}

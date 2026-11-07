@@ -43,7 +43,11 @@ private val DraftInk = Color(0xFF1D5D6F)
 private val DraftBody = Color(0xFF37474F)
 
 @Composable
-fun DraftScreen(controller: DraftController, mapMode: MapPreviewMode) {
+fun DraftScreen(
+    controller: DraftController,
+    mapMode: MapPreviewMode,
+    accountAction: (@Composable () -> Unit)? = null,
+) {
     val state by controller.state.collectAsState()
     var showDetails by remember { mutableStateOf(false) }
     var pendingDeletionId by remember { mutableStateOf<String?>(null) }
@@ -62,13 +66,21 @@ fun DraftScreen(controller: DraftController, mapMode: MapPreviewMode) {
                 else -> Res.string.draft_save_error
             }
         }
-        BasicText(
-            stringResource(statusText),
-            modifier = Modifier.padding(16.dp).testTag(
-                if (state.saveStatus == DraftSaveStatus.Saved) "draft_saved" else "draft_save_status",
-            ),
-            style = TextStyle(color = DraftBody, fontSize = 14.sp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BasicText(
+                stringResource(statusText),
+                modifier = Modifier.weight(1f).testTag(
+                    if (state.saveStatus == DraftSaveStatus.Saved) "draft_saved" else "draft_save_status",
+                ),
+                style = TextStyle(color = DraftBody, fontSize = 14.sp),
+            )
+            if (accountAction != null) {
+                Box(Modifier.weight(1f)) { accountAction() }
+            }
+        }
         if (state.saveStatus == DraftSaveStatus.Error) {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 val retryText = if (state.errorOperation == DraftErrorOperation.Delete) {

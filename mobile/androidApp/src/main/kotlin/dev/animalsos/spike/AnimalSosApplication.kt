@@ -1,7 +1,8 @@
 package dev.animalsos.spike
 
 import android.app.Application
-import animalsos.createAppController
+import android.os.Build
+import animalsos.createAndroidAppController
 import animalsos.drafts.DraftStorage
 import animalsos.drafts.data.createDraftStorage
 import animalsos.push.PushRegistration
@@ -11,7 +12,10 @@ import dev.animalsos.spike.support.AndroidSupportBilling
 
 class AnimalSosApplication : Application() {
     val draftStorage: DraftStorage by lazy { createDraftStorage(this) }
-    val draftController by lazy { createAppController(draftStorage) }
+    val appController by lazy {
+        val localAuth = BuildConfig.LOCAL_AUTH && Build.HARDWARE in setOf("ranchu", "goldfish")
+        createAndroidAppController(this, draftStorage, localAuth)
+    }
     val pushRegistration: PushRegistration by lazy { AndroidPushRegistration(this) }
     val supportBilling: SupportBilling by lazy { AndroidSupportBilling() }
 }

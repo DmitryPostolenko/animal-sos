@@ -40,6 +40,7 @@ PostgreSQL and the servers run in containers.
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image |
+| `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
 | `make admin-check` | Typecheck and build the admin assets in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
@@ -50,7 +51,19 @@ observed health, migration, failure and restart behavior. See the
 [ASOS-008 evidence](../test-evidence/asos-008-api-contract.md) for schema and
 fixture validation.
 
+Use a dedicated Compose project for the authentication scenarios. The probe
+creates synthetic accounts and moves their test clocks in PostgreSQL. The API
+and Mailpit stay up for a local device check until the project is stopped.
+
+```sh
+make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
+make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
+```
+
 ### Mobile
+
+See the [ASOS-009 evidence](../test-evidence/asos-009-mobile-auth.md) for the
+mobile authentication commands and platform results.
 
 Run these foundation commands from the repository root. The commands' presence
 does not prove a successful build:

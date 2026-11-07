@@ -73,17 +73,36 @@ services:
       timeout: 4s
       retries: 10
 
+  auth-keys:
+    <<: *postgis
+    entrypoint: ["/bin/sh", "/scripts/init-auth-keys.sh"]
+    network_mode: none
+    read_only: true
+    volumes:
+      - ./scripts/init-auth-keys.sh:/scripts/init-auth-keys.sh:ro
+      - auth-keys:/run/auth-keys
+
   api:
     <<: *backend-runtime
     command: ["/api"]
     environment:
       <<: *backend-environment
       WORKER_READY_URL: http://worker:8080/readyz
+      AUTH_OTP_KEY_FILE: /run/auth-keys/otp
+      AUTH_REPLAY_KEY_FILE: /run/auth-keys/replay
+      AUTH_TERMS_VERSION: demo-terms-v1
+      AUTH_PRIVACY_VERSION: demo-privacy-v1
+    volumes:
+      - auth-keys:/run/auth-keys:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
       worker:
         condition: service_started
+      mailpit:
+        condition: service_healthy
+      auth-keys:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${ANIMAL_SOS_API_PORT:-18080}:8080"
     healthcheck:
@@ -125,6 +144,19 @@ services:
       target: tooling
     command: ["go", "test", "./..."]
 
+  mobile-auth-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    environment:
+      <<: *backend-environment
+      MOBILE_AUTH_INTEGRATION: "1"
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["go", "test", "./internal/integration", "-run", "^TestMobileAuthIntegration$", "-count=1", "-v"]
+
   admin-check:
     profiles: [tools]
     build:
@@ -151,3 +183,4 @@ services:
 
 volumes:
   postgres-data:
+  auth-keys:

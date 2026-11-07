@@ -3093,6 +3093,13 @@ paths:
         and limit sends to 5 per hour per normalized address plus configurable IP and device limits. Issuing
         a new code invalidates the previous one in the same purpose.
       security: []
+      parameters:
+      - name: X-Device-ID
+        in: header
+        required: false
+        description: Optional installation identifier for an additional rate limit. It grants no access.
+        schema:
+          $ref: '#/components/schemas/UUID'
       requestBody:
         required: true
         content:
@@ -4169,8 +4176,8 @@ paths:
                 $ref: '#/components/schemas/PublicConfig'
               example:
                 flags:
-                  reports_enabled: true
-                  media_upload_enabled: true
+                  reports_enabled: false
+                  media_upload_enabled: false
                   support_one_time_enabled: false
                   support_monthly_enabled: false
                   geocoding_enabled: false
@@ -4185,8 +4192,8 @@ paths:
                   geocode_search_max_results: 10
                   geocode_requests_per_minute: 30
                 enabled_region_ids: []
-                terms_version: demo-1
-                privacy_version: demo-1
+                terms_version: demo-terms-v1
+                privacy_version: demo-privacy-v1
                 service_mode: read_only
                 service_message_key: service.read_only
         '429':
