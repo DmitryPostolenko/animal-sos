@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-06.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker and ASOS-008 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract is verified in Docker and ASOS-009 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -126,7 +126,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Requirements: INV-08/10, §3, §12–13; AC-06/21/22/26/34/36. Depends on: ASOS-007.
 - Files: contracts/openapi.yaml, contracts/examples/, docs/adr/0002-api-and-access.md, docs/adr/0003-idempotency-and-refresh.md.
 - Contract: schemas and routes from Appendix A, public/preaccept/participant/staff projections, field visibility, If-Match, idempotency, error codes, cursors, enum fallback and staff session/CSRF/MFA.
-- Verification: schema validation and positive and negative contract examples. The public schema rejects forbidden private fields.
+- Verification: `make contract-check` validates the OpenAPI and positive and negative wire examples in Docker. The public schema rejects private fields.
 - Done when: each endpoint and DTO is documented before its handler; replay after access revocation and refresh retries are defined. This does not require implementing all endpoints at once.
 
 ### ASOS-009 — Email authentication and mobile session
@@ -368,12 +368,12 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
 
-| Question | When to resolve | What to do before a decision |
+| Question | Related tasks | Decision or next step |
 |---|---|---|
-| Can a paused responder manually claim a new case? §6 explicitly defines how pause affects recommendations but does not set out the full canClaim contract. | ASOS-008/017, before implementing claim | Separate notification eligibility from authorization and record the chosen behavior in an ADR. |
-| What happens to an active assignment when a responder's verification or capability is suspended? | ASOS-008/018/027 | Define revocation of new grants and transfer of existing coordination separately. Do not leave responsibility in limbo. |
-| A reporter moves the point of a claimed case outside the current region or capability scope. | ASOS-008/014/019 | Decide whether an operator must intervene and access must be reevaluated. Avoid accidentally retaining prior access. |
-| Possible duplicates: 300 m with a public grid of about 500 m. | ASOS-008/016 | User-facing results and thresholds use only the public point. Record the accepted loss of heuristic accuracy. Keep exact staff search separate and audited. |
+| Can a paused responder manually claim a new case? §6 explicitly defines how pause affects recommendations but does not set out the full canClaim contract. | ASOS-008/017, before implementing claim | Pausing stops new recommendations and claims while preserving existing assignments. See [ADR 0002](adr/0002-api-and-access.md). |
+| What happens to an active assignment when a responder's verification or capability is suspended? | ASOS-008/018/027 | Revoke grants and reopen incompatible cases in the same transaction. Notify the operator through the outbox. See [ADR 0002](adr/0002-api-and-access.md). |
+| A reporter moves the point of a claimed case outside the current region or capability scope. | ASOS-008/014/019 | Reject an out-of-region point. For an incompatible assignment, require scoped staff release before the reporter can retry. See [ADR 0002](adr/0002-api-and-access.md). |
+| Possible duplicates: 300 m with a public grid of about 500 m. | ASOS-008/016 | Use only the public point for user-facing results and thresholds, even when coarsening lowers accuracy. Keep exact staff search separate and audited. |
 | Real accounts, keys, devices and store IDs. | As needed for ASOS-003/005/006/025/031 | Name the missing input and exact open test. Independent dev adapter work continues. |
 | Pilot, operator, responder network, verified contacts, documents and brand. | Before ASOS-034/035 | Use DEMO and specification defaults. Do not treat Burgas or public contacts as approved. |
 
@@ -381,9 +381,9 @@ These do not block the start of P0. Permissions and claims of integration readin
 
 ASOS-002 added the mobile Gradle wrapper and Xcode project. ASOS-007 added the
 Go module and checked `make dev-up`, `make db-migrate`, `make test-backend`
-and `make admin-check` with Docker. See the [testing standards](standards/testing.md)
-for the commands and evidence. CI and the remaining `test-integration`, `lint`
-and `contract-check` targets follow in ASOS-011.
+and `make admin-check` with Docker. ASOS-008 added and verified `make contract-check`.
+See the [testing standards](standards/testing.md) for commands and evidence.
+CI and the remaining integration and lint targets follow in ASOS-011.
 
 For each task, save the date, commit and file state, environment, command, result and limitations in docs/test-evidence/. Keep device evidence separate from build, sandbox separate from store approval and fake adapters separate from provider proof. Do not repeat a passing check on unchanged behavior without a reason.
 
@@ -417,13 +417,13 @@ Tests must detect missing behavior in critical scenarios: concurrent claim, idem
 | AC-35 | ASOS-001–006, ASOS-023, ASOS-025, ASOS-031, ASOS-034/035 |
 | AC-36 | ASOS-014, ASOS-019 |
 
-## Appendix A. Proposed contract for ASOS-008
+## Appendix A. Product route inventory
 
-This is a planning outline; OpenAPI and the routes have yet to be implemented. All API routes use the /api/v1 prefix. Before implementing each endpoint, add its exact required and nullable fields, limits, errors, request and response examples, and auth to contracts/openapi.yaml. Fields and enums from the specification take precedence. Finalize the additional proposed names below in ASOS-008.
+This planning inventory maps routes to implementation tasks. The [product OpenAPI](../contracts/openapi.yaml) defines the wire contract under `/api/v1`. Use the specification and OpenAPI when implementing handlers. Conditional store webhooks are specified when their verification integration is selected.
 
 Common types: Id = UUID; Instant = UTC ISO 8601; Point = {lat:number[-90,90], lon:number[-180,180]}; Cursor = opaque string without private fields. Page<T> = {items:T[], next_cursor:Cursor|null}; list default 30/max 100, spatial search separately up to 500 items with zoom_in_required. Client-supplied IDs do not grant permissions. Response DTOs are distinct from database structs.
 
-Common commands: Versioned = If-Match/expected_version; Idempotent = Idempotency-Key with a body hash and current access check on replay; StaffAction = {reason:string} + Versioned for the case being changed. Reason and free text are private by default. Error = {error:{code,message_key,request_id,field_errors:[{field,code}],retry_after_seconds:number|null}}. Successful deletion or logout may return 204 without a DTO.
+Common commands: Versioned = quoted If-Match; Idempotent = Idempotency-Key with a body hash and current access check on replay; StaffAction = {reason:string} + Versioned for the case being changed. Reason and free text are private by default. Error = {error:{code,message_key,request_id,field_errors:[{field,code}],retry_after_seconds:number|null}}. Successful deletion or logout may return 204 without a DTO.
 
 ### A1. Core DTOs
 
@@ -444,14 +444,14 @@ Common commands: Versioned = If-Match/expected_version; Idempotent = Idempotency
 | ClosedCaseSummary | safe short outcome and history, without new exact location, media or chat grants; separate read-only access period for the former responder |
 | CreateCase | client_request_id, animal_type, situation, observations, urgency, observed_at, location{lat,lon,source,accuracy_m?}, private_landmark?, description?, reporter_is_nearby; no media IDs |
 | UpdateCase | Versioned + fields the reporter can edit; the allowed subset depends on state; coordinates → event |
-| ClaimCase / ReleaseCase | Versioned + Idempotent; claim does not accept responder_id; release requires reason; returns the currently authorized case detail |
+| ClaimCase / ReleaseCase | Versioned + Idempotent; claim does not accept responder_id; release requires reason and returns an authorized safe view or 204 |
 | ProgressCase | Versioned + Idempotent + event type from the allowed set; retries do not duplicate history |
 | CompleteCase / CancelCase | Versioned + Idempotent + outcome/outcome_note or cancel_reason/note; role rules from §5 |
 | ReopenRequest | reason and disputed outcome or observation; does not change status directly |
 | CaseEvent | id, type, actor label only if authorized, created_at, allowed payload; private reference stays outside the public projection |
 | Follow / Observation | case id; observation: structured facts, observed_at, private_note?; response does not grant participant access |
-| ResponderApplication / ResponderProfile | name/organization, contact for verification, area_center/radius, animal types, requested capabilities, availability; approved capabilities appear only in read responses |
-| CaseMessage / SendMessage | id, sender, sent_at, plain_text; command client_message_id/plain_text; current participants only; staff have separate authorized read access for a justified task, with audit, and cannot send through participant chat |
+| ResponderApplication / ResponderProfile | name/organization, contact for verification, proposed area, animal types, requested capabilities, availability; matching uses only the staff-approved area |
+| CaseMessage / SendMessage | id, assignment_id, sender, sent_at, plain_text; command assignment_id/client_message_id/plain_text; current participants only; staff have separate authorized read access for a justified task, with audit, and cannot send through participant chat |
 | DeviceRegistration / Device | device_id, platform, provider_token, locale → id/state; associated only with the current user |
 | Notification | id, event/type, safe case reference and payload, created_at/read_at; no exact point, photos, phone number or message text |
 | UploadRequest / UploadSession | declared type/size → id, short PUT URL, required headers, expires_at, limits; check quota and ownership before issuing |
@@ -477,7 +477,7 @@ All routes require staff auth, server-side role and region policy, and safe audi
 | POST /admin/cases/{id}/assign | StaffAction + responder_id → ParticipantCase/StaffCase; server-side eligibility and one active assignment |
 | POST /admin/cases/{id}/release, /progress, /complete, /cancel, /reopen | StaffAction + corresponding lifecycle command → current StaffCase; same domain invariants |
 | POST /admin/cases/{id}/merge | StaffAction + target_case_id + expected versions of both cases → MergeResult{source,target}; source becomes cancelled/duplicate, chats stay separate |
-| GET /admin/responders; GET /admin/responders/{id}; POST /admin/responders/{id}/review | queue → Page<ResponderReviewItem>; review{outcome,approved_capabilities,reason} → ResponderProfile + ReviewRecord{id,reviewer,time,reason} |
+| GET /admin/responders; GET /admin/responders/{id}; POST /admin/responders/{id}/review | queue → Page<ResponderReviewItem>; review{outcome,approved_capabilities,approved_area_request_id?,reason} → StaffResponderReviewDetail + ReviewRecord{id,reviewer,time,reason} |
 | GET /admin/reports; GET /admin/reports/{id}; POST /admin/reports/{id}/decision | queue → Page<ReportSummary>; detail subject to scope; decision{action,reason,target} → ReportDecision{id,status,action,actor,time} |
 | GET /admin/media; POST /admin/media/{id}/access; POST /admin/media/{id}/decision | restricted/pending queue → Page<MediaReviewItem> without bytes or URLs; access{reason} → MediaAccess; decision{moderation_state,sensitivity,reason} → MediaState |
 | POST /admin/cases/{id}/moderation; POST /admin/messages/{id}/moderation | StaffAction + visibility/moderation action → permitted case/message status; no raw text in audit |
@@ -502,6 +502,6 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 
 Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
 
-**Next task: ASOS-008.** The local mobile map, draft and Docker stack are ready
-for contract development. MapTiler, native GPS, configured push and store
-acceptance remain open. P0 is not fully passed.
+**Next task: ASOS-009.** Email authentication and mobile sessions build on the
+Docker stack and the product contract. MapTiler, native GPS, configured push
+and store acceptance remain open. P0 is not fully passed.

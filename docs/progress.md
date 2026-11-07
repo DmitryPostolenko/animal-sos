@@ -1,6 +1,6 @@
 # Progress
 
-Date: 2026-11-06.
+Date: 2026-11-07.
 
 ## Current state
 
@@ -10,6 +10,7 @@ The local ASOS-003/004 map and persistent minimal draft work on Android and iOS.
 ASOS-005 native messaging SDKs compile and remain unconfigured.
 ASOS-006 billing SDKs compile; support remains disabled.
 ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Docker.
+ASOS-008 defines the product API and access and conflict rules.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -32,10 +33,12 @@ An operational SOS service has yet to be implemented.
 
 - Started the ASOS-007 stack from an empty database. Verified migration replay,
   service readiness, dependency failures and recovery in Docker.
+- Defined the versioned product API, privacy projections and retry behavior.
+  Validated the OpenAPI and wire examples in Docker.
 
 ## Next steps
 
-ASOS-008 defines the product API contract, access rules and conflicts.
+ASOS-009 implements email authentication and mobile sessions.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting and authentication follow the local backend.
@@ -45,7 +48,8 @@ Full reporting and authentication follow the local backend.
 [Foundation](test-evidence/p0-foundation.md), [map](test-evidence/p0-map.md),
 [draft](test-evidence/p0-drafts.md), [push evidence](test-evidence/p0-push.md),
 [billing evidence](test-evidence/p0-billing.md),
-[local stack](test-evidence/asos-007-local-stack.md), [compatibility](compatibility.md).
+[local stack](test-evidence/asos-007-local-stack.md),
+[API contract](test-evidence/asos-008-api-contract.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
@@ -55,4 +59,5 @@ Account attachment, switch and sign-out are tested only at the draft repository
 boundary. Physical devices, Android API28/iOS16 runtime and release signing remain
 open. The foundation's unsigned device build predates map and Room integrations.
 The visual reference assets/design/reference.jpg was not provided.
-Product questions before claim are in implementation-plan.md §13.
+The product contract checks validate wire shapes. Authorization, races and
+replay behavior require handler and database tests in the owning tasks.

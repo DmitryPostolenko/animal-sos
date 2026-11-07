@@ -59,9 +59,10 @@ Use a React/TypeScript/Vite SPA, same-origin API and staff cookies, MFA and CSRF
 protection. The backend enforces region scope and reason/audit requirements.
 The UI does not assign permissions. The public deletion page uses user authentication.
 
-Create contracts/openapi.yaml before the corresponding handlers. It describes
-auth, projections, enums, errors, limits, idempotency, versioning and pagination.
-This file does not exist yet. ASOS-008 covers its development.
+Update the [product OpenAPI](../../contracts/openapi.yaml) before changing the
+corresponding handlers. It describes auth, projections, enums, errors, limits,
+idempotency, versioning and pagination. See [access rules](../adr/0002-api-and-access.md)
+and [retry rules](../adr/0003-idempotency-and-refresh.md).
 
 ## Changes
 
