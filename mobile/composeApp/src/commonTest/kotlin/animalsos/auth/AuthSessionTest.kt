@@ -93,12 +93,31 @@ class AuthSessionTest {
 
         api.onMe = { profile }
         sessions.confirmSignIn(original)
-        api.onLogout = { all ->
+        api.onLogout = { _, all ->
             assertTrue(all)
             assertNull(store.value)
             throw AuthApiError(503, null, null)
         }
         assertFalse(sessions.signOut(all = true))
+        assertNull(store.value)
+    }
+
+    @Test
+    fun logoutRevokesWithUnexpiredAccessWhenRefreshReplayHasExpired() = runTest {
+        sessions().confirmSignIn(original)
+        api.onMe = { throw AuthApiError(401, null, null) }
+        api.onRefresh = { error("DEMO dropped response") }
+        assertFailsWith<IllegalStateException> { sessions().restore() }
+        now += 61.seconds
+        api.onRefresh = { throw AuthApiError(401, "REFRESH_INVALID", null) }
+        api.onLogout = { accessToken, all ->
+            assertEquals(original.accessToken, accessToken)
+            assertTrue(all)
+            assertNull(store.value)
+        }
+
+        assertTrue(sessions().signOut(all = true))
+        assertEquals(listOf(original.refreshToken to "demo-key-1"), api.refreshCalls)
         assertNull(store.value)
     }
 
@@ -239,7 +258,7 @@ class AuthSessionTest {
         var versions = DocumentVersions("demo-terms-v1", "demo-privacy-v1")
         var onRefresh: suspend () -> TokenPair = { error("Unexpected rotation") }
         var onMe: suspend () -> AccountProfile = { profile }
-        var onLogout: suspend (Boolean) -> Unit = {}
+        var onLogout: suspend (String, Boolean) -> Unit = { _, _ -> }
         var onVerify: suspend () -> TokenPair = { original }
 
         override suspend fun documents() = versions
@@ -270,6 +289,6 @@ class AuthSessionTest {
         override suspend fun updateDisplayName(accessToken: String, displayName: String) =
             profile.copy(displayName = displayName)
 
-        override suspend fun logout(accessToken: String, all: Boolean) = onLogout(all)
+        override suspend fun logout(accessToken: String, all: Boolean) = onLogout(accessToken, all)
     }
 }

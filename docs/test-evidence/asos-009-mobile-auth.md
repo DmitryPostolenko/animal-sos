@@ -100,6 +100,18 @@ xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme AnimalSOS \
   -parallel-testing-enabled NO -only-testing:AnimalSOSNativeTests/SecureSessionStoreTests test
 ```
 
+The existing iOS UI draft restart test passed using the same signed build.
+The logout regression passed on both platforms. An unexpired
+access token can revoke its family even after an ambiguous refresh attempt
+outlasts its replay window. The final normal suites passed 35 Android host and
+38 iOS simulator tests. The earlier iOS run supplied the opt-in live API proof.
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile --offline \
+  :composeApp:testAndroidHostTest :composeApp:iosSimulatorArm64Test \
+  --device 19B1BE91-8317-4389-9278-F5E6CB690DDC
+```
+
 ## Limits
 
 The mail flow is local to Compose. Production SMTP, release builds with an

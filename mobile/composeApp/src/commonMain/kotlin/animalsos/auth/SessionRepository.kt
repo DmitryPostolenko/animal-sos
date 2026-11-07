@@ -56,7 +56,8 @@ internal class SessionRepository(
         if (stored == null) return@withLock false
 
         try {
-            if (stored.pendingRefreshKey == null && stored.tokens.accessExpiresAt > now()) {
+            // The access token can still revoke its family after an ambiguous rotation.
+            if (stored.tokens.accessExpiresAt > now()) {
                 try {
                     api.logout(stored.tokens.accessToken, all)
                     return@withLock true
