@@ -41,6 +41,7 @@ PostgreSQL and the servers run in containers.
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image |
 | `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
+| `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
 | `make admin-check` | Typecheck and build the admin assets in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |

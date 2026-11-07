@@ -23,7 +23,7 @@ containers. Copy `.env.example` to `.env` to override the local ports.
 
 | Service | Address |
 |---|---|
-| Admin status | [127.0.0.1:13000](http://127.0.0.1:13000/) |
+| Admin status | [localhost:13000](http://localhost:13000/) |
 | API readiness | [127.0.0.1:18080/readyz](http://127.0.0.1:18080/readyz) |
 | Mailpit | [127.0.0.1:18025](http://127.0.0.1:18025/) |
 
@@ -33,6 +33,19 @@ default. `make dev-down` stops the stack and keeps the database and local auth
 key volumes. Use a synthetic address ending in `@example.invalid` to try
 sign-in in a debug build on the Android emulator or iOS simulator. Keep the
 API on its default port 18080 and read the code in Mailpit.
+
+For local staff sign-in, first create an active account through the mobile flow.
+Grant the first administrator to that account once, then open the admin panel
+at `http://localhost:13000` and set up an authenticator. For a synthetic account
+in the default local Compose project, run:
+
+```sh
+docker compose --project-name animal-sos --file infra/compose.dev.yaml \
+  run --rm admin-bootstrap --email demo-staff@example.invalid
+```
+
+The admin panel uses Secure, HttpOnly cookies and an exact allowed origin.
+Use `localhost` and the configured admin port for the local browser flow.
 See [container commands](docs/standards/testing.md#local-stack) for migration
 and checks.
 
@@ -42,7 +55,7 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next development step is staff MFA, regional permissions and audit.
+The next development step is reproducible checks and CI.
 Configured push delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;

@@ -1,0 +1,66 @@
+const staffApi = "/api/v1/admin";
+
+export type StaffRole = { role: string; region_id: string | null };
+
+export class StaffRequestError extends Error {
+  constructor(readonly status: number, readonly code: string | undefined) {
+    super("Staff request failed");
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST";
+  body?: object;
+  csrf?: string;
+  signal?: AbortSignal;
+};
+
+export async function staffRequest(path: string, options: RequestOptions = {}): Promise<Response> {
+  const { method = "GET", body, csrf, signal } = options;
+  const headers = new Headers({ Accept: "application/json" });
+  if (body !== undefined) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (csrf !== undefined) {
+    headers.set("X-CSRF-Token", csrf);
+  }
+
+  const timeout = AbortSignal.timeout(10000);
+  const response = await fetch(`${staffApi}${path}`, {
+    method,
+    headers,
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "same-origin",
+    redirect: "error",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new StaffRequestError(response.status, payload?.error?.code);
+  }
+  return response;
+}
+
+export function staffErrorMessage(error: unknown): string {
+  if (error instanceof StaffRequestError) {
+    switch (error.code) {
+      case "AUTH_CHALLENGE_INVALID":
+        return "The email code or sign-in attempt is no longer valid. Check the code or start again.";
+      case "STAFF_MFA_INVALID":
+        return "The verification code could not be accepted. Try a fresh code or start again.";
+      case "CSRF_INVALID":
+        return "This sign-in or session could not be verified. Start again or refresh your session.";
+      case "ACCESS_DENIED":
+        return "Your current staff access does not allow this request.";
+    }
+    if (error.status === 429) {
+      return "Too many attempts. Wait before trying again.";
+    }
+    if (error.status === 400) {
+      return "Check the submitted information and try again.";
+    }
+  }
+  return "The request could not be completed. Try again.";
+}

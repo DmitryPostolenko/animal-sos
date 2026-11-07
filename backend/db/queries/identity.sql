@@ -24,13 +24,13 @@ SET invalidated_at = $2
 WHERE email_key = $1 AND consumed_at IS NULL AND invalidated_at IS NULL;
 
 -- name: CreateIdentityChallenge :exec
-INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after, purpose)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: LockIdentityChallenge :one
 SELECT id, email, locale, code_digest, expires_at, attempts, invalidated_at, consumed_at
 FROM public.identity_challenges
-WHERE id = $1 FOR UPDATE;
+WHERE id = $1 AND purpose = $2 FOR UPDATE;
 
 -- name: CountIdentityChallengeAttempt :exec
 UPDATE public.identity_challenges SET attempts = attempts + 1 WHERE id = $1;

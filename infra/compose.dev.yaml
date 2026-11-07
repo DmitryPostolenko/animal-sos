@@ -90,6 +90,8 @@ services:
       WORKER_READY_URL: http://worker:8080/readyz
       AUTH_OTP_KEY_FILE: /run/auth-keys/otp
       AUTH_REPLAY_KEY_FILE: /run/auth-keys/replay
+      STAFF_AUTH_KEY_FILE: /run/auth-keys/staff
+      STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
       AUTH_TERMS_VERSION: demo-terms-v1
       AUTH_PRIVACY_VERSION: demo-privacy-v1
     volumes:
@@ -156,6 +158,30 @@ services:
       api:
         condition: service_healthy
     command: ["go", "test", "./internal/integration", "-run", "^TestMobileAuthIntegration$", "-count=1", "-v"]
+
+  admin-bootstrap:
+    <<: *backend-runtime
+    profiles: [tools]
+    entrypoint: ["/admin-bootstrap"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  staff-auth-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    environment:
+      <<: *backend-environment
+      STAFF_AUTH_INTEGRATION: "1"
+      STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    command: ["go", "test", "./internal/integration", "-run", "^TestStaffAuthIntegration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]

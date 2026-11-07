@@ -122,7 +122,7 @@ button {
     cursor: pointer;
 }
 
-button:hover:not([aria-disabled="true"]) {
+button:hover:not(:disabled):not([aria-disabled="true"]) {
     background: #174958;
 }
 
@@ -131,9 +131,150 @@ button:focus-visible {
     outline-offset: 3px;
 }
 
+button:disabled,
 button[aria-disabled="true"] {
     color: #37474f;
     background: #edf3f2;
     border-color: var(--border);
     cursor: wait;
+}
+
+h2, h3, h4 {
+    margin: 0 0 0.75rem;
+    line-height: 1.25;
+}
+
+.staff-card {
+    margin-block-start: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.staff-card form {
+    margin-block: 1rem;
+}
+
+.staff-card fieldset {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.staff-card label {
+    font-weight: 600;
+}
+
+.staff-card input,
+.staff-card select {
+    box-sizing: border-box;
+    width: min(100%, 28rem);
+    min-height: 48px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #80928c;
+    border-radius: 0.5rem;
+    color: inherit;
+    background: #fff;
+    font: inherit;
+}
+
+.staff-card input:focus-visible,
+.staff-card select:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+}
+
+button.secondary:not(:disabled) {
+    color: var(--primary);
+    background: #fff;
+}
+
+button.secondary:hover:not(:disabled) {
+    background: #edf3f2;
+}
+
+.staff-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block: 1rem 0;
+}
+
+.staff-actions p {
+    margin: 0;
+}
+
+.staff-error {
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: #fff0eb;
+    color: var(--unavailable);
+}
+
+.muted {
+    font-size: 0.875rem;
+}
+
+.setup-details {
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: #edf3f2;
+}
+
+.setup-secret {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.recovery-codes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.25rem 1rem;
+    margin: 0;
+    padding-inline-start: 1.25rem;
+}
+
+.audit-log {
+    margin-block-start: 1.5rem;
+    padding-block-start: 1.5rem;
+    border-block-start: 1px solid var(--border);
+}
+
+.audit-events {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.audit-event {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+}
+
+.audit-event h4 {
+    text-transform: capitalize;
+}
+
+.audit-event p {
+    margin: 0;
+}
+
+.audit-event dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    margin-block: 0.5rem 0;
+}
+
+.audit-event dt {
+    font-weight: 600;
+}
+
+.audit-event dd {
+    margin: 0;
 }

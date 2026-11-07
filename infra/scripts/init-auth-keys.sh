@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-for name in otp replay; do
+for name in otp replay staff; do
     key_path="/run/auth-keys/$name"
     if [ -s "$key_path" ]; then
         continue
