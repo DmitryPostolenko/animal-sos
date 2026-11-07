@@ -38,7 +38,7 @@ implementation tasks define the complete contract scope.
 
 ## Outcomes & Retrospective
 
-Published a contract with 114 operations. Docker validation passed 61 fixtures
+Defined a contract with 114 operations. Docker validation passed 66 fixtures
 and 42 inline examples. Runtime authorization, database races, token rotation
 and provider checks remain with the owning tasks.
 

@@ -453,7 +453,7 @@ Common commands: Versioned = quoted If-Match; Idempotent = Idempotency-Key with 
 | ResponderApplication / ResponderProfile | name/organization, contact for verification, proposed area, animal types, requested capabilities, availability; matching uses only the staff-approved area |
 | CaseMessage / SendMessage | id, assignment_id, sender, sent_at, plain_text; command assignment_id/client_message_id/plain_text; current participants only; staff have separate authorized read access for a justified task, with audit, and cannot send through participant chat |
 | DeviceRegistration / Device | device_id, platform, provider_token, locale → id/state; associated only with the current user |
-| Notification | id, event/type, safe case reference and payload, created_at/read_at; no exact point, photos, phone number or message text |
+| Notification | id, type, safe case reference, created_at/read_at; an owner-only complaint reply includes a report ID and approved reply key |
 | UploadRequest / UploadSession | declared type/size → id, short PUT URL, required headers, expires_at, limits; check quota and ownership before issuing |
 | CompleteUpload / MediaState | idempotent completion command → media id, processing_state, sensitivity, moderation_state; raw and final bucket keys are not client identifiers |
 | MediaAccess | short GET descriptor or authenticated stream descriptor, expires_at, content type; depends on current access and state, no-store |

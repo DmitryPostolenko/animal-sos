@@ -109,6 +109,14 @@ witness observation creates no new access to private fields. A staff merge
 checks the version and scope of both cases, preserves both histories and
 keeps the chats separate.
 
+## Complaint replies
+
+The in-app inbox shows the complaint owner an approved localization key and
+the report ID for a safe response or final decision. Recheck ownership and
+report access when listing it. The inbox excludes the target, internal staff
+reason, moderation details and private evidence. An appeal is a separate
+owner-authorized command against the current final decision.
+
 ## Photo grants
 
 Only the reporter can reserve an upload slot for their active case, complete

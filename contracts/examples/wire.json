@@ -1231,5 +1231,125 @@
     "valid": false,
     "keyword": "pattern",
     "value": "\"9007199254740992\""
+  },
+  {
+    "name": "DEMO complaint owner receives approved reply",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply rejects staff reason",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null,
+          "reason": "DEMO staff reason"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply rejects a free-form key",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "enum",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": "00000000-0000-4000-8000-000000000010",
+          "report_reply_key": "reports.internal_note",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Unrelated notification cannot carry a complaint reply",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "case_message_received",
+          "case_id": null,
+          "report_id": null,
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "name": "Complaint reply requires a report reference",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "type": "report_reply",
+          "case_id": null,
+          "report_id": null,
+          "report_reply_key": "reports.action_taken",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
   }
 ]

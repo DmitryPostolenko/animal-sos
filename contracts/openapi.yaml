@@ -2406,7 +2406,9 @@ paths:
         this staff session. Recheck current permissions before replaying the result. Apply a decision
         to the report's existing target. Any case, media, message or account restriction uses its separately
         authorized operation. Keep report adjudication and responder coordination independent. For an
-        appeal to a final decision, use the appeal decision operation.
+        appeal to a final decision, use the appeal decision operation. Commit a final decision with a
+        complaint-owner inbox outbox entry using the safe reports.review_complete reply key. A separate
+        scoped reply can communicate a more specific approved key.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -2459,7 +2461,9 @@ paths:
         establishes scope. Audit actor, scope, target, reason and time. Recheck current permissions before
         replaying the result. Resolve the recipient from the complaint. Use an approved response template
         for the current report state and queue the response without third-party data, details of moderation
-        action or private evidence.
+        action or private evidence. Write one report_reply outbox entry addressed to the complaint owner
+        with the report ID and selected message_key. Only the complaint owner can receive it in the in-app
+        inbox. A matching replay does not enqueue a second entry.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -4789,8 +4793,9 @@ paths:
         of push. Order by created_at and ID descending. Bind the cursor to the recipient and sort. Return
         a case reference only when the actor currently has the relevant case access under account, region,
         assignment and block policy. Opening the reference fetches the case with current authorization.
-        A report decision carries the caller's own report reference when still accessible. Neither the
-        report target nor its content is included.
+        Return a report reply only to the current owner of the accessible report. It carries the report
+        ID and the approved reply key for localization. Omit the target, private evidence, internal decision
+        text and staff reason.
       security:
       - MobileBearer: []
       parameters:
@@ -4814,6 +4819,7 @@ paths:
                   report_id: null
                   created_at: '2026-01-01T00:00:00Z'
                   read_at: null
+                  report_reply_key: null
                 next_cursor: null
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -6780,8 +6786,9 @@ components:
       - report_id
       - created_at
       - read_at
-      description: Safe event metadata only. The client localizes display text using the type and never
-        receives a raw payload.
+      - report_reply_key
+      description: Safe inbox metadata. Localize ordinary notifications by type and complaint replies
+        by report_reply_key. Never expose raw event payloads.
       properties:
         id:
           $ref: '#/components/schemas/UUID'
@@ -6801,13 +6808,17 @@ components:
           anyOf:
           - $ref: '#/components/schemas/Timestamp'
           - type: 'null'
+        report_reply_key:
+          anyOf:
+          - $ref: '#/components/schemas/ReportReplyKey'
+          - type: 'null'
       allOf:
       - if:
           properties:
             type:
               enum:
               - responder_verification_decided
-              - report_decided
+              - report_reply
         then:
           properties:
             case_id:
@@ -6815,11 +6826,18 @@ components:
       - if:
           properties:
             type:
-              not:
-                const: report_decided
+              const: report_reply
         then:
           properties:
             report_id:
+              $ref: '#/components/schemas/UUID'
+            report_reply_key:
+              $ref: '#/components/schemas/ReportReplyKey'
+        else:
+          properties:
+            report_id:
+              type: 'null'
+            report_reply_key:
               type: 'null'
     NotificationPage:
       type: object
@@ -6850,7 +6868,7 @@ components:
       - no_candidates
       - no_response
       - responder_verification_decided
-      - report_decided
+      - report_reply
     Observation:
       type: string
       enum:
@@ -9162,12 +9180,7 @@ components:
       - reason
       properties:
         message_key:
-          type: string
-          enum:
-          - reports.received
-          - reports.review_complete
-          - reports.action_taken
-          - reports.dismissed
+          $ref: '#/components/schemas/ReportReplyKey'
         reason:
           $ref: '#/components/schemas/StaffReason'
     StaffReportSummary:
@@ -9842,6 +9855,13 @@ components:
           $ref: '#/components/schemas/GeoPoint'
         radius_m:
           $ref: '#/components/schemas/ResponderRadius'
+    ReportReplyKey:
+      type: string
+      enum:
+      - reports.received
+      - reports.review_complete
+      - reports.action_taken
+      - reports.dismissed
   parameters:
     CaseAnimalType:
       name: animal_type
