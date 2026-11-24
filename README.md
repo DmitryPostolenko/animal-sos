@@ -70,6 +70,10 @@ approximate case points. See [mobile verification](docs/test-evidence/asos-015-m
 for the local device setup. Configured push delivery and store acceptance
 remain open.
 
+Signed-in users can apply to help from their profile. Authorized staff can
+review an application, approve its service area and verify capabilities. An
+approved, available volunteer can see eligible open cases.
+
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.
 Provider integrations include MapTiler, private R2, FCM/APNs and store billing.

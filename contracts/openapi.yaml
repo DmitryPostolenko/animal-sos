@@ -5142,11 +5142,12 @@ paths:
     get:
       operationId: listResponderCases
       summary: List eligible or assigned cases
-      description: Scope eligible returns only currently open cases matching current approval, availability,
-        area, region, verified capabilities and block policy. Scope active returns current assignments
-        even when availability is paused. Pre-accept eligibility is an authorized matching use of the
-        exact point; sorting and distance shown use the public point. Order by updated_at and id descending
-        with an actor- and scope-bound cursor.
+      description: Scope eligible returns listed open cases matching current approval, availability,
+        approved area, enabled region, verified capabilities and block policy. Dog and cat cases require
+        basic assistance. Bird, wild mammal and reptile cases require wildlife handling. Matching is
+        limited to those animal types. Scope active returns current assignments
+        even when availability is paused. Eligibility uses the exact point privately. Display distance
+        uses the public point. Order by updated_at and id descending with an actor- and scope-bound cursor.
       security:
       - MobileBearer: []
       parameters:
@@ -7325,8 +7326,8 @@ components:
           - type: integer
             minimum: 0
           - type: 'null'
-          description: Rounded distance from the responder service area center to the public point; null
-            when no public point exists.
+          description: Distance from the approved service area center to the public point, rounded
+            to the nearest 100 meters. Null when no public point exists.
         media_placeholders:
           type: array
           items:

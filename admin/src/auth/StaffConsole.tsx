@@ -289,7 +289,9 @@ export function StaffConsole() {
           {error}
         </p>
       )}
-      {flow.stage === "signed-in" && <StaffWorkspace roles={flow.session.roles} csrf={flow.session.csrf_token} onSessionExpired={checkSession} />}
+      {flow.stage === "signed-in" && (
+        <StaffWorkspace userId={flow.session.user_id} roles={flow.session.roles} csrf={flow.session.csrf_token} onSessionExpired={checkSession} />
+      )}
     </section>
   );
 }

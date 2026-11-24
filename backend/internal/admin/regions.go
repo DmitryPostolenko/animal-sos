@@ -199,7 +199,7 @@ func (s *Service) changeRegion(create bool) gin.HandlerFunc {
 			if err != nil {
 				return err
 			}
-			return request.record(ctx, tx, auditEntry{
+			return request.record(ctx, tx, result.ID, auditEntry{
 				ActorID: actor.AccountID, Action: "change_config", TargetType: "region",
 				TargetID: result.ID, RegionID: result.ID, Reason: reason,
 			})

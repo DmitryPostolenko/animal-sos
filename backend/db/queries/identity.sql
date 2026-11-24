@@ -66,9 +66,11 @@ JOIN public.identity_families AS family ON family.id = session.family_id
 WHERE session.refresh_digest = $1;
 
 -- name: LockIdentityAccount :one
-SELECT id, display_name, locale, status, responder_verified
-FROM public.identity_accounts
-WHERE id = $1
+SELECT account.id, account.display_name, account.locale, account.status,
+       EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id
+               AND r.verification_status = 'approved')::boolean AS responder_verified
+FROM public.identity_accounts AS account
+WHERE account.id = $1
 FOR UPDATE;
 
 -- name: LockIdentityRefresh :one
@@ -121,7 +123,9 @@ UPDATE public.identity_families SET revoked_at = $2, device_id = NULL
 WHERE account_id = $1 AND revoked_at IS NULL;
 
 -- name: ReadIdentityProfile :one
-SELECT account.id, account.display_name, account.locale, account.status, account.responder_verified
+SELECT account.id, account.display_name, account.locale, account.status,
+       EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id
+               AND r.verification_status = 'approved')::boolean AS responder_verified
 FROM public.identity_accounts AS account
 JOIN public.identity_families AS family ON family.account_id = account.id
 JOIN public.identity_sessions AS session ON session.family_id = family.id
@@ -149,7 +153,9 @@ UPDATE public.identity_accounts
 SET display_name = COALESCE(sqlc.narg(display_name), display_name),
     locale = COALESCE(sqlc.narg(locale), locale)
 WHERE id = sqlc.arg(id)
-RETURNING id, display_name, locale, status, responder_verified;
+RETURNING id, display_name, locale, status,
+          EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = identity_accounts.id
+                  AND r.verification_status = 'approved')::boolean AS responder_verified;
 
 -- name: DeleteExpiredIdentityReplays :exec
 DELETE FROM public.identity_refresh_replays WHERE expires_at <= statement_timestamp();

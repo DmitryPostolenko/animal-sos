@@ -19,7 +19,7 @@ FROM (
     LIMIT 0
 ) AS region_schema,
 (
-    SELECT id, email, locale, status, responder_verified FROM public.identity_accounts LIMIT 0
+    SELECT id, email, locale, status FROM public.identity_accounts LIMIT 0
 ) AS identity_schema,
 (
     SELECT id, token_digest, expires_at, step_up_until FROM public.staff_sessions LIMIT 0
@@ -38,7 +38,15 @@ FROM (
     JOIN public.case_follows f ON f.case_id = c.id
     JOIN public.case_observations o ON o.event_id = e.id
     LIMIT 0
-) AS case_schema
+) AS case_schema,
+(
+    SELECT p.user_id, p.area_center, p.requested_area_id, r.reviewed_at, k.command_digest, b.blocked_user_id
+    FROM public.responder_profiles p
+    JOIN public.responder_reviews r ON r.responder_id = p.user_id
+    JOIN public.responder_request_keys k ON k.account_id = p.user_id
+    JOIN public.user_blocks b ON b.blocker_id = p.user_id
+    LIMIT 0
+) AS responder_schema
 `
 
 type CheckReadinessRow struct {

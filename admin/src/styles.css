@@ -380,3 +380,17 @@ button.secondary:hover:not(:disabled) {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+.staff-card .responder-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+}
+
+.staff-card .responder-choice input {
+    width: 1.25rem;
+    min-height: 1.25rem;
+    margin: 0;
+    padding: 0;
+}

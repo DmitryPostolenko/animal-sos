@@ -7,6 +7,15 @@ import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
+import animalsos.responder.EligibleCasesPage
+import animalsos.responder.ResponderApi
+import animalsos.responder.ResponderApplication
+import animalsos.responder.ResponderProfile
+import animalsos.responder.ResponderProfilePatch
+import animalsos.responder.toApplicationBody
+import animalsos.responder.toEligibleCasesPage
+import animalsos.responder.toProfile
+import animalsos.responder.toProfilePatchBody
 import io.ktor.client.HttpClient
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
@@ -43,7 +52,7 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi {
+) : CaseApi, ResponderApi {
     override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
         CaseConfiguration(
             reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
@@ -186,6 +195,55 @@ internal class HttpCaseApi(
         }
     }
 
+    override suspend fun profile(ownerId: String): ResponderProfile {
+        val owner = caseUuid(ownerId)
+        return sessions.authenticatedForOwner(owner) { token ->
+            request("/me/responder-profile", token = token) { it.toProfile(owner) }
+        }
+    }
+
+    override suspend fun apply(ownerId: String, key: String, application: ResponderApplication): ResponderProfile {
+        val owner = caseUuid(ownerId)
+        val command = caseUuid(key)
+        val body = application.toApplicationBody()
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/responders/application",
+                method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.Created,
+                body = body,
+                token = token,
+                idempotencyKey = command,
+            ) { it.toProfile(owner) }
+        }
+    }
+
+    override suspend fun update(ownerId: String, key: String, changes: ResponderProfilePatch): ResponderProfile {
+        val owner = caseUuid(ownerId)
+        val command = caseUuid(key)
+        val body = changes.toProfilePatchBody()
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/me/responder-profile",
+                method = HttpMethod.Patch,
+                body = body,
+                token = token,
+                idempotencyKey = command,
+            ) { it.toProfile(owner) }
+        }
+    }
+
+    override suspend fun eligibleCases(ownerId: String, cursor: String?): EligibleCasesPage {
+        val owner = caseUuid(ownerId)
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/responder/cases",
+                query = mapOf("scope" to "eligible", "cursor" to cursor),
+                token = token,
+            ) { it.toEligibleCasesPage() }
+        }
+    }
+
     private suspend fun <T> request(
         path: String,
         query: Map<String, String?> = emptyMap(),
@@ -253,7 +311,7 @@ private val locationSources = setOf("gps", "manual", "address")
 
 private val operatingTimePattern = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
 
-private fun caseUuid(value: String): String {
+internal fun caseUuid(value: String): String {
     require(value.length == 36)
     return Uuid.parse(value).toString()
 }
@@ -355,7 +413,7 @@ private fun JsonObject.toOperatingHoursInterval(): OperatingHoursInterval {
     return OperatingHoursInterval(day, opens, closes)
 }
 
-private fun JsonObject.toPoint(): GeoPoint = GeoPoint(primitive("lat").double, primitive("lon").double)
+internal fun JsonObject.toPoint(): GeoPoint = GeoPoint(primitive("lat").double, primitive("lon").double)
 
 private fun JsonObject.toExactPoint(): GeoPoint {
     require(string("source") in locationSources)
@@ -366,28 +424,28 @@ private fun JsonObject.toExactPoint(): GeoPoint {
     return toPoint()
 }
 
-private fun JsonObject.primitive(name: String): JsonPrimitive = getValue(name).jsonPrimitive.also {
+internal fun JsonObject.primitive(name: String): JsonPrimitive = getValue(name).jsonPrimitive.also {
     require(it != JsonNull && !it.isString)
 }
 
-private fun JsonObject.string(name: String): String = requireNotNull(nullableString(name))
+internal fun JsonObject.string(name: String): String = requireNotNull(nullableString(name))
 
-private fun JsonObject.nullableString(name: String): String? {
+internal fun JsonObject.nullableString(name: String): String? {
     val value = getValue(name).jsonPrimitive
     if (value == JsonNull) return null
     require(value.isString)
     return value.content
 }
 
-private fun JsonObject.nullableObject(name: String): JsonObject? = getValue(name).let {
+internal fun JsonObject.nullableObject(name: String): JsonObject? = getValue(name).let {
     if (it == JsonNull) null else it.jsonObject
 }
 
-private fun JsonObject.nextCursor(): String? = nullableString("next_cursor")?.also {
+internal fun JsonObject.nextCursor(): String? = nullableString("next_cursor")?.also {
     require(it.length in 1..1024)
 }
 
-private fun <T> JsonObject.items(decode: JsonObject.() -> T): List<T> {
+internal fun <T> JsonObject.items(decode: JsonObject.() -> T): List<T> {
     val items = getValue("items").jsonArray
     require(items.size <= 100)
     return items.map { it.jsonObject.decode() }

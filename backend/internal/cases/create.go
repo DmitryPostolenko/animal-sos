@@ -67,6 +67,7 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cf
 	api.GET("/cases/:id/events", s.listEvents)
 	api.PATCH("/cases/:id", s.update)
 	api.GET("/me/cases", s.listMine)
+	api.GET("/responder/cases", s.listResponderCases)
 	return nil
 }
 

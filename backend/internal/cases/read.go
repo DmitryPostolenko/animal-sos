@@ -57,6 +57,17 @@ func (s *service) getDetail(c *gin.Context) {
 		if reporter {
 			return ownCaseView(ctx, q, id, actor)
 		}
+		if actor.Valid {
+			eligible, err := q.ReadEligibleResponderCases(ctx, sqlc.ReadEligibleResponderCasesParams{
+				ActorID: actor, CaseID: id, PageSize: 1,
+			})
+			if err != nil {
+				return nil, err
+			}
+			if len(eligible) == 1 {
+				return projectPreAcceptCase(eligible[0]), nil
+			}
+		}
 		row, err := q.ReadPublicCaseDetail(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, notFound
