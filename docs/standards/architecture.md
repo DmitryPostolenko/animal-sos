@@ -27,8 +27,17 @@ codes and reads independent auth keys from a Compose volume mounted read-only.
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields
 in JSON. Public bounding-box and radius searches, clustering and sorting use only
-the public projection. Exact points, private text, contacts, chat and media are
-served according to current access rights. Release, block and deletion stop new
+the public projection. Exact points, private text, participant contacts, chat and media are
+served according to current access rights. Directory contacts are separate
+records that staff approve for public display. Their verification state is derived
+from the stored timestamps, and removed or DEMO entries stay out of public reads.
+
+Region coverage uses the stored polygon, including its boundary and excluding
+hole interiors. Publication must resolve enabled coverage in the same database
+transaction as case creation. Public-pin projection uses a fixed grid per
+region. Case creation stores the projection independently of the exact point.
+The configured meter value is nominal in Web Mercator. Omit the pin for sensitive
+cases and where the grid point would lie outside enabled coverage. Release, block and deletion stop new
 private grants. Idempotency replay rechecks access.
 
 ## Mobile

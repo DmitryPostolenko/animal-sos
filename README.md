@@ -59,7 +59,9 @@ Pull requests run backend, contract, admin, PostGIS integration, dependency and
 secret checks, shared tests and Android/iOS builds. See the
 [check commands and coverage](docs/standards/testing.md#commands).
 
-The next development step is regions, location validation and regional contacts.
+The backend validates draft points against enabled service regions and serves
+regional reference contacts. After staff sign-in, the admin workspace exposes
+the region settings and contact directory. The next step is case publication.
 Configured push delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;

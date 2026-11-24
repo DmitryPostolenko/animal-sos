@@ -14,6 +14,7 @@ ASOS-008 defines the product API and access and conflict rules.
 ASOS-009 adds local email sign-in and mobile sessions.
 ASOS-010 adds staff MFA, regional grants and audit.
 ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
+ASOS-012 adds regional coverage, point validation and staff directory management.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -49,7 +50,7 @@ An operational SOS service has yet to be implemented.
 
 ## Next steps
 
-ASOS-012 adds regions, geodata validation and regional contacts.
+ASOS-013 adds case creation, publication idempotency and the transactional outbox.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting follows the local backend and mobile authentication.
@@ -63,7 +64,7 @@ Full reporting follows the local backend and mobile authentication.
 [API contract](test-evidence/asos-008-api-contract.md),
 [mobile authentication](test-evidence/asos-009-mobile-auth.md),
 [staff authentication](test-evidence/asos-010-staff-auth.md),
-[CI](test-evidence/asos-011-ci.md), [compatibility](compatibility.md).
+[CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

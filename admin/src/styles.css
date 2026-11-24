@@ -170,7 +170,8 @@ h4 {
 }
 
 .staff-card input,
-.staff-card select {
+.staff-card select,
+.staff-card textarea {
     box-sizing: border-box;
     width: min(100%, 28rem);
     min-height: 48px;
@@ -183,7 +184,8 @@ h4 {
 }
 
 .staff-card input:focus-visible,
-.staff-card select:focus-visible {
+.staff-card select:focus-visible,
+.staff-card textarea:focus-visible {
     outline: 3px solid var(--primary);
     outline-offset: 2px;
 }
@@ -279,4 +281,102 @@ button.secondary:hover:not(:disabled) {
 
 .audit-event dd {
     margin: 0;
+}
+
+.coverage-nav {
+    padding-block-start: 0.5rem;
+}
+
+.coverage-section {
+    margin-block-start: 1.5rem;
+    padding-block-start: 1.5rem;
+    border-block-start: 1px solid var(--border);
+}
+
+.coverage-items {
+    display: grid;
+    gap: 0.75rem;
+    list-style: none;
+    padding: 0;
+}
+
+.coverage-item,
+.coverage-editor {
+    box-sizing: border-box;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+}
+
+.coverage-item dl {
+    display: grid;
+    grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+}
+
+.coverage-item dt {
+    font-weight: 600;
+}
+
+.coverage-item dd {
+    margin: 0;
+}
+
+.coverage-item details {
+    margin-block: 0.75rem;
+}
+
+.coverage-item pre {
+    max-height: 12rem;
+    overflow: auto;
+}
+
+.coverage-polygon {
+    font-family: ui-monospace, monospace;
+}
+
+.coverage-hours {
+    padding-inline-start: 1.25rem;
+    margin: 0;
+}
+
+.coverage-editor .inline-choice {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.coverage-editor input[type="checkbox"] {
+    width: 1rem;
+    min-height: auto;
+    flex-shrink: 0;
+    accent-color: var(--primary);
+}
+
+.coverage-editor .command-proof,
+.coverage-editor .contact-capabilities {
+    margin-block: 0.5rem;
+}
+
+.contact-capabilities legend {
+    margin-block-end: 0.25rem;
+    font-weight: 600;
+}
+
+.field-hint {
+    margin: 0;
+}
+
+.expired-contact {
+    display: block;
+    color: var(--unavailable);
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

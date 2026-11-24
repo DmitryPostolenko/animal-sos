@@ -16,3 +16,4 @@ trap cleanup EXIT
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
 "${compose[@]}" run --rm --no-deps --build mobile-auth-test
 "${compose[@]}" run --rm --no-deps --build staff-auth-test
+"${compose[@]}" run --rm --no-deps --build regional-coverage-test

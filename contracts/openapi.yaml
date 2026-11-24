@@ -1384,7 +1384,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegionalContactPage'
+                $ref: '#/components/schemas/StaffContactPage'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1402,7 +1402,8 @@ paths:
         establishes scope. Audit actor, scope, target, reason and time. Recheck current permissions before
         replaying the result. Require actual verification of an approved contact source, at least one
         name and one contact channel, and an expiry after the verification date. An expired verification
-        is surfaced as expired.
+        is surfaced as expired. Names marked DEMO stay out of the public directory. A
+        submitted verification timestamp attests that the staff member checked an approved source.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -1423,7 +1424,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegionalContact'
+                $ref: '#/components/schemas/StaffDirectoryContact'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1444,7 +1445,8 @@ paths:
       summary: Edit a verified regional contact
       description: Require current staff grants, object scope and CSRF. A caller-supplied region never
         establishes scope. Audit actor, scope, target, reason and time. Validate the merged contact and
-        require a new actual verification when details change. Retain the current regional scope. Recheck
+        require a newer verification timestamp and an explicit expiry when details or verification dates change.
+        Retain the current regional scope. Recheck
         current permissions before replaying the result.
       security:
       - StaffSession: []
@@ -1467,7 +1469,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegionalContact'
+                $ref: '#/components/schemas/StaffDirectoryContact'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2139,7 +2141,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ServiceRegionPage'
+                $ref: '#/components/schemas/StaffRegionPage'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2178,7 +2180,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ServiceRegion'
+                $ref: '#/components/schemas/StaffServiceRegion'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2231,7 +2233,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ServiceRegion'
+                $ref: '#/components/schemas/StaffServiceRegion'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4368,6 +4370,54 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /geo/validate:
+    post:
+      operationId: validateDraftPoint
+      summary: Validate a confirmed draft point against enabled coverage
+      description: Returns the enabled region containing the point, including the polygon boundary.
+        If region_id is supplied, validate against that region only. If enabled regions overlap,
+        select the lowest region ID. Return OUTSIDE_SERVICE_AREA for unknown, disabled or uncovered
+        regions. Requires no account or geocoder. The result describes coverage independently of
+        the application-wide publication flag. Keep the submitted coordinates out of logs.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [point]
+              properties:
+                point:
+                  $ref: '#/components/schemas/GeoPoint'
+                region_id:
+                  $ref: '#/components/schemas/UUID'
+            example:
+              point: {lat: 0.002, lon: 0.007}
+              region_id: 11111111-1111-4111-8111-111111111111
+      responses:
+        '200':
+          description: Enabled coverage at the confirmed point
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [region_id]
+                properties:
+                  region_id:
+                    $ref: '#/components/schemas/UUID'
+              example:
+                region_id: 11111111-1111-4111-8111-111111111111
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /me:
     get:
       operationId: getMe
@@ -7441,7 +7491,8 @@ components:
       minItems: 1
       maxItems: 16
       description: WGS 84 polygon with the exterior ring first and optional holes following. Each ring
-        repeats its first point as its last point. The server validates topology.
+        repeats its first point as its last point. The server validates topology, limits a polygon to 8000 points
+        across all rings, and rejects antimeridian-crossing pilot areas.
       items:
         type: array
         minItems: 4
@@ -7500,7 +7551,8 @@ components:
           - string
           - 'null'
           format: uri
-          pattern: ^https://
+          pattern: '^https://[^?#]+$'
+          description: Canonical public HTTPS URL without credentials, a query or a fragment.
           maxLength: 2048
         hours:
           $ref: '#/components/schemas/OperatorHours'
@@ -7520,6 +7572,50 @@ components:
       - properties:
           url:
             type: string
+    StaffDirectoryContact:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - region_id
+      - category
+      - capabilities
+      - organization_name
+      - name
+      - phone
+      - url
+      - hours
+      - verified_at
+      - expires_at
+      - verification_status
+      - is_demo
+      properties:
+        id:
+          $ref: '#/components/schemas/RegionalContact/properties/id'
+        region_id:
+          $ref: '#/components/schemas/RegionalContact/properties/region_id'
+        category:
+          $ref: '#/components/schemas/RegionalContact/properties/category'
+        capabilities:
+          $ref: '#/components/schemas/RegionalContact/properties/capabilities'
+        organization_name:
+          $ref: '#/components/schemas/RegionalContact/properties/organization_name'
+        name:
+          $ref: '#/components/schemas/RegionalContact/properties/name'
+        phone:
+          $ref: '#/components/schemas/RegionalContact/properties/phone'
+        url:
+          $ref: '#/components/schemas/RegionalContact/properties/url'
+        hours:
+          $ref: '#/components/schemas/RegionalContact/properties/hours'
+        verified_at:
+          $ref: '#/components/schemas/RegionalContact/properties/verified_at'
+        expires_at:
+          $ref: '#/components/schemas/RegionalContact/properties/expires_at'
+        verification_status:
+          $ref: '#/components/schemas/RegionalContact/properties/verification_status'
+        is_demo:
+          type: boolean
     RegionalContactCategory:
       type: string
       enum:
@@ -8000,6 +8096,42 @@ components:
           $ref: '#/components/schemas/OperatorHours'
         locale:
           $ref: '#/components/schemas/LocaleTag'
+    StaffServiceRegion:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - polygon
+      - enabled
+      - timezone
+      - operator_hours
+      - locale
+      - public_grid_m
+      - responder_radius_max_m
+      properties:
+        id:
+          $ref: '#/components/schemas/ServiceRegion/properties/id'
+        name:
+          $ref: '#/components/schemas/ServiceRegion/properties/name'
+        polygon:
+          $ref: '#/components/schemas/ServiceRegion/properties/polygon'
+        enabled:
+          $ref: '#/components/schemas/ServiceRegion/properties/enabled'
+        timezone:
+          $ref: '#/components/schemas/ServiceRegion/properties/timezone'
+        operator_hours:
+          $ref: '#/components/schemas/ServiceRegion/properties/operator_hours'
+        locale:
+          $ref: '#/components/schemas/ServiceRegion/properties/locale'
+        public_grid_m:
+          type: integer
+          minimum: 250
+          maximum: 5000
+        responder_radius_max_m:
+          type: integer
+          minimum: 1000
+          maximum: 50000
     ServiceRegionPage:
       type: object
       additionalProperties: false
@@ -8598,6 +8730,34 @@ components:
         reason:
           $ref: '#/components/schemas/StaffReason'
       minProperties: 2
+    StaffRegionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/StaffServiceRegion'
+        next_cursor:
+          anyOf:
+          - $ref: '#/components/schemas/PageCursor'
+          - type: 'null'
+    StaffContactPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/StaffDirectoryContact'
+        next_cursor:
+          anyOf:
+          - $ref: '#/components/schemas/PageCursor'
+          - type: 'null'
     StaffConfirmedAction:
       type: object
       additionalProperties: false
@@ -8652,7 +8812,8 @@ components:
           - type: string
             minLength: 1
             maxLength: 40
-            pattern: ^[+0-9() .-]{3,40}$
+            pattern: ^\+[0-9() .-]{6,39}$
+            description: International number, normalized to E.164 on storage.
           - type: 'null'
         url:
           anyOf:
@@ -8660,7 +8821,8 @@ components:
             minLength: 1
             maxLength: 2048
             format: uri
-            pattern: ^https://
+            pattern: '^https://[^?#]+$'
+            description: Canonical public HTTPS URL without credentials, a query or a fragment.
           - type: 'null'
         hours:
           $ref: '#/components/schemas/OperatorHours'
@@ -8716,7 +8878,8 @@ components:
           - type: string
             minLength: 1
             maxLength: 40
-            pattern: ^[+0-9() .-]{3,40}$
+            pattern: ^\+[0-9() .-]{6,39}$
+            description: International number, normalized to E.164 on storage.
           - type: 'null'
         url:
           anyOf:
@@ -8724,7 +8887,8 @@ components:
             minLength: 1
             maxLength: 2048
             format: uri
-            pattern: ^https://
+            pattern: '^https://[^?#]+$'
+            description: Canonical public HTTPS URL without credentials, a query or a fragment.
           - type: 'null'
         hours:
           $ref: '#/components/schemas/OperatorHours'
@@ -9047,6 +9211,16 @@ components:
           $ref: '#/components/schemas/OperatorHours'
         locale:
           $ref: '#/components/schemas/LocaleTag'
+        public_grid_m:
+          type: integer
+          minimum: 250
+          maximum: 5000
+          description: Nominal public-point grid size. Defaults to 500 on creation.
+        responder_radius_max_m:
+          type: integer
+          minimum: 1000
+          maximum: 50000
+          description: Regional responder radius cap in meters. Defaults to 50000 on creation.
         reason:
           $ref: '#/components/schemas/StaffReason'
     StaffRegionPatch:
@@ -9072,6 +9246,16 @@ components:
           $ref: '#/components/schemas/OperatorHours'
         locale:
           $ref: '#/components/schemas/LocaleTag'
+        public_grid_m:
+          type: integer
+          minimum: 250
+          maximum: 5000
+          description: Nominal public-point grid size. Defaults to 500 on creation.
+        responder_radius_max_m:
+          type: integer
+          minimum: 1000
+          maximum: 50000
+          description: Regional responder radius cap in meters. Defaults to 50000 on creation.
         reason:
           $ref: '#/components/schemas/StaffReason'
       minProperties: 2

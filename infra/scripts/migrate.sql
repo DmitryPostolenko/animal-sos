@@ -36,3 +36,12 @@ SELECT NOT EXISTS (
     \ir versions/0003_staff_audit.sql
     INSERT INTO public.schema_migrations (version) VALUES (3);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 4
+) AS apply_0004 \gset
+
+\if :apply_0004
+    \ir versions/0004_regional_contacts.sql
+    INSERT INTO public.schema_migrations (version) VALUES (4);
+\endif
