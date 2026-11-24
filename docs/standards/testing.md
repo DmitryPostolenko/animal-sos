@@ -39,11 +39,17 @@ PostgreSQL and the servers run in containers.
 | `make dev-up` | Build images, apply migrations and start the local stack |
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
-| `make test-backend` | Run the Go tests in the tooling image |
+| `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
+| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication with real PostGIS and Mailpit; always remove the disposable test project |
+| `make lint` | Check Go formatting/vet/modules, shell scripts, workflow syntax and admin lint/format |
+| `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
+| `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |
+| `make dependency-check` | Scan locked Go, npm, Python, Android and Swift dependencies, including dev dependencies; HIGH/CRITICAL findings fail |
+| `make workflow-check` | Validate Actions workflow syntax and embedded shell commands in Docker |
 | `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
-| `make admin-check` | Typecheck and build the admin assets in Docker |
+| `make admin-check` | Typecheck, build and run staff UI tests in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
 | `make dev-down` | Stop the project and preserve its database volume |
 
@@ -99,7 +105,45 @@ probe. Both are separate from the ordinary native suite. See
 [billing evidence](../test-evidence/p0-billing.md) for commands and unresolved results.
 
 Record foundation results in docs/test-evidence/p0-foundation.md.
-CI and runtime integration checks follow in ASOS-011 and the owning feature tasks.
+Run `make mobile-check` for the strict Android runtime dependency lock check,
+common host tests, debug APK build and Android lint. Update the committed lockfile
+intentionally after a dependency change:
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile :androidApp:checkAndroidRuntimeLocks --write-locks
+```
+
+Run `make ios-check` on arm64 macOS with Xcode 27.2 and an iPhone 18 Pro iOS 27.2
+simulator for the unsigned simulator build and shared/native Kotlin tests. Override
+`ANIMAL_SOS_IOS_SIMULATOR` with an installed simulator UDID if needed.
+Physical-device, store and provider checks remain separate.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs the same commands on PRs and main: backend/contract/
+admin, isolated PostGIS integration, dependency/secret scanning, Android and iOS.
+Actions use pinned commits and read-only repository permissions. Standard Linux
+and `xcode-27` arm64 macOS runners require the account's existing Actions allowance;
+no runner installation, billing settings or paid runner provisioning is part of
+these checks. Missing runner/toolchain access fails or leaves a pending check;
+it is never recorded as an iOS pass.
+
+The scanner snapshot includes tracked files and new unignored source files in the
+current working tree. It excludes ignored local configuration, caches and build
+outputs. Gitleaks checks that source snapshot, not Git history. Trivy scans the
+five dependency manifests/locks with current advisory databases, including test
+and development dependencies. Lower-severity advisories, runtime container OS
+packages and dependencies absent from these manifests are outside this gate.
+Tool/advisory network failures fail the command. Do not add blanket exclusions
+or suppress scanner failures to obtain a green run.
+
+Formatting is enforced for Go and the admin. Android lint covers the app and KMP
+Android dependencies; a single documented existing Firebase notification-permission
+baseline remains until the permission flow is implemented. Existing warnings stay
+visible. Kotlin-wide formatting is not claimed by this initial CI. The admin UI
+tests use happy-dom and mocked HTTP; real cookie/CSRF, MFA and access checks run
+in the Docker integration suite. Runtime integration for future product features
+belongs to their owning tasks.
 
 ## Evidence
 

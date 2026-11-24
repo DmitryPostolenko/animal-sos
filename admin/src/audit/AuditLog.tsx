@@ -16,36 +16,57 @@ type AuditEvent = {
 };
 
 type AuditPage = { items: AuditEvent[]; next_cursor: string | null };
-type AuditView =
-  | { kind: "loading" }
-  | { kind: "loaded"; page: AuditPage }
-  | { kind: "failed"; message: string };
+type AuditView = { kind: "loading" } | { kind: "loaded"; page: AuditPage } | { kind: "failed"; message: string };
 type Query = { region: string; cursor: string | null };
 
 const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 const actions = new Set([
-  "sign_in", "sign_out", "mfa_enroll", "step_up", "grant_role", "revoke_role", "read_private",
-  "deny_access", "change_status", "change_assignment", "moderate", "change_config", "requeue",
-  "resolve_task", "request_deletion", "send_reply", "send_reminder", "warn_account",
+  "sign_in",
+  "sign_out",
+  "mfa_enroll",
+  "step_up",
+  "grant_role",
+  "revoke_role",
+  "read_private",
+  "deny_access",
+  "change_status",
+  "change_assignment",
+  "moderate",
+  "change_config",
+  "requeue",
+  "resolve_task",
+  "request_deletion",
+  "send_reply",
+  "send_reminder",
+  "warn_account",
 ]);
 const targetTypes = new Set([
-  "staff_session", "staff_grant", "case", "message", "media", "user", "responder", "report",
-  "region", "contact", "job", "operator_task", "deletion", "config",
+  "staff_session",
+  "staff_grant",
+  "case",
+  "message",
+  "media",
+  "user",
+  "responder",
+  "report",
+  "region",
+  "contact",
+  "job",
+  "operator_task",
+  "deletion",
+  "config",
 ]);
 
 function labelFor(value: string, knownValues: Set<string>, fallback: string) {
   return knownValues.has(value) ? value.replaceAll("_", " ") : fallback;
 }
 
-export function AuditLog({ roles, onSessionExpired }: {
-  roles: StaffRole[];
-  onSessionExpired: () => void;
-}) {
+export function AuditLog({ roles, onSessionExpired }: { roles: StaffRole[]; onSessionExpired: () => void }) {
   const [query, setQuery] = useState<Query>({ region: "", cursor: null });
   const [view, setView] = useState<AuditView>({ kind: "loading" });
   const isAdmin = roles.some(({ role, region_id }) => role === "admin" && region_id === null);
-  const regions = roles.flatMap(({ role, region_id }) => role === "moderator" && region_id ? [region_id] : []);
+  const regions = roles.flatMap(({ role, region_id }) => (role === "moderator" && region_id ? [region_id] : []));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,7 +131,11 @@ export function AuditLog({ roles, onSessionExpired }: {
                 <label htmlFor="audit-region">Region</label>
                 <select id="audit-region" name="region">
                   <option value="">All assigned regions</option>
-                  {regions.map((region) => <option key={region} value={region}>{region}</option>)}
+                  {regions.map((region) => (
+                    <option key={region} value={region}>
+                      {region}
+                    </option>
+                  ))}
                 </select>
               </>
             )}
@@ -119,22 +144,31 @@ export function AuditLog({ roles, onSessionExpired }: {
         </form>
       )}
       {view.kind === "loading" && <p role="status">Loading audit events…</p>}
-      {view.kind === "failed" && <p className="staff-error" role="alert">{view.message}</p>}
-      {page && (
-        <>
-          {page.items.length === 0 ? <p role="status">No audit events found.</p> : (
-            <ul className="audit-events">
-              {page.items.map((event) => <AuditEntry key={event.id} event={event} />)}
-            </ul>
-          )}
-        </>
+      {view.kind === "failed" && (
+        <p className="staff-error" role="alert">
+          {view.message}
+        </p>
       )}
+      {page &&
+        (page.items.length === 0 ? (
+          <p role="status">No audit events found.</p>
+        ) : (
+          <ul className="audit-events">
+            {page.items.map((event) => (
+              <AuditEntry key={event.id} event={event} />
+            ))}
+          </ul>
+        ))}
       {view.kind !== "loading" && (
         <div className="staff-actions">
           <button type="button" className="secondary" onClick={() => load(query.region, null)}>
             {query.cursor ? "First page" : "Refresh audit log"}
           </button>
-          {page?.next_cursor && <button type="button" onClick={() => load(query.region, page.next_cursor)}>Next page</button>}
+          {page?.next_cursor && (
+            <button type="button" onClick={() => load(query.region, page.next_cursor)}>
+              Next page
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -145,13 +179,22 @@ function AuditEntry({ event }: { event: AuditEvent }) {
   return (
     <li className="audit-event">
       <h4>{labelFor(event.action, actions, "Unknown action")}</h4>
-      <p><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></p>
+      <p>
+        <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>
+      </p>
       <dl>
-        <dt>Actor</dt><dd>{event.actor_id ?? "—"}</dd>
-        <dt>Region</dt><dd>{event.region_id ?? "—"}</dd>
-        <dt>Target</dt><dd>{labelFor(event.target_type, targetTypes, "Unknown target")} {event.target_id}</dd>
-        <dt>Reason</dt><dd>{event.reason ?? "—"}</dd>
-        <dt>Request ID</dt><dd>{event.request_id}</dd>
+        <dt>Actor</dt>
+        <dd>{event.actor_id ?? "—"}</dd>
+        <dt>Region</dt>
+        <dd>{event.region_id ?? "—"}</dd>
+        <dt>Target</dt>
+        <dd>
+          {labelFor(event.target_type, targetTypes, "Unknown target")} {event.target_id}
+        </dd>
+        <dt>Reason</dt>
+        <dd>{event.reason ?? "—"}</dd>
+        <dt>Request ID</dt>
+        <dd>{event.request_id}</dd>
       </dl>
     </li>
   );

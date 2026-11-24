@@ -146,6 +146,35 @@ services:
       target: tooling
     command: ["go", "test", "./..."]
 
+  backend-lint:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        unformatted=$$(gofmt -l cmd internal)
+        if [ -n "$$unformatted" ]; then
+          printf 'Go files require formatting:\n%s\n' "$$unformatted"
+          exit 1
+        fi
+        go vet ./...
+        go mod verify
+
+  migration-check:
+    <<: *database-client
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ../backend/db/migrations:/migrations/versions:ro
+      - ./scripts/check-migrations.sh:/checks/migrations.sh:ro
+    command: ["/bin/sh", "/checks/migrations.sh"]
+
   mobile-auth-test:
     profiles: [tools]
     build:

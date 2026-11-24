@@ -23,7 +23,6 @@ type Enrollment = {
   expires_at: string;
 };
 
-
 type StaffSession = {
   user_id: string;
   roles: StaffRole[];
@@ -79,10 +78,13 @@ export function StaffConsole() {
     if (!("expiresAt" in flow) || busy) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      setError(flow.stage === "signed-in" ? "Your session expired. Sign in again." : "This sign-in attempt expired. Start again.");
-      setFlow({ stage: "email" });
-    }, Math.max(0, Date.parse(flow.expiresAt) - Date.now()));
+    const timer = window.setTimeout(
+      () => {
+        setError(flow.stage === "signed-in" ? "Your session expired. Sign in again." : "This sign-in attempt expired. Start again.");
+        setFlow({ stage: "email" });
+      },
+      Math.max(0, Date.parse(flow.expiresAt) - Date.now()),
+    );
     return () => window.clearTimeout(timer);
   }, [busy, flow]);
 
@@ -104,7 +106,7 @@ export function StaffConsole() {
     setError("");
     try {
       const next = await operation();
-      setFlow((current) => current === flow ? next : current);
+      setFlow((current) => (current === flow ? next : current));
     } catch (error) {
       setError(staffErrorMessage(error));
     } finally {
@@ -209,7 +211,9 @@ export function StaffConsole() {
       {flow.stage === "unavailable" && (
         <>
           <p role="status">The staff session could not be checked.</p>
-          <button type="button" onClick={checkSession}>Try again</button>
+          <button type="button" onClick={checkSession}>
+            Try again
+          </button>
         </>
       )}
       {flow.stage === "email" && (
@@ -237,21 +241,31 @@ export function StaffConsole() {
       {flow.stage === "enroll" && (
         <>
           <p>Set up an authenticator app to finish your first staff sign-in.</p>
-          <button type="button" disabled={busy} onClick={enroll}>Begin MFA setup</button>
+          <button type="button" disabled={busy} onClick={enroll}>
+            Begin MFA setup
+          </button>
         </>
       )}
       {flow.stage === "mfa" && <MfaForm busy={busy} enrollment={flow.enrollment} onVerify={verifyMfa} />}
       {(flow.stage === "email-code" || flow.stage === "enroll" || flow.stage === "mfa") && (
         <div className="staff-actions">
           <p className="muted">This step expires at {new Date(flow.expiresAt).toLocaleTimeString()}.</p>
-          <button className="secondary" type="button" disabled={busy} onClick={restart}>Start sign-in again</button>
+          <button className="secondary" type="button" disabled={busy} onClick={restart}>
+            Start sign-in again
+          </button>
         </div>
       )}
       {flow.stage === "signed-in" && (
         <>
           <dl className="services">
-            <div className="service"><dt>Staff ID</dt><dd>{flow.session.user_id}</dd></div>
-            <div className="service"><dt>Session expires</dt><dd>{new Date(flow.expiresAt).toLocaleString()}</dd></div>
+            <div className="service">
+              <dt>Staff ID</dt>
+              <dd>{flow.session.user_id}</dd>
+            </div>
+            <div className="service">
+              <dt>Session expires</dt>
+              <dd>{new Date(flow.expiresAt).toLocaleString()}</dd>
+            </div>
           </dl>
           <h3>Current grants</h3>
           <ul>
@@ -260,13 +274,21 @@ export function StaffConsole() {
             ))}
           </ul>
           <div className="staff-actions">
-            <button type="button" disabled={busy} onClick={logout}>Sign out</button>
-            <button className="secondary" type="button" disabled={busy} onClick={checkSession}>Refresh session</button>
+            <button type="button" disabled={busy} onClick={logout}>
+              Sign out
+            </button>
+            <button className="secondary" type="button" disabled={busy} onClick={checkSession}>
+              Refresh session
+            </button>
           </div>
         </>
       )}
       {busy && <p role="status">Working…</p>}
-      {error && <p className="staff-error" role="alert">{error}</p>}
+      {error && (
+        <p className="staff-error" role="alert">
+          {error}
+        </p>
+      )}
       {flow.stage === "signed-in" && <AuditLog roles={flow.session.roles} onSessionExpired={checkSession} />}
     </section>
   );
@@ -277,7 +299,11 @@ function grantLabel({ role, region_id }: StaffRole) {
     return "Admin · all regions";
   }
   if (role === "moderator" && region_id !== null) {
-    return <>Moderator · <code>{region_id}</code></>;
+    return (
+      <>
+        Moderator · <code>{region_id}</code>
+      </>
+    );
   }
   return "Unknown grant";
 }
@@ -286,7 +312,11 @@ function CodeInput({ id }: { id: string }) {
   return <input id={id} name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required />;
 }
 
-function MfaForm({ busy, enrollment, onVerify }: {
+function MfaForm({
+  busy,
+  enrollment,
+  onVerify,
+}: {
   busy: boolean;
   enrollment?: Enrollment;
   onVerify: (proof: { code: string } | { recovery_code: string }) => void;
@@ -304,16 +334,22 @@ function MfaForm({ busy, enrollment, onVerify }: {
   return (
     <>
       {enrollment && (
-        <div className="setup-details" aria-labelledby="setup-heading">
+        <section className="setup-details" aria-labelledby="setup-heading">
           <h3 id="setup-heading">Authenticator setup</h3>
           <p>Add a time-based account named Animal SOS in your authenticator app and enter this setup key manually.</p>
-          <p><code className="setup-secret">{enrollment.setup_secret}</code></p>
+          <p>
+            <code className="setup-secret">{enrollment.setup_secret}</code>
+          </p>
           <h4>Recovery codes</h4>
           <p>Save these codes somewhere safe before continuing. This is the only time they are shown. Each code can be used once.</p>
           <ul className="recovery-codes">
-            {enrollment.recovery_codes.map((code) => <li key={code}><code>{code}</code></li>)}
+            {enrollment.recovery_codes.map((code) => (
+              <li key={code}>
+                <code>{code}</code>
+              </li>
+            ))}
           </ul>
-        </div>
+        </section>
       )}
       <form method="post" onSubmit={submit}>
         <fieldset disabled={busy}>

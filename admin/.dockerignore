@@ -3,7 +3,10 @@
 !package.json
 !package-lock.json
 !tsconfig.json
+!biome.json
 !index.html
 !src/
 !src/**
+!tests/
+!tests/**
 !nginx.conf
