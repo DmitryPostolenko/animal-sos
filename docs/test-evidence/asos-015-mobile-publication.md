@@ -7,7 +7,7 @@ map style.
 ## Verification
 
 - The Android runtime lock, debug and instrumentation APK builds, and lint
-  passed. The Android host suite passed 50 tests.
+  passed. The Android host suite passed 51 tests.
 - The Android API 36 emulator passed the two publication phases, the five
   location picker scenarios, and the two Room scenarios including v1 upgrade.
   The first publication attempt outside coverage leaves the report editable.
@@ -18,7 +18,7 @@ map style.
   `NoSuchMethodException: android.hardware.input.InputManager.getInstance`.
   UI interaction was verified on API 36. The app and tests compile against
   the configured API 37 SDK.
-- The iOS simulator build and all 54 Kotlin simulator tests passed on Xcode
+- The iOS simulator build and all 55 Kotlin simulator tests passed on Xcode
   27.2 with an iPhone 18 Pro. The two Room tests cover v1 migration and reopen.
 - The iOS publication UI test passed with Mailpit sign-in, manual location,
   unavailable map, outside coverage, a truncated receipt, and app termination
@@ -29,6 +29,10 @@ map style.
   passed after moving the draft deletion action to the start of Details.
 - PostGIS confirms one case, one creation event and one dispatch job for each
   of the Android and iOS reports after retry.
+
+- The shared suite on both targets verifies that a reporter can reload
+  configuration after a service pause. The same draft and point survive
+  the reload, and a current configuration clears the read-only notice.
 
 ## Reproduction
 

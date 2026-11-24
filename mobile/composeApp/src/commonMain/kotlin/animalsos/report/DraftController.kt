@@ -211,12 +211,16 @@ class DraftController internal constructor(
             val result = operationResult { api.configuration() }
             if (expectedOwner != ownerVersion) return@launch
             val latest = state.value
+            val config = result.getOrNull()
             mutableState.value = latest.copy(
                 publication = latest.publication.copy(
-                    configuration = result.getOrNull(),
+                    configuration = config,
                     loadingConfiguration = false,
-                    error = latest.publication.error.takeUnless {
-                        result.isSuccess && it == DraftPublicationError.Unavailable && latest.draft?.state == DraftState.Draft
+                    error = latest.publication.error.takeUnless { error ->
+                        config != null && latest.draft?.state == DraftState.Draft && (
+                            error == DraftPublicationError.Unavailable ||
+                                (error == DraftPublicationError.ReadOnly && config.reportsEnabled)
+                            )
                     } ?: DraftPublicationError.Unavailable.takeIf { result.isFailure },
                 ),
             )

@@ -330,10 +330,12 @@ private fun DraftPublicationControls(draft: Draft, publication: DraftPublication
                 controller::acceptRules,
             )
         }
-        else -> {
-            DraftText(stringResource(Res.string.draft_rules_unavailable))
-            ActionButton(stringResource(Res.string.draft_rules_reload), "draft_rules_reload", controller::loadPublicationConfiguration)
-        }
+        else -> DraftText(stringResource(Res.string.draft_rules_unavailable))
+    }
+    if (draft.ownerId != null && !publication.loadingConfiguration && !publication.canAcceptRules) {
+        ActionButton(
+            stringResource(Res.string.draft_rules_reload), "draft_rules_reload", controller::loadPublicationConfiguration,
+        )
     }
 }
 

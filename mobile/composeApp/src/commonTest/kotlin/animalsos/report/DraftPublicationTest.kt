@@ -220,6 +220,44 @@ class DraftPublicationTest {
         assertTrue(api.commands.isEmpty())
     }
 
+    @Test
+    fun refreshingConfigurationRestoresPublicationWithoutLosingTheDraft() = runTest {
+        val enabled = api.config
+        val paused = enabled.copy(reportsEnabled = false)
+        api.config = paused
+        val controller = controller()
+        prepare(controller)
+        val draft = assertNotNull(controller.state.value.draft)
+        assertFalse(controller.state.value.canPublish)
+        assertNull(draft.ugcRulesVersion)
+
+        api.config = enabled
+        controller.loadPublicationConfiguration()
+        runCurrent()
+        assertEquals(draft, controller.state.value.draft)
+        controller.acceptRules(true)
+        runCurrent()
+        assertTrue(controller.state.value.canPublish)
+
+        api.send = {
+            api.config = paused
+            throw AuthApiError(403, "SERVICE_READ_ONLY", null)
+        }
+        controller.publishDraft()
+        runCurrent()
+        val parked = assertNotNull(controller.state.value.draft)
+        assertEquals(DraftPublicationError.ReadOnly, controller.state.value.publication.error)
+        assertFalse(controller.state.value.canPublish)
+        assertEquals(DraftState.Draft, parked.state)
+
+        api.config = enabled
+        controller.loadPublicationConfiguration()
+        runCurrent()
+        assertNull(controller.state.value.publication.error)
+        assertEquals(parked, controller.state.value.draft)
+        assertTrue(controller.state.value.canPublish)
+    }
+
     private fun TestScope.controller(scope: CoroutineScope = backgroundScope): DraftController {
         val repository = DraftRepository(storage, { now }, { "demo-request-${++nextRequestId}" })
         val controller = DraftController(repository, scope, caseApi = api, openOnStart = false)
