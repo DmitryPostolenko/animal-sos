@@ -30,6 +30,10 @@ Docker Desktop was stopped at task entry; start it before container validation.
 There are no existing Actions workflows or active ExecPlans. The mobile target
 uses JDK 25, Android compile SDK 37.0 and arm64-only iOS simulator binaries.
 
+The first hosted Android job failed before building: setup-android defaults to
+the removed SDK tools package. Configure only platform-tools, then install the
+pinned platform/build-tools explicitly. Other checks remain mandatory.
+
 ## Decision Log
 
 - 2026-11-24: Preserve pinned application toolchains and keep Go, Node, PostGIS,
