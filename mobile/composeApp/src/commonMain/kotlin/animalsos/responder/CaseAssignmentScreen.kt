@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
 import animalsos.cases.BrowserTitle
 import animalsos.cases.CaseCard
+import animalsos.cases.CaseClosure
+import animalsos.cases.CaseLifecycleActions
+import animalsos.cases.CaseTimelinePanel
+import animalsos.cases.caseActionLabel
 import animalsos.cases.label as caseLabel
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
@@ -99,11 +103,12 @@ private fun AssignmentDetail(
     state: AssignmentDetailState,
     onClose: () -> Unit,
 ) {
+    val timeline by controller.timeline.collectAsState()
     ActionButton(
         stringResource(Res.string.case_back), "assignment_detail_back", !state.working && !state.recovering, onClose,
     )
     if (state.working) BrowserText(stringResource(Res.string.case_loading))
-    state.issue?.let { issue -> BrowserText(stringResource(issue.label)) }
+    state.issue?.let { issue -> BrowserText(stringResource(issue.caseActionLabel)) }
     if (state.released) BrowserTitle(stringResource(Res.string.assignment_released))
     val view = state.view
     val participant = view?.participant
@@ -115,6 +120,7 @@ private fun AssignmentDetail(
         view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
     }
     BrowserText(stringResource(Res.string.case_reference, state.caseId))
+    view?.entry?.closure?.let { CaseClosure(it) }
     if (participant != null) {
         val detail = participant.detail
         detail.description?.let { BrowserText(it) }
@@ -124,6 +130,7 @@ private fun AssignmentDetail(
         }
         participant.reporterPhone?.let { BrowserText(stringResource(Res.string.assignment_reporter_phone, it)) }
         if (!state.recovering) {
+            CaseLifecycleActions(detail.summary.status, reporter = false) { controller.act(ownerId, list, it) }
             var reason by remember(ownerId, state.caseId, detail.version) { mutableStateOf("") }
             DraftField(Res.string.assignment_release_reason, "assignment_release_reason", reason) {
                 if (releaseReasonLength(it) <= ReleaseReasonLimit) reason = it
@@ -143,4 +150,5 @@ private fun AssignmentDetail(
             controller.retry(ownerId, list)
         }
     }
+    if (view != null) CaseTimelinePanel(timeline) { append -> controller.loadTimeline(ownerId, list, append) }
 }

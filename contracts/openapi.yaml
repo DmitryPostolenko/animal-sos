@@ -5885,6 +5885,8 @@ components:
       - cancelled
       - reopened
       - moderation_changed
+      - cancel_requested
+      - reopen_requested
     CaseMessage:
       type: object
       additionalProperties: false
@@ -8293,6 +8295,11 @@ components:
       - moderation_state
       - dispatch_generation
       properties:
+        review_requests:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/StaffCaseReviewRequest'
         id:
           $ref: '#/components/schemas/UUID'
         animal_type:
@@ -8654,6 +8661,33 @@ components:
       properties:
         reason:
           $ref: '#/components/schemas/StaffReason'
+    StaffCaseReviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - reason
+      - note
+      - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        type:
+          type: string
+          enum:
+          - cancel_requested
+          - reopen_requested
+        reason:
+          type: string
+          minLength: 1
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
     StaffCaseSummary:
       type: object
       additionalProperties: false
@@ -8669,6 +8703,8 @@ components:
       - stale
       - updated_at
       properties:
+        review_pending:
+          type: boolean
         id:
           $ref: '#/components/schemas/UUID'
         region_id:

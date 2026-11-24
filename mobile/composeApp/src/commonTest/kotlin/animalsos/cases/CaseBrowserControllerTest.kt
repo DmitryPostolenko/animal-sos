@@ -11,6 +11,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -82,6 +84,53 @@ class CaseBrowserControllerTest {
 
         assertEquals(selected.summary, controller.publicCase.value?.value)
         assertNull(controller.ownerCase.value)
+    }
+
+    @Test
+    fun assignedReporterCanRequestCancellationButCannotCompleteAndReplaysAfterRefresh() = runTest {
+        val initial = syntheticCase("assigned-case")
+        val detail = initial.copy(summary = initial.summary.copy(status = CaseStatus.Accepted), version = 7)
+        val calls = mutableListOf<String>()
+        val note = assertNotNull(CaseActionNote.create(" DEMO reason "))
+        val receipt = CaseReviewReceipt("review", CaseReviewType.Cancellation, detail.summary.updatedAt)
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail {
+                calls += "read:$caseId"
+                return detail
+            }
+
+            override suspend fun mutate(
+                ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
+            ): CaseActionResult {
+                assertTrue(reporter)
+                assertEquals(CaseAction.Cancel(CaseCancelReason.Mistake, note), action)
+                calls += "cancel:$caseId:$version:$key"
+                if (calls.size == 2) error("Lost receipt")
+                return CaseActionResult.Review(receipt)
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope) { "cancel-key" }
+        controller.onSessionChanged("owner")
+        controller.loadOwnerCase("owner", detail.summary.id)
+        runCurrent()
+        controller.actOnOwnerCase("owner", CaseAction.Complete(CaseOutcome.NotFound, note))
+        assertEquals(listOf("read:assigned-case"), calls)
+
+        controller.actOnOwnerCase("owner", CaseAction.Cancel(CaseCancelReason.Mistake, note))
+        assertNull(controller.ownerCase.value?.value)
+        runCurrent()
+        assertTrue(assertNotNull(controller.ownerCase.value).canRetry)
+        controller.retryOwnerAction("owner")
+        runCurrent()
+        assertEquals(
+            listOf("read:assigned-case", "cancel:assigned-case:7:cancel-key", "read:assigned-case",
+                "cancel:assigned-case:7:cancel-key", "read:assigned-case"),
+            calls,
+        )
+        val current = assertNotNull(controller.ownerCase.value)
+        assertEquals(receipt, current.receipt)
+        assertEquals(CaseStatus.Accepted, current.value?.summary?.status)
+        assertFalse(current.canRetry)
     }
 
     private fun syntheticCase(id: String): CaseDetail {

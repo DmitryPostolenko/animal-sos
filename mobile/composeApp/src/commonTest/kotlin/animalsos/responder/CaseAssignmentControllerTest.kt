@@ -1,9 +1,17 @@
 package animalsos.responder
 
 import animalsos.auth.AuthApiError
+import animalsos.cases.CaseAction
+import animalsos.cases.CaseActionNote
+import animalsos.cases.CaseActionResult
 import animalsos.cases.CaseDetail
+import animalsos.cases.CaseEventsPage
+import animalsos.cases.CaseEventType
+import animalsos.cases.CaseOutcome
 import animalsos.cases.CaseStatus
 import animalsos.cases.CaseSummary
+import animalsos.cases.CaseTimelineEvent
+import animalsos.cases.ClosedCaseSummary
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
@@ -175,6 +183,61 @@ class CaseAssignmentControllerTest {
         assertNull(detail.view?.participant)
     }
 
+    @Test
+    fun lostCompletionRefreshesBeforeReplayAndDropsPrivateDetailAndTimeline() = runTest {
+        val closed = ClosedCaseSummary(caseId, CaseStatus.Completed, timestamp, CaseOutcome.HandedOver, null)
+        val closedView = AssignmentView(AssignmentEntry(caseId, closed.status, closure = closed))
+        var completed = false
+        val writes = mutableListOf<Triple<Long, String, CaseAction>>()
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView =
+                if (completed) closedView else privateView()
+
+            override suspend fun events(caseId: String, ownerId: String?, cursor: String?): CaseEventsPage {
+                val event = if (completed) {
+                    CaseTimelineEvent("closed", CaseEventType.Completed, timestamp)
+                } else {
+                    CaseTimelineEvent("assigned", CaseEventType.Assigned, timestamp, "DEMO participant")
+                }
+                return CaseEventsPage(listOf(event), null, privateView = !completed)
+            }
+
+            override suspend fun mutate(
+                ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
+            ): CaseActionResult {
+                assertFalse(reporter)
+                writes += Triple(version, key, action)
+                if (!completed) {
+                    completed = true
+                    error("Lost receipt")
+                }
+                return CaseActionResult.Assigned(closedView)
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner }) { "completion-key" }
+        val list = AssignmentList.Accepted
+        controller.show(owner, list)
+        runCurrent()
+        controller.open(owner, list, caseId)
+        runCurrent()
+        assertNotNull(controller.state.value.detail?.view?.participant?.detail?.exactPoint)
+        assertEquals("DEMO participant", controller.timeline.value.items.single().actorLabel)
+
+        val action: CaseAction = CaseAction.Complete(CaseOutcome.HandedOver, assertNotNull(CaseActionNote.create(" DEMO note ")))
+        controller.act(owner, list, action)
+        assertNull(controller.state.value.detail?.view)
+        assertTrue(controller.timeline.value.items.isEmpty())
+        runCurrent()
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+        assertEquals(closed, controller.state.value.detail?.view?.entry?.closure)
+        assertNull(controller.timeline.value.items.single().actorLabel)
+        controller.retry(owner, list)
+        runCurrent()
+        assertEquals(List(2) { Triple(4L, "completion-key", action) }, writes)
+        assertFalse(assertNotNull(controller.state.value.detail).recovering)
+        assertNull(controller.state.value.detail?.view?.participant)
+    }
+
     private open class StubAssignmentApi : CaseAssignmentApi {
         override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage =
             AssignmentsPage(listOf(privateView().entry), null)
@@ -188,6 +251,13 @@ class CaseAssignmentControllerTest {
         override suspend fun release(
             ownerId: String, caseId: String, version: Long, key: String, reason: String,
         ): AssignmentView? = error("Unexpected release")
+
+        override suspend fun events(caseId: String, ownerId: String?, cursor: String?): CaseEventsPage =
+            error("Timeline unavailable")
+
+        override suspend fun mutate(
+            ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
+        ): CaseActionResult = error("Unexpected lifecycle action")
     }
 
     companion object {

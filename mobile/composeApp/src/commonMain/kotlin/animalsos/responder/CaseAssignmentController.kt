@@ -1,6 +1,10 @@
 package animalsos.responder
 
+import animalsos.cases.CaseAction
+import animalsos.cases.CaseActionResult
 import animalsos.cases.CaseBrowserPage
+import animalsos.cases.CaseTimeline
+import animalsos.cases.available
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +38,8 @@ internal class CaseAssignmentController(
 ) {
     private val mutableState = MutableStateFlow(AssignmentUiState())
     val state = mutableState.asStateFlow()
+    private val caseHistory = CaseTimeline(api, scope)
+    val timeline = caseHistory.page
     private var actor = Actor(null)
     private var pending: Command? = null
     private var pageJob: Job? = null
@@ -113,6 +119,7 @@ internal class CaseAssignmentController(
     fun close(ownerId: String, list: AssignmentList) {
         if (!isVisible(ownerId, list) || pending != null) return
         detailJob?.cancel()
+        caseHistory.clear()
         mutableState.value = state.value.copy(detail = null)
         loadPage(ownerId, list)
     }
@@ -139,6 +146,24 @@ internal class CaseAssignmentController(
         execute(ownerId, Command(current.caseId, version, newKey(), normalized))
     }
 
+    fun act(ownerId: String, list: AssignmentList, action: CaseAction) {
+        val current = state.value.detail ?: return
+        val detail = current.view?.participant?.detail ?: return
+        val version = detail.version ?: return
+        if (!isVisible(ownerId, list) || pending != null || current.working) return
+        if (!action.available(detail.summary.status, reporter = false)) return
+        execute(ownerId, Command(current.caseId, version, newKey(), lifecycle = action))
+    }
+
+    fun loadTimeline(ownerId: String, list: AssignmentList, append: Boolean = false) {
+        val detail = state.value.detail ?: return
+        val view = detail.view ?: return
+        if (!isVisible(ownerId, list)) return
+        caseHistory.load(detail.caseId, ownerId, privateView = view.participant != null, append = append) {
+            showDetail(detail.copy(view = null, canRetry = false, issue = ResponderIssue.Forbidden))
+        }
+    }
+
     fun retry(ownerId: String, list: AssignmentList) {
         if (!isVisible(ownerId, list) || state.value.detail?.canRetry != true) return
         val command = pending ?: return
@@ -148,18 +173,24 @@ internal class CaseAssignmentController(
     private fun execute(ownerId: String, command: Command) {
         val requestActor = actor
         val reason = command.reason
+        val action = command.lifecycle
         detailJob?.cancel()
         pending = command
         writing = true
         showDetail(AssignmentDetailState(command.caseId, working = true))
         writeJob = scope.launch {
             val result = readResponder {
-                val view = if (reason == null) {
-                    api.claim(ownerId, command.caseId, command.version, command.key)
-                } else {
-                    api.release(ownerId, command.caseId, command.version, command.key, reason).also {
+                val view = when {
+                    action != null -> {
+                        val result = api.mutate(ownerId, command.caseId, command.version, command.key, action, reporter = false)
+                        (result as CaseActionResult.Assigned).view.also {
+                            if (action is CaseAction.Complete) check(it.participant == null)
+                        }
+                    }
+                    reason != null -> api.release(ownerId, command.caseId, command.version, command.key, reason).also {
                         check(it?.participant == null)
                     }
+                    else -> api.claim(ownerId, command.caseId, command.version, command.key)
                 }
                 view.also { check(it == null || it.entry.id == command.caseId) }
             }
@@ -185,7 +216,8 @@ internal class CaseAssignmentController(
             if (!isVisible(ownerId, list, requestActor) || state.value.detail?.caseId != caseId) return@launch
             // A fresh safe projection or a 404 can precede an authorized replay.
             val currentGrantKnown = result.issue == null || result.status == 404
-            val value = result.value?.takeUnless { command?.reason != null && it.participant != null }
+            val losingGrant = command?.reason != null || command?.lifecycle is CaseAction.Complete
+            val value = result.value?.takeUnless { losingGrant && it.participant != null }
             val denied = result.status == 401 || result.status == 403
             if (denied) pending = null
             showDetail(
@@ -203,6 +235,7 @@ internal class CaseAssignmentController(
     private fun clearReads() {
         pageJob?.cancel()
         detailJob?.cancel()
+        caseHistory.clear()
     }
 
     private fun isVisible(ownerId: String, list: AssignmentList, requestActor: Actor = actor): Boolean =
@@ -212,9 +245,19 @@ internal class CaseAssignmentController(
         actor === requestActor && actor.id == ownerId && currentOwner() == ownerId
 
     private fun showDetail(detail: AssignmentDetailState) {
+        caseHistory.clear()
         mutableState.value = state.value.copy(detail = detail)
+        val ownerId = state.value.ownerId ?: return
+        val list = state.value.list ?: return
+        if (detail.view != null) loadTimeline(ownerId, list)
     }
 
     private class Actor(val id: String?)
-    private class Command(val caseId: String, val version: Long, val key: String, val reason: String? = null)
+    private class Command(
+        val caseId: String,
+        val version: Long,
+        val key: String,
+        val reason: String? = null,
+        val lifecycle: CaseAction? = null,
+    )
 }

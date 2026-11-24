@@ -1,8 +1,10 @@
 package animalsos.responder
 
 import animalsos.cases.CaseDetail
+import animalsos.cases.CaseLifecycleApi
 import animalsos.cases.CaseStatus
 import animalsos.cases.CaseSummary
+import animalsos.cases.ClosedCaseSummary
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
@@ -16,7 +18,7 @@ internal interface ResponderApi {
     suspend fun eligibleCases(ownerId: String, cursor: String? = null): EligibleCasesPage
 }
 
-internal interface CaseAssignmentApi {
+internal interface CaseAssignmentApi : CaseLifecycleApi {
     suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String? = null): AssignmentsPage
     suspend fun assignment(ownerId: String, caseId: String): AssignmentView
     suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView
@@ -28,7 +30,12 @@ internal enum class AssignmentList(val wire: String) {
     Accepted("accepted"),
 }
 
-internal data class AssignmentEntry(val id: String, val status: CaseStatus, val summary: CaseSummary? = null)
+internal data class AssignmentEntry(
+    val id: String,
+    val status: CaseStatus,
+    val summary: CaseSummary? = null,
+    val closure: ClosedCaseSummary? = null,
+)
 
 internal data class AssignmentsPage(val items: List<AssignmentEntry>, val nextCursor: String?)
 

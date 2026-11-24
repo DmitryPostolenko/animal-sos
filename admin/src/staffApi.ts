@@ -16,11 +16,12 @@ type RequestOptions = {
   body?: object;
   csrf?: string;
   idempotencyKey?: string;
+  version?: number;
   signal?: AbortSignal;
 };
 
 export async function staffRequest(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { method = "GET", body, csrf, idempotencyKey, signal } = options;
+  const { method = "GET", body, csrf, idempotencyKey, version, signal } = options;
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -31,6 +32,10 @@ export async function staffRequest(path: string, options: RequestOptions = {}): 
 
   if (idempotencyKey !== undefined) {
     headers.set("Idempotency-Key", idempotencyKey);
+  }
+
+  if (version !== undefined) {
+    headers.set("If-Match", `"${version}"`);
   }
 
   const timeout = AbortSignal.timeout(10000);
@@ -66,6 +71,11 @@ export function staffErrorMessage(error: unknown): string {
         return "The proposed or approved service area is no longer valid for this decision. Refresh the application and check the current area.";
       case "RESPONDER_REVIEW_CONFLICT":
         return "The current verification state does not allow this action. Refresh the application.";
+      case "VERSION_CONFLICT":
+        return "The case changed. Refresh the case and check its current version before submitting again.";
+      case "TRANSITION_NOT_ALLOWED":
+      case "CASE_ALREADY_ASSIGNED":
+        return "This action conflicts with the current case or assignment. Refresh the case before continuing.";
       case "ACCESS_DENIED":
         return "Your current staff access does not allow this request.";
     }

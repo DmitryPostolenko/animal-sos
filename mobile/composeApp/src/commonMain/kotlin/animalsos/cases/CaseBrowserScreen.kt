@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +60,7 @@ internal fun NearbyCasesScreen(
 ) {
     val nearby by controller.nearby.collectAsState()
     val selected by controller.publicCase.collectAsState()
+    val timeline by controller.publicTimeline.collectAsState()
     var showContacts by remember { mutableStateOf(false) }
     var mapStatus by remember(mapMode) { mutableStateOf(MapStatus.Loading) }
     var recenterRequest by remember { mutableIntStateOf(0) }
@@ -147,6 +149,7 @@ internal fun NearbyCasesScreen(
                     if (summary != null && followUp != null) {
                         CaseFollowUpActions(followUp, ownerId, summary)
                     }
+                    if (summary != null) CaseTimelinePanel(timeline, controller::loadPublicTimeline)
                     ActionButton(stringResource(Res.string.case_close_detail), "case_close_public_detail") {
                         controller.clearPublicCase()
                     }
@@ -222,6 +225,7 @@ internal fun OwnerCaseScreen(
 ) {
     val activeOwner by controller.ownerId.collectAsState()
     val ownerCase by controller.ownerCase.collectAsState()
+    val timeline by controller.ownerTimeline.collectAsState()
     val owner = ownerId?.takeIf { it == activeOwner }
     DisposableEffect(controller, owner, caseId) {
         if (owner != null) controller.loadOwnerCase(owner, caseId)
@@ -229,7 +233,7 @@ internal fun OwnerCaseScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().background(BrowserBackground).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(BrowserBackground).imePadding().verticalScroll(rememberScrollState())
             .padding(16.dp).testTag("owner_case_detail"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -240,6 +244,8 @@ internal fun OwnerCaseScreen(
         }
         val request = ownerCase?.takeIf { it.id == caseId && it.ownerId == owner }
         val detail = request?.value
+        request?.issue?.let { BrowserText(stringResource(it.caseActionLabel)) }
+        request?.receipt?.let { BrowserText(stringResource(it.type.label), Modifier.testTag("case_review_queued")) }
         when {
             detail != null -> {
                 if (justPublished) {
@@ -257,6 +263,16 @@ internal fun OwnerCaseScreen(
                 detail.exactPoint?.let { point ->
                     BrowserText(stringResource(Res.string.case_private_location, point.lat.toString(), point.lon.toString()))
                 }
+                detail.closure?.let { CaseClosure(it) }
+                if (detail.version != null && !request.recovering) {
+                    CaseLifecycleActions(detail.summary.status, reporter = true, receipt = request.receipt) {
+                        controller.actOnOwnerCase(owner, it)
+                    }
+                }
+                ActionButton(stringResource(Res.string.assignment_refresh), "case_refresh_owner_detail") {
+                    controller.loadOwnerCase(owner, caseId, refresh = true)
+                }
+                CaseTimelinePanel(timeline, controller::loadOwnerTimeline)
             }
             request?.failed == true -> {
                 BrowserText(stringResource(Res.string.case_load_error))
@@ -265,6 +281,11 @@ internal fun OwnerCaseScreen(
                 }
             }
             else -> BrowserText(stringResource(Res.string.case_loading))
+        }
+        if (request?.canRetry == true) {
+            ActionButton(stringResource(Res.string.assignment_retry), "case_retry_owner_action") {
+                controller.retryOwnerAction(owner)
+            }
         }
     }
 }

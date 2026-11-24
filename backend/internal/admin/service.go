@@ -76,6 +76,7 @@ func (s *Service) Register(api *gin.RouterGroup) {
 	s.registerAccess(routes)
 	s.registerDirectory(routes)
 	s.registerResponders(routes)
+	s.registerCases(routes)
 }
 
 // Prune removes only expired temporary staff credentials and replay records.

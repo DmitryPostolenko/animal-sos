@@ -21,6 +21,7 @@ ASOS-015 connects the mobile draft, publication confirmation and case views.
 ASOS-016 adds duplicate hints, follow preferences and private witness observations.
 ASOS-017 adds responder applications, staff decisions and eligible case projections.
 ASOS-018 adds atomic claim, release and current assignment grants.
+ASOS-019 adds case progress, outcomes, review requests and scoped operator actions.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -70,10 +71,12 @@ The closed operational pilot is still in development.
   with PostGIS and Mailpit. Android and iOS shared tests cover own profile and retry.
 - Verified competing claims, release, compatible edits, contact consent and
   the rollback and revocation paths in Docker.
+- Verified current lifecycle grants, reassignment, closing, reopening and duplicate
+  merge in Docker. The Android and iOS tests cover timeline and action handling.
 
 ## Next steps
 
-ASOS-019 adds progress, outcomes and operator coordination.
+ASOS-020 adds private text chat for the current assignment.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -93,6 +96,7 @@ probe does not establish production cold-start recovery or backend ledger handli
 [case follow-up](test-evidence/asos-016-case-follow-up.md),
 [responder verification](test-evidence/asos-017-responder-verification.md),
 [case assignment](test-evidence/asos-018-atomic-case-assignment.md),
+[case outcomes](test-evidence/asos-019-case-outcomes.md),
 [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and

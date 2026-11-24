@@ -213,7 +213,7 @@ func (s *service) claimAssignment(
 		}
 		return absent, err
 	}
-	err = recordAssignmentTransition(ctx, q, command.CaseID, actor, "accepted", "assigned", "case_assigned", at)
+	err = recordAssignmentTransition(ctx, q, command.CaseID, id, actor, "accepted", "assigned", "case_assigned", at)
 	return id, err
 }
 
@@ -253,17 +253,17 @@ func releaseAssignment(ctx context.Context, q *sqlc.Queries, caseID, assignmentI
 	if n != 1 {
 		return caseAssignmentChanged
 	}
-	return recordAssignmentTransition(ctx, q, caseID, actor, "open", "assignment_released", "case_assignment_released", at)
+	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", "case_assignment_released", at)
 }
 
 func recordAssignmentTransition(
-	ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, status, eventType, notice string, at pgtype.Timestamptz,
+	ctx context.Context, q *sqlc.Queries, id, assignmentID, actor pgtype.UUID, status, eventType, notice string, at pgtype.Timestamptz,
 ) error {
 	if err := q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: id, Status: status, At: at}); err != nil {
 		return err
 	}
-	event, err := q.InsertAssignmentEvent(ctx, sqlc.InsertAssignmentEventParams{
-		CaseID: id, ActorID: actor, Type: eventType, At: at,
+	event, err := q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
+		CaseID: id, AssignmentID: assignmentID, ActorID: actor, Type: eventType, Visibility: "public", At: at,
 	})
 	if err != nil {
 		return err

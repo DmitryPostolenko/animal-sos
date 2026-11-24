@@ -56,6 +56,9 @@ type directoryFilters struct {
 	RegionID          pgtype.UUID
 	Category          string
 	Status            string
+	Unassigned        bool  `json:",omitempty"`
+	Stale             bool  `json:",omitempty"`
+	Urgent            bool  `json:",omitempty"`
 	AreaReviewPending *bool `json:",omitempty"`
 }
 
@@ -79,8 +82,25 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 		switch name {
 		case "region_id":
 			filters.RegionID = readUUID(value)
-			if targetType == "region" || !filters.RegionID.Valid {
+			if targetType == "region" || targetType == "events" || !filters.RegionID.Valid {
 				return filters, 0, "", errInvalidInput
+			}
+		case "status":
+			if targetType != "case" || !slices.Contains([]string{"open", "accepted", "in_progress", "completed", "cancelled"}, value) {
+				return filters, 0, "", errInvalidInput
+			}
+			filters.Status = value
+		case "unassigned", "urgent", "stale":
+			if targetType != "case" || (value != "true" && value != "false") {
+				return filters, 0, "", errInvalidInput
+			}
+			switch name {
+			case "unassigned":
+				filters.Unassigned = value == "true"
+			case "urgent":
+				filters.Urgent = value == "true"
+			case "stale":
+				filters.Stale = value == "true"
 			}
 		case "category":
 			if targetType != "contact" || !geo.ValidContactCategory(value) {
