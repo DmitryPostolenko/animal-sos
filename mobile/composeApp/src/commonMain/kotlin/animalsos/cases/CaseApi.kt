@@ -1,0 +1,85 @@
+package animalsos.cases
+
+import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftSituation
+import animalsos.location.GeoPoint
+import kotlin.time.Instant
+
+internal interface CaseApi {
+    suspend fun configuration(): CaseConfiguration
+    suspend fun publish(draft: Draft): CaseDetail
+    suspend fun nearby(viewport: CaseViewport? = null, cursor: String? = null): CasesPage
+    suspend fun reported(ownerId: String, cursor: String? = null): CasesPage
+    suspend fun detail(caseId: String, ownerId: String? = null): CaseDetail
+    suspend fun regions(cursor: String? = null): RegionsPage
+    suspend fun contacts(regionId: String, cursor: String? = null): ContactsPage
+}
+
+internal data class CaseConfiguration(val reportsEnabled: Boolean, val ugcRulesVersion: String)
+
+internal data class CaseViewport(val west: Double, val south: Double, val east: Double, val north: Double) {
+    init {
+        require(west in -180.0..180.0 && east in -180.0..180.0 && west < east)
+        require(south in -90.0..90.0 && north in -90.0..90.0 && south < north)
+    }
+}
+
+internal enum class CaseStatus(val wire: String) {
+    Open("open"),
+    Accepted("accepted"),
+    InProgress("in_progress"),
+    Completed("completed"),
+    Cancelled("cancelled"),
+    Unknown("unknown"),
+}
+
+internal data class CaseSummary(
+    val id: String,
+    val animalType: DraftAnimal,
+    val situation: DraftSituation,
+    val status: CaseStatus,
+    val observedAt: Instant,
+    val updatedAt: Instant,
+    val approximatePoint: GeoPoint?,
+    val district: String?,
+)
+
+internal data class CaseDetail(
+    val summary: CaseSummary,
+    val description: String? = null,
+    val exactPoint: GeoPoint? = null,
+    val version: Long? = null,
+    val privateLandmark: String? = null,
+) {
+    override fun toString(): String = "CaseDetail"
+}
+
+internal data class CasesPage(val items: List<CaseSummary>, val nextCursor: String?)
+
+internal data class RegionsPage(val items: List<ServiceRegion>, val nextCursor: String?)
+
+internal data class ContactsPage(val items: List<RegionalContact>, val nextCursor: String?)
+
+internal data class ServiceRegion(
+    val id: String,
+    val name: String,
+    val enabled: Boolean,
+    val timezone: String,
+)
+
+internal data class RegionalContact(
+    val id: String,
+    val name: String,
+    val organizationName: String?,
+    val phone: String?,
+    val url: String?,
+    val hours: List<OperatingHoursInterval>,
+    val isExpired: Boolean,
+) {
+    override fun toString(): String = "RegionalContact"
+}
+
+internal data class OperatingHoursInterval(val dayOfWeek: Int, val opensAt: String, val closesAt: String)
+
+internal class CaseResponseError : Exception()

@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,6 +28,8 @@ internal class SessionRepository(
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutex = Mutex()
+    private val invalidatedOwner = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val invalidatedOwners = invalidatedOwner.asSharedFlow()
 
     suspend fun confirmSignIn(tokens: TokenPair): AccountProfile = mutex.withLock {
         val profile = api.me(tokens.accessToken)
@@ -76,34 +80,56 @@ internal class SessionRepository(
         }
     }
 
+    suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T =
+        authenticated(ownerId, clearOnForbidden = false, request = request)
+            ?: throw AuthApiError(401, "AUTH_REQUIRED", null)
+
     private suspend fun authenticated(request: suspend (String) -> AccountProfile): AccountProfile? =
-        mutex.withLock {
-            var session = read() ?: return@withLock null
-            if (session.tokens.refreshExpiresAt <= now()) {
-                clear()
+        authenticated(
+            expectedOwnerId = null,
+            clearOnForbidden = true,
+            validate = { profile, ownerId -> profile.id == ownerId },
+            request = request,
+        )
+
+    private suspend fun <T : Any> authenticated(
+        expectedOwnerId: String?,
+        clearOnForbidden: Boolean,
+        validate: (T, String) -> Boolean = { _, _ -> true },
+        request: suspend (String) -> T,
+    ): T? = mutex.withLock {
+        var session = read() ?: return@withLock null
+        if (expectedOwnerId != null && session.ownerId != expectedOwnerId) return@withLock null
+        if (session.tokens.refreshExpiresAt <= now()) {
+            endSession(session.ownerId)
+            return@withLock null
+        }
+        val needsRefresh = session.pendingRefreshKey != null || session.tokens.accessExpiresAt <= now()
+        try {
+            if (needsRefresh) session = rotate(session)
+            val result = try {
+                request(session.tokens.accessToken)
+            } catch (error: AuthApiError) {
+                if (error.status != 401 || needsRefresh) throw error
+                session = rotate(session)
+                request(session.tokens.accessToken)
+            }
+            if (!validate(result, session.ownerId)) {
+                endSession(session.ownerId)
                 return@withLock null
             }
-            val needsRefresh = session.pendingRefreshKey != null || session.tokens.accessExpiresAt <= now()
-            try {
-                if (needsRefresh) session = rotate(session)
-                val profile = try {
-                    request(session.tokens.accessToken)
-                } catch (error: AuthApiError) {
-                    if (error.status != 401 || needsRefresh) throw error
-                    session = rotate(session)
-                    request(session.tokens.accessToken)
-                }
-                if (profile.id != session.ownerId) {
-                    clear()
-                    return@withLock null
-                }
-                profile
-            } catch (error: AuthApiError) {
-                if (error.status != 401 && error.status != 403) throw error
-                clear()
-                null
-            }
+            result
+        } catch (error: AuthApiError) {
+            if (error.status != 401 && !(clearOnForbidden && error.status == 403)) throw error
+            endSession(session.ownerId)
+            null
         }
+    }
+
+    private suspend fun endSession(ownerId: String) {
+        clear()
+        invalidatedOwner.tryEmit(ownerId)
+    }
 
     private suspend fun rotate(session: StoredSession): StoredSession {
         val pending = if (session.pendingRefreshKey == null) {

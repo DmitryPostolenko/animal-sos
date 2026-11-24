@@ -1,0 +1,321 @@
+package animalsos.cases
+
+import animalsos.auth.AuthApiError
+import animalsos.auth.SessionRepository
+import animalsos.auth.parseObject
+import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftSituation
+import animalsos.location.GeoPoint
+import io.ktor.client.HttpClient
+import io.ktor.client.request.accept
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+
+internal class HttpCaseApi(
+    private val client: HttpClient,
+    private val baseUrl: String,
+    private val sessions: SessionRepository,
+) : CaseApi {
+    override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
+        CaseConfiguration(
+            reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
+            ugcRulesVersion = json.string("ugc_rules_version").also { require(it.isNotBlank()) },
+        )
+    }
+
+    override suspend fun publish(draft: Draft): CaseDetail {
+        val ownerId = caseUuid(requireNotNull(draft.ownerId))
+        val clientRequestId = caseUuid(draft.clientRequestId)
+        val body = draft.createRequest(clientRequestId)
+        return sessions.authenticatedForOwner(ownerId) { token ->
+            request(
+                "/cases",
+                method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.Created,
+                body = body,
+                token = token,
+                idempotencyKey = clientRequestId,
+            ) { it.toOwnerDetail(ownerId) }
+        }
+    }
+
+    override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+        val bbox = viewport?.run { listOf(west, south, east, north).joinToString(",") }
+        return request("/cases", query = mapOf("bbox" to bbox, "cursor" to cursor)) { json ->
+            CasesPage(json.items { toPublicSummary() }, json.nextCursor())
+        }
+    }
+
+    override suspend fun reported(ownerId: String, cursor: String?): CasesPage {
+        val expectedOwner = caseUuid(ownerId)
+        return sessions.authenticatedForOwner(expectedOwner) { token ->
+            request("/me/cases", mapOf("scope" to "reported", "cursor" to cursor), token = token) { json ->
+                require(json.string("scope") == "reported")
+                CasesPage(
+                    items = json.items {
+                        requireOwner(expectedOwner)
+                        toSummary()
+                    },
+                    nextCursor = json.nextCursor(),
+                )
+            }
+        }
+    }
+
+    override suspend fun detail(caseId: String, ownerId: String?): CaseDetail {
+        val id = caseUuid(caseId)
+        if (ownerId == null) {
+            // Even a signed-in client must use an anonymous request for the public projection.
+            return request("/cases/$id") { json ->
+                CaseDetail(summary = json.toPublicSummary().also { require(it.id == id) })
+            }
+        }
+        val expectedOwner = caseUuid(ownerId)
+        return sessions.authenticatedForOwner(expectedOwner) { token ->
+            request("/cases/$id", token = token) { json ->
+                json.toOwnerDetail(expectedOwner).also { require(it.summary.id == id) }
+            }
+        }
+    }
+
+    override suspend fun regions(cursor: String?): RegionsPage =
+        request("/regions", mapOf("cursor" to cursor)) { json ->
+            RegionsPage(
+                items = json.items {
+                    ServiceRegion(
+                        id = caseUuid(string("id")),
+                        name = string("name"),
+                        enabled = primitive("enabled").boolean,
+                        timezone = string("timezone"),
+                    )
+                },
+                nextCursor = json.nextCursor(),
+            )
+        }
+
+    override suspend fun contacts(regionId: String, cursor: String?): ContactsPage {
+        val id = caseUuid(regionId)
+        return request("/regional-contacts", mapOf("region_id" to id, "cursor" to cursor)) { json ->
+            ContactsPage(json.items { toRegionalContact(id) }, json.nextCursor())
+        }
+    }
+
+    private suspend fun <T> request(
+        path: String,
+        query: Map<String, String?> = emptyMap(),
+        method: HttpMethod = HttpMethod.Get,
+        expectedStatus: HttpStatusCode = HttpStatusCode.OK,
+        body: JsonObject? = null,
+        token: String? = null,
+        idempotencyKey: String? = null,
+        decode: (JsonObject) -> T,
+    ): T {
+        val response = client.request("$baseUrl/api/v1$path") {
+            this.method = method
+            accept(ContentType.Application.Json)
+            header(HttpHeaders.CacheControl, "no-store")
+            query.forEach { (name, value) -> parameter(name, value) }
+            token?.let { bearerAuth(it) }
+            idempotencyKey?.let { header("Idempotency-Key", it) }
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+        val status = response.status.value
+        if (status != expectedStatus.value) {
+            if (status in 200..299) throw CaseResponseError()
+            val payload = response.bodyAsText()
+            val error = runCatching { parseObject(payload).getValue("error").jsonObject }.getOrNull()
+            val code = runCatching { error?.nullableString("code") }.getOrNull()
+                ?.takeIf(errorCodePattern::matches)
+            val retry = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.takeIf { it > 0 }
+                ?: runCatching { error?.primitive("retry_after_seconds")?.longOrNull }.getOrNull()?.takeIf { it > 0 }
+            throw AuthApiError(status, code, retry)
+        }
+        val payload = response.bodyAsText()
+        return try {
+            decode(parseObject(payload))
+        } catch (_: Exception) {
+            throw CaseResponseError()
+        }
+    }
+}
+
+private val errorCodePattern = Regex("[A-Z][A-Z0-9_]{0,63}")
+
+private val publicCaseFields = setOf(
+    "id", "animal_type", "situation", "status", "observed_at", "updated_at", "approximate_point", "district",
+)
+
+private val responseStates = setOf("not_evaluated", "no_candidates", "waiting_for_acceptance", "assigned", "closed")
+
+private val locationSources = setOf("gps", "manual", "address")
+
+private val operatingTimePattern = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
+
+private fun caseUuid(value: String): String {
+    require(value.length == 36)
+    return Uuid.parse(value).toString()
+}
+
+private fun Draft.createRequest(clientRequestId: String): JsonObject {
+    require(location.isConfirmed)
+    val point = requireNotNull(location.confirmedPoint)
+    val rulesVersion = requireNotNull(ugcRulesVersion)
+    require(rulesVersion.isNotBlank())
+
+    return buildJsonObject {
+        put("client_request_id", clientRequestId)
+        put("animal_type", animalType.wire)
+        put("situation", situation.wire)
+        put("urgency", urgency.wire)
+        put("observations", JsonArray(observations.map { it.wire }.sorted().map { JsonPrimitive(it) }))
+        put("observed_at", Instant.fromEpochMilliseconds(observedAtEpochMillis).toString())
+        put("location", buildJsonObject {
+            put("lat", point.lat)
+            put("lon", point.lon)
+            put("source", "manual")
+            put("confirmed", true)
+        })
+        put("private_landmark", privateLandmark.takeIf { it.isNotEmpty() })
+        put("description", description.takeIf { it.isNotEmpty() })
+        put("reporter_is_nearby", reporterIsNearby)
+        put("ugc_rules_version", rulesVersion)
+    }
+}
+
+private fun JsonObject.toPublicSummary(): CaseSummary {
+    require(keys == publicCaseFields)
+    return toSummary().also {
+        require(it.status != CaseStatus.Completed && it.status != CaseStatus.Cancelled)
+    }
+}
+
+private fun JsonObject.toSummary(): CaseSummary {
+    val animal = string("animal_type")
+    val situation = string("situation")
+    val status = string("status")
+    return CaseSummary(
+        id = caseUuid(string("id")),
+        animalType = DraftAnimal.entries.firstOrNull { it.wire == animal } ?: DraftAnimal.Unknown,
+        situation = DraftSituation.entries.firstOrNull { it.wire == situation } ?: DraftSituation.Unknown,
+        status = CaseStatus.entries.firstOrNull { it.wire == status } ?: CaseStatus.Unknown,
+        observedAt = Instant.parse(string("observed_at")),
+        updatedAt = Instant.parse(string("updated_at")),
+        approximatePoint = nullableObject("approximate_point")?.let {
+            require(it.keys == setOf("lat", "lon"))
+            it.toPoint()
+        },
+        district = nullableString("district"),
+    )
+}
+
+private fun JsonObject.requireOwner(expectedOwner: String) {
+    require(caseUuid(string("reporter_id")) == expectedOwner)
+}
+
+private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
+    requireOwner(expectedOwner)
+    caseUuid(string("region_id"))
+    require(string("response_state") in responseStates)
+    val version = primitive("version").long
+    require(version in 1L..9_007_199_254_740_991L)
+    return CaseDetail(
+        summary = toSummary(),
+        description = nullableString("description"),
+        exactPoint = nullableObject("location")?.toExactPoint(),
+        version = version,
+        privateLandmark = nullableString("private_landmark"),
+    )
+}
+
+private fun JsonObject.toRegionalContact(expectedRegion: String): RegionalContact {
+    require(caseUuid(string("region_id")) == expectedRegion)
+    val verification = string("verification_status")
+    require(verification == "current" || verification == "expired")
+    return RegionalContact(
+        id = caseUuid(string("id")),
+        name = string("name"),
+        organizationName = nullableString("organization_name"),
+        phone = nullableString("phone"),
+        url = nullableString("url"),
+        hours = getValue("hours").jsonArray.map { it.jsonObject.toOperatingHoursInterval() },
+        isExpired = verification == "expired",
+    )
+}
+
+private fun JsonObject.toOperatingHoursInterval(): OperatingHoursInterval {
+    val day = primitive("day_of_week").int
+    val opens = string("opens_at")
+    val closes = string("closes_at")
+    require(day in 1..7)
+    require(operatingTimePattern.matches(opens))
+    require(closes == "24:00" || operatingTimePattern.matches(closes))
+    require(closes > opens)
+    return OperatingHoursInterval(day, opens, closes)
+}
+
+private fun JsonObject.toPoint(): GeoPoint = GeoPoint(primitive("lat").double, primitive("lon").double)
+
+private fun JsonObject.toExactPoint(): GeoPoint {
+    require(string("source") in locationSources)
+    if (getValue("accuracy_m") != JsonNull) {
+        val accuracy = primitive("accuracy_m").double
+        require(accuracy.isFinite() && accuracy >= 0)
+    }
+    return toPoint()
+}
+
+private fun JsonObject.primitive(name: String): JsonPrimitive = getValue(name).jsonPrimitive.also {
+    require(it != JsonNull && !it.isString)
+}
+
+private fun JsonObject.string(name: String): String = requireNotNull(nullableString(name))
+
+private fun JsonObject.nullableString(name: String): String? {
+    val value = getValue(name).jsonPrimitive
+    if (value == JsonNull) return null
+    require(value.isString)
+    return value.content
+}
+
+private fun JsonObject.nullableObject(name: String): JsonObject? = getValue(name).let {
+    if (it == JsonNull) null else it.jsonObject
+}
+
+private fun JsonObject.nextCursor(): String? = nullableString("next_cursor")?.also {
+    require(it.length in 1..1024)
+}
+
+private fun <T> JsonObject.items(decode: JsonObject.() -> T): List<T> {
+    val items = getValue("items").jsonArray
+    require(items.size <= 100)
+    return items.map { it.jsonObject.decode() }
+}

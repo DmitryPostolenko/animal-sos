@@ -79,6 +79,13 @@ internal class AuthController(
         }
     }
 
+    fun onSessionEnded(previousOwnerId: String) {
+        if (state.value.profile?.id != previousOwnerId || state.value.stage != AuthStage.SignedIn) return
+        cancelOperation()
+        drafts.changeOwner(null)
+        mutableState.value = AuthUiState(stage = AuthStage.Guest, notice = AuthNotice.SessionEnded)
+    }
+
     fun onForeground() {
         if (state.value.stage == AuthStage.SignedIn) restore()
     }

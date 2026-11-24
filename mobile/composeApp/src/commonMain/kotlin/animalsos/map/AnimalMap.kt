@@ -4,12 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import animalsos.location.GeoPoint
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.interaction.ClickEvent
@@ -24,11 +28,15 @@ import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
+import org.maplibre.spatialk.geojson.Feature
+import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.wrapped
 
 enum class MapPreviewMode { Demo, StyleFailure }
 
 enum class MapStatus { Loading, Ready, Unavailable }
+
+data class PublicCasePin(val caseId: String, val approximatePoint: GeoPoint)
 
 @Composable
 fun AnimalMap(
@@ -38,6 +46,9 @@ fun AnimalMap(
     onStatusChanged: (MapStatus) -> Unit,
     modifier: Modifier = Modifier,
     recenterPoint: GeoPoint? = null,
+    publicPins: List<PublicCasePin> = emptyList(),
+    onPublicPinSelected: (String) -> Unit = {},
+    recenterRequest: Int = 0,
 ) {
     // Do not let saved UI state retain exact map positions.
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
@@ -45,6 +56,16 @@ fun AnimalMap(
             MapPreviewMode.Demo -> demoStyle
             MapPreviewMode.StyleFailure -> failedStyle
         }
+        val pins = remember(publicPins) {
+            FeatureCollection(publicPins.map { pin ->
+                Feature(
+                    geometry = Point(longitude = pin.approximatePoint.lon, latitude = pin.approximatePoint.lat),
+                    properties = buildJsonObject { put("case_id", pin.caseId) },
+                )
+            })
+        }
+        val pinFeatures by rememberUpdatedState(pins)
+        val selectPublicPin by rememberUpdatedState(onPublicPinSelected)
         val state = rememberMapState(baseStyle = style, initialCameraPosition = demoCamera) {
             if (point != null) {
                 val source = rememberGeoJsonSource(
@@ -59,8 +80,29 @@ fun AnimalMap(
                     strokeWidth = const(2.dp),
                 )
             }
+            if (pinFeatures.isNotEmpty()) {
+                val source = rememberGeoJsonSource(GeoJsonData.Features(pinFeatures))
+                CircleLayer(
+                    id = "public-cases",
+                    source = source,
+                    color = const(Color(0xFF1D5D6F)),
+                    radius = const(8.dp),
+                    strokeColor = const(Color.White),
+                    strokeWidth = const(2.dp),
+                    hitPadding = 10.dp,
+                    onClick = { features ->
+                        val caseId = features.firstOrNull()?.properties?.get("case_id")?.jsonPrimitive?.content
+                        if (caseId == null) {
+                            ClickResult.Pass
+                        } else {
+                            selectPublicPin(caseId)
+                            ClickResult.Consume
+                        }
+                    },
+                )
+            }
         }
-        LaunchedEffect(recenterPoint) {
+        LaunchedEffect(recenterPoint, recenterRequest) {
             if (recenterPoint != null) {
                 state.setCameraPosition(
                     state.cameraPosition.copy(

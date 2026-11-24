@@ -17,6 +17,7 @@ ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
 ASOS-012 adds regional coverage, point validation and staff directory management.
 ASOS-013 adds authenticated case publication, retry handling and a dispatch outbox.
 ASOS-014 adds public case list and map queries, protected reads and versioned edits.
+ASOS-015 connects the mobile draft, publication confirmation and case views.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -58,9 +59,12 @@ The closed operational pilot is still in development.
 - Verified public-only spatial filters, bounded viewports, private projections
   and atomic versioned edits with PostGIS and Mailpit.
 
+- Verified manual mobile publication, outside-coverage recovery and a
+  process restart after a lost response on each platform.
+
 ## Next steps
 
-ASOS-015 connects mobile drafts to publication and case views.
+ASOS-016 adds duplicate suggestions, following and supplementary observations.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -75,12 +79,13 @@ probe does not establish production cold-start recovery or backend ledger handli
 [staff authentication](test-evidence/asos-010-staff-auth.md),
 [CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md),
 [case publication](test-evidence/asos-013-case-publication.md),
-[case views and updates](test-evidence/asos-014-case-views.md), [compatibility](compatibility.md).
+[case views and updates](test-evidence/asos-014-case-views.md),
+[mobile publication](test-evidence/asos-015-mobile-publication.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
 The worker exposes readiness and prunes expired authentication and idempotency
-records. Outbox processing, mobile publication and photo handling are future tasks.
+records. Outbox processing and photo handling are future tasks.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.

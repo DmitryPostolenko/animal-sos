@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -183,10 +183,10 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-015 — End-to-end mobile publishing
 
 - Requirements: US-01/03, §4.8, §14; AC-01–06/21/22. Depends on: ASOS-014.
-- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/{report,cases,nearby}/, API client and Room draft mapping, common and platform tests.
+- Files: mobile/composeApp/src/commonMain/kotlin/animalsos/{report,cases,drafts}/, Room schema v2 and shared and native tests.
 - Contract: draft → sign-in → core create → confirmed case detail, map/list and my cases. Use consistent client_request_id, submitting/retry_needed and safe caching.
 - Verification: full Android and iOS flow without GPS or a photo, unavailable map, lost response, process kill/restart and outside-region location. Retry creates no duplicate.
-- Done when: the first backend milestone from §3 is reproducible with the local API and database. Do not claim notification delivery yet.
+- Done when: the first backend milestone from §3 is reproducible with the local API and database. See [mobile publication evidence](test-evidence/asos-015-mobile-publication.md). Dispatch delivery has a separate milestone.
 
 ### ASOS-016 — Duplicates, following and additional observations
 
