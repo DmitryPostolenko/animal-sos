@@ -123,11 +123,13 @@ func serve(service Service, logger *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		cases.Register(routes, pool, auth, cases.Config{
+		if err := cases.Register(routes, pool, auth, cases.Config{
 			ReportsEnabled: cfg.reportsEnabled, TermsVersion: identityCfg.TermsVersion,
 			PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey,
-		})
-		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, cases.PublicationLimit)
+		}); err != nil {
+			return err
+		}
+		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled)
 	}
 	server := &http.Server{
 		Handler:           router,
@@ -187,7 +189,7 @@ func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseCreationKeys(probe))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

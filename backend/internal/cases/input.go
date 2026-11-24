@@ -43,21 +43,29 @@ type createCommand struct {
 	UGCRulesVersion  string        `json:"ugc_rules_version"`
 }
 
-func readCreate(c *gin.Context) (createCommand, string, bool) {
+func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
 	keys := c.Request.Header.Values("Idempotency-Key")
 	if len(keys) != 1 || !idempotencyKeyPattern.MatchString(keys[0]) {
-		return createCommand{}, "", false
+		return nil, "", false
 	}
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "application/json" {
-		return createCommand{}, "", false
+		return nil, "", false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxCreateBytes))
 	if err != nil || !utf8.Valid(raw) || !validUnicodeEscapes(raw) {
+		return nil, "", false
+	}
+	return raw, keys[0], true
+}
+
+func readCreate(c *gin.Context) (createCommand, string, bool) {
+	raw, key, ok := readCaseCommand(c)
+	if !ok {
 		return createCommand{}, "", false
 	}
 	command, ok := parseCreate(raw)
-	return command, keys[0], ok
+	return command, key, ok
 }
 
 func parseCreate(raw []byte) (createCommand, bool) {
@@ -89,28 +97,44 @@ func parseCreate(raw []byte) (createCommand, bool) {
 			return createCommand{}, false
 		}
 	}
-	if !command.ClientRequestID.Valid ||
-		!slices.Contains([]string{"dog", "cat", "bird", "wild_mammal", "reptile", "other", "unknown"}, command.AnimalType) ||
-		!slices.Contains([]string{"injured", "road_accident", "ill", "trapped", "in_immediate_danger", "suspected_cruelty", "deceased", "other", "unknown"}, command.Situation) ||
-		!slices.Contains([]string{"unknown", "standard", "urgent"}, command.Urgency) ||
+	if !command.ClientRequestID.Valid || !validAnimalType(command.AnimalType) ||
+		!validSituation(command.Situation) || !validUrgency(command.Urgency) ||
 		!normalizeObservations(command.Observations) ||
-		!observationTimePattern.MatchString(observedAt) ||
 		!validPrivateText(command.PrivateLandmark, 300) || !validPrivateText(command.Description, 2000) ||
 		command.UGCRulesVersion == "" || utf8.RuneCountInString(command.UGCRulesVersion) > 80 {
 		return createCommand{}, false
 	}
 
-	parsed, err := time.Parse(time.RFC3339Nano, observedAt)
-	if err != nil || parsed.Year() < 1 {
+	var ok bool
+	command.ObservedAt, ok = parseObservationTime(observedAt)
+	if !ok {
 		return createCommand{}, false
 	}
-	command.ObservedAt = parsed.UTC()
-	var ok bool
 	command.Location, ok = parseCreateLocation(location)
 	if !ok {
 		return createCommand{}, false
 	}
 	return command, true
+}
+
+func validAnimalType(value string) bool {
+	return slices.Contains([]string{"dog", "cat", "bird", "wild_mammal", "reptile", "other", "unknown"}, value)
+}
+
+func validSituation(value string) bool {
+	return slices.Contains([]string{"injured", "road_accident", "ill", "trapped", "in_immediate_danger", "suspected_cruelty", "deceased", "other", "unknown"}, value)
+}
+
+func validUrgency(value string) bool {
+	return slices.Contains([]string{"unknown", "standard", "urgent"}, value)
+}
+
+func parseObservationTime(value string) (time.Time, bool) {
+	if !observationTimePattern.MatchString(value) {
+		return time.Time{}, false
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	return parsed.UTC(), err == nil && parsed.Year() >= 1
 }
 
 func caseUUID(value string) pgtype.UUID {

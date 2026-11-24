@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -175,10 +175,10 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-014 — Safe case listing, map and updates
 
 - Requirements: INV-10, §3, §7, §13; AC-21/22/36. Depends on: ASOS-013.
-- Files: backend/internal/cases/{queries,projections,update}.go, backend/db/queries/case_search.sql, backend/tests/integration/case_access_test.go.
-- Contract: cases/me-cases/detail/events/PATCH. Public bounding-box and radius searches, sorting and clusters use the public point. Private responses use no-store. Updates are versioned.
+- Files: backend/internal/cases/{public_list,read,update}.go, backend/db/queries/{case_search,case_views,case_update}.sql, backend/internal/integration/case_views_test.go.
+- Contract: cases/me-cases/detail/events/PATCH. Public bounding-box and radius searches and sorting use the public point. Pilot clustering uses that projection in the client. Private responses use no-store. Updates are versioned.
 - Verification: access matrix, IDOR, bounding-box probing, limit/zoom_in_required, pagination ties, stale version and private idempotency replay after access revocation.
-- Done when: public responses exclude names, free text, photos, exact point and exact distance. A reporter moving the point adds an event and a version.
+- Done when: public responses exclude names, free text, photos, exact point and exact distance. A reporter moving the point adds an event and a version. See [case view evidence](test-evidence/asos-014-case-views.md).
 
 ### ASOS-015 — End-to-end mobile publishing
 

@@ -3411,12 +3411,13 @@ paths:
     get:
       operationId: listPublicCases
       summary: List public active cases
-      description: Only listed active cases with a public grant. Reject unknown query fields. Use bbox
-        or near with radius_m, never both. Spatial filtering, sorting and count limits use only the public
-        point; cases without a public point appear only in non-spatial results. A query over the configured
-        area or with more than 500 public points returns 409 ZOOM_IN_REQUIRED before pagination. Non-spatial
-        order is updated_at and id descending; radius results are ordered by public distance and then
-        id. The cursor binds the canonical filters and sort order; no exact distance is serialized.
+      description: Return listed active cases in enabled regions. Reject unknown or repeated query
+        fields. Use bbox or near with radius_m. Spatial filtering, sorting and count limits use only the
+        public point. Cases without a public point appear in non-spatial results. A viewport larger than
+        10,000 square kilometers, a radius over the applicable regional policy, or more than 500 spatial
+        matches returns 409 ZOOM_IN_REQUIRED before pagination. Bbox and non-spatial results use updated_at
+        and id descending. Radius results use public distance and id ascending. The opaque cursor binds
+        the canonical filters and sort order. Response items contain no distances.
       security: []
       parameters:
       - $ref: '#/components/parameters/Cursor'
@@ -3588,8 +3589,8 @@ paths:
         \ new point against the current assignee\u2019s approved scope. If incompatible, return 409 CASE_REASSIGNMENT_REQUIRED\
         \ without saving the edit or notifying the assignee. Scoped staff must first release the assignment.\
         \ The reporter then retries with the latest version. A compatible location edit commits the new\
-        \ point, version, location_updated event and any assignee notification together. Disallowed fields\
-        \ fail validation. A known case in a disallowed state returns 409 TRANSITION_NOT_ALLOWED."
+        \ point, version, location_updated event and any assignee notification together. Record other edits as a private\
+        \ case_updated event. Disallowed fields fail validation. A known case in a disallowed state returns 409 TRANSITION_NOT_ALLOWED."
       security:
       - MobileBearer: []
       parameters:
@@ -5873,6 +5874,7 @@ components:
       - animal_located
       - animal_secured
       - location_updated
+      - case_updated
       - observations_added
       - specialist_requested
       - handover_recorded

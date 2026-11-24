@@ -97,6 +97,7 @@ services:
       STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
       AUTH_TERMS_VERSION: demo-terms-v1
       AUTH_PRIVACY_VERSION: demo-privacy-v1
+      AUTH_IP_SENDS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR:-30}"
     volumes:
       - auth-keys:/run/auth-keys:ro
     depends_on:
@@ -239,10 +240,11 @@ services:
     environment:
       <<: *backend-environment
       ASOS_CASE_INTEGRATION: "1"
+      ASOS_CASE_VIEWS: "1"
     depends_on:
       api:
         condition: service_healthy
-    command: ["go", "test", "./internal/integration", "-run", "^TestCaseCreationIntegration$", "-count=1", "-v"]
+    command: ["go", "test", "./internal/integration", "-run", "^TestCase(Creation|Views)Integration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]
