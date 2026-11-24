@@ -59,7 +59,7 @@ func (s *service) getDetail(c *gin.Context) {
 			if closed == nil {
 				return nil, notFound
 			}
-			return projectClosedCase(id, *closed), nil
+			return projectClosedCase(*closed), nil
 		}
 		if err != nil {
 			return nil, err
@@ -119,7 +119,11 @@ func (s *service) listMine(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		return s.participantPage(ctx, q, actor, scope, params.Get("cursor"), limit)
+		token := params.Get("cursor")
+		if scope == "accepted" {
+			return s.acceptedCasePage(ctx, q, actor, token, limit)
+		}
+		return s.participantPage(ctx, q, actor, scope, token, limit)
 	})
 }
 

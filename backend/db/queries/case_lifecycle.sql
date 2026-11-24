@@ -60,17 +60,22 @@ WHERE case_transition_requests.expires_at <= clock_timestamp();
 -- name: PruneCaseLifecycleRequests :exec
 DELETE FROM public.case_transition_requests WHERE expires_at <= statement_timestamp();
 
--- name: ReadClosedAssigneeCase :one
-SELECT c.status, c.closed_at, c.outcome, c.cancel_reason, a.id AS assignment_id,
+-- name: ReadClosedAssigneeCases :many
+SELECT c.id, c.updated_at, c.status, c.closed_at, c.outcome, c.cancel_reason, a.id AS assignment_id,
        e.id AS event_id, e.type AS event_type, e.created_at AS event_at
 FROM public.cases c
 JOIN public.case_assignments a ON a.id = c.closing_assignment_id AND a.case_id = c.id
 JOIN public.case_events e ON e.id = c.closing_event_id AND e.case_id = c.id
-WHERE c.id = sqlc.arg(case_id)::uuid AND a.responder_id = sqlc.arg(actor_id)::uuid
+WHERE a.responder_id = sqlc.arg(actor_id)::uuid
+    AND (sqlc.narg(case_id)::uuid IS NULL OR c.id = sqlc.narg(case_id)::uuid)
     AND c.status IN ('completed', 'cancelled') AND c.visibility <> 'hidden'
     AND a.ended_at IS NOT NULL AND c.closed_at > statement_timestamp() - interval '7 days'
     AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE b.blocker_id = c.author_id AND b.blocked_user_id = a.responder_id)
     AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE b.blocker_id = a.responder_id AND b.blocked_user_id = c.author_id)
+    AND (sqlc.narg(before_time)::timestamptz IS NULL
+        OR (c.updated_at, c.id) < (sqlc.narg(before_time)::timestamptz, sqlc.narg(before_id)::uuid))
+ORDER BY c.updated_at DESC, c.id DESC
+LIMIT sqlc.arg(page_size)
 FOR SHARE OF c;

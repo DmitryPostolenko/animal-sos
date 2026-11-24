@@ -290,7 +290,7 @@ func lifecycleResponse(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UU
 			return nil, err
 		}
 		if closed != nil && closed.AssignmentID == ref.AssignmentID {
-			return projectClosedCase(id, *closed), nil
+			return projectClosedCase(*closed), nil
 		}
 		if operation == completeCommand {
 			return nil, notFound

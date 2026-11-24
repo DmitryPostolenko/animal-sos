@@ -265,28 +265,38 @@ func (q *Queries) ReadCaseReview(ctx context.Context, arg ReadCaseReviewParams) 
 	return i, err
 }
 
-const readClosedAssigneeCase = `-- name: ReadClosedAssigneeCase :one
-SELECT c.status, c.closed_at, c.outcome, c.cancel_reason, a.id AS assignment_id,
+const readClosedAssigneeCases = `-- name: ReadClosedAssigneeCases :many
+SELECT c.id, c.updated_at, c.status, c.closed_at, c.outcome, c.cancel_reason, a.id AS assignment_id,
        e.id AS event_id, e.type AS event_type, e.created_at AS event_at
 FROM public.cases c
 JOIN public.case_assignments a ON a.id = c.closing_assignment_id AND a.case_id = c.id
 JOIN public.case_events e ON e.id = c.closing_event_id AND e.case_id = c.id
-WHERE c.id = $1::uuid AND a.responder_id = $2::uuid
+WHERE a.responder_id = $1::uuid
+    AND ($2::uuid IS NULL OR c.id = $2::uuid)
     AND c.status IN ('completed', 'cancelled') AND c.visibility <> 'hidden'
     AND a.ended_at IS NOT NULL AND c.closed_at > statement_timestamp() - interval '7 days'
     AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE b.blocker_id = c.author_id AND b.blocked_user_id = a.responder_id)
     AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE b.blocker_id = a.responder_id AND b.blocked_user_id = c.author_id)
+    AND ($3::timestamptz IS NULL
+        OR (c.updated_at, c.id) < ($3::timestamptz, $4::uuid))
+ORDER BY c.updated_at DESC, c.id DESC
+LIMIT $5
 FOR SHARE OF c
 `
 
-type ReadClosedAssigneeCaseParams struct {
-	CaseID  pgtype.UUID
-	ActorID pgtype.UUID
+type ReadClosedAssigneeCasesParams struct {
+	ActorID    pgtype.UUID
+	CaseID     pgtype.UUID
+	BeforeTime pgtype.Timestamptz
+	BeforeID   pgtype.UUID
+	PageSize   int32
 }
 
-type ReadClosedAssigneeCaseRow struct {
+type ReadClosedAssigneeCasesRow struct {
+	ID           pgtype.UUID
+	UpdatedAt    pgtype.Timestamptz
 	Status       string
 	ClosedAt     pgtype.Timestamptz
 	Outcome      pgtype.Text
@@ -297,20 +307,41 @@ type ReadClosedAssigneeCaseRow struct {
 	EventAt      pgtype.Timestamptz
 }
 
-func (q *Queries) ReadClosedAssigneeCase(ctx context.Context, arg ReadClosedAssigneeCaseParams) (ReadClosedAssigneeCaseRow, error) {
-	row := q.db.QueryRow(ctx, readClosedAssigneeCase, arg.CaseID, arg.ActorID)
-	var i ReadClosedAssigneeCaseRow
-	err := row.Scan(
-		&i.Status,
-		&i.ClosedAt,
-		&i.Outcome,
-		&i.CancelReason,
-		&i.AssignmentID,
-		&i.EventID,
-		&i.EventType,
-		&i.EventAt,
+func (q *Queries) ReadClosedAssigneeCases(ctx context.Context, arg ReadClosedAssigneeCasesParams) ([]ReadClosedAssigneeCasesRow, error) {
+	rows, err := q.db.Query(ctx, readClosedAssigneeCases,
+		arg.ActorID,
+		arg.CaseID,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.PageSize,
 	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadClosedAssigneeCasesRow
+	for rows.Next() {
+		var i ReadClosedAssigneeCasesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.ClosedAt,
+			&i.Outcome,
+			&i.CancelReason,
+			&i.AssignmentID,
+			&i.EventID,
+			&i.EventType,
+			&i.EventAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recordCaseLifecycleRequest = `-- name: RecordCaseLifecycleRequest :exec

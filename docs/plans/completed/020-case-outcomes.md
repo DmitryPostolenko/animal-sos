@@ -32,6 +32,7 @@ public and private events and supports transaction-safe outbox records.
   explicit outcomes and a private note. End assignments at closure.
 - 2026-11-24: Give the closing assignee a separate safe projection for seven
   days, subject to current policy. Bind the event to that closure.
+  Include eligible summaries in the accepted list beside current assignments.
 - 2026-11-24: A duplicate merge links records while preserving both histories.
   It advances both versions under locks ordered by case ID.
 

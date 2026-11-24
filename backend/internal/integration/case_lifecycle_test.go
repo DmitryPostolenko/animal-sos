@@ -223,7 +223,21 @@ func (f caseTestFixture) testAssignedCaseClosure(t *testing.T) {
 		t.Fatal("reporter history did not preserve the recorded handover outcome")
 	}
 	wantError(t, f.api(http.MethodGet, privateHistory, nil, current.access, ""), http.StatusBadRequest, "VALIDATION_FAILED")
-	f.assertAssignmentLists(t, current, item, assignmentFacts{})
+	const acceptedPath = "/me/cases?scope=accepted"
+	const activePath = "/responder/cases?scope=active"
+	assertAcceptedSummary := func() {
+		t.Helper()
+		page := f.readLifecycleCasePage(t, acceptedPath, current.access, "accepted")
+		if len(page.Items) != 1 || page.Next != nil {
+			t.Fatal("accepted case list omitted the closing assignee's summary")
+		}
+		assertLifecycleSummaryItem(t, page.Items[0], item.ID, "completed", "handed_over", "")
+	}
+	assertAcceptedSummary()
+	if page := f.readLifecycleCasePage(t, activePath, current.access, "active"); len(page.Items) != 0 || page.Next != nil {
+		t.Fatal("active responder list retained a closed case")
+	}
+	f.assertAssignmentLists(t, previous, item, assignmentFacts{})
 	for _, access := range []string{previous.access, ""} {
 		wantError(t, read(access), http.StatusNotFound, "NOT_FOUND")
 		wantError(t, events(access), http.StatusNotFound, "NOT_FOUND")
@@ -233,19 +247,47 @@ func (f caseTestFixture) testAssignedCaseClosure(t *testing.T) {
 		wantError(t, read(current.access), http.StatusNotFound, "NOT_FOUND")
 		wantError(t, events(current.access), http.StatusNotFound, "NOT_FOUND")
 		wantError(t, complete(current.access, completeKey, version), http.StatusNotFound, "NOT_FOUND")
+		f.assertAssignmentLists(t, current, item, assignmentFacts{})
 		f.exec(t, "DELETE FROM public.user_blocks WHERE blocker_id = $1 AND blocked_user_id = $2", users[0], users[1])
 	}
 	// Move only the closure clock so the transition receipt remains independently live.
 	f.exec(t, "UPDATE public.cases SET closed_at = statement_timestamp() - interval '6 days' WHERE id = $1", item.ID)
 	assertLifecycleSummary(t, read(current.access), item.ID, "completed", "handed_over", "")
 	assertLifecycleClosingEvent(t, events(current.access), closed.closingEvent, "completed")
+	assertAcceptedSummary()
 	f.exec(t, "UPDATE public.cases SET closed_at = statement_timestamp() - interval '7 days' WHERE id = $1", item.ID)
 	wantError(t, read(current.access), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, events(current.access), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, complete(current.access, completeKey, version), http.StatusNotFound, "NOT_FOUND")
+	f.assertAssignmentLists(t, current, item, assignmentFacts{})
 	f.exec(t, "UPDATE public.cases SET closed_at = statement_timestamp() WHERE id = $1", item.ID)
 	assertLifecycleSummary(t, read(current.access), item.ID, "completed", "handed_over", "")
 	f.assertLifecycleFacts(t, item.ID, closed)
+
+	t.Run("accepted list pages over active and closed grants", func(t *testing.T) {
+		body := f.publication(t)
+		other := f.assertPublished(t, f.createCase(body, owner, newID(t)), reporter, body)
+		assertPrivateAssignmentResponse(t, f.assignmentCommand("/cases/"+other.ID+"/claim", nil, current.access, newID(t), 1), other, current.id, 2)
+
+		paged := acceptedPath + "&limit=1"
+		first := f.readLifecycleCasePage(t, paged, current.access, "accepted")
+		if len(first.Items) != 1 || first.Next == nil || caseString(first.Items[0], "id") != other.ID ||
+			caseString(first.Items[0], "status") != "accepted" || string(first.Items[0]["location"]) == "null" || len(first.Items[0]["location"]) == 0 {
+			t.Fatal("accepted case list did not return the newer active assignment first")
+		}
+		cursor := "&cursor=" + url.QueryEscape(*first.Next)
+		second := f.readLifecycleCasePage(t, paged+cursor, current.access, "accepted")
+		if len(second.Items) != 1 || second.Next != nil {
+			t.Fatal("accepted case list did not paginate to the closing summary")
+		}
+		assertLifecycleSummaryItem(t, second.Items[0], item.ID, "completed", "handed_over", "")
+		wantError(t, f.api(http.MethodGet, paged+cursor, nil, previous.access, ""), http.StatusBadRequest, "VALIDATION_FAILED")
+		wantError(t, f.api(http.MethodGet, activePath+cursor, nil, current.access, ""), http.StatusBadRequest, "VALIDATION_FAILED")
+		active := f.readLifecycleCasePage(t, activePath, current.access, "active")
+		if len(active.Items) != 1 || active.Next != nil || caseString(active.Items[0], "id") != other.ID {
+			t.Fatal("active responder list did not keep only the current assignment")
+		}
+	})
 
 	// Reopen the stored case while leaving its receipt and ended assignment in place.
 	f.exec(t, `UPDATE public.cases SET status = 'open', closed_at = NULL, outcome = NULL, outcome_note = NULL,
@@ -276,12 +318,27 @@ func assertLifecycleReceipt(t *testing.T, reply response, caseID, kind string) s
 func assertLifecycleSummary(t *testing.T, reply response, caseID, status, outcome, reason string) {
 	t.Helper()
 	assertCaseNoStore(t, reply)
-	view := decode[caseObject](t, reply, http.StatusOK)
+	assertLifecycleSummaryItem(t, decode[caseObject](t, reply, http.StatusOK), caseID, status, outcome, reason)
+}
+
+func assertLifecycleSummaryItem(t *testing.T, view caseObject, caseID, status, outcome, reason string) {
+	t.Helper()
 	assertCaseFields(t, view, "id", "status", "closed_at", "outcome", "cancel_reason")
 	if caseString(view, "id") != caseID || caseString(view, "status") != status || caseString(view, "closed_at") == "" ||
 		caseString(view, "outcome") != outcome || caseString(view, "cancel_reason") != reason {
 		t.Fatal("closure grant did not return the safe terminal summary")
 	}
+}
+
+func (f caseTestFixture) readLifecycleCasePage(t *testing.T, path, access, scope string) casePage[caseObject] {
+	t.Helper()
+	reply := f.api(http.MethodGet, path, nil, access, "")
+	assertCaseNoStore(t, reply)
+	page := decode[casePage[caseObject]](t, reply, http.StatusOK)
+	if page.Scope != scope || page.Items == nil {
+		t.Fatal("case list did not return the requested scope and an item array")
+	}
+	return page
 }
 
 func assertLifecycleClosingEvent(t *testing.T, reply response, eventID, kind string) {

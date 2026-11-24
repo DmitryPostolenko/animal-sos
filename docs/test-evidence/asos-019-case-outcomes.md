@@ -18,6 +18,9 @@ Compose with synthetic PostgreSQL, PostGIS and Mailpit data.
   days the closing assignee may see the summary and one safe closing event,
   subject to the current session and block policy. A former released assignee
   has no such grant. The original completion replay fails after reopening.
+  The accepted list pages current assignments and permitted terminal summaries
+  together. Regression checks cover the closed-field allowlist, block and expiry
+  filtering, and cursor scope.
 - Staff checks cover regional access and current MFA, explicit replacement with
   two assignment-linked events and no intermediate dispatch, reopening and
   version checks on both sides of a duplicate merge. Merge retains both
@@ -39,6 +42,12 @@ default budget in the authentication checks.
   27.2. Kotlin/Native reported nonfatal debug-symbol linker warnings.
 - Shared tests cover expected version headers, safe and private history parsing,
   receipt retry and removal of private fields after closure.
+
+## Source checks
+
+- `make secret-check dependency-check` passed locally in Docker. Gitleaks found
+  no leaks in the source snapshot. Trivy reported no high or critical findings
+  across the five dependency manifests and lockfiles.
 
 ## Operating limits
 
