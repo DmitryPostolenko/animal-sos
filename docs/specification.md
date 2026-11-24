@@ -798,6 +798,7 @@ Detail the admin routes and the schema for each DTO in the first implementation 
 
 ```json
 {
+  "ugc_rules_version": "demo-ugc-v1",
   "client_request_id": "7c4d9cc5-cc14-47c2-8b3a-cd309b249180",
   "animal_type": "dog",
   "situation": "injured",
@@ -816,7 +817,7 @@ Detail the admin routes and the schema for each DTO in the first implementation 
 }
 ```
 
-The coordinates above are illustrative; this is not a real SOS. Do not send media IDs on initial publication: upload sessions are created after receiving the case ID. The `201` response contains the real case ID, version, status, permitted fields, and processing state; do not return synthetic success.
+The coordinates above are illustrative; this is not a real SOS. Include the current UGC rules version from config after acceptance. Do not send media IDs on initial publication: upload sessions are created after receiving the case ID. The `201` response contains the real case ID, version, status, permitted fields, and processing state; do not return synthetic success.
 
 ### 13.4. Claiming a case: required transactional algorithm
 

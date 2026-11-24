@@ -91,6 +91,9 @@ services:
       AUTH_OTP_KEY_FILE: /run/auth-keys/otp
       AUTH_REPLAY_KEY_FILE: /run/auth-keys/replay
       STAFF_AUTH_KEY_FILE: /run/auth-keys/staff
+      CASE_CREATE_KEY_FILE: /run/auth-keys/case-create
+      CASE_UGC_RULES_VERSION: demo-ugc-v1
+      REPORTS_ENABLED: "${ANIMAL_SOS_REPORTS_ENABLED:-false}"
       STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
       AUTH_TERMS_VERSION: demo-terms-v1
       AUTH_PRIVACY_VERSION: demo-privacy-v1
@@ -227,6 +230,19 @@ services:
       admin:
         condition: service_healthy
     command: ["go", "test", "./internal/integration", "-run", "^TestRegionalCoverageIntegration$", "-count=1", "-v"]
+
+  case-publication-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    environment:
+      <<: *backend-environment
+      ASOS_CASE_INTEGRATION: "1"
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["go", "test", "./internal/integration", "-run", "^TestCaseCreationIntegration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]

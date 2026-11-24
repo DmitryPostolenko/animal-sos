@@ -10,6 +10,7 @@ import (
 type config struct {
 	databaseURL    string
 	workerReadyURL string
+	reportsEnabled bool
 }
 
 func loadConfig(service Service) (config, error) {
@@ -23,6 +24,13 @@ func loadConfig(service Service) (config, error) {
 	}
 
 	if service == API {
+		switch os.Getenv("REPORTS_ENABLED") {
+		case "true":
+			cfg.reportsEnabled = true
+		case "", "false":
+		default:
+			return config{}, errors.New("REPORTS_ENABLED must be true or false")
+		}
 		cfg.workerReadyURL = os.Getenv("WORKER_READY_URL")
 		endpoint, err := url.Parse(cfg.workerReadyURL)
 		if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() == "" ||

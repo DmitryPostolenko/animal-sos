@@ -45,3 +45,12 @@ SELECT NOT EXISTS (
     \ir versions/0004_regional_contacts.sql
     INSERT INTO public.schema_migrations (version) VALUES (4);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 5
+) AS apply_0005 \gset
+
+\if :apply_0005
+    \ir versions/0005_cases_idempotency_outbox.sql
+    INSERT INTO public.schema_migrations (version) VALUES (5);
+\endif

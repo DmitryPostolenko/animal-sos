@@ -13,7 +13,7 @@ import (
 )
 
 // Register exposes the current document versions and the local stack's service status.
-func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion string) {
+func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports bool, hourlyLimit int) {
 	routes.GET("/config", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -26,16 +26,25 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 		if regions == nil {
 			regions = []pgtype.UUID{}
 		}
+		reportsEnabled := allowReports && len(regions) > 0
+		mode := "read_only"
+		var message *string
+		if reportsEnabled {
+			mode = "normal"
+		} else {
+			key := "service.read_only"
+			message = &key
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"flags": gin.H{
-				"reports_enabled":          false,
+				"reports_enabled":          reportsEnabled,
 				"media_upload_enabled":     false,
 				"support_one_time_enabled": false,
 				"support_monthly_enabled":  false,
 				"geocoding_enabled":        false,
 			},
 			"limits": gin.H{
-				"case_creation_per_hour":      5,
+				"case_creation_per_hour":      hourlyLimit,
 				"list_default":                30,
 				"list_max":                    100,
 				"public_viewport_max_items":   500,
@@ -48,8 +57,9 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 			"enabled_region_ids":  regions,
 			"terms_version":       termsVersion,
 			"privacy_version":     privacyVersion,
-			"service_mode":        "read_only",
-			"service_message_key": "service.read_only",
+			"service_mode":        mode,
+			"service_message_key": message,
+			"ugc_rules_version":   ugcRulesVersion,
 		})
 	})
 }

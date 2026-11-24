@@ -43,8 +43,8 @@ func (s *Service) ReserveStaffFactorAttempt(ctx context.Context, tx pgx.Tx, acco
 	return err
 }
 
-// EmailProblem exposes safe wire metadata for a rejected identity operation.
-func EmailProblem(err error) (status int, code string, retryAfter int) {
+// Problem exposes safe wire metadata for a rejected identity operation.
+func Problem(err error) (status int, code string, retryAfter int) {
 	var problem *requestError
 	if errors.As(err, &problem) {
 		return problem.status, problem.code, problem.retryAfter
