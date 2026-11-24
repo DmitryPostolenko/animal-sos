@@ -71,6 +71,7 @@ export type Command = {
   path: string;
   method: "POST" | "PATCH" | "DELETE";
   body: object;
+  version?: number;
 };
 
 export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, requiresProof: boolean, onSaved: () => void) {
@@ -106,8 +107,8 @@ export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, req
         setNeedsProof(false);
       }
       writing = true;
-      const { path, method, body } = pending.command;
-      await staffRequest(path, { method, body, csrf, idempotencyKey: pending.key });
+      const { path, method, body, version } = pending.command;
+      await staffRequest(path, { method, body, version, csrf, idempotencyKey: pending.key });
       onSaved();
     } catch (requestError) {
       if (requestError instanceof StaffRequestError && requestError.status === 401 && requestError.code !== "STAFF_MFA_INVALID") {

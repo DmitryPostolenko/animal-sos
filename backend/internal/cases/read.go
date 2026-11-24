@@ -51,6 +51,16 @@ func (s *service) getDetail(c *gin.Context) {
 	}
 	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
 		grant, err := currentCaseGrant(ctx, q, id, actor)
+		if errors.Is(err, notFound) {
+			closed, err := closedAssigneeGrant(ctx, q, id, actor)
+			if err != nil {
+				return nil, err
+			}
+			if closed == nil {
+				return nil, notFound
+			}
+			return projectClosedCase(*closed), nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +119,11 @@ func (s *service) listMine(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		return s.participantPage(ctx, q, actor, scope, params.Get("cursor"), limit)
+		token := params.Get("cursor")
+		if scope == "accepted" {
+			return s.acceptedCasePage(ctx, q, actor, token, limit)
+		}
+		return s.participantPage(ctx, q, actor, scope, token, limit)
 	})
 }
 
@@ -175,6 +189,9 @@ func (s *service) listEvents(c *gin.Context) {
 	}
 	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
 		grant, err := currentCaseGrant(ctx, q, id, actor)
+		if errors.Is(err, notFound) {
+			return readClosingEvent(ctx, q, id, actor, params.Get("cursor"))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +229,7 @@ func (s *service) listEvents(c *gin.Context) {
 			items := make([]participantEvent, 0, len(rows))
 			for _, row := range rows {
 				items = append(items, participantEvent{
-					safeEvent: projectSafeEvent(row), ActorLabel: textPointer(row.ActorLabel), Outcome: textPointer(row.Outcome),
+					safeEvent: projectSafeEvent(row), ActorLabel: textPointer(row.ActorLabel), Outcome: textPointer(lifecycleText(row.EventOutcome)),
 					Observation: projectEventObservation(row),
 				})
 			}

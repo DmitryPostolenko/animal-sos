@@ -1,5 +1,7 @@
 package animalsos.cases
 
+import animalsos.responder.ResponderIssue
+import animalsos.responder.readResponder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -8,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 internal data class CaseBrowserPage<T>(
     val items: List<T> = emptyList(),
@@ -23,12 +26,18 @@ internal data class CaseBrowserDetail<T>(
     val value: T? = null,
     val failed: Boolean = false,
     val ownerId: String? = null,
+    val working: Boolean = false,
+    val issue: ResponderIssue? = null,
+    val recovering: Boolean = false,
+    val canRetry: Boolean = false,
+    val receipt: CaseReviewReceipt? = null,
 )
 
 // Call actions on the same UI dispatcher as scope. The case collections live in memory.
 internal class CaseBrowserController(
     private val api: CaseApi,
     private val scope: CoroutineScope,
+    private val newKey: () -> String = { Uuid.random().toString() },
 ) {
     private val nearbyPages = PageLoader<CaseSummary>(scope)
     private val reportedPages = PageLoader<CaseSummary>(scope)
@@ -49,13 +58,25 @@ internal class CaseBrowserController(
     val publicCase = mutablePublicCase.asStateFlow()
     private val mutableOwnerCase = MutableStateFlow<CaseBrowserDetail<CaseDetail>?>(null)
     val ownerCase = mutableOwnerCase.asStateFlow()
+    private val publicHistory = CaseTimeline(api, scope)
+    val publicTimeline = publicHistory.page
+    private val ownerHistory = CaseTimeline(api, scope)
+    val ownerTimeline = ownerHistory.page
     private var publicCaseRequest: Job? = null
     private var ownerCaseRequest: Job? = null
+    private var ownerWriteRequest: Job? = null
+    private var pendingOwnerAction: OwnerAction? = null
+    private var ownerWriting = false
 
     fun onSessionChanged(ownerId: String?) {
         if (mutableOwnerId.value == ownerId) return
         ownerCaseRequest?.cancel()
         ownerCaseRequest = null
+        ownerWriteRequest?.cancel()
+        ownerWriteRequest = null
+        ownerHistory.clear()
+        pendingOwnerAction = null
+        ownerWriting = false
         mutableOwnerCase.value = null
         reportedPages.reset()
         mutableOwnerId.value = ownerId
@@ -98,16 +119,26 @@ internal class CaseBrowserController(
     fun loadPublicCase(id: String) {
         if (nearby.value.items.none { it.id == id }) return
         publicCaseRequest?.cancel()
+        publicHistory.clear()
         mutablePublicCase.value = CaseBrowserDetail(id)
         publicCaseRequest = scope.launch {
             val result = caseRead { api.detail(id).summary }
             mutablePublicCase.value = CaseBrowserDetail(id, result, failed = result == null)
+            if (result != null) loadPublicTimeline()
+        }
+    }
+
+    fun loadPublicTimeline(append: Boolean = false) {
+        val detail = publicCase.value?.value ?: return
+        publicHistory.load(detail.id, null, privateView = false, append = append) {
+            mutablePublicCase.value = CaseBrowserDetail(detail.id, failed = true)
         }
     }
 
     fun clearPublicCase() {
         publicCaseRequest?.cancel()
         publicCaseRequest = null
+        publicHistory.clear()
         mutablePublicCase.value = null
     }
 
@@ -115,28 +146,134 @@ internal class CaseBrowserController(
         if (ownerId != this.ownerId.value) return
         ownerCaseRequest?.cancel()
         ownerCaseRequest = null
-        mutableOwnerCase.value = CaseBrowserDetail(detail.summary.id, detail, ownerId = ownerId)
+        ownerWriteRequest?.cancel()
+        ownerWriteRequest = null
+        ownerHistory.clear()
+        pendingOwnerAction = null
+        ownerWriting = false
+        showOwnerCase(CaseBrowserDetail(detail.summary.id, detail, ownerId = ownerId))
     }
 
     fun loadOwnerCase(ownerId: String, id: String, refresh: Boolean = false) {
-        if (ownerId != this.ownerId.value) return
-        if (!refresh && ownerCase.value?.id == id) return
-        ownerCaseRequest?.cancel()
-        mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = ownerId)
-        ownerCaseRequest = scope.launch {
-            val result = caseRead { api.detail(id, ownerId) }
-            if (this@CaseBrowserController.ownerId.value == ownerId) {
-                mutableOwnerCase.value = CaseBrowserDetail(id, result, failed = result == null, ownerId = ownerId)
-            }
+        if (ownerId != this.ownerId.value || ownerWriting) return
+        val current = ownerCase.value
+        if (current?.id == id) {
+            if (!refresh) return
+        } else {
+            pendingOwnerAction = null
         }
+        refreshOwnerCase(ownerId, id, current?.issue.takeIf { pendingOwnerAction != null }, current?.receipt.takeIf {
+            current?.id == id
+        })
     }
 
     fun clearOwnerCase(ownerId: String, id: String) {
         if (ownerId != this.ownerId.value || ownerCase.value?.id != id) return
         ownerCaseRequest?.cancel()
         ownerCaseRequest = null
+        ownerWriteRequest?.cancel()
+        ownerWriteRequest = null
+        ownerHistory.clear()
+        pendingOwnerAction = null
+        ownerWriting = false
         mutableOwnerCase.value = null
     }
+
+    fun onForeground() {
+        val current = ownerCase.value ?: return
+        val owner = current.ownerId ?: return
+        loadOwnerCase(owner, current.id, refresh = true)
+    }
+
+    fun loadOwnerTimeline(append: Boolean = false) {
+        val current = ownerCase.value ?: return
+        val owner = current.ownerId ?: return
+        if (current.value == null || owner != ownerId.value) return
+        ownerHistory.load(current.id, owner, privateView = true, append = append) {
+            pendingOwnerAction = null
+            mutableOwnerCase.value = CaseBrowserDetail(current.id, failed = true, ownerId = owner)
+        }
+    }
+
+    fun actOnOwnerCase(owner: String, action: CaseAction) {
+        val current = ownerCase.value ?: return
+        val detail = current.value ?: return
+        val version = detail.version ?: return
+        if (owner != ownerId.value || current.ownerId != owner || current.working || pendingOwnerAction != null) return
+        if (!action.available(detail.summary.status, reporter = true)) return
+        if (current.receipt?.type == CaseReviewType.Cancellation && action is CaseAction.Cancel) return
+        if (current.receipt?.type == CaseReviewType.Reopening && action is CaseAction.RequestReopening) return
+        performOwnerAction(owner, OwnerAction(current.id, version, newKey(), action))
+    }
+
+    fun retryOwnerAction(owner: String) {
+        val current = ownerCase.value ?: return
+        val command = pendingOwnerAction ?: return
+        if (owner == ownerId.value && current.ownerId == owner && current.canRetry) performOwnerAction(owner, command)
+    }
+
+    private fun performOwnerAction(owner: String, command: OwnerAction) {
+        ownerCaseRequest?.cancel()
+        ownerHistory.clear()
+        pendingOwnerAction = command
+        ownerWriting = true
+        val id = command.id
+        val receipt = ownerCase.value?.receipt
+        mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = owner, working = true)
+        ownerWriteRequest = scope.launch {
+            val result = readResponder {
+                api.mutate(owner, id, command.version, command.key, command.action, reporter = true)
+            }
+            if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
+            ownerWriting = false
+            if (!result.retryable) pendingOwnerAction = null
+            when (val response = result.value) {
+                is CaseActionResult.Reported -> {
+                    showOwnerCase(CaseBrowserDetail(id, response.detail, ownerId = owner))
+                }
+                is CaseActionResult.Review -> refreshOwnerCase(owner, id, receipt = response.receipt)
+                else -> refreshOwnerCase(owner, id, issue = result.issue, receipt = receipt)
+            }
+        }
+    }
+
+    private fun refreshOwnerCase(
+        owner: String, id: String, issue: ResponderIssue? = null, receipt: CaseReviewReceipt? = null,
+    ) {
+        ownerCaseRequest?.cancel()
+        ownerHistory.clear()
+        val pending = pendingOwnerAction
+        mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = owner, working = true, recovering = pending != null)
+        ownerCaseRequest = scope.launch {
+            val result = readResponder { api.detail(id, owner) }
+            if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
+            val denied = result.status == 401 || result.status == 403 || result.status == 404
+            if (denied) pendingOwnerAction = null
+            val value = result.value
+            val currentReceipt = if (denied) null else receipt?.takeIf {
+                value == null || when (it.type) {
+                    CaseReviewType.Cancellation -> value.summary.status.assigned
+                    CaseReviewType.Reopening -> value.summary.status.terminal
+                }
+            }
+            showOwnerCase(
+                CaseBrowserDetail(
+                    id, value, failed = value == null, ownerId = owner,
+                    issue = if (denied) result.issue else issue ?: result.issue,
+                    recovering = pendingOwnerAction != null,
+                    canRetry = pending != null && value != null,
+                    receipt = currentReceipt,
+                ),
+            )
+        }
+    }
+
+    private fun showOwnerCase(detail: CaseBrowserDetail<CaseDetail>) {
+        mutableOwnerCase.value = detail
+        if (detail.value != null) loadOwnerTimeline()
+    }
+
+    private class OwnerAction(val id: String, val version: Long, val key: String, val action: CaseAction)
 }
 
 private class PageLoader<T>(private val scope: CoroutineScope) {

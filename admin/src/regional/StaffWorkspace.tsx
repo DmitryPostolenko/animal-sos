@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AuditLog } from "../audit/AuditLog";
+import { Cases } from "../cases/Cases";
 import { Contacts } from "../contacts/Contacts";
 import { Regions } from "../regions/Regions";
 import { Responders } from "../responders/Responders";
@@ -7,6 +8,7 @@ import type { StaffRole } from "../staffApi";
 import { type CoverageSession, type StaffRegion, useStaffPages } from "./staffCoverage";
 
 const panels = [
+  ["cases", "Case coordination"],
   ["audit", "Audit log"],
   ["regions", "Regions"],
   ["contacts", "Regional contacts"],
@@ -40,6 +42,7 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
       <div hidden={panel !== "audit"}>
         <AuditLog roles={roles} onSessionExpired={onSessionExpired} />
       </div>
+      {panel === "cases" && <Cases csrf={csrf} onSessionExpired={onSessionExpired} />}
       {visited.regions && (
         <div hidden={panel !== "regions"}>
           <Regions list={regions} isAdmin={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />

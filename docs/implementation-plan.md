@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 adds manual responder verification and eligible case views. ASOS-018 adds atomic case claim and release. ASOS-019 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 adds manual responder verification and eligible case views. ASOS-018 adds atomic case claim and release. ASOS-019 adds case progress, outcomes and operator coordination. ASOS-020 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -217,10 +217,10 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-019 — Transitions, outcomes and operator coordination
 
 - Requirements: INV-05/06/11, §5; AC-11/12/36. Depends on: ASOS-018, ASOS-016.
-- Files: backend/internal/cases/{transitions,events,outcomes}.go, backend/internal/admin/cases.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
+- Files: backend/internal/cases/lifecycle.go, backend/db/migrations/0010_case_outcomes.sql, backend/internal/admin/case_actions.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
 - Contract: progress/complete/cancel/reopen-request/events; staff assign/release/reopen/merge. Expected version, reason, outcome_note and audit are mandatory where applicable.
 - Verification: allowed transition matrix, repeated progress, closure releases the assignment, handover does not imply the animal was rescued, and the reporter cannot overwrite the responder's outcome.
-- Done when: the complete open → accepted → in_progress → completed flow works, with reasons for release/cancellation and a limited post-closure summary. Merge does not combine private chats.
+- Done when: the complete open → accepted → in_progress → completed flow works, with reasons for release/cancellation and a limited post-closure summary. Merge keeps case histories independent. See [case outcomes evidence](test-evidence/asos-019-case-outcomes.md).
 
 ### ASOS-020 — Private text chat
 
@@ -233,7 +233,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-021 — Blocking between two users and revoking access
 
 - Requirements: §8.5, §9.2; AC-23/21. Depends on: ASOS-020.
-- Files: backend/internal/moderation/blocks.go, backend/db/migrations/0010_blocks.sql, backend/tests/integration/block_assignment_test.go, mobile block action.
+- Files: backend/internal/moderation/blocks.go, block assignment schema migration, backend/tests/integration/block_assignment_test.go, mobile block action.
 - Contract: POST/DELETE blocks. Remove the active assignment atomically, return the case to open and persist the operator event and new dispatch generation.
 - Verification: block/claim/message races, delayed delivery of a blocked message, idempotency and old media or session permissions.
 - Done when: direct communication stops and the SOS remains available for alternative help. Unblocking does not restore the old assignment by itself.

@@ -58,12 +58,8 @@ private fun JsonObject.verifyAssignee(ownerId: String) {
 }
 
 private fun JsonObject.toClosedAssignmentEntry(): AssignmentEntry {
-    val status = CaseStatus.entries.first { it.wire == string("status") }
-    require(status == CaseStatus.Completed || status == CaseStatus.Cancelled)
-    Instant.parse(string("closed_at"))
-    require((nullableString("outcome") != null) == (status == CaseStatus.Completed))
-    require((nullableString("cancel_reason") != null) == (status == CaseStatus.Cancelled))
-    return AssignmentEntry(caseUuid(string("id")), status)
+    val closure = toClosure()
+    return AssignmentEntry(closure.id, closure.status, closure = closure)
 }
 
 private fun CaseSummary.toAssignmentEntry() = AssignmentEntry(id, status, this)

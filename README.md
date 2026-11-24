@@ -73,7 +73,9 @@ remain open.
 Signed-in users can apply to help from their profile. Authorized staff can
 review an application, approve its service area and verify capabilities. An
 approved, available volunteer can see eligible open cases and claim one to
-coordinate assistance. Releasing the assignment reopens the case.
+coordinate assistance, record progress and report an outcome. Releasing the
+assignment reopens the case. Scoped operators can review requests, change an
+assignment, reopen a case and link a duplicate.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.

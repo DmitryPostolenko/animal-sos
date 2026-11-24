@@ -37,6 +37,13 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
                 (linked.closed_at IS NULL OR linked.closed_at > statement_timestamp() - interval '90 days'))
             OR (r.enabled AND linked.visibility = 'listed' AND linked.status IN ('open', 'accepted', 'in_progress'))
         ) FOR SHARE OF linked, r)::uuid AS visible_related_case_id,
+       (SELECT target.id FROM public.cases target
+        JOIN public.service_regions r ON r.id = target.region_id
+        WHERE target.id = c.duplicate_of_case_id AND (
+            (target.author_id = sqlc.arg(author_id)::uuid AND
+                (target.closed_at IS NULL OR target.closed_at > statement_timestamp() - interval '90 days'))
+            OR (r.enabled AND target.visibility = 'listed' AND target.status IN ('open', 'accepted', 'in_progress'))
+        ) FOR SHARE OF target, r)::uuid AS visible_duplicate_of_id,
        ST_X(l.exact_position::geometry)::double precision AS lon,
        ST_Y(l.exact_position::geometry)::double precision AS lat,
        (l.public_position IS NOT NULL)::boolean AS has_public_position,
@@ -68,12 +75,12 @@ FOR SHARE OF c;
 
 -- name: ReadCaseEventPage :many
 SELECT e.id, e.type, e.created_at, e.sequence,
-       author.display_name AS actor_label, terminal.outcome,
+       author.display_name AS actor_label,
+       coalesce(CASE WHEN sqlc.arg(participant)::boolean THEN e.outcome END, '')::text AS event_outcome,
        o.id AS observation_id, o.observations, o.observed_at, o.private_note
 FROM public.case_events e JOIN public.cases c ON c.id = e.case_id
 LEFT JOIN public.identity_accounts author ON author.id = c.author_id AND e.actor_id = c.author_id
     AND sqlc.arg(participant)::boolean
-LEFT JOIN public.cases terminal ON terminal.id = c.id AND e.type = 'completed' AND sqlc.arg(participant)::boolean
 LEFT JOIN public.case_observations o ON o.case_id = c.id AND o.event_id = e.id
     AND e.type = 'observations_added' AND sqlc.arg(participant)::boolean
 WHERE e.case_id = sqlc.arg(case_id) AND e.sequence > sqlc.arg(after_sequence)::bigint

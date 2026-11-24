@@ -393,20 +393,21 @@ private fun DraftPublicationNotice(error: DraftPublicationError?) {
 }
 
 @Composable
-private fun <T> DraftChoice(
+internal fun <T : Any> DraftChoice(
     title: StringResource,
     tag: String,
-    current: T,
+    current: T?,
     options: List<T>,
     label: (T) -> StringResource,
     key: (T) -> String,
     onChange: (T) -> Unit,
+    emptyLabel: StringResource = title,
 ) {
     var open by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DraftHeading(stringResource(title))
-        ActionButton(stringResource(label(current)), tag) {
+        ActionButton(stringResource(current?.let(label) ?: emptyLabel), tag) {
             focus.clearFocus()
             open = true
         }

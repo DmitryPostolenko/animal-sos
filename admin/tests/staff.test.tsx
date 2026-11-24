@@ -441,3 +441,98 @@ it("closes a disclosed contact when leaving the responder workspace", async () =
   await clickButton("Responder verification");
   expect(container.textContent).not.toContain(verificationContact);
 });
+
+const caseID = "00000000-0000-4000-8000-000000000019";
+const mainCaseID = "00000000-0000-4000-8000-000000000020";
+const caseDetail = {
+  id: caseID,
+  region_id: demoRegionId,
+  status: "accepted",
+  version: 4,
+  animal_type: "dog",
+  situation: "injured",
+  urgency: "standard",
+  observations: ["visible_injury"],
+  observed_at: "2026-11-24T03:00:00Z",
+  description: "DEMO private observation",
+  assignment: { responder_id: responderItem.id, responder_display_name: "DEMO current assignee" },
+  review_requests: [{ id: "DEMO request", type: "cancel_requested", reason: "mistake", note: "DEMO review note", created_at: "2026-11-24T03:10:00Z" }],
+};
+
+it("submits a concrete handover with fresh proof and replays the same version and key after a lost response", async () => {
+  let attempts = 0;
+  const path = `/cases/${caseID}`;
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true, review_pending: attempts === 0 }]);
+    if (url === `/api/v1/admin${path}`)
+      return Response.json(
+        attempts > 1
+          ? { ...caseDetail, status: "completed", version: 5, assignment: null, outcome: "handed_over", outcome_note: "DEMO handover", review_requests: [] }
+          : caseDetail,
+      );
+    if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+    if (url === `/api/v1/admin${path}/complete`) {
+      attempts++;
+      if (attempts === 1) throw new TypeError("DEMO lost response");
+      return Response.json({});
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  await renderConsole();
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  expect(container.textContent).toContain("DEMO review note");
+  await clickButton("Complete case");
+  find<HTMLSelectElement>("[name=outcome]").value = "handed_over";
+  find<HTMLTextAreaElement>("[name=outcome_note]").value = "DEMO handover";
+  find<HTMLTextAreaElement>("#case-action-reason").value = "DEMO coordination confirmed";
+  await submit("#case-action-code", demoMfaCode);
+  await clickButton("Retry this change");
+  const saves = requests(`${path}/complete`, "POST");
+  expect(saves).toHaveLength(2);
+  const headers = saves.map((r) => new Headers(r.headers));
+  expect(headers[0].get("Idempotency-Key")).toBeTruthy();
+  expect(headers[1].get("Idempotency-Key")).toBe(headers[0].get("Idempotency-Key"));
+  for (const request of saves) {
+    expect(new Headers(request.headers).get("If-Match")).toBe('"4"');
+    expect(new Headers(request.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+    expect(JSON.parse(String(request.body))).toEqual({ outcome: "handed_over", outcome_note: "DEMO handover", reason: "DEMO coordination confirmed" });
+  }
+  expect(container.textContent).toContain("handed over");
+  expect(container.textContent).not.toContain("DEMO review note");
+});
+
+it("merges only after comparing two scoped cases and sends both displayed versions", async () => {
+  const path = `/cases/${caseID}`;
+  const target = { ...caseDetail, id: mainCaseID, version: 12, description: "DEMO main record" };
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true }]);
+    if (url === `/api/v1/admin${path}`) return Response.json(caseDetail);
+    if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === `/api/v1/admin${path}/compare`) return Response.json({ source: { ...caseDetail, version: 7 }, target });
+    if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+    if (url === `/api/v1/admin${path}/merge`) return Response.json({ error: { code: "VERSION_CONFLICT" } }, { status: 409 });
+    throw new Error(`Unexpected request ${url}`);
+  });
+  await renderConsole();
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  await clickButton("Compare duplicates");
+  find<HTMLInputElement>("[name=target_case_id]").value = mainCaseID;
+  await submit("#case-compare-reason", "DEMO nearby incident");
+  expect(container.textContent).toContain("DEMO main record");
+  const [compare] = requests(`${path}/compare`, "POST");
+  expect(new Headers(compare.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(requests(`${path}/merge`, "POST")).toHaveLength(0);
+  find<HTMLTextAreaElement>("#case-merge-reason").value = "DEMO confirmed duplicate";
+  await submit("#case-merge-code", demoMfaCode);
+  const [merge] = requests(`${path}/merge`, "POST");
+  expect(new Headers(merge.headers).get("If-Match")).toBe('"7"');
+  expect(JSON.parse(String(merge.body))).toEqual({ reason: "DEMO confirmed duplicate", target_case_id: mainCaseID, target_version: 12 });
+  expect(container.textContent).toContain("The case changed");
+});

@@ -67,6 +67,7 @@ class AppController internal constructor(
     fun onForeground() {
         draft.onForeground()
         auth?.onForeground()
+        cases?.onForeground()
         responder?.onForeground()
         assignments?.onForeground()
     }

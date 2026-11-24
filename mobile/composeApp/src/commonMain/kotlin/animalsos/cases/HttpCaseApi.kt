@@ -293,7 +293,7 @@ internal class HttpCaseApi(
             val response = requestResponse(
                 "/cases/$id/release", method = HttpMethod.Post, expectedStatus = HttpStatusCode.OK,
                 token = token, body = body, idempotencyKey = command, version = caseVersion(version),
-                allowNoContent = true,
+                alternateStatus = HttpStatusCode.NoContent,
             )
             val view = if (response.status == HttpStatusCode.NoContent) null else decode(response) {
                 AssignmentView(it.toSafeAssignmentEntry().also { entry -> require(entry.id == id) })
@@ -303,6 +303,47 @@ internal class HttpCaseApi(
     }
 
     private class ReleaseReceipt(val view: AssignmentView?)
+
+    override suspend fun events(caseId: String, ownerId: String?, cursor: String?): CaseEventsPage {
+        val id = caseUuid(caseId)
+        val path = "/cases/$id/events"
+        val query = mapOf("cursor" to cursor)
+        if (ownerId == null) {
+            return request(path, query) { it.toCaseEventsPage().also { page -> require(!page.privateView) } }
+        }
+        return sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
+            request(path, query, token = token) { it.toCaseEventsPage() }
+        }
+    }
+
+    override suspend fun mutate(
+        ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
+    ): CaseActionResult {
+        val owner = caseUuid(ownerId)
+        val id = caseUuid(caseId)
+        val command = caseUuid(key)
+        val review = action is CaseAction.RequestReopening
+        require(if (reporter) action !is CaseAction.Progress else action is CaseAction.Progress || action is CaseAction.Complete)
+        return sessions.authenticatedForOwner(owner) { token ->
+            val response = requestResponse(
+                "/cases/$id/${action.path}", method = HttpMethod.Post, token = token,
+                expectedStatus = if (review) HttpStatusCode.Accepted else HttpStatusCode.OK,
+                alternateStatus = HttpStatusCode.Accepted.takeIf { action is CaseAction.Cancel },
+                idempotencyKey = command, version = caseVersion(version), body = action.toBody(),
+            )
+            decode(response) { json ->
+                when {
+                    response.status == HttpStatusCode.Accepted -> CaseActionResult.Review(
+                        json.toCaseReviewReceipt(id, if (review) CaseReviewType.Reopening else CaseReviewType.Cancellation),
+                    )
+                    reporter -> CaseActionResult.Reported(json.toOwnerDetail(owner).also { require(it.summary.id == id) })
+                    else -> CaseActionResult.Assigned(json.toAssignmentView(owner, id).also {
+                        if (action is CaseAction.Complete) require(it.participant == null && it.entry.closure != null)
+                    })
+                }
+            }
+        }
+    }
 
     private suspend fun <T> request(
         path: String,
@@ -337,7 +378,7 @@ internal class HttpCaseApi(
         token: String? = null,
         idempotencyKey: String? = null,
         version: Long? = null,
-        allowNoContent: Boolean = false,
+        alternateStatus: HttpStatusCode? = null,
     ): HttpResponse {
         val response = client.request("$baseUrl/api/v1$path") {
             this.method = method
@@ -353,7 +394,7 @@ internal class HttpCaseApi(
             }
         }
         val status = response.status.value
-        if (status != expectedStatus.value && !(allowNoContent && status == HttpStatusCode.NoContent.value)) {
+        if (status != expectedStatus.value && status != alternateStatus?.value) {
             if (status in 200..299) throw CaseResponseError()
             val payload = response.bodyAsText()
             val error = runCatching { parseObject(payload).getValue("error").jsonObject }.getOrNull()
@@ -442,7 +483,9 @@ private fun JsonObject.requireOwner(expectedOwner: String) {
 
 private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
     requireOwner(expectedOwner)
-    return toParticipantDetail()
+    val detail = toParticipantDetail()
+    if (detail.summary.status != CaseStatus.Completed) return detail
+    return detail.copy(outcomeNote = nullableString("outcome_note"))
 }
 
 internal fun caseVersion(value: Long): Long = value.also { require(it in 1L..9_007_199_254_740_991L) }
@@ -450,12 +493,14 @@ internal fun caseVersion(value: Long): Long = value.also { require(it in 1L..9_0
 internal fun JsonObject.toParticipantDetail(): CaseDetail {
     caseUuid(string("region_id"))
     require(string("response_state") in responseStates)
+    val summary = toSummary()
     return CaseDetail(
-        summary = toSummary(),
+        summary = summary,
         description = nullableString("description"),
         exactPoint = nullableObject("location")?.toExactPoint(),
         version = caseVersion(primitive("version").long),
         privateLandmark = nullableString("private_landmark"),
+        closure = if (summary.status.terminal) toClosure() else null,
     )
 }
 

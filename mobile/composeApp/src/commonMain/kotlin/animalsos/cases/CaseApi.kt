@@ -7,7 +7,7 @@ import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
 import kotlin.time.Instant
 
-internal interface CaseApi {
+internal interface CaseApi : CaseLifecycleApi {
     suspend fun configuration(): CaseConfiguration
     suspend fun publish(draft: Draft): CaseDetail
     suspend fun nearby(viewport: CaseViewport? = null, cursor: String? = null): CasesPage
@@ -55,6 +55,8 @@ internal data class CaseDetail(
     val exactPoint: GeoPoint? = null,
     val version: Long? = null,
     val privateLandmark: String? = null,
+    val closure: ClosedCaseSummary? = null,
+    val outcomeNote: String? = null,
 ) {
     override fun toString(): String = "CaseDetail"
 }

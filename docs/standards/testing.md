@@ -40,7 +40,7 @@ PostgreSQL and the servers run in containers.
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
-| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification and assignment races with real PostGIS and Mailpit; always remove the disposable test project |
+| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races and case lifecycle with real PostGIS and Mailpit; always remove the disposable test project |
 | `make lint` | Check Go formatting/vet/modules, shell scripts, workflow syntax and admin lint/format |
 | `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
 | `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |
@@ -122,8 +122,9 @@ Physical-device, store and provider checks remain separate.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs the same commands on PRs and main: backend/contract/
-admin, isolated PostGIS integration, dependency/secret scanning, Android and iOS.
+Run the applicable checks locally before merging a pull request. The optional
+GitHub Actions workflow runs only when dispatched manually. It covers the same
+backend, OpenAPI, admin, PostGIS, dependency, secret, Android and iOS checks.
 Actions use pinned commits and read-only repository permissions. Standard Linux
 and `xcode-27` arm64 macOS runners require the account's existing Actions allowance;
 no runner installation, billing settings or paid runner provisioning is part of

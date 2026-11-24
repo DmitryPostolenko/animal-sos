@@ -21,8 +21,9 @@ trap cleanup EXIT
 "${compose[@]}" run --rm --no-deps --build \
   -e ASOS_CASE_INTEGRATION=0 -e ASOS_CASE_READ_ONLY=1 case-publication-test \
   go test ./internal/integration -run '^TestCasePublicationReadOnly$' -count=1 -v
-# Keep auth and regional checks on the default read-only stack. The publication
-# suites seed synthetic coverage and share a Compose source IP across sign-ins.
-export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=80
+# Keep auth and regional checks on the default read-only stack. The case
+# suites share a Compose source IP across synthetic sign-ins, including the
+# 20 concurrent responders and the lifecycle staff accounts.
+export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=120
 "${compose[@]}" up --wait --wait-timeout 180 api
 "${compose[@]}" run --rm --no-deps --build case-publication-test

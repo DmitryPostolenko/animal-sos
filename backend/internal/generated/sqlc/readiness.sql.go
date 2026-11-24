@@ -53,7 +53,15 @@ FROM (
     JOIN public.idempotency_records k ON k.assignment_id = a.id
     JOIN public.responder_case_matches m ON m.case_id = a.case_id
     LIMIT 0
-) AS assignment_schema
+) AS assignment_schema,
+(
+    SELECT c.closing_assignment_id, e.assignment_id, q.review_request_id, r.state
+    FROM public.cases c
+    JOIN public.case_events e ON e.case_id = c.id
+    JOIN public.case_transition_requests q ON q.case_id = c.id
+    JOIN public.case_review_requests r ON r.case_id = c.id
+    LIMIT 0
+) AS lifecycle_schema
 `
 
 type CheckReadinessRow struct {
