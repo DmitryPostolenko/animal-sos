@@ -27,6 +27,7 @@ import animalsos.auth.SecureSessionStore
 import animalsos.auth.SessionRepository
 import animalsos.auth.platformAuthHttpClient
 import animalsos.cases.CaseBrowserController
+import animalsos.cases.CaseFollowUpController
 import animalsos.cases.HttpCaseApi
 import animalsos.cases.MyCasesScreen
 import animalsos.cases.NearbyCasesScreen
@@ -56,6 +57,7 @@ class AppController internal constructor(
     internal val draft: DraftController,
     internal val auth: AuthController?,
     internal val cases: CaseBrowserController? = null,
+    internal val followUp: CaseFollowUpController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
@@ -102,14 +104,18 @@ internal fun createAppController(
         null
     }
     val cases = caseApi?.let { CaseBrowserController(it, scope) }
+    val followUp = caseApi?.let { CaseFollowUpController(it, draft.state, scope) }
     if (auth != null && sessions != null && cases != null) {
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
             auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
-                .distinctUntilChanged().collect(cases::onSessionChanged)
+                .distinctUntilChanged().collect { owner ->
+                    cases.onSessionChanged(owner)
+                    followUp?.onSessionChanged(owner)
+                }
         }
     }
-    return AppController(draft, auth, cases)
+    return AppController(draft, auth, cases, followUp)
 }
 
 private enum class AppTab { Nearby, Report, MyCases }
@@ -148,7 +154,7 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
         Box(Modifier.weight(1f)) {
             if (tab == AppTab.Report) {
-                DraftScreen(controller.draft, mapMode) { AuthAction(auth) }
+                DraftScreen(controller.draft, mapMode, controller.followUp, ownerId) { AuthAction(auth) }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -156,7 +162,7 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                     }
                     Box(Modifier.weight(1f)) {
                         when (tab) {
-                            AppTab.Nearby -> NearbyCasesScreen(cases, mapMode)
+                            AppTab.Nearby -> NearbyCasesScreen(cases, mapMode, controller.followUp, ownerId)
                             AppTab.MyCases -> {
                                 val opened = openReport
                                 if (opened != null && opened.ownerId == ownerId) {

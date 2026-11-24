@@ -1,16 +1,12 @@
 package animalsos.report
 
 import animalsos.auth.AuthApiError
-import animalsos.cases.CaseApi
 import animalsos.cases.CaseConfiguration
 import animalsos.cases.CaseDetail
 import animalsos.cases.CaseResponseError
 import animalsos.cases.CaseStatus
 import animalsos.cases.CaseSummary
-import animalsos.cases.CaseViewport
-import animalsos.cases.CasesPage
-import animalsos.cases.ContactsPage
-import animalsos.cases.RegionsPage
+import animalsos.cases.StubCaseApi
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
@@ -281,7 +277,7 @@ class DraftPublicationTest {
         runCurrent()
     }
 
-    private class TestCaseApi : CaseApi {
+    private class TestCaseApi : StubCaseApi() {
         var config = CaseConfiguration(reportsEnabled = true, ugcRulesVersion = "demo-ugc-v1")
         val commands = mutableListOf<Draft>()
         var send: suspend (Draft) -> CaseDetail = ::confirmedCase
@@ -293,13 +289,6 @@ class DraftPublicationTest {
             return send(draft)
         }
 
-        override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage = unused()
-        override suspend fun reported(ownerId: String, cursor: String?): CasesPage = unused()
-        override suspend fun detail(caseId: String, ownerId: String?): CaseDetail = unused()
-        override suspend fun regions(cursor: String?): RegionsPage = unused()
-        override suspend fun contacts(regionId: String, cursor: String?): ContactsPage = unused()
-
-        private fun unused(): Nothing = error("Unexpected case API call")
     }
 
     private companion object {

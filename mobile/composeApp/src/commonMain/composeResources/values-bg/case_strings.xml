@@ -98,4 +98,24 @@
     <string name="draft_publish_rate_limited">Твърде много заявки. Изчакайте малко и опитайте отново.</string>
     <string name="draft_publish_session_ended">Сесията ви изтече. Влезте отново, за да възстановите сигнала.</string>
     <string name="draft_publish_conflict">Услугата установи конфликт със съществуваща заявка. Проверете за първоначалния сигнал в „Моите сигнали“.</string>
+    <string name="case_duplicates_title">Възможни съвпадения наблизо</string>
+    <string name="case_duplicates_loading">Търсим скорошни публични сигнали…</string>
+    <string name="case_duplicates_empty">Няма открити възможни съвпадения наблизо.</string>
+    <string name="case_duplicates_error">Не успяхме да проверим за възможни съвпадения. Все още можете да публикувате сигнала си.</string>
+    <string name="case_duplicate_same">Това е същият случай</string>
+    <string name="case_duplicate_draft_kept">Можете да се върнете към тази чернова, след като последвате случая или добавите наблюдение.</string>
+    <string name="case_duplicate_publish_separate">Публикуване като отделен сигнал</string>
+    <string name="case_follow_sign_in">Влезте в профила си, за да следите случая или да добавите наблюдение.</string>
+    <string name="case_follow">Следене на публичните обновления</string>
+    <string name="case_unfollow">Спиране на следенето на случая</string>
+    <string name="case_follow_confirmed">Следите публичните обновления.</string>
+    <string name="case_unfollow_confirmed">Спряхте да следите случая.</string>
+    <string name="case_follow_retry_message">Не успяхме да потвърдим действието ви. Опитайте отново, за да проверите резултата.</string>
+    <string name="case_follow_rejected">Не успяхме да запазим това действие.</string>
+    <string name="case_change_working">Запазване…</string>
+    <string name="case_observation_add">Добавяне на наблюдение</string>
+    <string name="case_observation_notice">С изпращането започвате да следите публичните обновления за случая. Бележката ви е поверителна.</string>
+    <string name="case_observation_note">Какво наблюдавахте?</string>
+    <string name="case_observation_send">Изпращане на поверително наблюдение</string>
+    <string name="case_observation_saved">Поверителното ви наблюдение е запазено.</string>
 </resources>

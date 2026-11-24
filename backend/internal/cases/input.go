@@ -43,9 +43,17 @@ type createCommand struct {
 	UGCRulesVersion  string        `json:"ugc_rules_version"`
 }
 
-func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
+func readCaseKey(c *gin.Context) (string, bool) {
 	keys := c.Request.Header.Values("Idempotency-Key")
 	if len(keys) != 1 || !idempotencyKeyPattern.MatchString(keys[0]) {
+		return "", false
+	}
+	return keys[0], true
+}
+
+func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
+	key, valid := readCaseKey(c)
+	if !valid {
 		return nil, "", false
 	}
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
@@ -56,7 +64,7 @@ func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
 	if err != nil || !utf8.Valid(raw) || !validUnicodeEscapes(raw) {
 		return nil, "", false
 	}
-	return raw, keys[0], true
+	return raw, key, true
 }
 
 func readCreate(c *gin.Context) (createCommand, string, bool) {

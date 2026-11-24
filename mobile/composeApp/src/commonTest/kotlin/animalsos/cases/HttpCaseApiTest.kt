@@ -113,6 +113,82 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun candidateSearchUsesOnlyAnApproximateAnonymousPointAndSafeRows() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("/api/v1/cases/possible-duplicates", request.url.encodedPath)
+            assertEquals(HttpMethod.Get, request.method)
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertEquals("dog", request.url.parameters["animal_type"])
+            assertEquals("22.346,11.234", request.url.parameters["near"])
+            assertEquals("opaque next", request.url.parameters["cursor"])
+            val result = if (requests == 1) summary() else participant()
+            respond("""{"items":[$result],"next_cursor":null}""")
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val exactPoint = GeoPoint(11.2345, 22.3456)
+            val page = api.possibleDuplicates(DraftAnimal.Dog, exactPoint, "opaque next")
+            assertEquals(caseId, page.items.single().id)
+            assertFailsWith<CaseResponseError> {
+                api.possibleDuplicates(DraftAnimal.Dog, exactPoint, "opaque next")
+            }
+        }
+    }
+
+    @Test
+    fun followUpUsesCurrentOwnerAndAcceptsOnlyTheExpectedStatusAndSafeReceipt() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertEquals(emptySet(), request.url.parameters.names())
+            val key = request.headers["Idempotency-Key"]
+            when (request.url.encodedPath) {
+                "/api/v1/cases/$caseId/follow" -> {
+                    assertEquals("", request.body.toByteArray().decodeToString())
+                    when (request.method) {
+                        HttpMethod.Post -> assertEquals(draftId, key)
+                        HttpMethod.Delete -> assertNull(key)
+                        else -> error("Unexpected follow method")
+                    }
+                    if (requests == 1) respond("", HttpStatusCode.OK)
+                    else respond("", HttpStatusCode.NoContent)
+                }
+                "/api/v1/cases/$caseId/observations" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals(draftId, key)
+                    val body = parseObject(request.body.toByteArray().decodeToString())
+                    assertEquals(
+                        parseObject("""{"observed_at":"$observedAt","observations":[],"private_note":"DEMO witness"}"""),
+                        body,
+                    )
+                    val privateField = if (requests == 4) ""","private_note":"must not appear in a receipt"""" else ""
+                    respond(
+                        """{"id":"$regionId","case_id":"$caseId","created_at":"$observedAt"$privateField}""",
+                        HttpStatusCode.Created,
+                    )
+                }
+                else -> error("Unexpected follow-up route")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val observation = CaseObservation(Instant.parse(observedAt), "DEMO witness")
+            assertFailsWith<AuthApiError> { api.addObservation(caseId, otherOwner, draftId, observation) }
+            assertFailsWith<CaseResponseError> { api.setFollow(caseId, ownerId, true, draftId) }
+            api.setFollow(caseId, ownerId, true, draftId)
+            api.setFollow(caseId, ownerId, false, null)
+            assertFailsWith<CaseResponseError> { api.addObservation(caseId, ownerId, draftId, observation) }
+            api.addObservation(caseId, ownerId, draftId, observation)
+            assertEquals(5, requests)
+        }
+    }
+
+    @Test
     fun reportedViewsRequireTheCurrentOwnerAndMatchingParticipantRows() = runTest {
         var requests = 0
         val engine = MockEngine { request ->

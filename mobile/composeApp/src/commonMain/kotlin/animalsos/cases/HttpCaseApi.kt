@@ -14,6 +14,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -34,6 +35,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -104,6 +106,64 @@ internal class HttpCaseApi(
         }
     }
 
+    override suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String?): CasesPage {
+        // Keep precise draft coordinates out of the request URL.
+        val near = listOf(point.lon, point.lat).joinToString(",") { coordinate ->
+            ((coordinate * 500).roundToInt() * 2 / 1000.0).toString()
+        }
+        val query = mapOf("animal_type" to animal.wire, "near" to near, "cursor" to cursor)
+        return request("/cases/possible-duplicates", query) { json ->
+            val candidates = json.items {
+                toPublicSummary().also {
+                    require(it.animalType == animal && it.status == CaseStatus.Open && it.approximatePoint != null)
+                }
+            }
+            CasesPage(candidates, json.nextCursor())
+        }
+    }
+
+    override suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?) {
+        val id = caseUuid(caseId)
+        val owner = caseUuid(ownerId)
+        val idempotencyKey = if (following) caseUuid(requireNotNull(key)) else null
+        sessions.authenticatedForOwner(owner) { token ->
+            requestResponse(
+                "/cases/$id/follow",
+                method = if (following) HttpMethod.Post else HttpMethod.Delete,
+                expectedStatus = HttpStatusCode.NoContent,
+                token = token,
+                idempotencyKey = idempotencyKey,
+            )
+            Unit
+        }
+    }
+
+    override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation) {
+        val id = caseUuid(caseId)
+        val owner = caseUuid(ownerId)
+        val operationId = caseUuid(key)
+        val body = buildJsonObject {
+            put("observed_at", observation.observedAt.toString())
+            put("observations", JsonArray(observation.observations.map { it.wire }.sorted().map { JsonPrimitive(it) }))
+            observation.privateNote.takeIf { it.isNotEmpty() }?.let { put("private_note", it) }
+        }
+        sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/cases/$id/observations",
+                method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.Created,
+                body = body,
+                token = token,
+                idempotencyKey = operationId,
+            ) { receipt ->
+                require(receipt.keys == setOf("id", "case_id", "created_at"))
+                require(caseUuid(receipt.string("case_id")) == id)
+                caseUuid(receipt.string("id"))
+                Instant.parse(receipt.string("created_at"))
+            }
+        }
+    }
+
     override suspend fun regions(cursor: String?): RegionsPage =
         request("/regions", mapOf("cursor" to cursor)) { json ->
             RegionsPage(
@@ -136,6 +196,24 @@ internal class HttpCaseApi(
         idempotencyKey: String? = null,
         decode: (JsonObject) -> T,
     ): T {
+        val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey)
+        val payload = response.bodyAsText()
+        return try {
+            decode(parseObject(payload))
+        } catch (_: Exception) {
+            throw CaseResponseError()
+        }
+    }
+
+    private suspend fun requestResponse(
+        path: String,
+        query: Map<String, String?> = emptyMap(),
+        method: HttpMethod,
+        expectedStatus: HttpStatusCode,
+        body: JsonObject? = null,
+        token: String? = null,
+        idempotencyKey: String? = null,
+    ): HttpResponse {
         val response = client.request("$baseUrl/api/v1$path") {
             this.method = method
             accept(ContentType.Application.Json)
@@ -159,12 +237,7 @@ internal class HttpCaseApi(
                 ?: runCatching { error?.primitive("retry_after_seconds")?.longOrNull }.getOrNull()?.takeIf { it > 0 }
             throw AuthApiError(status, code, retry)
         }
-        val payload = response.bodyAsText()
-        return try {
-            decode(parseObject(payload))
-        } catch (_: Exception) {
-            throw CaseResponseError()
-        }
+        return response
     }
 }
 

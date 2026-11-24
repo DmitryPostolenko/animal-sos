@@ -133,9 +133,15 @@ type safeEvent struct {
 
 type participantEvent struct {
 	safeEvent
-	ActorLabel  *string   `json:"actor_label"`
-	Outcome     *string   `json:"outcome"`
-	Observation *struct{} `json:"observation"`
+	ActorLabel  *string           `json:"actor_label"`
+	Outcome     *string           `json:"outcome"`
+	Observation *eventObservation `json:"observation"`
+}
+
+type eventObservation struct {
+	Observations []string  `json:"observations"`
+	ObservedAt   time.Time `json:"observed_at"`
+	PrivateNote  *string   `json:"private_note"`
 }
 
 func (s *service) listEvents(c *gin.Context) {
@@ -181,6 +187,7 @@ func (s *service) listEvents(c *gin.Context) {
 			for _, row := range rows {
 				items = append(items, participantEvent{
 					safeEvent: projectSafeEvent(row), ActorLabel: textPointer(row.ActorLabel), Outcome: textPointer(row.Outcome),
+					Observation: projectEventObservation(row),
 				})
 			}
 			return struct {
@@ -201,4 +208,15 @@ func (s *service) listEvents(c *gin.Context) {
 
 func projectSafeEvent(row sqlc.ReadCaseEventPageRow) safeEvent {
 	return safeEvent{ID: row.ID, Type: row.Type, CreatedAt: row.CreatedAt.Time.UTC()}
+}
+
+func projectEventObservation(row sqlc.ReadCaseEventPageRow) *eventObservation {
+	if !row.ObservationID.Valid {
+		return nil
+	}
+	return &eventObservation{
+		Observations: row.Observations,
+		ObservedAt:   row.ObservedAt.Time.UTC(),
+		PrivateNote:  textPointer(row.PrivateNote),
+	}
 }

@@ -98,4 +98,24 @@
     <string name="draft_publish_rate_limited">Too many requests. Wait a moment, then try again.</string>
     <string name="draft_publish_session_ended">Your sign-in expired. Sign in again to recover the report.</string>
     <string name="draft_publish_conflict">The service found a conflicting request. Check My cases for the original report.</string>
+    <string name="case_duplicates_title">Possible matches nearby</string>
+    <string name="case_duplicates_loading">Looking for recent public reports…</string>
+    <string name="case_duplicates_empty">No possible matches found nearby.</string>
+    <string name="case_duplicates_error">Could not check for possible matches. You can still publish your report.</string>
+    <string name="case_duplicate_same">This is the same situation</string>
+    <string name="case_duplicate_draft_kept">You can return to this draft after following the case or adding an observation.</string>
+    <string name="case_duplicate_publish_separate">Publish as a separate report</string>
+    <string name="case_follow_sign_in">Sign in to follow this case or add an observation.</string>
+    <string name="case_follow">Follow public updates</string>
+    <string name="case_unfollow">Unfollow this case</string>
+    <string name="case_follow_confirmed">Following public updates.</string>
+    <string name="case_unfollow_confirmed">You unfollowed this case.</string>
+    <string name="case_follow_retry_message">We could not confirm your action. Retry to check the result.</string>
+    <string name="case_follow_rejected">This action could not be saved.</string>
+    <string name="case_change_working">Saving…</string>
+    <string name="case_observation_add">Add a witness observation</string>
+    <string name="case_observation_notice">Sending also follows public updates for this case. Your note is private.</string>
+    <string name="case_observation_note">What did you observe?</string>
+    <string name="case_observation_send">Send private observation</string>
+    <string name="case_observation_saved">Your private observation was saved.</string>
 </resources>

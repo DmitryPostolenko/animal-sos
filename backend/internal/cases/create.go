@@ -58,6 +58,10 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cf
 	}
 	s.cursor = cursor
 	api.GET("/cases", s.listPublic)
+	api.GET("/cases/possible-duplicates", s.listPossibleDuplicates)
+	api.POST("/cases/:id/follow", s.followCase)
+	api.DELETE("/cases/:id/follow", s.unfollowCase)
+	api.POST("/cases/:id/observations", s.addObservation)
 	api.POST("/cases", s.create)
 	api.GET("/cases/:id", s.getDetail)
 	api.GET("/cases/:id/events", s.listEvents)

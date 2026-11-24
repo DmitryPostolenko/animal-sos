@@ -264,7 +264,8 @@ func (q *Queries) InsertPublishedLocation(ctx context.Context, arg InsertPublish
 }
 
 const pruneCaseRequestKeys = `-- name: PruneCaseRequestKeys :exec
-DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update') AND expires_at <= statement_timestamp()
+DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update', 'case.follow', 'case.observation')
+    AND expires_at <= statement_timestamp()
 `
 
 func (q *Queries) PruneCaseRequestKeys(ctx context.Context) error {

@@ -6,10 +6,8 @@ responder and record the case outcome.
 ## Development status
 
 The Android and iOS app includes an offline demo map, manual location confirmation
-and a local draft in English and Bulgarian. Coordinates, description and observation
-time survive process restart. The draft is not sent to a server.
-The local backend runs in Docker and supports mobile sign-in with email codes
-captured by Mailpit. Reporting, notifications and payments are future product flows.
+and a persistent local draft in English and Bulgarian. The local backend runs in
+Docker and supports mobile sign-in with email codes captured by Mailpit.
 
 See [local build commands](docs/standards/testing.md#commands),
 [verified toolchains](docs/compatibility.md) and [current progress](docs/progress.md).
@@ -66,8 +64,9 @@ public list and map queries, and versioned edits by the reporter. Local reportin
 defaults to read-only. Run `make test-integration` to exercise the case routes
 with synthetic coverage. The debug mobile app can publish a draft, retry an
 interrupted submission and open the confirmed case. It also displays nearby
-cases, My cases and regional contacts. The demo map uses approximate case
-points. See [mobile verification](docs/test-evidence/asos-015-mobile-publication.md)
+cases, My cases and regional contacts. It can suggest possible matches, follow
+safe updates and submit private witness observations. The demo map uses
+approximate case points. See [mobile verification](docs/test-evidence/asos-015-mobile-publication.md)
 for the local device setup. Configured push delivery and store acceptance
 remain open.
 

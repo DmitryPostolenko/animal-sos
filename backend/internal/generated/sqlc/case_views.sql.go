@@ -13,11 +13,14 @@ import (
 
 const readCaseEventPage = `-- name: ReadCaseEventPage :many
 SELECT e.id, e.type, e.created_at, e.sequence,
-       author.display_name AS actor_label, terminal.outcome
+       author.display_name AS actor_label, terminal.outcome,
+       o.id AS observation_id, o.observations, o.observed_at, o.private_note
 FROM public.case_events e JOIN public.cases c ON c.id = e.case_id
 LEFT JOIN public.identity_accounts author ON author.id = c.author_id AND e.actor_id = c.author_id
     AND $1::boolean
 LEFT JOIN public.cases terminal ON terminal.id = c.id AND e.type = 'completed' AND $1::boolean
+LEFT JOIN public.case_observations o ON o.case_id = c.id AND o.event_id = e.id
+    AND e.type = 'observations_added' AND $1::boolean
 WHERE e.case_id = $2 AND e.sequence > $3::bigint
   AND (
       ($1::boolean AND e.visibility_class IN ('public', 'participant') AND e.type IN (
@@ -41,12 +44,16 @@ type ReadCaseEventPageParams struct {
 }
 
 type ReadCaseEventPageRow struct {
-	ID         pgtype.UUID
-	Type       string
-	CreatedAt  pgtype.Timestamptz
-	Sequence   int64
-	ActorLabel pgtype.Text
-	Outcome    pgtype.Text
+	ID            pgtype.UUID
+	Type          string
+	CreatedAt     pgtype.Timestamptz
+	Sequence      int64
+	ActorLabel    pgtype.Text
+	Outcome       pgtype.Text
+	ObservationID pgtype.UUID
+	Observations  []string
+	ObservedAt    pgtype.Timestamptz
+	PrivateNote   pgtype.Text
 }
 
 func (q *Queries) ReadCaseEventPage(ctx context.Context, arg ReadCaseEventPageParams) ([]ReadCaseEventPageRow, error) {
@@ -70,6 +77,10 @@ func (q *Queries) ReadCaseEventPage(ctx context.Context, arg ReadCaseEventPagePa
 			&i.Sequence,
 			&i.ActorLabel,
 			&i.Outcome,
+			&i.ObservationID,
+			&i.Observations,
+			&i.ObservedAt,
+			&i.PrivateNote,
 		); err != nil {
 			return nil, err
 		}

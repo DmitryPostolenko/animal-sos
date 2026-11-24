@@ -1,6 +1,5 @@
 package animalsos.cases
 
-import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
@@ -24,7 +23,7 @@ class CaseBrowserControllerTest {
         val newCase = syntheticCase("second-case")
         val oldListResult = CompletableDeferred<CasesPage>()
         val oldDetailResult = CompletableDeferred<CaseDetail>()
-        val api = object : TestCaseApi() {
+        val api = object : StubCaseApi() {
             override suspend fun reported(ownerId: String, cursor: String?): CasesPage =
                 if (ownerId == "first") withContext(NonCancellable) { oldListResult.await() }
                 else CasesPage(listOf(newCase.summary), null)
@@ -64,7 +63,7 @@ class CaseBrowserControllerTest {
     @Test
     fun publicSelectionUsesGuestDetailEvenForSignedInOwner() = runTest {
         val selected = syntheticCase("public-case")
-        val api = object : TestCaseApi() {
+        val api = object : StubCaseApi() {
             override suspend fun nearby(viewport: CaseViewport?, cursor: String?) =
                 CasesPage(listOf(selected.summary), null)
 
@@ -97,13 +96,4 @@ class CaseBrowserControllerTest {
         )
     }
 
-    private abstract class TestCaseApi : CaseApi {
-        override suspend fun configuration(): CaseConfiguration = error("Unexpected config request")
-        override suspend fun publish(draft: Draft): CaseDetail = error("Unexpected publication")
-        override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage = error("Unexpected public list")
-        override suspend fun reported(ownerId: String, cursor: String?): CasesPage = error("Unexpected private list")
-        override suspend fun detail(caseId: String, ownerId: String?): CaseDetail = error("Unexpected detail request")
-        override suspend fun regions(cursor: String?): RegionsPage = error("Unexpected regions request")
-        override suspend fun contacts(regionId: String, cursor: String?): ContactsPage = error("Unexpected contacts request")
-    }
 }

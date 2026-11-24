@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -191,7 +191,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-016 — Duplicates, following and additional observations
 
 - Requirements: US-02, §3.2, §12; AC-24/21/22. Depends on: ASOS-015.
-- Files: backend/internal/cases/duplicates.go, backend/db/migrations/0006_follows_observations.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/DuplicateSuggestion.kt.
+- Files: backend/internal/cases/duplicates.go, backend/db/migrations/0007_follows_observations.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseFollowUpScreen.kt.
 - Contract: possible-duplicates/follow/observations. Suggestions for users rely only on the public projection. private_note does not extend permissions.
 - Verification: publish a separate report for a different incident. Following does not expose another person's chat, coordinates or media. Check unfollow and idempotent retry.
 - Done when: the heuristic does not merge cases automatically. Staff merge and terminal history are completed in ASOS-019.
@@ -201,7 +201,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-017 — Responder profile and manual verification
 
 - Requirements: US-04, §3, §6; AC-08/26. Depends on: ASOS-014.
-- Files: backend/internal/responders/, backend/db/migrations/0007_responders.sql, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responders/.
+- Files: backend/internal/responders/, responder schema migration, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responders/.
 - Contract: application/profile/responder-cases and staff review. Verification is separate from capabilities, organization and availability. No background tracking.
 - Verification: no self-verification; reviewers are region-scoped; wildlife requires relevant capabilities; pausing does not revoke an existing assignment.
 - Done when: a responder application receives a real staff decision and the responder sees the appropriate preaccept projection.

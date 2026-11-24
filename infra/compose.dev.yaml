@@ -241,10 +241,11 @@ services:
       <<: *backend-environment
       ASOS_CASE_INTEGRATION: "1"
       ASOS_CASE_VIEWS: "1"
+      ASOS_CASE_FOLLOW_UP: "1"
     depends_on:
       api:
         condition: service_healthy
-    command: ["go", "test", "./internal/integration", "-run", "^TestCase(Creation|Views)Integration$", "-count=1", "-v"]
+    command: ["go", "test", "./internal/integration", "-run", "^TestCase(Creation|Views|FollowUp)Integration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]
