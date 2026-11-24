@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -22,9 +24,41 @@ android {
     buildTypes.named("debug") {
         buildConfigField("boolean", "LOCAL_AUTH", "true")
     }
+    lint {
+        baseline = file("lint-baseline.xml")
+        checkDependencies = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// Keep the shipped Android dependency graphs reproducible and available to CI scanning.
+dependencyLocking {
+    lockMode.set(LockMode.STRICT)
+}
+
+val checkAndroidRuntimeLocks by tasks.registering {
+    group = "verification"
+    description = "Verify all Android runtime classpaths against the Gradle lockfile."
+    notCompatibleWithConfigurationCache("Resolves Android variant dependency graphs at execution time.")
+}
+
+androidComponents {
+    onVariants { variant ->
+        val runtime = variant.runtimeConfiguration
+        runtime.resolutionStrategy.activateDependencyLocking()
+        checkAndroidRuntimeLocks.configure {
+            doLast {
+                val failure = runtime.incoming.resolutionResult.allDependencies
+                    .filterIsInstance<UnresolvedDependencyResult>()
+                    .firstOrNull()
+                if (failure != null) {
+                    throw GradleException("Could not verify ${runtime.name} against the Gradle lockfile.", failure.failure)
+                }
+            }
+        }
     }
 }
 

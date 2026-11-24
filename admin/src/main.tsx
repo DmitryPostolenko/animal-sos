@@ -11,10 +11,7 @@ type Readiness = {
   worker: ServiceStatus;
 };
 
-type StatusView =
-  | { kind: "loading" }
-  | { kind: "loaded"; readiness: Readiness }
-  | { kind: "failed" };
+type StatusView = { kind: "loading" } | { kind: "loaded"; readiness: Readiness } | { kind: "failed" };
 
 const serviceLabels = { ready: "Ready", unavailable: "Unavailable", unknown: "Unknown" };
 
@@ -58,6 +55,7 @@ function ReadinessPanel() {
   const [view, setView] = useState<StatusView>({ kind: "loading" });
   const [request, setRequest] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The request counter triggers manual refreshes of the same endpoint.
   useEffect(() => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
@@ -65,18 +63,20 @@ function ReadinessPanel() {
       setView({ kind: "failed" });
     }, 8000);
 
-    void getReadiness(controller.signal).then(
-      (readiness) => {
-        if (!controller.signal.aborted) {
-          setView({ kind: "loaded", readiness });
-        }
-      },
-      () => {
-        if (!controller.signal.aborted) {
-          setView({ kind: "failed" });
-        }
-      },
-    ).finally(() => window.clearTimeout(timeout));
+    void getReadiness(controller.signal)
+      .then(
+        (readiness) => {
+          if (!controller.signal.aborted) {
+            setView({ kind: "loaded", readiness });
+          }
+        },
+        () => {
+          if (!controller.signal.aborted) {
+            setView({ kind: "failed" });
+          }
+        },
+      )
+      .finally(() => window.clearTimeout(timeout));
 
     return () => {
       window.clearTimeout(timeout);
@@ -113,9 +113,7 @@ function ReadinessPanel() {
           return (
             <div className="service" key={key}>
               <dt>{label}</dt>
-              <dd data-state={status}>
-                {serviceLabels[status ?? "unknown"]}
-              </dd>
+              <dd data-state={status}>{serviceLabels[status ?? "unknown"]}</dd>
             </div>
           );
         })}
@@ -145,7 +143,12 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root");
+if (!root) {
+  throw new Error("Admin root element is missing");
+}
+
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

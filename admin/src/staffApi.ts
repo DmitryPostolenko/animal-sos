@@ -3,7 +3,10 @@ const staffApi = "/api/v1/admin";
 export type StaffRole = { role: string; region_id: string | null };
 
 export class StaffRequestError extends Error {
-  constructor(readonly status: number, readonly code: string | undefined) {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+  ) {
     super("Staff request failed");
   }
 }

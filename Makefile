@@ -34,3 +34,39 @@ sqlc-generate:
 
 contract-check:
 	$(COMPOSE) run --rm --build contract-check
+
+.PHONY: lint backend-lint test-integration sqlc-check secret-check dependency-check workflow-check ci-server
+
+lint: backend-lint shell-check workflow-check
+	$(COMPOSE) run --rm --build admin-check npm run lint
+
+backend-lint:
+	$(COMPOSE) run --rm --build backend-lint
+
+test-integration:
+	scripts/ci-integration.sh
+
+sqlc-check:
+	scripts/ci-sqlc.sh
+
+secret-check:
+	scripts/ci-scan.sh secrets
+
+dependency-check:
+	scripts/ci-scan.sh dependencies
+
+workflow-check:
+	. infra/ci-tools.env; docker run --rm --network none --read-only --volume "$(CURDIR):/repo:ro" --workdir /repo "$$ACTIONLINT_IMAGE" -color
+
+ci-server: lint test-backend contract-check sqlc-check admin-check test-integration
+
+.PHONY: shell-check mobile-check ios-check
+
+shell-check:
+	. infra/ci-tools.env; docker run --rm --network none --read-only --entrypoint shellcheck --volume "$(CURDIR):/repo:ro" --workdir /repo "$$ACTIONLINT_IMAGE" -x scripts/*.sh infra/scripts/*.sh
+
+mobile-check:
+	scripts/ci-mobile.sh
+
+ios-check:
+	scripts/ci-ios.sh

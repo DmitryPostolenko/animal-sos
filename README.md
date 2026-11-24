@@ -55,7 +55,11 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-The next development step is reproducible checks and CI.
+Pull requests run backend, contract, admin, PostGIS integration, dependency and
+secret checks, shared tests and Android/iOS builds. See the
+[check commands and coverage](docs/standards/testing.md#commands).
+
+The next development step is regions, location validation and regional contacts.
 Configured push delivery and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
