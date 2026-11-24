@@ -122,8 +122,9 @@ Physical-device, store and provider checks remain separate.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs the same commands on PRs and main: backend/contract/
-admin, isolated PostGIS integration, dependency/secret scanning, Android and iOS.
+Run the applicable checks locally before merging a pull request. The optional
+GitHub Actions workflow runs only when dispatched manually. It covers the same
+backend, OpenAPI, admin, PostGIS, dependency, secret, Android and iOS checks.
 Actions use pinned commits and read-only repository permissions. Standard Linux
 and `xcode-27` arm64 macOS runners require the account's existing Actions allowance;
 no runner installation, billing settings or paid runner provisioning is part of
