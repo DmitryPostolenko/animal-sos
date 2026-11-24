@@ -2,6 +2,7 @@ package cases
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -25,7 +26,7 @@ import (
 const (
 	PublicationLimit  = 5
 	publicationWindow = time.Hour
-	createKeyTTL      = 24 * time.Hour
+	caseRequestKeyTTL = 24 * time.Hour
 )
 
 type Config struct {
@@ -43,14 +44,26 @@ type createDigests struct {
 }
 
 type service struct {
-	db   *pgxpool.Pool
-	auth *identity.Service
-	cfg  Config
+	db     *pgxpool.Pool
+	auth   *identity.Service
+	cfg    Config
+	cursor cipher.AEAD
 }
 
-func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cfg Config) {
+func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cfg Config) error {
 	s := &service{db: db, auth: auth, cfg: cfg}
+	cursor, err := newCaseCursor(s.digest("case-cursor-key-v1", nil))
+	if err != nil {
+		return err
+	}
+	s.cursor = cursor
+	api.GET("/cases", s.listPublic)
 	api.POST("/cases", s.create)
+	api.GET("/cases/:id", s.getDetail)
+	api.GET("/cases/:id/events", s.listEvents)
+	api.PATCH("/cases/:id", s.update)
+	api.GET("/me/cases", s.listMine)
+	return nil
 }
 
 type caseProblem struct {
@@ -62,7 +75,7 @@ type caseProblem struct {
 func (p *caseProblem) Error() string { return p.code }
 
 var (
-	invalidCreate   = &caseProblem{status: 400, code: "VALIDATION_FAILED"}
+	invalidInput    = &caseProblem{status: 400, code: "VALIDATION_FAILED"}
 	outsideCoverage = &caseProblem{status: 400, code: "OUTSIDE_SERVICE_AREA"}
 	readOnly        = &caseProblem{status: 403, code: "SERVICE_READ_ONLY"}
 	notFound        = &caseProblem{status: 404, code: "NOT_FOUND"}
@@ -77,7 +90,7 @@ func (s *service) create(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	command, key, valid := readCreate(c)
 	if !valid {
-		writeCreateProblem(c, invalidCreate)
+		writeCaseProblem(c, invalidInput)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
@@ -86,7 +99,7 @@ func (s *service) create(c *gin.Context) {
 
 	result, err := s.publish(c.Request, command, key)
 	if err != nil {
-		writeCreateProblem(c, err)
+		writeCaseProblem(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, result)
@@ -179,7 +192,7 @@ func (s *service) resolveCreate(
 	}
 	return caseID, queries.RecordCaseCreation(ctx, sqlc.RecordCaseCreationParams{
 		AccountID: author, KeyDigest: digests.key, CommandDigest: digests.command, CaseID: caseID,
-		ExpiresAt: pgtype.Timestamptz{Time: at.Time.Add(createKeyTTL), Valid: true},
+		ExpiresAt: pgtype.Timestamptz{Time: at.Time.Add(caseRequestKeyTTL), Valid: true},
 	})
 }
 
@@ -203,7 +216,7 @@ func (s *service) insertCase(
 		return pgtype.UUID{}, docsChanged
 	}
 	if command.ObservedAt.After(at.Time.Add(5 * time.Minute)) {
-		return pgtype.UUID{}, invalidCreate
+		return pgtype.UUID{}, invalidInput
 	}
 	region, err := geo.ResolveRegion(ctx, tx, command.Location.Point, pgtype.UUID{})
 	if errors.Is(err, geo.ErrOutsideCoverage) {
@@ -229,7 +242,7 @@ func (s *service) insertCase(
 	if command.Situation == "suspected_cruelty" {
 		visibility, eventVisibility = "restricted", "participant"
 	}
-	sensitive := visibility != "listed" || command.AnimalType == "bird" || command.AnimalType == "wild_mammal" || command.AnimalType == "reptile"
+	sensitive := omitsPublicPoint(visibility, command.AnimalType)
 	projected, err := geo.ProjectPublicPoint(ctx, tx, region, command.Location.Point, sensitive)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -301,7 +314,7 @@ func nullableText(text *string) pgtype.Text {
 	return pgtype.Text{String: *text, Valid: true}
 }
 
-func writeCreateProblem(c *gin.Context, err error) {
+func writeCaseProblem(c *gin.Context, err error) {
 	var problem *caseProblem
 	if !errors.As(err, &problem) {
 		var pgErr *pgconn.PgError

@@ -99,11 +99,12 @@ func (q *Queries) FindCaseCreateRequest(ctx context.Context, arg FindCaseCreateR
 }
 
 const findVisibleRelatedCase = `-- name: FindVisibleRelatedCase :one
-SELECT id FROM public.cases
-WHERE id = $1 AND (
-    author_id = $2 OR (visibility = 'listed' AND status IN ('open', 'accepted', 'in_progress'))
+SELECT c.id FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
+WHERE c.id = $1 AND (
+    (c.author_id = $2 AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
+    OR (r.enabled AND c.visibility = 'listed' AND c.status IN ('open', 'accepted', 'in_progress'))
 )
-FOR SHARE
+FOR SHARE OF c, r
 `
 
 type FindVisibleRelatedCaseParams struct {
@@ -262,103 +263,13 @@ func (q *Queries) InsertPublishedLocation(ctx context.Context, arg InsertPublish
 	return err
 }
 
-const pruneCaseCreationKeys = `-- name: PruneCaseCreationKeys :exec
-DELETE FROM public.idempotency_records WHERE operation = 'case.create' AND expires_at <= statement_timestamp()
+const pruneCaseRequestKeys = `-- name: PruneCaseRequestKeys :exec
+DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update') AND expires_at <= statement_timestamp()
 `
 
-func (q *Queries) PruneCaseCreationKeys(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, pruneCaseCreationKeys)
+func (q *Queries) PruneCaseRequestKeys(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneCaseRequestKeys)
 	return err
-}
-
-const readOwnCase = `-- name: ReadOwnCase :one
-SELECT c.id, c.author_id, c.region_id, c.related_case_id, c.animal_type, c.situation,
-       c.observations, c.urgency, c.status, c.version, c.observed_at, c.updated_at,
-       c.closed_at, c.outcome, c.outcome_note, c.cancel_reason,
-       ST_X(l.exact_position::geometry)::double precision AS lon,
-       ST_Y(l.exact_position::geometry)::double precision AS lat,
-       (l.public_position IS NOT NULL)::boolean AS has_public_position,
-       coalesce(ST_X(l.public_position::geometry), 0)::double precision AS public_lon,
-       coalesce(ST_Y(l.public_position::geometry), 0)::double precision AS public_lat,
-       l.source, l.accuracy_m, l.private_landmark, l.public_area, l.updated_at AS location_updated_at,
-       d.description, d.reporter_is_nearby
-FROM public.cases c
-JOIN public.case_locations l ON l.case_id = c.id
-JOIN public.case_private_details d ON d.case_id = c.id
-WHERE c.id = $1 AND c.author_id = $2
-FOR SHARE OF c
-`
-
-type ReadOwnCaseParams struct {
-	ID       pgtype.UUID
-	AuthorID pgtype.UUID
-}
-
-type ReadOwnCaseRow struct {
-	ID                pgtype.UUID
-	AuthorID          pgtype.UUID
-	RegionID          pgtype.UUID
-	RelatedCaseID     pgtype.UUID
-	AnimalType        string
-	Situation         string
-	Observations      []string
-	Urgency           string
-	Status            string
-	Version           int64
-	ObservedAt        pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	ClosedAt          pgtype.Timestamptz
-	Outcome           pgtype.Text
-	OutcomeNote       pgtype.Text
-	CancelReason      pgtype.Text
-	Lon               float64
-	Lat               float64
-	HasPublicPosition bool
-	PublicLon         float64
-	PublicLat         float64
-	Source            string
-	AccuracyM         pgtype.Float8
-	PrivateLandmark   pgtype.Text
-	PublicArea        pgtype.Text
-	LocationUpdatedAt pgtype.Timestamptz
-	Description       pgtype.Text
-	ReporterIsNearby  bool
-}
-
-func (q *Queries) ReadOwnCase(ctx context.Context, arg ReadOwnCaseParams) (ReadOwnCaseRow, error) {
-	row := q.db.QueryRow(ctx, readOwnCase, arg.ID, arg.AuthorID)
-	var i ReadOwnCaseRow
-	err := row.Scan(
-		&i.ID,
-		&i.AuthorID,
-		&i.RegionID,
-		&i.RelatedCaseID,
-		&i.AnimalType,
-		&i.Situation,
-		&i.Observations,
-		&i.Urgency,
-		&i.Status,
-		&i.Version,
-		&i.ObservedAt,
-		&i.UpdatedAt,
-		&i.ClosedAt,
-		&i.Outcome,
-		&i.OutcomeNote,
-		&i.CancelReason,
-		&i.Lon,
-		&i.Lat,
-		&i.HasPublicPosition,
-		&i.PublicLon,
-		&i.PublicLat,
-		&i.Source,
-		&i.AccuracyM,
-		&i.PrivateLandmark,
-		&i.PublicArea,
-		&i.LocationUpdatedAt,
-		&i.Description,
-		&i.ReporterIsNearby,
-	)
-	return i, err
 }
 
 const recentPublications = `-- name: RecentPublications :one

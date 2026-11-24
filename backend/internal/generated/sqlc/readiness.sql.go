@@ -28,7 +28,7 @@ FROM (
     SELECT id, region_id, expires_at FROM public.regional_contacts LIMIT 0
 ) AS contact_schema,
 (
-    SELECT c.id, l.exact_position, d.description, e.sequence, i.case_id, j.event_id
+    SELECT c.id, l.exact_position, d.description, d.reporter_phone, e.sequence, i.case_id, j.event_id
     FROM public.cases c
     JOIN public.case_locations l ON l.case_id = c.id
     JOIN public.case_private_details d ON d.case_id = c.id

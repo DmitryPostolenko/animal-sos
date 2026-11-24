@@ -54,3 +54,12 @@ SELECT NOT EXISTS (
     \ir versions/0005_cases_idempotency_outbox.sql
     INSERT INTO public.schema_migrations (version) VALUES (5);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 6
+) AS apply_0006 \gset
+
+\if :apply_0006
+    \ir versions/0006_case_views.sql
+    INSERT INTO public.schema_migrations (version) VALUES (6);
+\endif

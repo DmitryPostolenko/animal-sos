@@ -19,11 +19,12 @@ SELECT count(*)::bigint AS total, min(created_at)::timestamptz AS oldest
 FROM public.cases WHERE author_id = $1 AND created_at > sqlc.arg(after)::timestamptz;
 
 -- name: FindVisibleRelatedCase :one
-SELECT id FROM public.cases
-WHERE id = $1 AND (
-    author_id = $2 OR (visibility = 'listed' AND status IN ('open', 'accepted', 'in_progress'))
+SELECT c.id FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
+WHERE c.id = $1 AND (
+    (c.author_id = $2 AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
+    OR (r.enabled AND c.visibility = 'listed' AND c.status IN ('open', 'accepted', 'in_progress'))
 )
-FOR SHARE;
+FOR SHARE OF c, r;
 
 -- name: InsertPublishedCase :one
 INSERT INTO public.cases (
@@ -64,22 +65,5 @@ WHERE account_id = $1 AND operation = 'case.create' AND key_digest = $2 AND expi
 INSERT INTO public.idempotency_records (account_id, operation, key_digest, command_digest, case_id, expires_at)
 VALUES ($1, 'case.create', $2, $3, $4, $5);
 
--- name: PruneCaseCreationKeys :exec
-DELETE FROM public.idempotency_records WHERE operation = 'case.create' AND expires_at <= statement_timestamp();
-
--- name: ReadOwnCase :one
-SELECT c.id, c.author_id, c.region_id, c.related_case_id, c.animal_type, c.situation,
-       c.observations, c.urgency, c.status, c.version, c.observed_at, c.updated_at,
-       c.closed_at, c.outcome, c.outcome_note, c.cancel_reason,
-       ST_X(l.exact_position::geometry)::double precision AS lon,
-       ST_Y(l.exact_position::geometry)::double precision AS lat,
-       (l.public_position IS NOT NULL)::boolean AS has_public_position,
-       coalesce(ST_X(l.public_position::geometry), 0)::double precision AS public_lon,
-       coalesce(ST_Y(l.public_position::geometry), 0)::double precision AS public_lat,
-       l.source, l.accuracy_m, l.private_landmark, l.public_area, l.updated_at AS location_updated_at,
-       d.description, d.reporter_is_nearby
-FROM public.cases c
-JOIN public.case_locations l ON l.case_id = c.id
-JOIN public.case_private_details d ON d.case_id = c.id
-WHERE c.id = $1 AND c.author_id = $2
-FOR SHARE OF c;
+-- name: PruneCaseRequestKeys :exec
+DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update') AND expires_at <= statement_timestamp();

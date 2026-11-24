@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -13,7 +14,7 @@ import (
 )
 
 // Register exposes the current document versions and the local stack's service status.
-func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports bool, hourlyLimit int) {
+func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports bool) {
 	routes.GET("/config", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -44,10 +45,10 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 				"geocoding_enabled":        false,
 			},
 			"limits": gin.H{
-				"case_creation_per_hour":      hourlyLimit,
-				"list_default":                30,
-				"list_max":                    100,
-				"public_viewport_max_items":   500,
+				"case_creation_per_hour":      cases.PublicationLimit,
+				"list_default":                cases.DefaultPageSize,
+				"list_max":                    cases.MaxPageSize,
+				"public_viewport_max_items":   cases.PublicViewportMaxItems,
 				"geocode_min_query_chars":     3,
 				"geocode_max_query_chars":     200,
 				"geocode_search_debounce_ms":  400,

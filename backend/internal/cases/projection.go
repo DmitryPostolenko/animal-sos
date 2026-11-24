@@ -59,3 +59,7 @@ type caseMediaState struct {
 	ModerationState string      `json:"moderation_state"`
 	Sensitivity     string      `json:"sensitivity"`
 }
+
+func omitsPublicPoint(visibility, animalType string) bool {
+	return visibility != "listed" || animalType == "bird" || animalType == "wild_mammal" || animalType == "reptile"
+}

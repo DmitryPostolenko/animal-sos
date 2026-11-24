@@ -61,11 +61,11 @@ secret checks, shared tests and Android/iOS builds. See the
 
 The backend validates draft points against enabled service regions and serves
 regional reference contacts. After staff sign-in, the admin workspace exposes
-the region settings and contact directory. The API can publish cases in
-enabled regions. Local reporting defaults to read-only. Run
-`make test-integration` to exercise publication with synthetic coverage.
-Case listing and map queries are next. Configured push delivery and store
-acceptance remain open.
+the region settings and contact directory. The API supports case publication,
+public list and map queries, and versioned edits by the reporter. Local reporting
+defaults to read-only. Run `make test-integration` to exercise the case routes
+with synthetic coverage. Mobile publication is next. Configured push delivery
+and store acceptance remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.

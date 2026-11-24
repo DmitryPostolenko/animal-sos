@@ -16,6 +16,7 @@ ASOS-010 adds staff MFA, regional grants and audit.
 ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
 ASOS-012 adds regional coverage, point validation and staff directory management.
 ASOS-013 adds authenticated case publication, retry handling and a dispatch outbox.
+ASOS-014 adds public case list and map queries, protected reads and versioned edits.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -54,12 +55,14 @@ The closed operational pilot is still in development.
 - Verified authenticated publication with retries, restricted locations and
   transaction rollback in Docker. Reporting defaults to read-only.
 
+- Verified public-only spatial filters, bounded viewports, private projections
+  and atomic versioned edits with PostGIS and Mailpit.
+
 ## Next steps
 
-ASOS-014 adds safe case listing, map queries and versioned updates.
+ASOS-015 connects mobile drafts to publication and case views.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
-Full reporting follows the local backend and mobile authentication.
 
 ## Verification and limitations
 
@@ -71,7 +74,8 @@ Full reporting follows the local backend and mobile authentication.
 [mobile authentication](test-evidence/asos-009-mobile-auth.md),
 [staff authentication](test-evidence/asos-010-staff-auth.md),
 [CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md),
-[case publication](test-evidence/asos-013-case-publication.md), [compatibility](compatibility.md).
+[case publication](test-evidence/asos-013-case-publication.md),
+[case views and updates](test-evidence/asos-014-case-views.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
