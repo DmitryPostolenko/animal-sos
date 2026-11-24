@@ -151,7 +151,7 @@ func (s *Service) tx(ctx context.Context, apply func(pgx.Tx) error) error {
 }
 
 func emailError(err error) error {
-	status, code, retry := identity.EmailProblem(err)
+	status, code, retry := identity.Problem(err)
 	if status != 0 {
 		return &staffProblem{status: status, code: code, retryAfter: retry}
 	}

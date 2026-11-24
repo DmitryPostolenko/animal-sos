@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
@@ -111,7 +112,22 @@ func serve(service Service, logger *slog.Logger) error {
 		}
 		staff.Register(routes)
 		geo.New(pool, auth.RequireActiveAccount, staffKey, nil).Register(routes)
-		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion)
+		caseKey, err := readIdentityKey("CASE_CREATE_KEY")
+		if err != nil {
+			return err
+		}
+		if caseKey == identityCfg.OTPKey || caseKey == identityCfg.ReplayKey || caseKey == staffKey {
+			return errors.New("case creation key must be distinct")
+		}
+		ugcRules, err := readIdentityVersion("CASE_UGC_RULES_VERSION")
+		if err != nil {
+			return err
+		}
+		cases.Register(routes, pool, auth, cases.Config{
+			ReportsEnabled: cfg.reportsEnabled, TermsVersion: identityCfg.TermsVersion,
+			PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey,
+		})
+		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, cases.PublicationLimit)
 	}
 	server := &http.Server{
 		Handler:           router,
@@ -129,7 +145,7 @@ func serve(service Service, logger *slog.Logger) error {
 	if service == Worker {
 		pruneCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		go pruneIdentity(pruneCtx, pool, queries, logger)
+		go pruneExpiredRequests(pruneCtx, pool, queries, logger)
 	}
 
 	done := make(chan error, 1)
@@ -162,7 +178,7 @@ func validStaffOrigin(value string) bool {
 	return origin.Scheme == "https" || (origin.Scheme == "http" && origin.Hostname() == "localhost")
 }
 
-func pruneIdentity(ctx context.Context, pool *pgxpool.Pool, queries *sqlc.Queries, logger *slog.Logger) {
+func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc.Queries, logger *slog.Logger) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -171,7 +187,7 @@ func pruneIdentity(ctx context.Context, pool *pgxpool.Pool, queries *sqlc.Querie
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseCreationKeys(probe))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

@@ -3446,12 +3446,16 @@ paths:
     post:
       operationId: createCase
       summary: Publish an SOS case
-      description: Requires a current active account and accepted current UGC rules and Terms. Validate
-        the confirmed point in an enabled region without depending on geocoding or photos; return 400
-        OUTSIDE_SERVICE_AREA for unsupported points. Derive reporter, region, visibility, status, version
-        and dispatch state on the server. Commit case, event and dispatch outbox atomically. Limit ordinary
-        publishing to five cases per hour. A matching durable client_request_id returns the same case;
-        a different original command conflicts. No upload or photo IDs are accepted.
+      description: New cases require an active account, acceptance of the current Terms and Privacy
+        versions and an assertion of the current UGC rules version. Return DOCUMENT_VERSION_CONFLICT
+        when these versions are stale. Validate the confirmed point in an enabled region without
+        geocoding or photos. Return OUTSIDE_SERVICE_AREA for unsupported points and SERVICE_READ_ONLY
+        when reporting is disabled. Derive reporter, region, visibility, status, version and dispatch
+        state on the server. Commit case, event and dispatch outbox atomically. Limit new cases to five
+        per rolling hour per reporter. An authorized matching retry returns the same case even if
+        coverage or publication policy has since changed. Use IDEMPOTENCY_KEY_REUSED or
+        CLIENT_REQUEST_ID_REUSED for a changed command under the matching key or draft ID.
+        Report REQUEST_IN_PROGRESS if a concurrent transaction is still processing. Accept no photo IDs.
       security:
       - MobileBearer: []
       parameters:
@@ -3477,11 +3481,31 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Reporting is disabled for new submissions. Use SERVICE_READ_ONLY.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: Stale policy acceptance, changed command for an existing key or draft,
+            or a concurrent publication that still holds its lock.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Retry-After:
+              description: Minimum seconds before retrying REQUEST_IN_PROGRESS.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -4195,6 +4219,7 @@ paths:
                 enabled_region_ids: []
                 terms_version: demo-terms-v1
                 privacy_version: demo-privacy-v1
+                ugc_rules_version: demo-ugc-v1
                 service_mode: read_only
                 service_message_key: service.read_only
         '429':
@@ -5714,6 +5739,7 @@ components:
       - observed_at
       - location
       - reporter_is_nearby
+      - ugc_rules_version
       properties:
         client_request_id:
           $ref: '#/components/schemas/UUID'
@@ -5727,8 +5753,8 @@ components:
           $ref: '#/components/schemas/CaseUrgency'
         observed_at:
           $ref: '#/components/schemas/Timestamp'
-          description: Client observation time in UTC; the server rejects more than five minutes in the
-            future.
+          description: Client observation time in UTC with up to nine fractional digits. The server rejects
+            times more than five minutes in the future.
         location:
           $ref: '#/components/schemas/ConfirmedCaseLocation'
         private_landmark:
@@ -5736,17 +5762,19 @@ components:
           - type: string
             minLength: 0
             maxLength: 300
-            description: Private landmark in plain text; null clears it.
+            description: Private landmark in plain text. Null leaves it unset.
           - type: 'null'
         description:
           anyOf:
           - type: string
             minLength: 0
             maxLength: 2000
-            description: Private report in plain text; null clears it.
+            description: Private report in plain text. Null leaves it unset.
           - type: 'null'
         reporter_is_nearby:
           type: boolean
+        ugc_rules_version:
+          $ref: '#/components/schemas/UGCRulesVersion'
         related_case_id:
           $ref: '#/components/schemas/UUID'
           description: Optional separate incident reference; the server checks access to the existing
@@ -7371,6 +7399,7 @@ components:
       - enabled_region_ids
       - terms_version
       - privacy_version
+      - ugc_rules_version
       - service_mode
       - service_message_key
       properties:
@@ -7391,6 +7420,8 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+        ugc_rules_version:
+          $ref: '#/components/schemas/UGCRulesVersion'
         service_mode:
           type: string
           enum:
@@ -9933,6 +9964,11 @@ components:
       format: date-time
       pattern: Z$
       description: UTC instant.
+    UGCRulesVersion:
+      type: string
+      minLength: 1
+      maxLength: 80
+      description: Version of the reporting rules published in config. Submitting it asserts acceptance of that version.
     UUID:
       type: string
       format: uuid

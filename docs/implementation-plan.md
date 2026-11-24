@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts pass in Docker; ASOS-013 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -161,16 +161,16 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Files: backend/internal/geo/, backend/db/migrations/0004_regional_contacts.sql, backend/db/queries/geo.sql, admin/src/regions/, admin/src/contacts/.
 - Contract: config, regions, regional contacts, geo validation/search/reverse and staff directory operations; PostGIS geography, named lat/lon fields, public-point policy and pilot area limits.
 - Verification: swapped lon/lat, polygon and radius boundaries, unknown region, disabled area, geocoder timeout and expired contacts.
-- Done when: a location can be validated without a geocoder. Uncovered points return OUTSIDE_SERVICE_AREA. Publication will enforce coverage in ASOS-013, with draft retention in ASOS-015. DEMO contacts stay out of the public directory. See [regional evidence](test-evidence/asos-012-regional-coverage.md).
+- Done when: a location can be validated without a geocoder. Uncovered points return OUTSIDE_SERVICE_AREA. Publication enforces coverage. ASOS-015 connects it to mobile draft retention. DEMO contacts stay out of the public directory. See [regional evidence](test-evidence/asos-012-regional-coverage.md).
 
 ### ASOS-013 — Core case, idempotency and transactional outbox
 
 - Requirements: INV-05/07/08, FR-REPORT-01–05, §12–13; AC-04/05/06. Depends on: ASOS-012.
-- Files: backend/internal/cases/create.go, backend/db/migrations/0005_cases_idempotency_outbox.sql, backend/db/queries/cases.sql, backend/tests/integration/case_creation_test.go.
+- Files: backend/internal/cases/create.go, backend/db/migrations/0005_cases_idempotency_outbox.sql, backend/db/queries/cases.sql, backend/internal/integration/case_creation_test.go.
 - Data: cases, case_locations, case_private_details, case_events, idempotency_records, outbox_jobs. UNIQUE(author_id, client_request_id); case, event and outbox share one pgx.Tx.
 - Contract: POST cases without photo IDs; return 201 after commit. Reusing an HTTP key with a different body is a conflict. Reusing client_request_id with a changed original command is an explicitly defined conflict, never a silent update.
 - Verification: timeout after commit, concurrent retry, expired HTTP idempotency with an old draft ID, rollback, no photo and invalid time.
-- Done when: one case and one logical publication event are created. Photo, email and push failures are outside the core transaction.
+- Done when: one case and one logical publication event are created. The core transaction leaves media and delivery to later steps. See [publication evidence](test-evidence/asos-013-case-publication.md).
 
 ### ASOS-014 — Safe case listing, map and updates
 

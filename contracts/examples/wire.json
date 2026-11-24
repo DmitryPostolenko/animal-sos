@@ -467,6 +467,7 @@
     "schema": "#/paths/~1cases/post/requestBody/content/application~1json/schema",
     "valid": true,
     "value": {
+      "ugc_rules_version": "demo-ugc-v1",
       "client_request_id": "00000000-0000-4000-8000-000000000002",
       "animal_type": "dog",
       "situation": "injured",

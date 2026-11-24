@@ -167,6 +167,16 @@ func writeError(c *gin.Context, err error) {
 	}})
 }
 
+// ActiveAccountInTx holds the current account lock through the caller's work.
+func (s *Service) ActiveAccountInTx(request *http.Request, queries *sqlc.Queries) (pgtype.UUID, error) {
+	token, ok := bearerToken(request)
+	if !ok {
+		return pgtype.UUID{}, errAuthRequired
+	}
+	accountID, _, err := activeAccess(request.Context(), queries, token)
+	return accountID, err
+}
+
 // RequireActiveAccount validates a mobile bearer session and writes a safe denial.
 func (s *Service) RequireActiveAccount(c *gin.Context) (pgtype.UUID, bool) {
 	request := c.Request

@@ -15,7 +15,8 @@ ASOS-009 adds local email sign-in and mobile sessions.
 ASOS-010 adds staff MFA, regional grants and audit.
 ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
 ASOS-012 adds regional coverage, point validation and staff directory management.
-An operational SOS service has yet to be implemented.
+ASOS-013 adds authenticated case publication, retry handling and a dispatch outbox.
+The closed operational pilot is still in development.
 
 ## Completed
 
@@ -48,9 +49,14 @@ An operational SOS service has yet to be implemented.
   real PostGIS/Mailpit integration and Android/iOS jobs. Secret, SQL generation
   and Android dependency lock negative controls fail as intended.
 
+- Verified regional coverage, spatial bounds and contact workflows with real
+  PostGIS, including staff permission and audit checks.
+- Verified authenticated publication with retries, restricted locations and
+  transaction rollback in Docker. Reporting defaults to read-only.
+
 ## Next steps
 
-ASOS-013 adds case creation, publication idempotency and the transactional outbox.
+ASOS-014 adds safe case listing, map queries and versioned updates.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting follows the local backend and mobile authentication.
@@ -64,12 +70,13 @@ Full reporting follows the local backend and mobile authentication.
 [API contract](test-evidence/asos-008-api-contract.md),
 [mobile authentication](test-evidence/asos-009-mobile-auth.md),
 [staff authentication](test-evidence/asos-010-staff-auth.md),
-[CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md), [compatibility](compatibility.md).
+[CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md),
+[case publication](test-evidence/asos-013-case-publication.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
-The worker exposes readiness and prunes expired identity data. Outbox
-processing, full SOS fields and photo handling are future tasks.
+The worker exposes readiness and prunes expired authentication and idempotency
+records. Outbox processing, mobile publication and photo handling are future tasks.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.
