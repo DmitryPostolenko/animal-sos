@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
-Date: 2026-11-06.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker and ASOS-011 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Date: 2026-11-24.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions; ASOS-012 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -151,6 +151,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Files: .github/workflows/ci.yml, Makefile, backend/tests/{integration,contract}/, admin test configuration, mobile test configuration.
 - Checks: Go unit and integration tests with real PostGIS, OpenAPI, migrations, sqlc drift, lint and formatting, dependency and secret scanning, common tests and Android build, admin typecheck/build/tests; iOS on a macOS runner when available.
 - Done when: the commands actually run locally. A CI file does not count as a successful CI run. Explicitly record an unavailable iOS runner.
+- Verified: [ASOS-011 evidence](test-evidence/asos-011-ci.md); all five hosted jobs passed, including the standard arm64 iOS runner. Formatting covers Go/admin; Android lint and the precise existing Firebase baseline are recorded separately.
 
 ## 6. P2 tasks — published SOS
 

@@ -1,6 +1,6 @@
 # ASOS-011 — Reproducible checks and CI
 
-Status: Active. Date: 2026-11-24.
+Status: Completed. Date: 2026-11-24.
 
 ## Purpose / Big Picture
 
@@ -21,13 +21,12 @@ runners, provider configuration or device/store acceptance. No toolchain upgrade
 - [x] 2026-11-24: Add meaningful admin tests and executable lint/format checks.
 - [x] 2026-11-24: Verify shared mobile tests, Android build and mobile checks.
 - [x] 2026-11-24: Add dependency/secret checks and a least-privilege PR workflow.
-- [ ] Run local checks, obtain an actual CI result and record iOS runner limits.
-- [ ] Complete review, merge and synchronize main.
+- [x] 2026-11-24: Local checks pass; all five hosted jobs pass, including the arm64 iOS runner.
+- [x] 2026-11-24: Prepare the validated PR #14; review and final merge remain delivery gates recorded in the PR.
 
 ## Surprises & Discoveries
 
-Docker Desktop was stopped at task entry; start it before container validation.
-There are no existing Actions workflows or active ExecPlans. The mobile target
+There were no existing Actions workflows at task entry. The mobile target
 uses JDK 25, Android compile SDK 37.0 and arm64-only iOS simulator binaries.
 
 The first hosted Android job failed before building: setup-android defaults to
@@ -39,10 +38,6 @@ pinned platform/build-tools explicitly. Other checks remain mandatory.
 - 2026-11-24: Preserve pinned application toolchains and keep Go, Node, PostGIS,
   migration and scanning tools in Docker. Host checks are limited to native mobile
   tools and repository orchestration.
-- 2026-11-24: Parallel ownership: admin checks in admin/, mobile commands/config
-  in mobile/ and mobile check scripts; coordinator owns shared CI, backend,
-  Compose, Makefile, documentation, integration and PR delivery.
-
 - 2026-11-24: Trivy found four HIGH advisories in x/crypto and x/net. Update
   x/net to 0.62.0 and its required compatible x/crypto 0.58.0, x/sync 0.24.0,
   x/sys 0.49.0 and x/text 0.43.0, retaining Go 1.27.3. Revalidate the backend.
@@ -61,15 +56,18 @@ pinned platform/build-tools explicitly. Other checks remain mandatory.
 
 ## Outcomes & Retrospective
 
-Local checks, native builds and negative controls pass; actual GitHub Actions
-evidence is still pending. See docs/test-evidence/asos-011-ci.md.
+Local checks, native builds and negative controls pass. Hosted run 45339781219
+passes all five jobs on aa65f6a, including Android and iOS. The first hosted
+Android failure was fixed at the SDK package selection; no check was disabled.
+See docs/test-evidence/asos-011-ci.md. Review and merge status are recorded in
+https://github.com/DmitryPostolenko/animal-sos/pull/14.
 
 ## Context and Orientation
 
-The root Makefile uses infra/compose.dev.yaml. Backend tests currently skip the
+At task entry, the root Makefile used infra/compose.dev.yaml. Backend unit tests skip the
 opt-in real-database identity scenarios unless their flags are set. The migration
 entry point explicitly tracks versions 1–3. sqlc bindings are committed. Admin
-has a typecheck/build command but no test runner. Mobile has common tests and
+had a typecheck/build command but no test runner. Mobile has common tests and
 native hosts; prior device evidence does not substitute for CI results.
 
 ## Architecture
@@ -129,5 +127,6 @@ GitHub Actions and the existing Docker and mobile build toolchains.
 
 ## Artifacts and Notes
 
-Planned: .github/workflows/ci.yml, scripts/ci-*.sh, additional Makefile/Compose
-check targets, admin test configuration and docs/test-evidence/asos-011-ci.md.
+Implemented: .github/workflows/ci.yml, scripts/ci-*.sh, Makefile/Compose check
+targets, admin test/lint configuration, strict Android runtime locks and
+docs/test-evidence/asos-011-ci.md.

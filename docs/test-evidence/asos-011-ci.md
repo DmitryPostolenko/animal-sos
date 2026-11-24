@@ -57,8 +57,9 @@ containers, network and volumes on exit.
 head 9898120: backend/contract/admin, PostGIS integration, scanners and iOS all
 passed. The Android job failed during SDK setup because the action defaults to
 the removed tools package, before the application build. Configure platform-tools
-explicitly and rerun the workflow; Android confirmation is still pending.
-The iOS job used Xcode 27.2 on the standard arm64 runner and uploaded the Kotlin
+explicitly. [Second hosted run](https://github.com/DmitryPostolenko/animal-sos/actions/runs/45339781219),
+head aa65f6a: all five jobs passed, including Android and iOS.
+The iOS jobs used Xcode 27.2 on the standard arm64 runner and uploaded the Kotlin
 test XML. Local results and a checked-in workflow alone are not a hosted CI pass.
 The workflow uses standard ubuntu-24.04 and xcode-27 arm64 runners, pinned action
 commits, read-only repository permissions, timeouts and seven-day test artifacts.

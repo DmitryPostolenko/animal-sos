@@ -1,6 +1,6 @@
 # Progress
 
-Date: 2026-11-07.
+Date: 2026-11-24.
 
 ## Current state
 
@@ -13,6 +13,7 @@ ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Doc
 ASOS-008 defines the product API and access and conflict rules.
 ASOS-009 adds local email sign-in and mobile sessions.
 ASOS-010 adds staff MFA, regional grants and audit.
+ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
 An operational SOS service has yet to be implemented.
 
 ## Completed
@@ -42,9 +43,13 @@ An operational SOS service has yet to be implemented.
 - Verified staff bootstrap, MFA, regional scope, revocation and audit in Docker.
   Chromium verified staff sign-in, session reload and logout.
 
+- Verified the reproducible checks locally and on GitHub Actions, including
+  real PostGIS/Mailpit integration and Android/iOS jobs. Secret, SQL generation
+  and Android dependency lock negative controls fail as intended.
+
 ## Next steps
 
-ASOS-011 adds reproducible checks and CI.
+ASOS-012 adds regions, geodata validation and regional contacts.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 Full reporting follows the local backend and mobile authentication.
@@ -57,12 +62,13 @@ Full reporting follows the local backend and mobile authentication.
 [local stack](test-evidence/asos-007-local-stack.md),
 [API contract](test-evidence/asos-008-api-contract.md),
 [mobile authentication](test-evidence/asos-009-mobile-auth.md),
-[staff authentication](test-evidence/asos-010-staff-auth.md), [compatibility](compatibility.md).
+[staff authentication](test-evidence/asos-010-staff-auth.md),
+[CI](test-evidence/asos-011-ci.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
 The worker exposes readiness and prunes expired identity data. Outbox
-processing, full SOS fields, photo handling and CI are future tasks.
+processing, full SOS fields and photo handling are future tasks.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.
