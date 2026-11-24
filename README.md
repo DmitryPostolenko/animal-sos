@@ -64,8 +64,12 @@ regional reference contacts. After staff sign-in, the admin workspace exposes
 the region settings and contact directory. The API supports case publication,
 public list and map queries, and versioned edits by the reporter. Local reporting
 defaults to read-only. Run `make test-integration` to exercise the case routes
-with synthetic coverage. Mobile publication is next. Configured push delivery
-and store acceptance remain open.
+with synthetic coverage. The debug mobile app can publish a draft, retry an
+interrupted submission and open the confirmed case. It also displays nearby
+cases, My cases and regional contacts. The demo map uses approximate case
+points. See [mobile verification](docs/test-evidence/asos-015-mobile-publication.md)
+for the local device setup. Configured push delivery and store acceptance
+remain open.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.

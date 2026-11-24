@@ -35,7 +35,11 @@ class DraftRepository(
                     stored.location.copy(confirmedPoint = null)
                 },
                 state = if (stored.state == DraftState.Submitting) DraftState.RetryNeeded else stored.state,
-                requiresReview = true,
+                requiresReview = if (stored.state == DraftState.Draft || stored.ugcRulesVersion == null) {
+                    true
+                } else {
+                    stored.requiresReview
+                },
             ).withoutLocationError()
         }
         if (draft != stored) storage.write(draft)

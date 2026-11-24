@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -26,21 +27,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import animalsos.cases.label
 import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftObservation
+import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftState
+import animalsos.drafts.DraftUrgency
 import animalsos.map.MapPreviewMode
 import animalsos.resources.*
 import kotlin.time.Clock
 import kotlin.time.Instant
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private val DraftInk = Color(0xFF1D5D6F)
 private val DraftBody = Color(0xFF37474F)
+private val DraftError = Color(0xFF9E3030)
 
 @Composable
 fun DraftScreen(
@@ -53,17 +65,25 @@ fun DraftScreen(
     var pendingDeletionId by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val draft = state.draft
+    val published = state.publishedCase != null
+    val pending = draft != null && draft.state != DraftState.Draft
     Column(
         Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding(),
     ) {
-        val statusText = when (state.saveStatus) {
-            DraftSaveStatus.Loading -> Res.string.draft_loading
-            DraftSaveStatus.Saving -> Res.string.draft_saving
-            DraftSaveStatus.Saved -> Res.string.draft_saved
-            DraftSaveStatus.Error -> when (state.errorOperation) {
-                DraftErrorOperation.Open -> Res.string.draft_open_error
-                DraftErrorOperation.Delete -> Res.string.draft_delete_error
-                else -> Res.string.draft_save_error
+        val statusText = when {
+            published -> Res.string.case_created
+            pending && state.saveStatus == DraftSaveStatus.Error -> Res.string.draft_publish_storage_error
+            draft?.state == DraftState.Submitting -> Res.string.draft_publishing
+            draft?.state == DraftState.RetryNeeded -> Res.string.draft_retry_status
+            else -> when (state.saveStatus) {
+                DraftSaveStatus.Loading -> Res.string.draft_loading
+                DraftSaveStatus.Saving -> Res.string.draft_saving
+                DraftSaveStatus.Saved -> Res.string.draft_saved
+                DraftSaveStatus.Error -> when (state.errorOperation) {
+                    DraftErrorOperation.Open -> Res.string.draft_open_error
+                    DraftErrorOperation.Delete -> Res.string.draft_delete_error
+                    else -> Res.string.draft_save_error
+                }
             }
         }
         Row(
@@ -73,7 +93,8 @@ fun DraftScreen(
             BasicText(
                 stringResource(statusText),
                 modifier = Modifier.weight(1f).testTag(
-                    if (state.saveStatus == DraftSaveStatus.Saved) "draft_saved" else "draft_save_status",
+                    if (!published && state.saveStatus == DraftSaveStatus.Saved) "draft_saved"
+                    else "draft_save_status",
                 ),
                 style = TextStyle(color = DraftBody, fontSize = 14.sp),
             )
@@ -81,7 +102,12 @@ fun DraftScreen(
                 Box(Modifier.weight(1f)) { accountAction() }
             }
         }
-        if (state.saveStatus == DraftSaveStatus.Error) {
+        if (!published && state.publication.error != null) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                DraftPublicationNotice(state.publication.error)
+            }
+        }
+        if (!published && state.saveStatus == DraftSaveStatus.Error) {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 val retryText = if (state.errorOperation == DraftErrorOperation.Delete) {
                     Res.string.draft_retry_delete
@@ -91,7 +117,34 @@ fun DraftScreen(
                 ActionButton(stringResource(retryText), "draft_retry", controller::retry)
             }
         }
-        if (draft != null) {
+        if (draft != null && pending && !published) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp).testTag("draft_details"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (draft.state == DraftState.RetryNeeded) {
+                    DraftText(stringResource(Res.string.draft_retry_needed), Modifier.testTag("draft_retry_needed"))
+                    ActionButton(stringResource(Res.string.draft_retry_publish), "draft_publish", state.canPublish) {
+                        controller.publishDraft()
+                    }
+                }
+                ActionButton(stringResource(Res.string.draft_details_tab), "draft_details_tab") {
+                    showDetails = true
+                }
+                if (showDetails) {
+                    DraftHeading(stringResource(draft.animalType.label))
+                    DraftText(stringResource(draft.situation.label))
+                    DraftField(
+                        Res.string.draft_description, "draft_description", draft.description,
+                        minLines = 3, readOnly = true, onEdit = {},
+                    )
+                    if (draft.privateLandmark.isNotEmpty()) {
+                        DraftText(stringResource(Res.string.case_private_landmark, draft.privateLandmark))
+                    }
+                }
+            }
+        }
+        if (draft != null && !pending && !published) {
             Row(
                 Modifier.padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -112,9 +165,10 @@ fun DraftScreen(
             if (showDetails) {
                 DraftDetails(
                     draft = draft,
-                    observationInFuture = state.observationInFuture,
-                    onDescriptionChanged = controller::editDescription,
-                    onObservationChanged = controller::editObservation,
+                    state = state,
+                    controller = controller,
+                    publicationAvailable = accountAction != null,
+                    onLocation = { focus.clearFocus(); showDetails = false },
                     onDelete = { focus.clearFocus(); pendingDeletionId = draft.clientRequestId },
                 )
             } else {
@@ -129,7 +183,7 @@ fun DraftScreen(
             }
         }
     }
-    val deletionId = pendingDeletionId?.takeIf { it == draft?.clientRequestId }
+    val deletionId = pendingDeletionId?.takeIf { !published && !pending && it == draft?.clientRequestId }
     if (deletionId != null) {
         Dialog(onDismissRequest = { pendingDeletionId = null }) {
             Column(
@@ -155,29 +209,52 @@ fun DraftScreen(
 @Composable
 private fun DraftDetails(
     draft: Draft,
-    observationInFuture: Boolean,
-    onDescriptionChanged: (String) -> Unit,
-    onObservationChanged: (Long) -> Unit,
+    state: DraftUiState,
+    controller: DraftController,
+    publicationAvailable: Boolean,
+    onLocation: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val label = stringResource(Res.string.draft_description)
+    val focus = LocalFocusManager.current
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp)
+            .testTag("draft_details"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BasicText(label, style = TextStyle(color = DraftInk, fontSize = 18.sp))
-        BasicTextField(
-            value = draft.description,
-            onValueChange = onDescriptionChanged,
-            minLines = 3,
-            maxLines = 5,
-            textStyle = TextStyle(color = DraftBody, fontSize = 18.sp),
-            modifier = Modifier.fillMaxWidth()
-                .background(Color.White, RoundedCornerShape(10.dp))
-                .border(1.dp, DraftInk, RoundedCornerShape(10.dp))
-                .padding(14.dp)
-                .semantics { contentDescription = label }
-                .testTag("draft_description"),
+        ActionButton(stringResource(Res.string.draft_delete), "draft_delete", onDelete)
+        DraftChoice(
+            Res.string.draft_animal_type, "draft_animal_type", draft.animalType, DraftAnimal.entries,
+            DraftAnimal::label, DraftAnimal::wire, controller::editAnimalType,
+        )
+        DraftChoice(
+            Res.string.draft_situation, "draft_situation", draft.situation, DraftSituation.entries,
+            DraftSituation::label, DraftSituation::wire, controller::editSituation,
+        )
+        DraftChoice(
+            Res.string.draft_urgency, "draft_urgency", draft.urgency, DraftUrgency.entries,
+            DraftUrgency::label, DraftUrgency::wire, controller::editUrgency,
+        )
+        DraftHeading(stringResource(Res.string.draft_observations))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DraftObservation.entries.forEach { observation ->
+                DraftToggle(
+                    stringResource(observation.label),
+                    "draft_observation_${observation.wire}",
+                    observation in draft.observations,
+                ) { controller.editObservationFlag(observation, it) }
+            }
+        }
+        DraftField(
+            Res.string.draft_description, "draft_description", draft.description, minLines = 3,
+            onEdit = controller::editDescription,
+        )
+        DraftField(
+            Res.string.draft_private_landmark, "draft_private_landmark", draft.privateLandmark,
+            onEdit = controller::editPrivateLandmark,
+        )
+        DraftToggle(
+            stringResource(Res.string.draft_reporter_nearby), "draft_reporter_nearby", draft.reporterIsNearby,
+            controller::editReporterIsNearby,
         )
         BasicText(
             stringResource(Res.string.draft_observed_at),
@@ -189,20 +266,23 @@ private fun DraftDetails(
             Modifier.testTag("draft_observed_at"),
             style = TextStyle(color = DraftBody, fontSize = 16.sp),
         )
+        if (Clock.System.now().toEpochMilliseconds() - draft.observedAtEpochMillis >= 24 * 60 * 60 * 1000L) {
+            DraftText(stringResource(Res.string.draft_observation_old))
+        }
         ActionButton(stringResource(Res.string.draft_observed_now), "draft_observed_now") {
-            onObservationChanged(Clock.System.now().toEpochMilliseconds())
+            controller.editObservation(Clock.System.now().toEpochMilliseconds())
         }
         ActionButton(stringResource(Res.string.draft_observed_hour), "draft_observed_hour") {
-            onObservationChanged(Clock.System.now().toEpochMilliseconds() - 60 * 60 * 1000L)
+            controller.editObservation(Clock.System.now().toEpochMilliseconds() - 60 * 60 * 1000L)
         }
         ActionButton(stringResource(Res.string.draft_observed_day), "draft_observed_day") {
-            onObservationChanged(Clock.System.now().toEpochMilliseconds() - 24 * 60 * 60 * 1000L)
+            controller.editObservation(Clock.System.now().toEpochMilliseconds() - 24 * 60 * 60 * 1000L)
         }
-        if (observationInFuture) {
+        if (state.observationInFuture) {
             BasicText(
                 stringResource(Res.string.draft_observation_future),
                 Modifier.testTag("draft_observation_error"),
-                style = TextStyle(color = Color(0xFF9E3030), fontSize = 14.sp),
+                style = TextStyle(color = DraftError, fontSize = 14.sp),
             )
         }
         if (draft.requiresReview) {
@@ -212,10 +292,171 @@ private fun DraftDetails(
                 style = TextStyle(color = DraftBody, fontSize = 14.sp),
             )
         }
-        BasicText(
-            stringResource(Res.string.draft_retention),
-            style = TextStyle(color = DraftBody, fontSize = 14.sp),
-        )
-        ActionButton(stringResource(Res.string.draft_delete), "draft_delete", onDelete)
+        DraftText(stringResource(Res.string.draft_retention))
+        if (publicationAvailable) {
+            DraftHeading(stringResource(Res.string.draft_publish_section))
+            DraftText(stringResource(Res.string.draft_response_notice))
+            if (!draft.location.isConfirmed) {
+                DraftText(stringResource(Res.string.draft_confirm_before_publish))
+                ActionButton(stringResource(Res.string.draft_location_tab), "draft_confirm_before_publish", onLocation)
+            }
+            DraftPublicationControls(draft, state.publication, controller)
+            ActionButton(stringResource(Res.string.draft_publish), "draft_publish", state.canPublish) {
+                focus.clearFocus()
+                controller.publishDraft()
+            }
+        }
     }
 }
+
+@Composable
+private fun DraftPublicationControls(draft: Draft, publication: DraftPublication, controller: DraftController) {
+    val config = publication.configuration
+    when {
+        draft.ownerId == null -> DraftText(stringResource(Res.string.draft_sign_in_to_publish))
+        publication.loadingConfiguration -> DraftText(stringResource(Res.string.draft_rules_loading))
+        config?.reportsEnabled == false -> {
+            if (publication.error != DraftPublicationError.ReadOnly) {
+                DraftText(stringResource(Res.string.draft_service_read_only))
+            }
+        }
+        publication.canAcceptRules && config != null -> {
+            DraftHeading(stringResource(Res.string.draft_rules_title, config.ugcRulesVersion))
+            DraftText(stringResource(Res.string.draft_rules_body))
+            DraftToggle(
+                stringResource(Res.string.draft_rules_accept),
+                "draft_ugc_consent",
+                draft.ugcRulesVersion == config.ugcRulesVersion,
+                controller::acceptRules,
+            )
+        }
+        else -> DraftText(stringResource(Res.string.draft_rules_unavailable))
+    }
+    if (draft.ownerId != null && !publication.loadingConfiguration && !publication.canAcceptRules) {
+        ActionButton(
+            stringResource(Res.string.draft_rules_reload), "draft_rules_reload", controller::loadPublicationConfiguration,
+        )
+    }
+}
+
+@Composable
+private fun DraftPublicationNotice(error: DraftPublicationError?) {
+    val label = when (error) {
+        DraftPublicationError.Unavailable -> Res.string.draft_publish_unavailable
+        DraftPublicationError.OutsideCoverage -> Res.string.draft_outside_coverage
+        DraftPublicationError.Validation -> Res.string.draft_publish_validation
+        DraftPublicationError.ReadOnly -> Res.string.draft_service_read_only
+        DraftPublicationError.PolicyChanged -> Res.string.draft_publish_policy_changed
+        DraftPublicationError.RateLimited -> Res.string.draft_publish_rate_limited
+        DraftPublicationError.SessionEnded -> Res.string.draft_publish_session_ended
+        DraftPublicationError.Conflict -> Res.string.draft_publish_conflict
+        null -> return
+    }
+    val tag = if (error == DraftPublicationError.OutsideCoverage) "draft_outside_coverage" else "draft_publication_error"
+    BasicText(stringResource(label), Modifier.testTag(tag), style = TextStyle(color = DraftError, fontSize = 14.sp))
+}
+
+@Composable
+private fun <T> DraftChoice(
+    title: StringResource,
+    tag: String,
+    current: T,
+    options: List<T>,
+    label: (T) -> StringResource,
+    key: (T) -> String,
+    onChange: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DraftHeading(stringResource(title))
+        ActionButton(stringResource(label(current)), tag) {
+            focus.clearFocus()
+            open = true
+        }
+    }
+    if (open) {
+        Dialog(onDismissRequest = { open = false }) {
+            Column(
+                Modifier.background(Color.White, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DraftHeading(stringResource(title))
+                options.forEach { option ->
+                    ActionButton(stringResource(label(option)), "${tag}_${key(option)}") {
+                        open = false
+                        onChange(option)
+                    }
+                }
+                ActionButton(stringResource(Res.string.draft_cancel), "${tag}_cancel") { open = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftField(
+    title: StringResource,
+    tag: String,
+    value: String,
+    minLines: Int = 1,
+    readOnly: Boolean = false,
+    onEdit: (String) -> Unit,
+) {
+    val label = stringResource(title)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DraftHeading(label)
+        BasicTextField(
+            value,
+            onValueChange = onEdit,
+            readOnly = readOnly,
+            minLines = minLines,
+            maxLines = 5,
+            textStyle = TextStyle(color = DraftBody, fontSize = 17.sp),
+            modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp))
+                .border(1.dp, DraftInk, RoundedCornerShape(10.dp)).padding(12.dp)
+                .semantics { contentDescription = label }.testTag(tag),
+        )
+    }
+}
+
+@Composable
+private fun DraftToggle(label: String, tag: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp))
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .testTag(tag).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DraftText(if (checked) "☑" else "☐", Modifier.clearAndSetSemantics {})
+        DraftText(label)
+    }
+}
+
+@Composable
+private fun DraftHeading(text: String) {
+    BasicText(text, style = TextStyle(color = DraftInk, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+}
+
+@Composable
+private fun DraftText(text: String, modifier: Modifier = Modifier) {
+    BasicText(text, modifier, style = TextStyle(color = DraftBody, fontSize = 15.sp))
+}
+
+private val DraftUrgency.label: StringResource
+    get() = when (this) {
+        DraftUrgency.Unknown -> Res.string.case_option_unknown
+        DraftUrgency.Standard -> Res.string.draft_urgency_standard
+        DraftUrgency.Urgent -> Res.string.draft_urgency_urgent
+    }
+
+private val DraftObservation.label: StringResource
+    get() = when (this) {
+        DraftObservation.NotMoving -> Res.string.draft_observation_not_moving
+        DraftObservation.CannotStand -> Res.string.draft_observation_cannot_stand
+        DraftObservation.NearTraffic -> Res.string.draft_observation_near_traffic
+        DraftObservation.Trapped -> Res.string.case_situation_trapped
+        DraftObservation.VisibleInjury -> Res.string.draft_observation_visible_injury
+        DraftObservation.Unknown -> Res.string.case_option_unknown
+    }

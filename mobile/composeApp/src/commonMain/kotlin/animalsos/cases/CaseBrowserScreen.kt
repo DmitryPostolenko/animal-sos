@@ -1,0 +1,361 @@
+package animalsos.cases
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import animalsos.map.AnimalMap
+import animalsos.map.MapPreviewMode
+import animalsos.map.MapStatus
+import animalsos.map.PublicCasePin
+import animalsos.report.ActionButton
+import animalsos.resources.*
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+private val BrowserBackground = Color(0xFFF8F9F3)
+private val BrowserInk = Color(0xFF1D5D6F)
+private val BrowserBody = Color(0xFF37474F)
+
+@Composable
+internal fun NearbyCasesScreen(controller: CaseBrowserController, mapMode: MapPreviewMode) {
+    val nearby by controller.nearby.collectAsState()
+    val selected by controller.publicCase.collectAsState()
+    var showContacts by remember { mutableStateOf(false) }
+    var mapStatus by remember(mapMode) { mutableStateOf(MapStatus.Loading) }
+    var recenterRequest by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val currentCase = selected?.value
+    val pins = remember(nearby.items, currentCase) {
+        nearby.items.mapNotNull { entry ->
+            val publicEntry = currentCase?.takeIf { it.id == entry.id } ?: entry
+            publicEntry.approximatePoint?.let { PublicCasePin(entry.id, it) }
+        }
+    }
+    val selectedId = selected?.id
+    val mapCenter = if (selectedId == null) {
+        pins.firstOrNull()?.approximatePoint
+    } else {
+        pins.firstOrNull { it.caseId == selectedId }?.approximatePoint
+    }
+
+    LaunchedEffect(controller) { controller.loadNearby() }
+    LaunchedEffect(selectedId) {
+        if (selectedId != null) listState.animateScrollToItem(2)
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().background(BrowserBackground).testTag("case_nearby_list"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrowserTitle(stringResource(Res.string.case_tab_nearby))
+                ActionButton(stringResource(Res.string.case_regional_contacts), "case_regional_contacts_toggle") {
+                    showContacts = !showContacts
+                }
+                if (showContacts) RegionalContacts(controller)
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BrowserText(stringResource(Res.string.case_map_notice))
+                AnimalMap(
+                    point = null,
+                    mode = mapMode,
+                    onPointSelected = {},
+                    onStatusChanged = { mapStatus = it },
+                    modifier = Modifier.fillMaxWidth().height(206.dp).testTag("case_nearby_map"),
+                    recenterPoint = mapCenter,
+                    publicPins = pins,
+                    onPublicPinSelected = controller::loadPublicCase,
+                    recenterRequest = recenterRequest,
+                )
+                val mapLabel = when (mapStatus) {
+                    MapStatus.Loading -> Res.string.case_map_loading
+                    MapStatus.Ready -> if (pins.isEmpty()) Res.string.case_map_no_pins else Res.string.case_map_ready
+                    MapStatus.Unavailable -> Res.string.case_map_unavailable
+                }
+                BrowserText(stringResource(mapLabel), Modifier.testTag("case_nearby_map_status"))
+            }
+        }
+        item {
+            val case = selected
+            if (case != null) {
+                Column(
+                    Modifier.testTag("case_public_detail"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val summary = case.value
+                    when {
+                        summary != null -> CaseCard(summary)
+                        case.failed -> {
+                            BrowserText(stringResource(Res.string.case_load_error))
+                            ActionButton(stringResource(Res.string.case_retry), "case_retry_public_detail") {
+                                controller.loadPublicCase(case.id)
+                            }
+                        }
+                        else -> BrowserText(stringResource(Res.string.case_loading))
+                    }
+                    if (summary?.approximatePoint != null && mapStatus == MapStatus.Ready) {
+                        ActionButton(stringResource(Res.string.case_center_map), "case_center_map") {
+                            recenterRequest++
+                            scope.launch { listState.animateScrollToItem(1) }
+                        }
+                    }
+                    ActionButton(stringResource(Res.string.case_close_detail), "case_close_public_detail") {
+                        controller.clearPublicCase()
+                    }
+                }
+            }
+        }
+        item { BrowserTitle(stringResource(Res.string.case_public_list_title)) }
+        items(nearby.items, key = { it.id }) { entry ->
+            CaseCard(entry, onOpen = { controller.loadPublicCase(entry.id) })
+        }
+        item {
+            BrowserPageActions(
+                nearby, Res.string.case_public_empty, "case_nearby",
+                load = controller::loadNearby,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MyCasesScreen(
+    controller: CaseBrowserController,
+    ownerId: String?,
+    onOpenCase: (String) -> Unit,
+) {
+    val activeOwner by controller.ownerId.collectAsState()
+    val cases by controller.reported.collectAsState()
+    val owner = ownerId?.takeIf { it == activeOwner }
+    val visibleCases = cases.takeIf { owner != null && it.contextId == owner } ?: CaseBrowserPage()
+    LaunchedEffect(controller, owner) { if (owner != null) controller.loadReported(owner) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(BrowserBackground).testTag("case_mine_list"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { BrowserTitle(stringResource(Res.string.case_tab_mine)) }
+        if (owner != null) {
+            items(visibleCases.items, key = { it.id }) { entry ->
+                CaseCard(entry, onOpen = { onOpenCase(entry.id) })
+            }
+            item {
+                BrowserPageActions(visibleCases, Res.string.case_mine_empty, "case_mine") { append ->
+                    controller.loadReported(owner, append)
+                }
+            }
+        } else {
+            item { BrowserText(stringResource(Res.string.case_sign_in_required)) }
+        }
+    }
+}
+
+@Composable
+internal fun OwnerCaseScreen(
+    controller: CaseBrowserController,
+    ownerId: String?,
+    caseId: String,
+    onBack: () -> Unit,
+    justPublished: Boolean = false,
+) {
+    val activeOwner by controller.ownerId.collectAsState()
+    val ownerCase by controller.ownerCase.collectAsState()
+    val owner = ownerId?.takeIf { it == activeOwner }
+    DisposableEffect(controller, owner, caseId) {
+        if (owner != null) controller.loadOwnerCase(owner, caseId)
+        onDispose { if (owner != null) controller.clearOwnerCase(owner, caseId) }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(BrowserBackground).verticalScroll(rememberScrollState())
+            .padding(16.dp).testTag("owner_case_detail"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ActionButton(stringResource(Res.string.case_back), "owner_case_back", onBack)
+        if (owner == null) {
+            BrowserText(stringResource(Res.string.case_sign_in_required))
+            return@Column
+        }
+        val request = ownerCase?.takeIf { it.id == caseId && it.ownerId == owner }
+        val detail = request?.value
+        when {
+            detail != null -> {
+                if (justPublished) {
+                    val confirmed = if (detail.summary.status == CaseStatus.Open) {
+                        Res.string.case_created_open
+                    } else {
+                        Res.string.case_created
+                    }
+                    BrowserTitle(stringResource(confirmed), Modifier.testTag("owner_case_confirmation"))
+                }
+                CaseCard(detail.summary)
+                BrowserText(stringResource(Res.string.case_reference, detail.summary.id))
+                detail.description?.let { BrowserText(it) }
+                detail.privateLandmark?.let { BrowserText(stringResource(Res.string.case_private_landmark, it)) }
+                detail.exactPoint?.let { point ->
+                    BrowserText(stringResource(Res.string.case_private_location, point.lat.toString(), point.lon.toString()))
+                }
+            }
+            request?.failed == true -> {
+                BrowserText(stringResource(Res.string.case_load_error))
+                ActionButton(stringResource(Res.string.case_retry), "case_retry_owner_detail") {
+                    controller.loadOwnerCase(owner, caseId, refresh = true)
+                }
+            }
+            else -> BrowserText(stringResource(Res.string.case_loading))
+        }
+    }
+}
+
+@Composable
+private fun RegionalContacts(controller: CaseBrowserController) {
+    val regions by controller.regions.collectAsState()
+    val contacts by controller.contacts.collectAsState()
+    val regionId by controller.contactRegionId.collectAsState()
+    LaunchedEffect(controller) { controller.loadRegions() }
+    Column(
+        Modifier.testTag("case_regional_contacts"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val selected = regions.items.firstOrNull { it.id == regionId }
+        if (selected != null) {
+            val regionContacts = contacts.takeIf { it.contextId == selected.id } ?: CaseBrowserPage()
+            BrowserText(stringResource(Res.string.case_contact_time_zone, selected.timezone))
+            regionContacts.items.forEach { RegionalContactCard(it) }
+            BrowserPageActions(regionContacts, Res.string.case_contacts_empty, "case_contacts") { append ->
+                controller.loadContacts(selected.id, append)
+            }
+        }
+        BrowserText(stringResource(Res.string.case_choose_region))
+        regions.items.forEach { region ->
+            val name = if (region.enabled) region.name else stringResource(Res.string.case_region_reference, region.name)
+            ActionButton(name, "case_region_${region.id}") { controller.loadContacts(region.id) }
+        }
+        BrowserPageActions(regions, Res.string.case_regions_empty, "case_regions", controller::loadRegions)
+    }
+}
+
+@Composable
+private fun RegionalContactCard(contact: RegionalContact) {
+    Column(
+        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BrowserTitle(contact.name)
+        contact.organizationName?.let { BrowserText(it) }
+        if (contact.isExpired) BrowserText(stringResource(Res.string.case_contact_expired))
+        contact.phone?.let { BrowserText(it) }
+        contact.url?.let { BrowserText(it) }
+        if (contact.hours.isEmpty()) {
+            BrowserText(stringResource(Res.string.case_contact_hours_unknown))
+        } else {
+            contact.hours.forEach { interval ->
+                val day = weekdays.getOrNull(interval.dayOfWeek - 1)
+                if (day != null) {
+                    BrowserText(stringResource(Res.string.case_contact_hours, stringResource(day), interval.opensAt, interval.closesAt))
+                }
+            }
+        }
+    }
+}
+
+private val weekdays = listOf(
+    Res.string.case_monday,
+    Res.string.case_tuesday,
+    Res.string.case_wednesday,
+    Res.string.case_thursday,
+    Res.string.case_friday,
+    Res.string.case_saturday,
+    Res.string.case_sunday,
+)
+
+@Composable
+private fun <T> BrowserPageActions(
+    page: CaseBrowserPage<T>,
+    emptyText: StringResource,
+    tag: String,
+    load: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            page.loading || (!page.loaded && !page.failed) -> BrowserText(stringResource(Res.string.case_loading))
+            page.failed -> {
+                BrowserText(stringResource(Res.string.case_load_error), Modifier.testTag("${tag}_error"))
+                ActionButton(stringResource(Res.string.case_retry), "${tag}_retry") { load(page.loaded) }
+            }
+            else -> {
+                if (page.items.isEmpty()) BrowserText(stringResource(emptyText))
+                if (page.nextCursor != null) {
+                    ActionButton(stringResource(Res.string.case_load_more), "${tag}_more") { load(true) }
+                }
+                ActionButton(stringResource(Res.string.case_refresh), "${tag}_refresh") { load(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
+    val card = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))
+    Column(
+        (if (onOpen == null) card else card.clickable(role = Role.Button, onClick = onOpen)
+            .testTag("case_card_${summary.id}")).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BrowserTitle(stringResource(summary.animalType.label))
+        BrowserText(stringResource(summary.situation.label))
+        BrowserText(stringResource(summary.status.label))
+        summary.district?.let { BrowserText(it) }
+        val observedAt = summary.observedAt.toString().take(16).replace('T', ' ') + " UTC"
+        BrowserText(stringResource(Res.string.case_seen_at, observedAt))
+    }
+}
+
+@Composable
+private fun BrowserTitle(text: String, modifier: Modifier = Modifier) {
+    BasicText(text, modifier, style = TextStyle(color = BrowserInk, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+}
+
+@Composable
+private fun BrowserText(text: String, modifier: Modifier = Modifier) {
+    BasicText(text, modifier, style = TextStyle(color = BrowserBody, fontSize = 15.sp))
+}

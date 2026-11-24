@@ -10,7 +10,10 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
@@ -29,6 +32,13 @@ internal data class DraftEntity(
     @ColumnInfo(name = "last_activity_epoch_millis") val lastActivityEpochMillis: Long,
     val state: String,
     @ColumnInfo(name = "requires_review") val requiresReview: Boolean,
+    @ColumnInfo(name = "animal_type", defaultValue = "'unknown'") val animalType: String,
+    @ColumnInfo(defaultValue = "'unknown'") val situation: String,
+    @ColumnInfo(defaultValue = "'unknown'") val urgency: String,
+    @ColumnInfo(defaultValue = "''") val observations: String,
+    @ColumnInfo(name = "private_landmark", defaultValue = "''") val privateLandmark: String,
+    @ColumnInfo(name = "reporter_is_nearby", defaultValue = "0") val reporterIsNearby: Boolean,
+    @ColumnInfo(name = "ugc_rules_version") val ugcRulesVersion: String?,
     @PrimaryKey val slot: Int = ActiveDraftSlot,
 )
 
@@ -44,7 +54,7 @@ internal interface DraftDao {
     suspend fun delete()
 }
 
-@Database(entities = [DraftEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DraftEntity::class], version = 2, exportSchema = true)
 @ConstructedBy(DraftDatabaseConstructor::class)
 internal abstract class DraftDatabase : RoomDatabase() {
     abstract fun drafts(): DraftDao
@@ -55,7 +65,20 @@ internal expect object DraftDatabaseConstructor : RoomDatabaseConstructor<DraftD
     override fun initialize(): DraftDatabase
 }
 
+private val draftMigration1To2 = object : Migration(1, 2) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN animal_type TEXT NOT NULL DEFAULT 'unknown'")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN situation TEXT NOT NULL DEFAULT 'unknown'")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN urgency TEXT NOT NULL DEFAULT 'unknown'")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN observations TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN private_landmark TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN reporter_is_nearby INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN ugc_rules_version TEXT")
+    }
+}
+
 internal fun RoomDatabase.Builder<DraftDatabase>.buildDraftDatabase(): DraftDatabase =
     setDriver(BundledSQLiteDriver())
+        .addMigrations(draftMigration1To2)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

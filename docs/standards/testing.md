@@ -91,8 +91,10 @@ Run native map scenarios on a dedicated emulator/simulator using the commands in
 so native map callbacks stay on the main thread.
 
 For Room round trips and process-restart checks, use the exact native commands in
-[draft evidence](../test-evidence/p0-drafts.md). Schema version1 is exported under
-mobile/composeApp/schemas/; do not use destructive migration fallback.
+[draft evidence](../test-evidence/p0-drafts.md). Room schemas are exported under
+mobile/composeApp/schemas/. Preserve stored drafts through versioned migrations.
+The [mobile publication evidence](../test-evidence/asos-015-mobile-publication.md)
+records the opt-in Android and iOS scenarios and their disposable Docker setup.
 
 For native messaging compilation and unconfigured startup, use the Android
 instrumentation and hosted XCTest commands in [push evidence](../test-evidence/p0-push.md).

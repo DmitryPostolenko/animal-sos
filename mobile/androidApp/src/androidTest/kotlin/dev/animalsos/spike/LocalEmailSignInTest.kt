@@ -38,7 +38,7 @@ class LocalEmailSignInTest {
         node("auth_send_code").performScrollTo().performClick()
         waitFor("auth_code")
         node("auth_verify").performScrollTo().assertIsNotEnabled()
-        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(address, port))
+        node("auth_code").performScrollTo().performTextReplacement(localMailpitCode(address, port))
         node("auth_accept_documents").performScrollTo().performClick()
         node("auth_verify").performScrollTo().performClick()
 
@@ -58,33 +58,6 @@ class LocalEmailSignInTest {
         node("draft_description").performScrollTo().assertTextEquals("")
     }
 
-    private fun mailpitCode(address: String, port: Int): String {
-        val encoded = URLEncoder.encode("to:$address", Charsets.UTF_8.name())
-        repeat(30) {
-            val messages = mailpit(port, "/api/v1/search?query=$encoded").optJSONArray("messages")
-            if (messages != null && messages.length() > 0) {
-                val id = messages.getJSONObject(0).getString("ID")
-                val body = mailpit(port, "/api/v1/message/$id").getString("Text")
-                return checkNotNull(Regex("\\b[0-9]{6}\\b").find(body)?.value) { "Mailpit code missing" }
-            }
-            Thread.sleep(500)
-        }
-        error("No local sign-in message arrived")
-    }
-
-    private fun mailpit(port: Int, path: String): JSONObject {
-        val connection = URI("http://10.0.2.2:$port$path").toURL().openConnection() as HttpURLConnection
-        return try {
-            connection.connectTimeout = 3_000
-            connection.readTimeout = 3_000
-            connection.instanceFollowRedirects = false
-            check(connection.responseCode == 200) { "Local Mailpit request failed" }
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
-    }
-
     private fun waitFor(tag: String) = compose.waitUntil(timeoutMillis = 25_000) {
         compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
     }
@@ -95,4 +68,31 @@ class LocalEmailSignInTest {
     }
 
     private fun node(tag: String) = compose.onNodeWithTag(tag)
+}
+
+internal fun localMailpitCode(address: String, port: Int): String {
+    val encoded = URLEncoder.encode("to:$address", Charsets.UTF_8.name())
+    repeat(30) {
+        val messages = mailpit(port, "/api/v1/search?query=$encoded").optJSONArray("messages")
+        if (messages != null && messages.length() > 0) {
+            val id = messages.getJSONObject(0).getString("ID")
+            val body = mailpit(port, "/api/v1/message/$id").getString("Text")
+            return checkNotNull(Regex("\\b[0-9]{6}\\b").find(body)?.value) { "Mailpit code missing" }
+        }
+        Thread.sleep(500)
+    }
+    error("No local sign-in message arrived")
+}
+
+private fun mailpit(port: Int, path: String): JSONObject {
+    val connection = URI("http://10.0.2.2:$port$path").toURL().openConnection() as HttpURLConnection
+    return try {
+        connection.connectTimeout = 3_000
+        connection.readTimeout = 3_000
+        connection.instanceFollowRedirects = false
+        check(connection.responseCode == 200) { "Local Mailpit request failed" }
+        JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+    } finally {
+        connection.disconnect()
+    }
 }

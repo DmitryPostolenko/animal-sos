@@ -12,6 +12,21 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalForeignApi::class)
 class DraftDatabaseTest {
     @Test
+    fun migratesExistingDraftAndPreservesItsFields() = runBlocking {
+        val path = NSTemporaryDirectory().trimEnd('/') + "/animal-sos-draft-migration-" + NSUUID().UUIDString
+        try {
+            verifyDraftDatabaseMigration(path) {
+                Room.databaseBuilder<DraftDatabase>(name = path).buildDraftDatabase()
+            }
+        } finally {
+            val manager = NSFileManager.defaultManager
+            manager.removeItemAtPath(path, error = null)
+            manager.removeItemAtPath("$path-shm", error = null)
+            manager.removeItemAtPath("$path-wal", error = null)
+        }
+    }
+
+    @Test
     fun draftSurvivesDatabaseReopen() = runBlocking {
         val directory = NSTemporaryDirectory().trimEnd('/') + "/animal-sos-draft-test-" + NSUUID().UUIDString
         val manager = NSFileManager.defaultManager

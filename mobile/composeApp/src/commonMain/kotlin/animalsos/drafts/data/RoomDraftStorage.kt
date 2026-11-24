@@ -1,8 +1,12 @@
 package animalsos.drafts.data
 
 import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftObservation
+import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftStorage
+import animalsos.drafts.DraftUrgency
 import animalsos.report.LocationSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -28,6 +32,13 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
                 lastActivityEpochMillis = draft.lastActivityEpochMillis,
                 state = draft.state.name,
                 requiresReview = draft.requiresReview,
+                animalType = draft.animalType.wire,
+                situation = draft.situation.wire,
+                urgency = draft.urgency.wire,
+                observations = draft.observations.map { it.wire }.sorted().joinToString(","),
+                privateLandmark = draft.privateLandmark,
+                reporterIsNearby = draft.reporterIsNearby,
+                ugcRulesVersion = draft.ugcRulesVersion,
             ),
         )
     }
@@ -48,5 +59,16 @@ private fun DraftEntity.toDraft(): Draft {
         lastActivityEpochMillis = lastActivityEpochMillis,
         state = DraftState.valueOf(state),
         requiresReview = requiresReview,
+        animalType = DraftAnimal.entries.first { it.wire == animalType },
+        situation = DraftSituation.entries.first { it.wire == situation },
+        urgency = DraftUrgency.entries.first { it.wire == urgency },
+        observations = if (observations.isEmpty()) {
+            emptySet()
+        } else {
+            observations.split(",").map { value -> DraftObservation.entries.first { it.wire == value } }.toSet()
+        },
+        privateLandmark = privateLandmark,
+        reporterIsNearby = reporterIsNearby,
+        ugcRulesVersion = ugcRulesVersion,
     )
 }

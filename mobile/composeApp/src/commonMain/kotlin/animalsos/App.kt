@@ -1,20 +1,53 @@
 package animalsos
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import animalsos.auth.AuthAction
 import animalsos.auth.AuthController
+import animalsos.auth.AuthStage
 import animalsos.auth.HttpAuthApi
 import animalsos.auth.SecureSessionStore
 import animalsos.auth.SessionRepository
 import animalsos.auth.platformAuthHttpClient
+import animalsos.cases.CaseBrowserController
+import animalsos.cases.HttpCaseApi
+import animalsos.cases.MyCasesScreen
+import animalsos.cases.NearbyCasesScreen
+import animalsos.cases.OwnerCaseScreen
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
 import animalsos.map.MapPreviewMode
+import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
+import animalsos.resources.Res
+import animalsos.resources.case_tab_mine
+import animalsos.resources.case_tab_nearby
+import animalsos.resources.case_tab_report
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
@@ -22,6 +55,7 @@ import kotlin.uuid.Uuid
 class AppController internal constructor(
     internal val draft: DraftController,
     internal val auth: AuthController?,
+    internal val cases: CaseBrowserController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
@@ -37,6 +71,14 @@ internal fun createAppController(
     installationId: () -> String,
 ): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val client = localAuthUrl?.let { platformAuthHttpClient() }
+    val authApi = if (client != null) HttpAuthApi(client, localAuthUrl) else null
+    val sessions = authApi?.let { SessionRepository(it, secureSessionStore, { Uuid.random().toString() }) }
+    val caseApi = if (client != null && sessions != null) {
+        HttpCaseApi(client, localAuthUrl, sessions)
+    } else {
+        null
+    }
     val draft = DraftController(
         repository = DraftRepository(
             storage = draftStorage,
@@ -45,29 +87,122 @@ internal fun createAppController(
         ),
         scope = scope,
         openOnStart = localAuthUrl == null,
+        caseApi = caseApi,
     )
-    val auth = localAuthUrl?.let { url ->
-        val api = HttpAuthApi(platformAuthHttpClient(), url)
+    val auth = if (authApi != null && sessions != null) {
         AuthController(
-            api = api,
-            sessions = SessionRepository(api, secureSessionStore, { Uuid.random().toString() }),
+            api = authApi,
+            sessions = sessions,
             drafts = draft,
             scope = scope,
             locale = if (locale == "bg") "bg" else "en",
             installationId = installationId,
         )
+    } else {
+        null
     }
-    return AppController(draft, auth)
+    val cases = caseApi?.let { CaseBrowserController(it, scope) }
+    if (auth != null && sessions != null && cases != null) {
+        scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
+        scope.launch {
+            auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
+                .distinctUntilChanged().collect(cases::onSessionChanged)
+        }
+    }
+    return AppController(draft, auth, cases)
 }
+
+private enum class AppTab { Nearby, Report, MyCases }
+
+private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
 
 @Composable
 fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo) {
-    val accountAction: (@Composable () -> Unit)? = controller.auth?.let { auth ->
-        { AuthAction(auth) }
+    val auth = controller.auth
+    val cases = controller.cases
+    if (auth == null || cases == null) {
+        val accountAction: (@Composable () -> Unit)? = auth?.let { { AuthAction(it) } }
+        DraftScreen(controller.draft, mapMode, accountAction)
+        return
     }
-    DraftScreen(
-        controller = controller.draft,
-        mapMode = mapMode,
-        accountAction = accountAction,
-    )
+
+    val account by auth.state.collectAsState()
+    val ownerId = account.profile?.id?.takeIf { account.stage == AuthStage.SignedIn }
+    val draft by controller.draft.state.collectAsState()
+    var tab by remember { mutableStateOf(AppTab.Report) }
+    var openReport by remember { mutableStateOf<OpenReport?>(null) }
+    LaunchedEffect(draft.publishedCase, ownerId) {
+        val published = draft.publishedCase ?: return@LaunchedEffect
+        val owner = ownerId ?: return@LaunchedEffect
+        if (auth.state.value.profile?.id == owner && controller.draft.state.value.publishedCase === published) {
+            cases.onSessionChanged(owner)
+            cases.rememberPublishedCase(owner, published)
+            openReport = OpenReport(published.summary.id, owner, justPublished = true)
+            tab = AppTab.MyCases
+            controller.draft.clearPublishedCase()
+        }
+    }
+    LaunchedEffect(ownerId) {
+        if (openReport?.ownerId != ownerId) openReport = null
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
+        Box(Modifier.weight(1f)) {
+            if (tab == AppTab.Report) {
+                DraftScreen(controller.draft, mapMode) { AuthAction(auth) }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        AuthAction(auth)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            AppTab.Nearby -> NearbyCasesScreen(cases, mapMode)
+                            AppTab.MyCases -> {
+                                val opened = openReport
+                                if (opened != null && opened.ownerId == ownerId) {
+                                    OwnerCaseScreen(
+                                        cases, opened.ownerId, opened.id,
+                                        onBack = { openReport = null },
+                                        justPublished = opened.justPublished,
+                                    )
+                                } else {
+                                    MyCasesScreen(cases, ownerId) { id ->
+                                        if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
+                                    }
+                                }
+                            }
+                            AppTab.Report -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f)) {
+                ActionButton(stringResource(Res.string.case_tab_nearby), "app_nav_nearby", tab != AppTab.Nearby) {
+                    openReport = null
+                    tab = AppTab.Nearby
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                ActionButton(stringResource(Res.string.case_tab_report), "app_nav_report", tab != AppTab.Report) {
+                    openReport = null
+                    tab = AppTab.Report
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                ActionButton(
+                    stringResource(Res.string.case_tab_mine),
+                    "app_nav_mine",
+                    tab != AppTab.MyCases || openReport != null,
+                ) {
+                    openReport = null
+                    tab = AppTab.MyCases
+                }
+            }
+        }
+    }
 }

@@ -103,6 +103,33 @@ class AuthSessionTest {
     }
 
     @Test
+    fun caseRequestsKeepAccessOwnerBoundAndPreserveSessionOnReadOnly() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        assertFailsWith<AuthApiError> {
+            sessions.authenticatedForOwner("demo-account-b") {
+                error("A stale request must not receive another account's token")
+            }
+        }
+        val forbidden = assertFailsWith<AuthApiError> {
+            sessions.authenticatedForOwner(profile.id) { token ->
+                assertEquals(original.accessToken, token)
+                throw AuthApiError(403, "SERVICE_READ_ONLY", null)
+            }
+        }
+        assertEquals("SERVICE_READ_ONLY", forbidden.code)
+        assertNotNull(store.value)
+        assertEquals("demo-result", sessions.authenticatedForOwner(profile.id) { "demo-result" })
+
+        api.onRefresh = { throw AuthApiError(401, "REFRESH_INVALID", null) }
+        val denied = assertFailsWith<AuthApiError> {
+            sessions.authenticatedForOwner(profile.id) { throw AuthApiError(401, "AUTH_REQUIRED", null) }
+        }
+        assertEquals(401, denied.status)
+        assertNull(store.value)
+    }
+
+    @Test
     fun logoutRevokesWithUnexpiredAccessWhenRefreshReplayHasExpired() = runTest {
         sessions().confirmSignIn(original)
         api.onMe = { throw AuthApiError(401, null, null) }

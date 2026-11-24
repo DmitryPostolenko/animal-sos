@@ -1,0 +1,268 @@
+package animalsos.cases
+
+import animalsos.auth.AuthApiError
+import animalsos.auth.HttpAuthApi
+import animalsos.auth.SecureSessionStore
+import animalsos.auth.SessionRepository
+import animalsos.auth.configureAuthClient
+import animalsos.auth.parseObject
+import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftObservation
+import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftUrgency
+import animalsos.location.GeoPoint
+import animalsos.report.LocationSelection
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+class HttpCaseApiTest {
+    @Test
+    fun publicationRequiresCreatedAndReusesTheSameConfirmedCommand() = runTest {
+        val bodies = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/cases", request.url.encodedPath)
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertEquals(draftId, request.headers["Idempotency-Key"])
+            bodies += request.body.toByteArray().decodeToString()
+            val status = if (bodies.size == 1) HttpStatusCode.OK else HttpStatusCode.Created
+            respond(participant(), status)
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val draft = draft()
+            assertFailsWith<CaseResponseError> { api.publish(draft) }
+            val result = api.publish(draft.copy(observations = draft.observations.reversed().toSet()))
+            assertEquals(caseId, result.summary.id)
+            assertEquals(GeoPoint(11.2345, 22.3456), result.exactPoint)
+            assertEquals(3L, result.version)
+            assertEquals("DEMO report", result.description)
+        }
+        assertEquals(2, bodies.size)
+        assertEquals(bodies[0], bodies[1])
+        val body = parseObject(bodies.first())
+        assertEquals(
+            setOf(
+                "client_request_id", "animal_type", "situation", "urgency", "observations", "observed_at",
+                "location", "private_landmark", "description", "reporter_is_nearby", "ugc_rules_version",
+            ),
+            body.keys,
+        )
+        assertEquals(draftId, body.getValue("client_request_id").jsonPrimitive.content)
+        assertEquals(observedAt, body.getValue("observed_at").jsonPrimitive.content)
+        assertEquals(listOf("cannot_stand", "near_traffic"), body.getValue("observations").jsonArray.map {
+            it.jsonPrimitive.content
+        })
+        assertEquals(
+            parseObject("""{"lat":11.2345,"lon":22.3456,"source":"manual","confirmed":true}"""),
+            body.getValue("location").jsonObject,
+        )
+    }
+
+    @Test
+    fun publicRequestsUseAnonymousSafeProjectionsAndEncodedViewport() = runTest {
+        var detailRequests = 0
+        val engine = MockEngine { request ->
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (request.url.encodedPath) {
+                "/api/v1/cases" -> {
+                    assertEquals("22.0,11.0,22.5,11.5", request.url.parameters["bbox"])
+                    assertEquals("opaque cursor/+?", request.url.parameters["cursor"])
+                    respond("""{"items":[${summary()}],"next_cursor":"another_cursor"}""")
+                }
+                "/api/v1/cases/$caseId" -> {
+                    detailRequests++
+                    assertEquals(emptySet(), request.url.parameters.names())
+                    if (detailRequests == 1) respond(summary(point = "null")) else respond(participant())
+                }
+                else -> error("Unexpected case API route")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val page = api.nearby(CaseViewport(22.0, 11.0, 22.5, 11.5), "opaque cursor/+?")
+            assertEquals(GeoPoint(11.2, 22.3), page.items.single().approximatePoint)
+            assertEquals("another_cursor", page.nextCursor)
+            val detail = api.detail(caseId)
+            assertNull(detail.summary.approximatePoint)
+            assertNull(detail.description)
+            assertNull(detail.exactPoint)
+            assertNull(detail.version)
+            assertFailsWith<CaseResponseError> { api.detail(caseId) }
+        }
+    }
+
+    @Test
+    fun reportedViewsRequireTheCurrentOwnerAndMatchingParticipantRows() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (request.url.encodedPath) {
+                "/api/v1/me/cases" -> {
+                    assertEquals("reported", request.url.parameters["scope"])
+                    assertEquals("current_page", request.url.parameters["cursor"])
+                    val reporter = if (requests == 1) ownerId else otherOwner
+                    respond("""{"scope":"reported","items":[${participant(reporter)}],"next_cursor":null}""")
+                }
+                "/api/v1/cases/$caseId" -> {
+                    if (requests == 3) respond(participant()) else respond(participant(id = draftId))
+                }
+                else -> error("Unexpected case API route")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val denied = assertFailsWith<AuthApiError> { api.reported(otherOwner) }
+            assertEquals(401, denied.status)
+            assertEquals(0, requests)
+
+            assertEquals(caseId, api.reported(ownerId, "current_page").items.single().id)
+            assertFailsWith<CaseResponseError> { api.reported(ownerId, "current_page") }
+            assertEquals("DEMO landmark", api.detail(caseId, ownerId).privateLandmark)
+            assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId) }
+            assertFailsWith<IllegalArgumentException> { api.detail("../cases?owner=$otherOwner") }
+            assertEquals(4, requests)
+        }
+    }
+
+    @Test
+    fun publicConfigurationAndDirectoryRetainReadOnlyAndExpiredContactHours() = runTest {
+        val engine = MockEngine { request ->
+            assertNull(request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/api/v1/config" -> respond(
+                    """{"flags":{"reports_enabled":false},"ugc_rules_version":"demo-ugc-v1"}""",
+                )
+                "/api/v1/regions" -> {
+                    assertEquals("next_regions", request.url.parameters["cursor"])
+                    respond(
+                        """{"items":[{"id":"$regionId","name":"DEMO region","enabled":false,"timezone":"Etc/UTC"}],"next_cursor":null}""",
+                    )
+                }
+                "/api/v1/regional-contacts" -> {
+                    assertEquals(regionId, request.url.parameters["region_id"])
+                    respond(
+                        """{"items":[{
+                            "id":"$caseId","region_id":"$regionId","name":"DEMO public contact",
+                            "organization_name":null,"phone":null,"url":"https://example.invalid",
+                            "hours":[{"day_of_week":1,"opens_at":"09:00","closes_at":"17:00"}],
+                            "verification_status":"expired"
+                        }],"next_cursor":null}""",
+                    )
+                }
+                else -> error("Unexpected case API route")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertEquals(CaseConfiguration(false, "demo-ugc-v1"), api.configuration())
+            assertFalse(api.regions("next_regions").items.single().enabled)
+            val contact = api.contacts(regionId).items.single()
+            assertTrue(contact.isExpired)
+            assertEquals(listOf(OperatingHoursInterval(1, "09:00", "17:00")), contact.hours)
+        }
+    }
+
+    @Test
+    fun redirectsStayUnfollowedAndProblemEnvelopeKeepsOnlySafeFields() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("/api/v1/cases", request.url.encodedPath)
+            if (requests == 1) {
+                respond("", HttpStatusCode.TemporaryRedirect, headersOf(HttpHeaders.Location, "https://example.invalid"))
+            } else {
+                respond(
+                    """{"error":{"code":"REQUEST_IN_PROGRESS","retry_after_seconds":2,"message":"DEMO private diagnostic"}}""",
+                    HttpStatusCode.Conflict,
+                    headersOf(HttpHeaders.RetryAfter, "5"),
+                )
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertEquals(307, assertFailsWith<AuthApiError> { api.publish(draft()) }.status)
+            assertEquals(1, requests)
+            val conflict = assertFailsWith<AuthApiError> { api.publish(draft()) }
+            assertEquals(409, conflict.status)
+            assertEquals("REQUEST_IN_PROGRESS", conflict.code)
+            assertEquals(5L, conflict.retryAfterSeconds)
+            assertNull(conflict.message)
+        }
+    }
+
+    private fun caseApi(client: HttpClient): HttpCaseApi {
+        val store = object : SecureSessionStore {
+            private var session: String? = """{
+                "owner_id":"$ownerId","access_token":"demo-case-access","access_expires_at":"2026-11-25T12:00:00Z",
+                "refresh_token":"demo-case-refresh","refresh_expires_at":"2026-12-24T12:00:00Z"
+            }"""
+
+            override fun read(): String? = session
+            override fun write(value: String) { session = value }
+            override fun clear() { session = null }
+        }
+        val sessions = SessionRepository(
+            api = HttpAuthApi(client, baseUrl),
+            store = store,
+            newRefreshKey = { error("Unexpected refresh") },
+            now = { Instant.parse(observedAt) },
+        )
+        return HttpCaseApi(client, baseUrl, sessions)
+    }
+
+    private fun draft() = Draft(
+        clientRequestId = draftId,
+        ownerId = ownerId,
+        location = LocationSelection().select(GeoPoint(11.2345, 22.3456)).confirm(),
+        description = "DEMO report",
+        observedAtEpochMillis = Instant.parse(observedAt).toEpochMilliseconds(),
+        lastActivityEpochMillis = Instant.parse(observedAt).toEpochMilliseconds(),
+        animalType = DraftAnimal.Dog,
+        situation = DraftSituation.Injured,
+        urgency = DraftUrgency.Standard,
+        observations = setOf(DraftObservation.NearTraffic, DraftObservation.CannotStand),
+        privateLandmark = "DEMO landmark",
+        reporterIsNearby = true,
+        ugcRulesVersion = "demo-ugc-v1",
+    )
+
+    private fun summary(id: String = caseId, point: String = """{"lat":11.2,"lon":22.3}""") = """{
+        "id":"$id","animal_type":"dog","situation":"injured","status":"open","observed_at":"$observedAt",
+        "updated_at":"2026-11-24T12:02:00Z","approximate_point":$point,"district":null}"""
+
+    private fun participant(reporter: String = ownerId, id: String = caseId) = summary(id).dropLast(1) + """,
+        "reporter_id":"$reporter","region_id":"$regionId","version":3,"response_state":"not_evaluated",
+        "location":{"lat":11.2345,"lon":22.3456,"source":"manual","accuracy_m":null},
+        "private_landmark":"DEMO landmark","description":"DEMO report"}"""
+}
+
+private const val baseUrl = "http://localhost:18080"
+private const val ownerId = "24bcbbad-548e-4420-94e0-80d072df1361"
+private const val otherOwner = "24bcbbad-548e-4420-94e0-80d072df1362"
+private const val draftId = "24bcbbad-548e-4420-94e0-80d072df1363"
+private const val caseId = "24bcbbad-548e-4420-94e0-80d072df1364"
+private const val regionId = "24bcbbad-548e-4420-94e0-80d072df1365"
+private const val observedAt = "2026-11-24T12:00:00Z"
