@@ -264,6 +264,7 @@ internal fun OwnerCaseScreen(
                     BrowserText(stringResource(Res.string.case_private_location, point.lat.toString(), point.lon.toString()))
                 }
                 detail.closure?.let { CaseClosure(it) }
+                detail.outcomeNote?.let { BrowserText(it, Modifier.testTag("case_outcome_note")) }
                 if (detail.version != null && !request.recovering) {
                     CaseLifecycleActions(detail.summary.status, reporter = true, receipt = request.receipt) {
                         controller.actOnOwnerCase(owner, it)

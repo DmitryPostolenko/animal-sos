@@ -35,13 +35,15 @@ default budget in the authentication checks.
 
 ## Mobile
 
-- `make mobile-check` passed 71 Android host tests, runtime dependency locks,
+- `make mobile-check` passed 72 Android host tests, runtime dependency locks,
   debug assembly and lint. Lint retained baseline warnings and reported available
   dependency updates for unchanged settings.
-- `make ios-check` passed the unsigned simulator build and 75 tests on iOS
+- `make ios-check` passed the unsigned simulator build and 76 tests on iOS
   27.2. Kotlin/Native reported nonfatal debug-symbol linker warnings.
 - Shared tests cover expected version headers, safe and private history parsing,
-  receipt retry and removal of private fields after closure.
+  receipt retry and removal of private fields after closure. The reporter detail
+  retains the completion note, clears it when refreshed after reopening, and
+  rejects the private payload on the anonymous path.
 
 ## Source checks
 

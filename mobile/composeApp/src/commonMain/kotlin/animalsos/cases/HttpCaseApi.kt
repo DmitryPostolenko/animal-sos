@@ -483,7 +483,9 @@ private fun JsonObject.requireOwner(expectedOwner: String) {
 
 private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
     requireOwner(expectedOwner)
-    return toParticipantDetail()
+    val detail = toParticipantDetail()
+    if (detail.summary.status != CaseStatus.Completed) return detail
+    return detail.copy(outcomeNote = nullableString("outcome_note"))
 }
 
 internal fun caseVersion(value: Long): Long = value.also { require(it in 1L..9_007_199_254_740_991L) }

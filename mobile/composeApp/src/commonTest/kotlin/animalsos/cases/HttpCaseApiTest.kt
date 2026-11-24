@@ -452,6 +452,31 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun reporterDetailKeepsPrivateOutcomeNoteOnlyWhileCompleted() = runTest {
+        val note = "DEMO transfer to local clinic"
+        val completed = participant()
+            .replace("\"status\":\"open\"", "\"status\":\"completed\"")
+            .replace("\"response_state\":\"not_evaluated\"", "\"response_state\":\"closed\"")
+            .dropLast(1) + """,
+                "closed_at":"$observedAt","outcome":"handed_over","cancel_reason":null,"outcome_note":"$note"}"""
+        var reads = 0
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/cases/$caseId", request.url.encodedPath)
+            assertEquals(if (reads == 0) null else "Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            respond(if (++reads <= 2) completed else participant())
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId = null) }
+            val detail = api.detail(caseId, ownerId)
+            assertEquals(CaseOutcome.HandedOver, detail.closure?.outcome)
+            assertEquals(note, detail.outcomeNote)
+            assertEquals("CaseDetail", detail.toString())
+            assertNull(api.detail(caseId, ownerId).outcomeNote)
+        }
+    }
+
+    @Test
     fun safeTimelineRejectsParticipantFieldsAndAnonymousRequestsRejectPrivateViews() = runTest {
         var responses = 0
         val event = """{"id":"$draftId","created_at":"$observedAt","type":"completed"}"""
