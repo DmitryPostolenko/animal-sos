@@ -23,7 +23,10 @@ FROM (
 ) AS identity_schema,
 (
     SELECT id, token_digest, expires_at, step_up_until FROM public.staff_sessions LIMIT 0
-) AS staff_schema
+) AS staff_schema,
+(
+    SELECT id, region_id, expires_at FROM public.regional_contacts LIMIT 0
+) AS contact_schema
 `
 
 type CheckReadinessRow struct {

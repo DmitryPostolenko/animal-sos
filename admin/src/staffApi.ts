@@ -12,20 +12,25 @@ export class StaffRequestError extends Error {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: object;
   csrf?: string;
+  idempotencyKey?: string;
   signal?: AbortSignal;
 };
 
 export async function staffRequest(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { method = "GET", body, csrf, signal } = options;
+  const { method = "GET", body, csrf, idempotencyKey, signal } = options;
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
   if (csrf !== undefined) {
     headers.set("X-CSRF-Token", csrf);
+  }
+
+  if (idempotencyKey !== undefined) {
+    headers.set("Idempotency-Key", idempotencyKey);
   }
 
   const timeout = AbortSignal.timeout(10000);
@@ -55,8 +60,13 @@ export function staffErrorMessage(error: unknown): string {
         return "The verification code could not be accepted. Try a fresh code or start again.";
       case "CSRF_INVALID":
         return "This sign-in or session could not be verified. Start again or refresh your session.";
+      case "STAFF_STEP_UP_REQUIRED":
+        return "Enter a fresh authenticator code to continue.";
       case "ACCESS_DENIED":
         return "Your current staff access does not allow this request.";
+    }
+    if (error.status === 404) {
+      return "This item is no longer available within your staff scope.";
     }
     if (error.status === 429) {
       return "Too many attempts. Wait before trying again.";

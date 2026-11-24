@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions; ASOS-012 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts pass in Docker; ASOS-013 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -159,9 +159,9 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 
 - Requirements: §1.4, §7, §15; FR-REPORT-02, AC-02/03/22. Depends on: ASOS-010, ASOS-011.
 - Files: backend/internal/geo/, backend/db/migrations/0004_regional_contacts.sql, backend/db/queries/geo.sql, admin/src/regions/, admin/src/contacts/.
-- Contract: config/regions/regional-contacts/geo search/reverse and staff CRUD; PostGIS geography, named lat/lon fields, public-point policy and pilot area limits.
+- Contract: config, regions, regional contacts, geo validation/search/reverse and staff directory operations; PostGIS geography, named lat/lon fields, public-point policy and pilot area limits.
 - Verification: swapped lon/lat, polygon and radius boundaries, unknown region, disabled area, geocoder timeout and expired contacts.
-- Done when: a location can be validated without a geocoder. Outside-region cases remain drafts and cannot be published. DEMO contacts do not appear as verified.
+- Done when: a location can be validated without a geocoder. Uncovered points return OUTSIDE_SERVICE_AREA. Publication will enforce coverage in ASOS-013, with draft retention in ASOS-015. DEMO contacts stay out of the public directory. See [regional evidence](test-evidence/asos-012-regional-coverage.md).
 
 ### ASOS-013 — Core case, idempotency and transactional outbox
 

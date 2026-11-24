@@ -129,3 +129,202 @@ it("offers a retry when the session cannot be checked and exposes sign-in after 
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(container.querySelector("#staff-email")).toBeInstanceOf(HTMLInputElement);
 });
+
+const demoRegionId = "00000000-0000-4000-8000-000000000001";
+const secondRegionId = "00000000-0000-4000-8000-000000000002";
+const demoContactId = "00000000-0000-4000-8000-000000000003";
+const demoRegion = {
+  id: demoRegionId,
+  name: "DEMO test region",
+  polygon: [
+    [
+      { lat: 0, lon: 0 },
+      { lat: 0, lon: 1 },
+      { lat: 1, lon: 0 },
+      { lat: 0, lon: 0 },
+    ],
+  ],
+  enabled: true,
+  timezone: "Etc/UTC",
+  locale: "en",
+  operator_hours: [{ day_of_week: 1, opens_at: "09:00", closes_at: "17:00" }],
+  public_grid_m: 500,
+  responder_radius_max_m: 50_000,
+};
+const demoContact = {
+  id: demoContactId,
+  region_id: demoRegionId,
+  category: "veterinary_care",
+  capabilities: ["veterinary_care"],
+  organization_name: "DEMO organization",
+  name: "DEMO directory contact",
+  phone: null,
+  url: "https://directory.example.invalid",
+  hours: demoRegion.operator_hours,
+  verified_at: "2024-11-20T10:00:00Z",
+  expires_at: "2025-11-20T10:00:00Z",
+  verification_status: "expired",
+  is_demo: true,
+};
+
+function sessionResponse(role: "admin" | "moderator") {
+  return Response.json({
+    user_id: "demo-staff-id",
+    roles: [{ role, region_id: role === "admin" ? null : demoRegionId }],
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    csrf_token: demoSessionCsrf,
+  });
+}
+
+function page<T>(items: T[], next_cursor: string | null = null) {
+  return Response.json({ items, next_cursor });
+}
+
+function find<T extends HTMLElement>(selector: string): T {
+  const element = container.querySelector<T>(selector);
+  if (!element) {
+    throw new Error(`Expected ${selector}`);
+  }
+  return element;
+}
+
+function requests(path: string, method: string) {
+  return fetchMock.mock.calls.flatMap(([url, request]) => (url === `/api/v1/admin${path}` && request?.method === method ? [request] : []));
+}
+
+it("paginates regions and retries an unconfirmed region change with the original command and key", async () => {
+  const regionPath = `/regions/${secondRegionId}`;
+  const secondRegion = { ...demoRegion, id: secondRegionId, name: "DEMO second region" };
+  let attempts = 0;
+  fetchMock.mockImplementation(async (url, request) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("admin");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/regions") return page([demoRegion], "demo-next");
+    if (url === "/api/v1/admin/regions?cursor=demo-next") return page([secondRegion]);
+    if (url === "/api/v1/admin/auth/step-up") return Response.json({ expires_at: new Date(Date.now() + 60_000).toISOString() });
+    if (url === `/api/v1/admin${regionPath}` && request?.method === "PATCH") {
+      attempts++;
+      if (attempts === 1) throw new TypeError("Synthetic lost response");
+      return Response.json({ ...secondRegion, enabled: false, public_grid_m: 750 });
+    }
+    throw new Error(`Unexpected admin URL ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Regions");
+  expect(container.textContent).toContain("DEMO test region");
+  expect(container.textContent).toContain("Monday 09:00–17:00");
+  await clickButton("Next page");
+  expect(container.textContent).toContain("DEMO second region");
+  expect(container.textContent).not.toContain("DEMO test region");
+  await clickButton("Edit region DEMO second region");
+  find<HTMLInputElement>("[name=enabled]").checked = false;
+  find<HTMLInputElement>("#region-grid").value = "750";
+  find<HTMLTextAreaElement>("#region-hours").value = "1 09:00 17:00\n2 10:00 16:00";
+  find<HTMLTextAreaElement>("#region-reason").value = "DEMO review of coverage";
+  await submit("#region-code", demoMfaCode);
+
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("The save could not be confirmed");
+  const [stepUp] = requests("/auth/step-up", "POST");
+  expect(stepUp.body).toBe(JSON.stringify({ code: demoMfaCode }));
+  expect(new Headers(stepUp.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  const [initial] = requests(regionPath, "PATCH");
+  expect(JSON.parse(String(initial.body))).toEqual({
+    enabled: false,
+    operator_hours: [
+      { day_of_week: 1, opens_at: "09:00", closes_at: "17:00" },
+      { day_of_week: 2, opens_at: "10:00", closes_at: "16:00" },
+    ],
+    public_grid_m: 750,
+    reason: "DEMO review of coverage",
+  });
+  const key = new Headers(initial.headers).get("Idempotency-Key");
+  expect(key).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+
+  await clickButton("Retry this change");
+  const [, retried] = requests(regionPath, "PATCH");
+  expect(retried.body).toBe(initial.body);
+  expect(new Headers(retried.headers).get("Idempotency-Key")).toBe(key);
+  expect(new Headers(retried.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(1);
+  expect(container.textContent).toContain("Region updated.");
+});
+
+it("limits regional controls for a moderator and verifies contact edits and confirmed removal", async () => {
+  const contactPath = `/contacts/${demoContactId}`;
+  const verifiedAt = "2025-11-21T10:00:00Z";
+  const expiresAt = "2030-11-21T10:00:00Z";
+  let contact = demoContact;
+  let removed = false;
+  fetchMock.mockImplementation(async (url, request) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/regions") return page([demoRegion]);
+    if (url === "/api/v1/admin/contacts") return page(removed ? [] : [contact]);
+    if (url === `/api/v1/admin${contactPath}` && request?.method === "PATCH") {
+      contact = { ...demoContact, name: "DEMO edited contact", verified_at: verifiedAt, expires_at: expiresAt, verification_status: "current" };
+      return Response.json(contact);
+    }
+    if (url === "/api/v1/admin/auth/step-up") {
+      return request?.body === JSON.stringify({ code: demoMfaCode })
+        ? Response.json({ expires_at: new Date(Date.now() + 60_000).toISOString() })
+        : Response.json({ error: { code: "STAFF_MFA_INVALID" } }, { status: 401 });
+    }
+    if (url === `/api/v1/admin${contactPath}` && request?.method === "DELETE") {
+      removed = true;
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected admin URL ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Regions");
+  expect(container.textContent).toContain("DEMO test region");
+  const regionButtons = Array.from(find("#regions-heading").parentElement?.querySelectorAll("button") ?? [], (button) => button.textContent);
+  expect(regionButtons.every((label) => !label.includes("Add region") && !label.includes("Edit region"))).toBe(true);
+
+  await clickButton("Regional contacts");
+  expect(container.textContent).toContain("Expired verification");
+  expect(container.textContent).toContain("DEMO · excluded from the public directory");
+  await clickButton("Add contact");
+  const availableRegions = Array.from(find<HTMLSelectElement>("#contact-region").options, (option) => option.value);
+  expect(availableRegions).toEqual(["", demoRegionId]);
+  await clickButton("Cancel");
+
+  await clickButton("Edit contact DEMO directory contact");
+  find<HTMLInputElement>("#contact-name").value = "DEMO edited contact";
+  await submit("#contact-reason", "DEMO revised directory listing");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("newer actual verification time");
+  expect(requests(contactPath, "PATCH")).toHaveLength(0);
+  find<HTMLInputElement>("#contact-verified-at").value = verifiedAt;
+  find<HTMLInputElement>("#contact-expires-at").value = expiresAt;
+  find<HTMLInputElement>("#contact-url").value = "https://directory.example.invalid/?demo=value";
+  await submit("#contact-reason", "DEMO revised directory listing");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("without credentials, a query string, or a fragment");
+  expect(requests(contactPath, "PATCH")).toHaveLength(0);
+  find<HTMLInputElement>("#contact-url").value = demoContact.url;
+  await submit("#contact-reason", "DEMO revised directory listing");
+  const [edit] = requests(contactPath, "PATCH");
+  expect(JSON.parse(String(edit.body))).toEqual({
+    name: "DEMO edited contact",
+    verified_at: verifiedAt,
+    expires_at: expiresAt,
+    reason: "DEMO revised directory listing",
+  });
+  expect(new Headers(edit.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+
+  await clickButton("Remove contact DEMO edited contact");
+  await submit("#contact-remove-reason", "DEMO listing retired");
+  expect(requests(contactPath, "DELETE")).toHaveLength(0);
+  find<HTMLInputElement>("[name=confirm]").checked = true;
+  await submit("#contact-remove-code", demoRejectedMfaCode);
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Try a fresh code");
+  expect(find<HTMLInputElement>("#contact-remove-code").value).toBe("");
+  expect(requests(contactPath, "DELETE")).toHaveLength(0);
+  await submit("#contact-remove-code", demoMfaCode);
+  const [remove] = requests(contactPath, "DELETE");
+  expect(JSON.parse(String(remove.body))).toEqual({ confirm: true, reason: "DEMO listing retired" });
+  expect(new Headers(remove.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(container.textContent).toContain("Contact removed.");
+  expect(container.textContent).toContain("No contacts found.");
+});

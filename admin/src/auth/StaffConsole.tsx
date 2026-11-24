@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { AuditLog } from "../audit/AuditLog";
+import { StaffWorkspace } from "../regional/StaffWorkspace";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
 import type { StaffRole } from "../staffApi";
 
@@ -289,7 +289,7 @@ export function StaffConsole() {
           {error}
         </p>
       )}
-      {flow.stage === "signed-in" && <AuditLog roles={flow.session.roles} onSessionExpired={checkSession} />}
+      {flow.stage === "signed-in" && <StaffWorkspace roles={flow.session.roles} csrf={flow.session.csrf_token} onSessionExpired={checkSession} />}
     </section>
   );
 }

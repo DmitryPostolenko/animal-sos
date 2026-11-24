@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -164,6 +165,27 @@ func writeError(c *gin.Context, err error) {
 		"code": problem.code, "message_key": "errors." + strings.ToLower(problem.code),
 		"request_id": randomUUID().String(), "field_errors": []any{}, "retry_after_seconds": retryAfter,
 	}})
+}
+
+// RequireActiveAccount validates a mobile bearer session and writes a safe denial.
+func (s *Service) RequireActiveAccount(c *gin.Context) (pgtype.UUID, bool) {
+	request := c.Request
+	token, ok := bearerToken(request)
+	if !ok {
+		writeError(c, errAuthRequired)
+		return pgtype.UUID{}, false
+	}
+	var account pgtype.UUID
+	err := s.transact(request.Context(), func(q *sqlc.Queries) error {
+		var err error
+		account, _, err = activeAccess(request.Context(), q, token)
+		return err
+	})
+	if err != nil {
+		writeError(c, err)
+		return pgtype.UUID{}, false
+	}
+	return account, true
 }
 
 func bearerToken(request *http.Request) (string, bool) {

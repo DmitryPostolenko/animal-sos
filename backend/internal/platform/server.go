@@ -14,6 +14,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/gin-gonic/gin"
@@ -109,7 +110,8 @@ func serve(service Service, logger *slog.Logger) error {
 			return errors.New("failed to initialize staff identity")
 		}
 		staff.Register(routes)
-		publicconfig.Register(routes, identityCfg.TermsVersion, identityCfg.PrivacyVersion)
+		geo.New(pool, auth.RequireActiveAccount, staffKey, nil).Register(routes)
+		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion)
 	}
 	server := &http.Server{
 		Handler:           router,
@@ -169,10 +171,10 @@ func pruneIdentity(ctx context.Context, pool *pgxpool.Pool, queries *sqlc.Querie
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe))
 			cancel()
 			if err != nil && ctx.Err() == nil {
-				logger.Warn("identity retention cleanup failed")
+				logger.Warn("credential and request retention cleanup failed")
 			}
 		}
 	}

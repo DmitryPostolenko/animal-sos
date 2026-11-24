@@ -212,6 +212,22 @@ services:
         condition: service_healthy
     command: ["go", "test", "./internal/integration", "-run", "^TestStaffAuthIntegration$", "-count=1", "-v"]
 
+  regional-coverage-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: tooling
+    environment:
+      <<: *backend-environment
+      ASOS_REGION_INTEGRATION: "1"
+      STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    command: ["go", "test", "./internal/integration", "-run", "^TestRegionalCoverageIntegration$", "-count=1", "-v"]
+
   admin-check:
     profiles: [tools]
     build:

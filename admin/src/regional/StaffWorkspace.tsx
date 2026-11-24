@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { AuditLog } from "../audit/AuditLog";
+import { Contacts } from "../contacts/Contacts";
+import { Regions } from "../regions/Regions";
+import type { StaffRole } from "../staffApi";
+import { type CoverageSession, type StaffRegion, useStaffPages } from "./staffCoverage";
+
+const panels = [
+  ["audit", "Audit log"],
+  ["regions", "Regions"],
+  ["contacts", "Regional contacts"],
+] as const;
+
+type Panel = (typeof panels)[number][0];
+
+export function StaffWorkspace({ roles, csrf, onSessionExpired }: CoverageSession & { roles: StaffRole[] }) {
+  const [panel, setPanel] = useState<Panel>("audit");
+  const [visited, setVisited] = useState({ audit: true, regions: false, contacts: false });
+  const isAdmin = roles.some(({ role, region_id }) => role === "admin" && region_id === null);
+  const scopedRegions = roles.flatMap(({ role, region_id }) => (role === "moderator" && region_id ? [region_id] : []));
+  const regions = useStaffPages<StaffRegion>("/regions", onSessionExpired, visited.regions || visited.contacts);
+  const regionPage = regions.view.kind === "loaded" ? regions.view.page.items : [];
+
+  function selectPanel(next: Panel) {
+    setVisited((current) => ({ ...current, [next]: true }));
+    setPanel(next);
+  }
+
+  return (
+    <>
+      <nav className="staff-actions coverage-nav" aria-label="Staff workspace">
+        {panels.map(([key, label]) => (
+          <button key={key} type="button" className={panel === key ? undefined : "secondary"} aria-pressed={panel === key} onClick={() => selectPanel(key)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div hidden={panel !== "audit"}>
+        <AuditLog roles={roles} onSessionExpired={onSessionExpired} />
+      </div>
+      {visited.regions && (
+        <div hidden={panel !== "regions"}>
+          <Regions list={regions} isAdmin={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />
+        </div>
+      )}
+      {visited.contacts && (
+        <div hidden={panel !== "contacts"}>
+          <Contacts isAdmin={isAdmin} scopedRegions={scopedRegions} regionPage={regionPage} csrf={csrf} onSessionExpired={onSessionExpired} />
+        </div>
+      )}
+    </>
+  );
+}

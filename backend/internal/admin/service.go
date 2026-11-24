@@ -74,6 +74,7 @@ func (s *Service) Register(api *gin.RouterGroup) {
 	routes.POST("/auth/logout", s.logout)
 	routes.GET("/me", s.me)
 	s.registerAccess(routes)
+	s.registerDirectory(routes)
 }
 
 // Prune removes only expired temporary staff credentials and replay records.
@@ -87,6 +88,10 @@ func Prune(ctx context.Context, db *pgxpool.Pool) error {
 		return err
 	}
 	_, err = db.Exec(ctx, "DELETE FROM public.staff_role_requests WHERE expires_at <= statement_timestamp()")
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, "DELETE FROM public.staff_directory_requests WHERE expires_at <= statement_timestamp()")
 	return err
 }
 
