@@ -35,4 +35,11 @@ FROM (
     JOIN public.responder_request_keys k ON k.account_id = p.user_id
     JOIN public.user_blocks b ON b.blocker_id = p.user_id
     LIMIT 0
-) AS responder_schema;
+) AS responder_schema,
+(
+    SELECT a.ended_at, a.share_reporter_phone, k.assignment_id, m.available
+    FROM public.case_assignments a
+    JOIN public.idempotency_records k ON k.assignment_id = a.id
+    JOIN public.responder_case_matches m ON m.case_id = a.case_id
+    LIMIT 0
+) AS assignment_schema;

@@ -1,0 +1,215 @@
+package animalsos.responder
+
+import animalsos.auth.AuthApiError
+import animalsos.cases.CaseDetail
+import animalsos.cases.CaseStatus
+import animalsos.cases.CaseSummary
+import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftUrgency
+import animalsos.location.GeoPoint
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CaseAssignmentControllerTest {
+    @Test
+    fun ambiguousClaimRequiresFreshGrantThenReplaysTheOriginalVersionAndKey() = runTest {
+        val calls = mutableListOf<String>()
+        var grantAvailable = false
+        val api = object : StubAssignmentApi() {
+            override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView {
+                calls += "claim:$caseId:$version:$key"
+                if (calls.size == 1) error("Lost receipt")
+                return safeView()
+            }
+
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                calls += "grant:$caseId"
+                if (!grantAvailable) error("Offline")
+                return privateView()
+            }
+        }
+        var keys = 0
+        val controller = CaseAssignmentController(api, backgroundScope, { owner }) { "key-${++keys}" }
+        controller.show(owner, AssignmentList.Active)
+        runCurrent()
+        controller.claim(owner, eligible())
+        runCurrent()
+        assertFalse(assertNotNull(controller.state.value.detail).canRetry)
+        controller.retry(owner, AssignmentList.Active)
+        runCurrent()
+
+        grantAvailable = true
+        controller.refreshDetail(owner, AssignmentList.Active)
+        runCurrent()
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+        assertNotNull(controller.state.value.detail?.view?.participant)
+
+        controller.retry(owner, AssignmentList.Active)
+        assertNull(controller.state.value.detail?.view)
+        runCurrent()
+        assertEquals(listOf("claim:case:3:key-1", "grant:case", "grant:case", "claim:case:3:key-1"), calls)
+        assertFalse(assertNotNull(controller.state.value.detail).recovering)
+        assertEquals(CaseStatus.Open, controller.state.value.detail?.view?.entry?.status)
+        assertNull(controller.state.value.detail?.view?.participant)
+    }
+
+    @Test
+    fun releaseDiscardsPrivateDetailAndRetriesSameReasonAfterA404GrantCheck() = runTest {
+        val calls = mutableListOf<String>()
+        var currentGrantExists = true
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                if (!currentGrantExists) throw AuthApiError(404, "NOT_FOUND", null)
+                return privateView()
+            }
+
+            override suspend fun release(
+                ownerId: String, caseId: String, version: Long, key: String, reason: String,
+            ): AssignmentView? {
+                calls += "$caseId:$version:$key:$reason"
+                if (calls.size == 1) error("Lost receipt")
+                return null
+            }
+        }
+        var keys = 0
+        val controller = CaseAssignmentController(api, backgroundScope, { owner }) { "key-${++keys}" }
+        controller.show(owner, AssignmentList.Accepted)
+        runCurrent()
+        controller.open(owner, AssignmentList.Accepted, caseId)
+        runCurrent()
+
+        val privateDetail = controller.state.value.detail?.view?.participant?.detail
+        assertNotNull(privateDetail?.exactPoint)
+        controller.release(owner, AssignmentList.Accepted, " ")
+        controller.release(owner, AssignmentList.Accepted, "x".repeat(1001))
+        assertEquals(privateDetail, controller.state.value.detail?.view?.participant?.detail)
+        controller.release(owner, AssignmentList.Accepted, " DEMO handoff ")
+        assertNull(controller.state.value.detail?.view)
+        runCurrent()
+        assertNull(controller.state.value.detail?.view)
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+
+        currentGrantExists = false
+        controller.refreshDetail(owner, AssignmentList.Accepted)
+        runCurrent()
+        assertNull(controller.state.value.detail?.view)
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+
+        controller.retry(owner, AssignmentList.Accepted)
+        runCurrent()
+        assertEquals(List(2) { "case:4:key-1:DEMO handoff" }, calls)
+        assertTrue(assertNotNull(controller.state.value.detail).released)
+        assertNull(controller.state.value.detail?.view)
+    }
+
+    @Test
+    fun foregroundAndSessionChangeClearGrantBeforeLateReadsCanReturn() = runTest {
+        val completed = CompletableDeferred<Unit>()
+        var currentOwner: String? = owner
+        var reads = 0
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView = when (++reads) {
+                1 -> privateView()
+                2 -> safeView()
+                else -> withContext(NonCancellable) {
+                    completed.await()
+                    privateView()
+                }
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { currentOwner })
+        controller.show(owner, AssignmentList.Active)
+        runCurrent()
+        controller.open(owner, AssignmentList.Active, caseId)
+        runCurrent()
+        assertNotNull(controller.state.value.detail?.view?.participant)
+
+        controller.onForeground()
+        assertNull(controller.state.value.detail?.view)
+        runCurrent()
+        assertEquals(CaseStatus.Open, controller.state.value.detail?.view?.entry?.status)
+        assertNull(controller.state.value.detail?.view?.participant)
+        controller.onForeground()
+        runCurrent()
+        currentOwner = null
+        controller.onSessionChanged(null)
+        currentOwner = owner
+        controller.show(owner, AssignmentList.Accepted)
+        completed.complete(Unit)
+        runCurrent()
+        assertNull(controller.state.value.detail)
+        assertEquals(AssignmentList.Accepted, controller.state.value.list)
+    }
+
+    @Test
+    fun competingClaimRefreshesToSafeCurrentStatusWithoutOfferingRetry() = runTest {
+        val api = object : StubAssignmentApi() {
+            override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView {
+                throw AuthApiError(409, "CASE_ALREADY_ASSIGNED", null)
+            }
+
+            override suspend fun assignment(ownerId: String, caseId: String) = safeView(CaseStatus.Accepted)
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        controller.show(owner, AssignmentList.Active)
+        runCurrent()
+        controller.claim(owner, eligible())
+        runCurrent()
+        val detail = assertNotNull(controller.state.value.detail)
+        assertEquals(ResponderIssue.Conflict, detail.issue)
+        assertEquals(CaseStatus.Accepted, detail.view?.entry?.status)
+        assertFalse(detail.canRetry)
+        assertNull(detail.view?.participant)
+    }
+
+    private open class StubAssignmentApi : CaseAssignmentApi {
+        override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage =
+            AssignmentsPage(listOf(privateView().entry), null)
+
+        override suspend fun assignment(ownerId: String, caseId: String): AssignmentView =
+            error("Unexpected detail read")
+
+        override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView =
+            error("Unexpected claim")
+
+        override suspend fun release(
+            ownerId: String, caseId: String, version: Long, key: String, reason: String,
+        ): AssignmentView? = error("Unexpected release")
+    }
+
+    companion object {
+        private const val owner = "responder"
+        private const val caseId = "case"
+        private val timestamp = Instant.parse("2026-11-24T12:00:00Z")
+
+        private fun eligible() = EligibleCase(
+            caseId, DraftAnimal.Dog, DraftSituation.Injured, null, null, emptySet(), DraftUrgency.Standard, version = 3,
+        )
+
+        private fun safeView(status: CaseStatus = CaseStatus.Open): AssignmentView {
+            val summary = CaseSummary(caseId, DraftAnimal.Dog, DraftSituation.Injured, status, timestamp, timestamp, null, null)
+            return AssignmentView(AssignmentEntry(caseId, status, summary))
+        }
+
+        private fun privateView(): AssignmentView {
+            val view = safeView(CaseStatus.Accepted)
+            val detail = CaseDetail(
+                requireNotNull(view.entry.summary), "DEMO report", GeoPoint(0.5, 1.5), version = 4,
+            )
+            return view.copy(participant = AssignedCase(detail, null))
+        }
+    }
+}

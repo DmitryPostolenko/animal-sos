@@ -52,11 +52,18 @@ private val CardShape = RoundedCornerShape(10.dp)
 internal fun ResponderScreen(
     controller: ResponderController,
     caseBrowser: CaseBrowserController,
+    assignments: CaseAssignmentController,
     ownerId: String?,
     onBack: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val regions by caseBrowser.regions.collectAsState()
+    val assignmentState by assignments.state.collectAsState()
+    val approved = state.ownerId == ownerId && state.profile?.status == VerificationStatus.Approved
+    DisposableEffect(assignments, ownerId, approved) {
+        if (ownerId != null && approved) assignments.show(ownerId, AssignmentList.Active)
+        onDispose { if (ownerId != null && approved) assignments.hide(ownerId, AssignmentList.Active) }
+    }
     DisposableEffect(ownerId) {
         ownerId?.let(controller::show)
         onDispose { ownerId?.let(controller::hide) }
@@ -75,6 +82,14 @@ internal fun ResponderScreen(
         if (state.ownerId != ownerId) return
 
         val profile = state.profile
+        val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
+        if (approved && active?.detail != null) {
+            AssignmentPanel(assignments, ownerId, AssignmentList.Active, active) {
+                assignments.close(ownerId, AssignmentList.Active)
+                controller.loadCases(ownerId)
+            }
+            return
+        }
         if (profile != null) {
             Body(stringResource(Res.string.responder_status, stringResource(profile.status.label)))
         }
@@ -107,8 +122,11 @@ internal fun ResponderScreen(
                 Settings(profile, editable) { changes -> controller.update(ownerId, changes) }
             }
         }
-        if (profile.status == VerificationStatus.Approved) {
-            EligibleCases(state) { append -> controller.loadCases(ownerId, append) }
+        if (approved) {
+            if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active)
+            EligibleCases(state, onLoad = { append -> controller.loadCases(ownerId, append) }) { case ->
+                if (controller.canClaim(ownerId, case)) assignments.claim(ownerId, case)
+            }
         }
     }
 }
@@ -315,7 +333,11 @@ private fun AreaFields(initial: ResponderArea?, editable: Boolean, onChange: (Re
 }
 
 @Composable
-private fun EligibleCases(state: ResponderUiState, onLoad: (append: Boolean) -> Unit) {
+private fun EligibleCases(
+    state: ResponderUiState,
+    onLoad: (append: Boolean) -> Unit,
+    onClaim: (EligibleCase) -> Unit,
+) {
     Heading(stringResource(Res.string.responder_eligible_cases))
     when {
         state.profile?.availability == ResponderAvailability.Paused -> {
@@ -340,6 +362,9 @@ private fun EligibleCases(state: ResponderUiState, onLoad: (append: Boolean) -> 
             case.approximateDistanceMeters?.let { Body(stringResource(Res.string.responder_case_distance, it)) }
             if (case.observations.isNotEmpty()) {
                 Body(case.observations.map { stringResource(it.draftLabel) }.joinToString(", "))
+            }
+            ActionButton(stringResource(Res.string.assignment_claim), "assignment_claim_${case.id}", !page.loading) {
+                onClaim(case)
             }
         }
     }
@@ -402,7 +427,7 @@ private val ResponderCapability.label: StringResource
         ResponderCapability.VeterinaryCare -> Res.string.responder_veterinary
     }
 
-private val ResponderIssue.label: StringResource
+internal val ResponderIssue.label: StringResource
     get() = when (this) {
         ResponderIssue.Unauthorized -> Res.string.responder_sign_in
         ResponderIssue.Forbidden -> Res.string.responder_forbidden

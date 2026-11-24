@@ -86,7 +86,7 @@ internal class ResponderController(
             copy(loading = true, profileIssue = null, writeIssue = writeIssue.takeIf { pending != null })
         }
         profileJob = scope.launch {
-            val result = read { api.profile(ownerId).also { check(it.ownerId == ownerId) } }
+            val result = readResponder { api.profile(ownerId).also { check(it.ownerId == ownerId) } }
             if (!owns(ownerId, actor)) return@launch
             setState { copy(profile = result.value, loading = false, profileIssue = result.issue) }
             loadCases(ownerId)
@@ -121,7 +121,7 @@ internal class ResponderController(
         val previous = if (append) current.cases else CaseBrowserPage()
         setState { copy(cases = previous.copy(loading = true, failed = false), casesIssue = null) }
         casesJob = scope.launch {
-            val result = read { api.eligibleCases(ownerId, cursor) }
+            val result = readResponder { api.eligibleCases(ownerId, cursor) }
             if (!visible || !owns(ownerId, actor)) return@launch
             val page = result.value
             val next: CaseBrowserPage<EligibleCase> = if (page != null) {
@@ -144,7 +144,7 @@ internal class ResponderController(
         clearCases()
         setState { copy(saving = true, writeIssue = null, retryWrite = false) }
         writeJob = scope.launch {
-            val result = read { command.send().also { check(it.ownerId == ownerId) } }
+            val result = readResponder { command.send().also { check(it.ownerId == ownerId) } }
             if (!owns(ownerId, actor)) return@launch
             if (!result.retryable) pending = null
             setState {
@@ -157,6 +157,12 @@ internal class ResponderController(
             }
             if (result.value != null || result.issue == ResponderIssue.Invalid) loadCases(ownerId)
         }
+    }
+
+    fun canClaim(ownerId: String, case: EligibleCase): Boolean {
+        val current = state.value
+        return visible && owns(ownerId) && !current.loading && !current.saving && !current.cases.loading &&
+            pending == null && current.profile?.mayLoadCases == true && case in current.cases.items
     }
 
     private fun canWrite(ownerId: String): Boolean {
@@ -181,13 +187,14 @@ internal class ResponderController(
     private class Write(val send: suspend () -> ResponderProfile)
 }
 
-private class ResponderResult<T>(
+internal class ResponderResult<T>(
     val value: T? = null,
     val issue: ResponderIssue? = null,
     val retryable: Boolean = false,
+    val status: Int? = null,
 )
 
-private suspend fun <T> read(request: suspend () -> T): ResponderResult<T> {
+internal suspend fun <T> readResponder(request: suspend () -> T): ResponderResult<T> {
     val result: ResponderResult<T> = try {
         ResponderResult(value = request())
     } catch (cancelled: CancellationException) {
@@ -196,11 +203,11 @@ private suspend fun <T> read(request: suspend () -> T): ResponderResult<T> {
         val issue = when (error.status) {
             401 -> ResponderIssue.Unauthorized
             403, 404 -> ResponderIssue.Forbidden
-            400, 422 -> ResponderIssue.Invalid
+            400, 422, 428 -> ResponderIssue.Invalid
             409 -> if (error.code == "REQUEST_IN_PROGRESS") ResponderIssue.Unavailable else ResponderIssue.Conflict
             else -> ResponderIssue.Unavailable
         }
-        ResponderResult(issue = issue, retryable = issue == ResponderIssue.Unavailable)
+        ResponderResult(issue = issue, retryable = issue == ResponderIssue.Unavailable, status = error.status)
     } catch (_: Exception) {
         ResponderResult(issue = ResponderIssue.Unavailable, retryable = true)
     }

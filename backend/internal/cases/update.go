@@ -135,15 +135,15 @@ func (s *service) checkNewCasePatch(current sqlc.LockReporterCaseForUpdateRow, v
 		return readOnly
 	}
 	switch current.Status {
-	case "open":
-	case "accepted", "in_progress":
-		// The assignment schema is required to verify an edit for an assignee.
-		return reassignmentRequired
+	case "open", "accepted", "in_progress":
 	default:
 		return transitionNotAllowed
 	}
 	if version == maximumCaseVersion {
 		return transitionNotAllowed
+	}
+	if current.Status != "open" {
+		return nil
 	}
 	if patch.ContactSharing != nil && patch.ContactSharing.ShareWithAssignee {
 		return caseAssignmentChanged
@@ -158,6 +158,25 @@ func applyCasePatch(
 	ctx context.Context, tx pgx.Tx, queries *sqlc.Queries, id, author pgtype.UUID,
 	current sqlc.LockReporterCaseForUpdateRow, patch casePatch, at pgtype.Timestamptz,
 ) error {
+	contact := patch.ContactSharing
+	var assignment sqlc.LockCasePatchAssignmentRow
+	if current.Status != "open" {
+		var err error
+		assignment, err = queries.LockCasePatchAssignment(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reassignmentRequired
+		}
+		if err != nil {
+			return err
+		}
+		if patch.AnimalType != nil || patch.Situation != nil || patch.Urgency != nil || patch.ObservedAt != nil {
+			return invalidInput
+		}
+		if contact != nil && contact.ShareWithAssignee && contact.AssignmentID != assignment.ID {
+			return caseAssignmentChanged
+		}
+	}
+
 	update := sqlc.ApplyCasePatchParams{
 		ID: id, AnimalType: current.AnimalType, Situation: current.Situation,
 		Observations: current.Observations, Urgency: current.Urgency, ObservedAt: current.ObservedAt,
@@ -192,6 +211,26 @@ func applyCasePatch(
 		!update.ObservedAt.Time.Equal(current.ObservedAt.Time) || !slices.Equal(update.Observations, current.Observations)
 	if err := queries.ApplyCasePatch(ctx, update); err != nil {
 		return err
+	}
+	if assignment.ID.Valid {
+		// Match the resulting case without locking the responder profile. Staff
+		// review locks that profile before taking the case lock and rechecks it.
+		matches, err := queries.CasePatchAssignmentMatches(ctx, sqlc.CasePatchAssignmentMatchesParams{
+			CaseID: id, ResponderID: assignment.ResponderID,
+		})
+		if err != nil {
+			return err
+		}
+		if !matches {
+			return reassignmentRequired
+		}
+		if contact != nil {
+			if err := queries.SetCasePatchPhoneSharing(ctx, sqlc.SetCasePatchPhoneSharingParams{
+				ID: assignment.ID, ShareReporterPhone: contact.ShareWithAssignee,
+			}); err != nil {
+				return err
+			}
+		}
 	}
 	if err := applyCasePrivatePatch(ctx, queries, id, patch); err != nil {
 		return err

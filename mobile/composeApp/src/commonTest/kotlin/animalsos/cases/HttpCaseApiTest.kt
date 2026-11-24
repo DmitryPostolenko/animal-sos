@@ -13,6 +13,7 @@ import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
 import animalsos.report.LocationSelection
+import animalsos.responder.AssignmentList
 import animalsos.responder.ContactType
 import animalsos.responder.ResponderApplication
 import animalsos.responder.ResponderArea
@@ -302,8 +303,92 @@ class HttpCaseApiTest {
             assertFalse(api.update(ownerId, draftId, changes).newCasePush)
             val eligible = api.eligibleCases(ownerId, "opaque next").items.single()
             assertEquals(1_000, eligible.approximateDistanceMeters)
+            assertEquals(2L, eligible.version)
             assertEquals(setOf(DraftObservation.NotMoving), eligible.observations)
             assertFailsWith<CaseResponseError> { api.eligibleCases(ownerId, "opaque next") }
+        }
+    }
+
+    @Test
+    fun assignmentCommandsUseConditionalHeadersAndCurrentProjection() = runTest {
+        var claims = 0
+        var releases = 0
+        val engine = MockEngine { request ->
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (request.url.encodedPath) {
+                "/api/v1/cases/$caseId/claim" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals(draftId, request.headers["Idempotency-Key"])
+                    assertEquals("\"3\"", request.headers[HttpHeaders.IfMatch])
+                    assertTrue(request.body.toByteArray().isEmpty())
+                    respond(if (++claims == 1) assignee() else summary())
+                }
+                "/api/v1/cases/$caseId/release" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals(draftId, request.headers["Idempotency-Key"])
+                    assertEquals("\"4\"", request.headers[HttpHeaders.IfMatch])
+                    assertEquals(
+                        parseObject("""{"reason":"DEMO handoff"}"""),
+                        parseObject(request.body.toByteArray().decodeToString()),
+                    )
+                    when (++releases) {
+                        1 -> respond(summary())
+                        2 -> respond("", HttpStatusCode.NoContent)
+                        else -> respond(assignee())
+                    }
+                }
+                else -> error("Unexpected assignment command")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val claimed = api.claim(ownerId, caseId, 3, draftId)
+            assertEquals(GeoPoint(11.2345, 22.3456), claimed.participant?.detail?.exactPoint)
+            assertEquals(4L, claimed.participant?.detail?.version)
+            assertEquals(CaseStatus.Accepted, claimed.entry.status)
+            val current = api.release(ownerId, caseId, 4, draftId, " DEMO handoff ")
+            assertEquals(CaseStatus.Open, current?.entry?.status)
+            assertNull(current?.participant)
+            assertNull(api.release(ownerId, caseId, 4, draftId, "DEMO handoff"))
+            assertFailsWith<CaseResponseError> { api.release(ownerId, caseId, 4, draftId, "DEMO handoff") }
+            assertNull(api.claim(ownerId, caseId, 3, draftId).participant)
+        }
+    }
+
+    @Test
+    fun assignmentReadsVerifyCurrentAssigneeAndKeepReportedDetailSeparate() = runTest {
+        var details = 0
+        val engine = MockEngine { request ->
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/api/v1/responder/cases" -> {
+                    assertEquals("active", request.url.parameters["scope"])
+                    assertEquals("active_cursor", request.url.parameters["cursor"])
+                    respond("""{"scope":"active","items":[${assignee()}],"next_cursor":null}""")
+                }
+                "/api/v1/me/cases" -> {
+                    assertEquals("accepted", request.url.parameters["scope"])
+                    respond("""{"scope":"accepted","items":[${assignee()}],"next_cursor":"accepted_cursor"}""")
+                }
+                "/api/v1/cases/$caseId" -> {
+                    when (++details) {
+                        1, 3 -> respond(assignee())
+                        2 -> respond(assignee(responder = otherOwner))
+                        else -> respond(assignee(reporter = ownerId, responder = otherOwner))
+                    }
+                }
+                else -> error("Unexpected assignment read")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertEquals(caseId, api.assignments(ownerId, AssignmentList.Active, "active_cursor").items.single().id)
+            assertEquals("accepted_cursor", api.assignments(ownerId, AssignmentList.Accepted).nextCursor)
+            assertEquals("DEMO report", api.assignment(ownerId, caseId).participant?.detail?.description)
+            assertFailsWith<CaseResponseError> { api.assignment(ownerId, caseId) }
+            assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId) }
+            assertFailsWith<CaseResponseError> { api.assignment(ownerId, caseId) }
         }
     }
 
@@ -419,6 +504,17 @@ class HttpCaseApiTest {
     private fun summary(id: String = caseId, point: String = """{"lat":11.2,"lon":22.3}""") = """{
         "id":"$id","animal_type":"dog","situation":"injured","status":"open","observed_at":"$observedAt",
         "updated_at":"2026-11-24T12:02:00Z","approximate_point":$point,"district":null}"""
+
+    private fun assignee(reporter: String = otherOwner, responder: String = ownerId) =
+        summary().replace("\"status\":\"open\"", "\"status\":\"accepted\"").dropLast(1) + """,
+        "reporter_id":"$reporter","region_id":"$regionId","version":4,"response_state":"assigned",
+        "location":{"lat":11.2345,"lon":22.3456,"source":"manual","accuracy_m":null},
+        "private_landmark":"DEMO landmark","description":"DEMO report","observations":[],"urgency":"standard",
+        "location_updated_at":null,"reporter_is_nearby":true,"media":[],"closed_at":null,"outcome":null,
+        "outcome_note":null,"cancel_reason":null,"related_case_id":null,"duplicate_of_case_id":null,
+        "reporter_phone":null,
+        "assignment":{"id":"$draftId","responder_id":"$responder","responder_display_name":null,
+        "organization_id":null,"started_at":"$observedAt"}}"""
 
     private fun participant(reporter: String = ownerId, id: String = caseId) = summary(id).dropLast(1) + """,
         "reporter_id":"$reporter","region_id":"$regionId","version":3,"response_state":"not_evaluated",

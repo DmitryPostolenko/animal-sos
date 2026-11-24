@@ -18,7 +18,7 @@ History does not replace current state or turn the app into an event-sourced sys
 
 The development stack builds the API and worker in Docker. A one-shot migration
 applies the schema before both processes start. `/healthz` reports liveness.
-`/readyz` checks PostGIS and the region, identity, staff, case and responder schema. API readiness also checks the
+`/readyz` checks PostGIS and the region, identity, staff, case, responder and assignment schema. API readiness also checks the
 worker over the Compose network. The admin shell serves static assets and proxies readiness and the staff API
 under its own origin. The local API uses Mailpit for mobile and staff email
 codes and reads independent auth keys from a Compose volume mounted read-only.

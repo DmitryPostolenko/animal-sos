@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -342,6 +343,9 @@ func (s *Service) reviewResponder(c *gin.Context) {
 			}
 			result.Review, err = applyResponderDecision(ctx, tx, actor.AccountID, responder.ID, command)
 			if err != nil {
+				return err
+			}
+			if err := cases.RevokeIncompatibleResponderAssignments(ctx, sqlc.New(tx), responder.ID, actor.AccountID); err != nil {
 				return err
 			}
 			result.Responder, err = readStaffResponder(ctx, tx, scopeDirectory(actor.Roles), responder.ID, false)

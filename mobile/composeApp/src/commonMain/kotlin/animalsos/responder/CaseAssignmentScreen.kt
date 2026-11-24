@@ -1,0 +1,146 @@
+package animalsos.responder
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import animalsos.cases.BrowserText
+import animalsos.cases.BrowserTitle
+import animalsos.cases.CaseCard
+import animalsos.cases.label as caseLabel
+import animalsos.report.ActionButton
+import animalsos.report.DraftField
+import animalsos.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun AcceptedCasesScreen(controller: CaseAssignmentController, ownerId: String, onBack: () -> Unit) {
+    val state by controller.state.collectAsState()
+    val list = AssignmentList.Accepted
+    DisposableEffect(controller, ownerId) {
+        controller.show(ownerId, list)
+        onDispose { controller.hide(ownerId, list) }
+    }
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
+            .testTag("accepted_case_list"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ActionButton(stringResource(Res.string.assignment_reported_cases), "case_mine_reported", onBack)
+        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state)
+    }
+}
+
+@Composable
+internal fun AssignmentPanel(
+    controller: CaseAssignmentController,
+    ownerId: String,
+    list: AssignmentList,
+    state: AssignmentUiState,
+    onClose: () -> Unit = { controller.close(ownerId, list) },
+) {
+    val detail = state.detail
+    if (detail != null) {
+        AssignmentDetail(controller, ownerId, list, detail, onClose)
+        return
+    }
+    val active = list == AssignmentList.Active
+    BrowserTitle(stringResource(if (active) Res.string.assignment_active_cases else Res.string.assignment_accepted_cases))
+    val page = state.page
+    if (page.loading) BrowserText(stringResource(Res.string.case_loading))
+    if (page.loaded && page.items.isEmpty()) {
+        BrowserText(stringResource(if (active) Res.string.assignment_active_empty else Res.string.assignment_accepted_empty))
+    }
+    page.items.forEach { entry ->
+        val summary = entry.summary
+        if (summary != null) {
+            CaseCard(summary) { controller.open(ownerId, list, entry.id) }
+        } else {
+            BrowserText(stringResource(entry.status.caseLabel))
+            BrowserText(stringResource(Res.string.case_reference, entry.id))
+            ActionButton(stringResource(Res.string.assignment_case_detail), "assignment_case_${entry.id}") {
+                controller.open(ownerId, list, entry.id)
+            }
+        }
+    }
+    if (page.failed) {
+        BrowserText(stringResource(Res.string.case_load_error))
+        ActionButton(stringResource(Res.string.case_retry), "assignment_list_retry") { controller.loadPage(ownerId, list) }
+    } else if (page.loaded && !page.loading) {
+        if (page.nextCursor != null) {
+            ActionButton(stringResource(Res.string.case_load_more), "assignment_list_next") {
+                controller.loadPage(ownerId, list, append = true)
+            }
+        }
+        ActionButton(stringResource(Res.string.case_refresh), "assignment_list_refresh") {
+            controller.loadPage(ownerId, list)
+        }
+    }
+}
+
+@Composable
+private fun AssignmentDetail(
+    controller: CaseAssignmentController,
+    ownerId: String,
+    list: AssignmentList,
+    state: AssignmentDetailState,
+    onClose: () -> Unit,
+) {
+    ActionButton(
+        stringResource(Res.string.case_back), "assignment_detail_back", !state.working && !state.recovering, onClose,
+    )
+    if (state.working) BrowserText(stringResource(Res.string.case_loading))
+    state.issue?.let { issue -> BrowserText(stringResource(issue.label)) }
+    if (state.released) BrowserTitle(stringResource(Res.string.assignment_released))
+    val view = state.view
+    val participant = view?.participant
+    val summary = view?.entry?.summary
+    if (participant != null) BrowserTitle(stringResource(Res.string.assignment_assigned_to_you))
+    if (summary != null) {
+        CaseCard(summary)
+    } else {
+        view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
+    }
+    BrowserText(stringResource(Res.string.case_reference, state.caseId))
+    if (participant != null) {
+        val detail = participant.detail
+        detail.description?.let { BrowserText(it) }
+        detail.privateLandmark?.let { BrowserText(stringResource(Res.string.case_private_landmark, it)) }
+        detail.exactPoint?.let { point ->
+            BrowserText(stringResource(Res.string.case_private_location, point.lat.toString(), point.lon.toString()))
+        }
+        participant.reporterPhone?.let { BrowserText(stringResource(Res.string.assignment_reporter_phone, it)) }
+        if (!state.recovering) {
+            var reason by remember(ownerId, state.caseId, detail.version) { mutableStateOf("") }
+            DraftField(Res.string.assignment_release_reason, "assignment_release_reason", reason) {
+                if (releaseReasonLength(it) <= ReleaseReasonLimit) reason = it
+            }
+            ActionButton(
+                stringResource(Res.string.assignment_release), "assignment_release", releaseReason(reason) != null,
+            ) { controller.release(ownerId, list, reason) }
+        }
+    }
+    if (!state.working && !state.released) {
+        ActionButton(stringResource(Res.string.assignment_refresh), "assignment_refresh") {
+            controller.refreshDetail(ownerId, list)
+        }
+    }
+    if (state.canRetry) {
+        ActionButton(stringResource(Res.string.assignment_retry), "assignment_retry") {
+            controller.retry(ownerId, list)
+        }
+    }
+}

@@ -37,7 +37,7 @@ LIMIT $4
 `
 
 type ReadCaseEventPageParams struct {
-	Reporter      bool
+	Participant   bool
 	CaseID        pgtype.UUID
 	AfterSequence int64
 	PageSize      int32
@@ -58,7 +58,7 @@ type ReadCaseEventPageRow struct {
 
 func (q *Queries) ReadCaseEventPage(ctx context.Context, arg ReadCaseEventPageParams) ([]ReadCaseEventPageRow, error) {
 	rows, err := q.db.Query(ctx, readCaseEventPage,
-		arg.Reporter,
+		arg.Participant,
 		arg.CaseID,
 		arg.AfterSequence,
 		arg.PageSize,
@@ -94,12 +94,17 @@ func (q *Queries) ReadCaseEventPage(ctx context.Context, arg ReadCaseEventPagePa
 
 const readCaseGrant = `-- name: ReadCaseGrant :one
 SELECT coalesce(c.author_id = $1::uuid AND
-    (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'), false)::boolean AS reporter
+    (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'), false)::boolean AS reporter,
+    a.id AS assignment_id
 FROM public.cases c
 JOIN public.service_regions r ON r.id = c.region_id
+LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
+    AND a.responder_id = $1::uuid AND c.status IN ('accepted', 'in_progress')
+    AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
 WHERE c.id = $2 AND (
     (c.author_id = $1::uuid AND
         (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
+    OR a.id IS NOT NULL
     OR (r.enabled AND c.visibility = 'listed' AND c.status IN ('open', 'accepted', 'in_progress'))
 )
 FOR SHARE OF c, r
@@ -110,11 +115,16 @@ type ReadCaseGrantParams struct {
 	CaseID  pgtype.UUID
 }
 
-func (q *Queries) ReadCaseGrant(ctx context.Context, arg ReadCaseGrantParams) (bool, error) {
+type ReadCaseGrantRow struct {
+	Reporter     bool
+	AssignmentID pgtype.UUID
+}
+
+func (q *Queries) ReadCaseGrant(ctx context.Context, arg ReadCaseGrantParams) (ReadCaseGrantRow, error) {
 	row := q.db.QueryRow(ctx, readCaseGrant, arg.ActorID, arg.CaseID)
-	var reporter bool
-	err := row.Scan(&reporter)
-	return reporter, err
+	var i ReadCaseGrantRow
+	err := row.Scan(&i.Reporter, &i.AssignmentID)
+	return i, err
 }
 
 const readOwnCasePage = `-- name: ReadOwnCasePage :many
@@ -124,7 +134,7 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        (SELECT linked.id FROM public.cases linked
         JOIN public.service_regions r ON r.id = linked.region_id
         WHERE linked.id = c.related_case_id AND (
-            (linked.author_id = c.author_id AND
+            (linked.author_id = $1::uuid AND
                 (linked.closed_at IS NULL OR linked.closed_at > statement_timestamp() - interval '90 days'))
             OR (r.enabled AND linked.visibility = 'listed' AND linked.status IN ('open', 'accepted', 'in_progress'))
         ) FOR SHARE OF linked, r)::uuid AS visible_related_case_id,
@@ -134,26 +144,38 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        coalesce(ST_X(l.public_position::geometry), 0)::double precision AS public_lon,
        coalesce(ST_Y(l.public_position::geometry), 0)::double precision AS public_lat,
        l.source, l.accuracy_m, l.private_landmark, l.public_area, l.updated_at AS location_updated_at,
-       d.description, d.reporter_is_nearby, d.reporter_phone
+       d.description, d.reporter_is_nearby,
+       coalesce(CASE WHEN NOT $2::boolean OR a.share_reporter_phone THEN d.reporter_phone END, '')::text AS reporter_phone,
+       a.id AS assignment_id, a.responder_id, a.started_at AS assigned_at, p.display_name AS responder_display_name
 FROM public.cases c
 JOIN public.case_locations l ON l.case_id = c.id
 JOIN public.case_private_details d ON d.case_id = c.id
-WHERE c.author_id = $1
-  AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days')
-  AND ($2::uuid IS NULL OR c.id = $2::uuid)
-  AND ($3::timestamptz IS NULL
-       OR (c.updated_at, c.id) < ($3::timestamptz, $4::uuid))
+LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL AND c.status IN ('accepted', 'in_progress')
+LEFT JOIN public.responder_profiles p ON p.user_id = a.responder_id
+WHERE (
+    (NOT $2::boolean AND c.author_id = $1::uuid
+        AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
+    OR ($2::boolean AND a.responder_id = $1::uuid
+        AND ($3::uuid IS NULL OR a.id = $3::uuid)
+        AND EXISTS (SELECT 1 FROM public.responder_case_matches m
+            WHERE m.case_id = c.id AND m.responder_id = a.responder_id))
+  )
+  AND ($4::uuid IS NULL OR c.id = $4::uuid)
+  AND ($5::timestamptz IS NULL
+       OR (c.updated_at, c.id) < ($5::timestamptz, $6::uuid))
 ORDER BY c.updated_at DESC, c.id DESC
-LIMIT $5
+LIMIT $7
 FOR SHARE OF c
 `
 
 type ReadOwnCasePageParams struct {
-	AuthorID   pgtype.UUID
-	CaseID     pgtype.UUID
-	BeforeTime pgtype.Timestamptz
-	BeforeID   pgtype.UUID
-	PageSize   int32
+	AuthorID     pgtype.UUID
+	Assignee     bool
+	AssignmentID pgtype.UUID
+	CaseID       pgtype.UUID
+	BeforeTime   pgtype.Timestamptz
+	BeforeID     pgtype.UUID
+	PageSize     int32
 }
 
 type ReadOwnCasePageRow struct {
@@ -185,12 +207,18 @@ type ReadOwnCasePageRow struct {
 	LocationUpdatedAt    pgtype.Timestamptz
 	Description          pgtype.Text
 	ReporterIsNearby     bool
-	ReporterPhone        pgtype.Text
+	ReporterPhone        string
+	AssignmentID         pgtype.UUID
+	ResponderID          pgtype.UUID
+	AssignedAt           pgtype.Timestamptz
+	ResponderDisplayName pgtype.Text
 }
 
 func (q *Queries) ReadOwnCasePage(ctx context.Context, arg ReadOwnCasePageParams) ([]ReadOwnCasePageRow, error) {
 	rows, err := q.db.Query(ctx, readOwnCasePage,
 		arg.AuthorID,
+		arg.Assignee,
+		arg.AssignmentID,
 		arg.CaseID,
 		arg.BeforeTime,
 		arg.BeforeID,
@@ -233,6 +261,10 @@ func (q *Queries) ReadOwnCasePage(ctx context.Context, arg ReadOwnCasePageParams
 			&i.Description,
 			&i.ReporterIsNearby,
 			&i.ReporterPhone,
+			&i.AssignmentID,
+			&i.ResponderID,
+			&i.AssignedAt,
+			&i.ResponderDisplayName,
 		); err != nil {
 			return nil, err
 		}

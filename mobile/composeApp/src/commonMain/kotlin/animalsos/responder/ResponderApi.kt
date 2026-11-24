@@ -1,5 +1,8 @@
 package animalsos.responder
 
+import animalsos.cases.CaseDetail
+import animalsos.cases.CaseStatus
+import animalsos.cases.CaseSummary
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
@@ -11,6 +14,39 @@ internal interface ResponderApi {
     suspend fun apply(ownerId: String, key: String, application: ResponderApplication): ResponderProfile
     suspend fun update(ownerId: String, key: String, changes: ResponderProfilePatch): ResponderProfile
     suspend fun eligibleCases(ownerId: String, cursor: String? = null): EligibleCasesPage
+}
+
+internal interface CaseAssignmentApi {
+    suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String? = null): AssignmentsPage
+    suspend fun assignment(ownerId: String, caseId: String): AssignmentView
+    suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView
+    suspend fun release(ownerId: String, caseId: String, version: Long, key: String, reason: String): AssignmentView?
+}
+
+internal enum class AssignmentList(val wire: String) {
+    Active("active"),
+    Accepted("accepted"),
+}
+
+internal data class AssignmentEntry(val id: String, val status: CaseStatus, val summary: CaseSummary? = null)
+
+internal data class AssignmentsPage(val items: List<AssignmentEntry>, val nextCursor: String?)
+
+internal data class AssignmentView(val entry: AssignmentEntry, val participant: AssignedCase? = null)
+
+internal data class AssignedCase(val detail: CaseDetail, val reporterPhone: String?) {
+    override fun toString(): String = "AssignedCase"
+}
+
+internal const val ReleaseReasonLimit = 1000
+
+internal fun releaseReasonLength(input: String): Int = input.count { !it.isLowSurrogate() }
+
+internal fun releaseReason(input: String): String? {
+    val normalized = input.trim()
+    return normalized.takeIf {
+        releaseReasonLength(it) in 1..ReleaseReasonLimit && it.none { char -> char.isISOControl() && char !in "\n\r\t" }
+    }
 }
 
 internal enum class VerificationStatus(val wire: String) {
@@ -135,6 +171,7 @@ internal data class EligibleCase(
     val approximateDistanceMeters: Int?,
     val observations: Set<DraftObservation>,
     val urgency: DraftUrgency,
+    val version: Long,
 )
 
 internal data class EligibleCasesPage(val items: List<EligibleCase>, val nextCursor: String?)

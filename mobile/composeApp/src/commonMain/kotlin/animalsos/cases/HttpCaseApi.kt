@@ -7,11 +7,16 @@ import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
+import animalsos.responder.AssignmentList
+import animalsos.responder.AssignmentView
+import animalsos.responder.AssignmentsPage
+import animalsos.responder.CaseAssignmentApi
 import animalsos.responder.EligibleCasesPage
 import animalsos.responder.ResponderApi
 import animalsos.responder.ResponderApplication
 import animalsos.responder.ResponderProfile
 import animalsos.responder.ResponderProfilePatch
+import animalsos.responder.releaseReason
 import animalsos.responder.toApplicationBody
 import animalsos.responder.toEligibleCasesPage
 import animalsos.responder.toProfile
@@ -52,7 +57,7 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi, ResponderApi {
+) : CaseApi, ResponderApi, CaseAssignmentApi {
     override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
         CaseConfiguration(
             reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
@@ -244,6 +249,61 @@ internal class HttpCaseApi(
         }
     }
 
+    override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage {
+        val owner = caseUuid(ownerId)
+        val path = when (list) {
+            AssignmentList.Active -> "/responder/cases"
+            AssignmentList.Accepted -> "/me/cases"
+        }
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(path, query = mapOf("scope" to list.wire, "cursor" to cursor), token = token) {
+                it.toAssignmentsPage(owner, list)
+            }
+        }
+    }
+
+    override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+        val id = caseUuid(caseId)
+        val owner = caseUuid(ownerId)
+        return sessions.authenticatedForOwner(owner) { token ->
+            request("/cases/$id", token = token) { it.toAssignmentView(owner, id) }
+        }
+    }
+
+    override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView {
+        val id = caseUuid(caseId)
+        val owner = caseUuid(ownerId)
+        val command = caseUuid(key)
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/cases/$id/claim", method = HttpMethod.Post, token = token, idempotencyKey = command,
+                version = caseVersion(version),
+            ) { it.toAssignmentView(owner, id) }
+        }
+    }
+
+    override suspend fun release(
+        ownerId: String, caseId: String, version: Long, key: String, reason: String,
+    ): AssignmentView? {
+        val id = caseUuid(caseId)
+        val owner = caseUuid(ownerId)
+        val command = caseUuid(key)
+        val body = buildJsonObject { put("reason", requireNotNull(releaseReason(reason))) }
+        return sessions.authenticatedForOwner(owner) { token ->
+            val response = requestResponse(
+                "/cases/$id/release", method = HttpMethod.Post, expectedStatus = HttpStatusCode.OK,
+                token = token, body = body, idempotencyKey = command, version = caseVersion(version),
+                allowNoContent = true,
+            )
+            val view = if (response.status == HttpStatusCode.NoContent) null else decode(response) {
+                AssignmentView(it.toSafeAssignmentEntry().also { entry -> require(entry.id == id) })
+            }
+            ReleaseReceipt(view)
+        }.view
+    }
+
+    private class ReleaseReceipt(val view: AssignmentView?)
+
     private suspend fun <T> request(
         path: String,
         query: Map<String, String?> = emptyMap(),
@@ -252,12 +312,17 @@ internal class HttpCaseApi(
         body: JsonObject? = null,
         token: String? = null,
         idempotencyKey: String? = null,
+        version: Long? = null,
         decode: (JsonObject) -> T,
     ): T {
-        val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey)
+        val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey, version)
+        return decode(response, decode)
+    }
+
+    private suspend fun <T> decode(response: HttpResponse, parse: (JsonObject) -> T): T {
         val payload = response.bodyAsText()
         return try {
-            decode(parseObject(payload))
+            parse(parseObject(payload))
         } catch (_: Exception) {
             throw CaseResponseError()
         }
@@ -271,6 +336,8 @@ internal class HttpCaseApi(
         body: JsonObject? = null,
         token: String? = null,
         idempotencyKey: String? = null,
+        version: Long? = null,
+        allowNoContent: Boolean = false,
     ): HttpResponse {
         val response = client.request("$baseUrl/api/v1$path") {
             this.method = method
@@ -279,13 +346,14 @@ internal class HttpCaseApi(
             query.forEach { (name, value) -> parameter(name, value) }
             token?.let { bearerAuth(it) }
             idempotencyKey?.let { header("Idempotency-Key", it) }
+            version?.let { header(HttpHeaders.IfMatch, "\"$it\"") }
             if (body != null) {
                 contentType(ContentType.Application.Json)
                 setBody(body.toString())
             }
         }
         val status = response.status.value
-        if (status != expectedStatus.value) {
+        if (status != expectedStatus.value && !(allowNoContent && status == HttpStatusCode.NoContent.value)) {
             if (status in 200..299) throw CaseResponseError()
             val payload = response.bodyAsText()
             val error = runCatching { parseObject(payload).getValue("error").jsonObject }.getOrNull()
@@ -301,7 +369,7 @@ internal class HttpCaseApi(
 
 private val errorCodePattern = Regex("[A-Z][A-Z0-9_]{0,63}")
 
-private val publicCaseFields = setOf(
+internal val publicCaseFields = setOf(
     "id", "animal_type", "situation", "status", "observed_at", "updated_at", "approximate_point", "district",
 )
 
@@ -342,14 +410,14 @@ private fun Draft.createRequest(clientRequestId: String): JsonObject {
     }
 }
 
-private fun JsonObject.toPublicSummary(): CaseSummary {
+internal fun JsonObject.toPublicSummary(): CaseSummary {
     require(keys == publicCaseFields)
     return toSummary().also {
         require(it.status != CaseStatus.Completed && it.status != CaseStatus.Cancelled)
     }
 }
 
-private fun JsonObject.toSummary(): CaseSummary {
+internal fun JsonObject.toSummary(): CaseSummary {
     val animal = string("animal_type")
     val situation = string("situation")
     val status = string("status")
@@ -374,15 +442,19 @@ private fun JsonObject.requireOwner(expectedOwner: String) {
 
 private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
     requireOwner(expectedOwner)
+    return toParticipantDetail()
+}
+
+internal fun caseVersion(value: Long): Long = value.also { require(it in 1L..9_007_199_254_740_991L) }
+
+internal fun JsonObject.toParticipantDetail(): CaseDetail {
     caseUuid(string("region_id"))
     require(string("response_state") in responseStates)
-    val version = primitive("version").long
-    require(version in 1L..9_007_199_254_740_991L)
     return CaseDetail(
         summary = toSummary(),
         description = nullableString("description"),
         exactPoint = nullableObject("location")?.toExactPoint(),
-        version = version,
+        version = caseVersion(primitive("version").long),
         privateLandmark = nullableString("private_landmark"),
     )
 }

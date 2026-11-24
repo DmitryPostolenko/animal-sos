@@ -33,11 +33,7 @@ func (s *service) listResponderCases(c *gin.Context) {
 	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
 		token := params.Get("cursor")
 		if scope == "active" {
-			if token != "" {
-				return nil, invalidInput
-			}
-			// The assignment milestone will populate this projection.
-			return responderCasePage[participantCase]{Scope: scope, casePage: casePage[participantCase]{Items: []participantCase{}}}, nil
+			return s.participantPage(ctx, q, actor, scope, token, limit)
 		}
 		cursorScope := "cases/responder/eligible/" + actor.String()
 		var before casePagePosition

@@ -1,0 +1,177 @@
+package integration
+
+import (
+	"net/http"
+	"os"
+	"reflect"
+	"strconv"
+	"testing"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+)
+
+func TestCaseAssignmentPolicyIntegration(t *testing.T) {
+	if os.Getenv("ASOS_CASE_ASSIGNMENT") != "1" {
+		t.Skip("requires the isolated Compose admin, API, PostGIS and Mailpit services")
+	}
+	cases := newCaseTestFixture(t, true)
+	t.Run("reporter edits and consent use the current assignment", cases.testAssignedReporterEdits)
+	f := responderTestFixture{caseTestFixture: cases, admin: staffAuthFixture{
+		fixture: cases.fixture, origin: os.Getenv("STAFF_ADMIN_ORIGIN"),
+	}}
+	if f.admin.origin == "" {
+		t.Fatal("STAFF_ADMIN_ORIGIN is required")
+	}
+	t.Run("scoped staff review releases incompatible assignments atomically", f.testAssignmentAreaReview)
+}
+
+func (f caseTestFixture) testAssignedReporterEdits(t *testing.T) {
+	reporter, ownerAccess := f.reporter(t)
+	body := f.publication(t)
+	published := f.assertPublished(t, f.createCase(body, ownerAccess, newID(t)), reporter, body)
+	path := "/cases/" + published.ID
+	assignee := f.newAssignmentResponder(t, body.Location)
+	assignmentID := assertPrivateAssignmentResponse(t,
+		f.assignmentCommand(path+"/claim", nil, assignee.access, newID(t), 1), published, assignee.id, 2)
+	patch := func(fields any, key string, version int) response {
+		return f.patchCase(path, fields, ownerAccess, key, strconv.Quote(strconv.Itoa(version)))
+	}
+	read := func(access string) publishedCase {
+		return decode[publishedCase](t, f.api(http.MethodGet, path, nil, access, ""), http.StatusOK)
+	}
+	const phone = "+12025550123"
+	contact := func(sharing bool, assignment string) map[string]any {
+		fields := map[string]any{"phone": phone, "share_with_assignee": sharing}
+		if assignment != "" {
+			fields["assignment_id"] = assignment
+		}
+		return map[string]any{"contact_sharing": fields}
+	}
+	assertPhone := func(access, expected string) {
+		t.Helper()
+		value := read(access).ReporterPhone
+		if (expected == "" && value != nil) || (expected != "" && (value == nil || *value != expected)) {
+			t.Fatal("case phone disclosure disagreed with the current consent")
+		}
+	}
+	beforeCase, beforeFacts := read(ownerAccess), f.readCaseUpdateFacts(t, published.ID)
+	wantError(t, patch(map[string]string{"animal_type": "cat"}, newID(t), 2), http.StatusBadRequest, "VALIDATION_FAILED")
+	outsideRadius := body.Location
+	outsideRadius.Lon += 0.1
+	move := contact(true, assignmentID)
+	move["location"] = outsideRadius
+	moveKey := newID(t)
+	wantError(t, patch(move, moveKey, 2), http.StatusConflict, "CASE_REASSIGNMENT_REQUIRED")
+	if !reflect.DeepEqual(read(ownerAccess), beforeCase) || f.readCaseUpdateFacts(t, published.ID) != beforeFacts {
+		t.Fatal("a rejected edit changed case fields, version, events, jobs or idempotency records")
+	}
+
+	compatible := body.Location
+	compatible.Lon += 0.008
+	updated := decode[publishedCase](t, patch(map[string]any{"location": compatible}, moveKey, 2), http.StatusOK)
+	if updated.Version != 3 || updated.Status != "accepted" || updated.Location == nil || *updated.Location != compatible ||
+		!reflect.DeepEqual(read(assignee.access).Location, updated.Location) {
+		t.Fatal("a compatible edit did not reach the current assignee with the correct version")
+	}
+	assertPhone(assignee.access, "")
+	grant := contact(true, assignmentID)
+	grantKey := newID(t)
+	patch(grant, grantKey, 3).want(t, http.StatusOK)
+	assertPhone(assignee.access, phone)
+	beforeFacts = f.readCaseUpdateFacts(t, published.ID)
+	wantError(t, patch(contact(true, newID(t)), newID(t), 4), http.StatusConflict, "CASE_ASSIGNMENT_CHANGED")
+	assertPhone(assignee.access, phone)
+	if f.readCaseUpdateFacts(t, published.ID) != beforeFacts {
+		t.Fatal("a mismatched assignment changed prior consent or case state")
+	}
+	patch(contact(false, ""), newID(t), 4).want(t, http.StatusOK)
+	assertPhone(assignee.access, "")
+	assertPhone(ownerAccess, phone)
+	patch(grant, newID(t), 5).want(t, http.StatusOK)
+
+	f.assignmentCommand(path+"/release", map[string]string{"reason": "DEMO shift ended"}, assignee.access, newID(t), 6).want(t, http.StatusOK)
+	replacement := f.newAssignmentResponder(t, compatible)
+	assertPrivateAssignmentResponse(t,
+		f.assignmentCommand(path+"/claim", nil, replacement.access, newID(t), 7), updated, replacement.id, 8)
+	patch(grant, grantKey, 3).want(t, http.StatusOK)
+	wantError(t, patch(grant, newID(t), 8), http.StatusConflict, "CASE_ASSIGNMENT_CHANGED")
+	assertPhone(replacement.access, "")
+	assertPhone(ownerAccess, phone)
+}
+
+func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
+	reviewerEmail, reviewerID := f.admin.staffAccount(t)
+	f.grantResponderReviewer(t, reviewerID)
+	reviewer, factor, _ := f.admin.enrollStaff(t, reviewerEmail, reviewerID)
+	f.admin.regionalStepUp(t, reviewer, factor)
+	location := f.publication(t).Location
+	center := geo.Point{Lat: location.Lat, Lon: location.Lon}
+	assignee := f.newAssignmentResponder(t, location)
+	reporter := f.mobileActor(t)
+	offsets := []float64{0.007, 0.035, 0.042}
+	cases := make([]publishedCase, len(offsets))
+	active := make([]assignmentFacts, len(offsets))
+	for i, offset := range offsets {
+		point := geo.Point{Lat: center.Lat, Lon: center.Lon + offset}
+		cases[i] = f.publishResponderCase(t, reporter, "dog", point, "injured")
+		claimed := f.assignmentCommand("/cases/"+cases[i].ID+"/claim", nil, assignee.access, newID(t), 1)
+		active[i] = assignmentFacts{
+			Status: "accepted", AssignmentID: assertPrivateAssignmentResponse(t, claimed, cases[i], assignee.id, 2),
+			ResponderID: assignee.id, Version: 2, DispatchGeneration: 1,
+			Assignments: 1, Events: 2, Jobs: 2, ClaimEvents: 1, ClaimJobs: 1, ClaimKeys: 1,
+		}
+	}
+	const radius = 1500
+	proposal := decode[responderProfile](t, f.api(http.MethodPatch, responderProfilePath,
+		map[string]any{"area_center": center, "radius_m": radius, "availability": "paused"}, assignee.access, newID(t)), http.StatusOK)
+	if proposal.Proposal == nil || proposal.Proposal.ID == "" {
+		t.Fatal("missing the responder's smaller area proposal")
+	}
+	for i, item := range cases {
+		f.assertAssignmentFacts(t, item.ID, active[i])
+	}
+	approval := responderReview{
+		Outcome: "approved", Capabilities: []string{"basic_assistance"}, AreaID: proposal.Proposal.ID,
+		Reason: "DEMO confirm smaller approved area",
+	}
+	key := newID(t)
+	review := func() response {
+		return f.admin.staff(http.MethodPost, "/responders/"+assignee.id+"/review", approval, reviewer, key)
+	}
+	t.Run("outbox failure rolls back the review and all assignments", func(t *testing.T) {
+		f.failAssignmentOutbox(t, "assignment_released")
+		wantError(t, review(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if current := f.ownResponderProfile(t, assignee.access); !reflect.DeepEqual(current, proposal) {
+			t.Fatal("a failed release kept the new approval or consumed the proposal")
+		}
+		for i, item := range cases {
+			f.assertAssignmentFacts(t, item.ID, active[i])
+		}
+	})
+	decision := decode[responderReviewResult](t, review(), http.StatusOK)
+	if decision.Responder.Radius == nil || *decision.Responder.Radius != radius || decision.Responder.Proposal != nil {
+		t.Fatal("review did not approve and consume the proposed area")
+	}
+	replay := decode[responderReviewResult](t, review(), http.StatusOK)
+	if decision.Review.ID == "" || replay.Review.ID != decision.Review.ID {
+		t.Fatal("review replay did not return the same decision")
+	}
+	for i, item := range cases {
+		want := active[i]
+		detail := f.api(http.MethodGet, "/cases/"+item.ID, nil, assignee.access, "")
+		if i == 0 {
+			if assertPrivateAssignmentResponse(t, detail, item, assignee.id, want.Version) != want.AssignmentID {
+				t.Fatal("review changed the compatible paused assignment")
+			}
+		} else {
+			want.Status, want.AssignmentID, want.ResponderID, want.EndReason = "open", "", "", "eligibility_changed"
+			want.Version++
+			want.DispatchGeneration++
+			want.Events++
+			want.Jobs += 2
+			want.ReleaseEvents, want.ReleaseJobs = 1, 2
+			assertSafeAssignmentResponse(t, detail, item, "open")
+		}
+		f.assertAssignmentFacts(t, item.ID, want)
+	}
+}

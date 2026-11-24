@@ -50,12 +50,15 @@ func (s *service) getDetail(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		reporter, err := caseReporterGrant(ctx, q, id, actor)
+		grant, err := currentCaseGrant(ctx, q, id, actor)
 		if err != nil {
 			return nil, err
 		}
-		if reporter {
+		if grant.Reporter {
 			return ownCaseView(ctx, q, id, actor)
+		}
+		if grant.AssignmentID.Valid {
+			return assigneeView(ctx, q, id, actor, grant.AssignmentID)
 		}
 		if actor.Valid {
 			eligible, err := q.ReadEligibleResponderCases(ctx, sqlc.ReadEligibleResponderCasesParams{
@@ -68,24 +71,33 @@ func (s *service) getDetail(c *gin.Context) {
 				return projectPreAcceptCase(eligible[0]), nil
 			}
 		}
-		row, err := q.ReadPublicCaseDetail(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		view, err := publicCaseView(ctx, q, id)
+		if err == nil && view == nil {
 			return nil, notFound
 		}
-		if err != nil {
-			return nil, err
-		}
-		return newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status, row.ObservedAt,
-			row.UpdatedAt, row.HasPublicPosition, row.PublicLon, row.PublicLat, row.PublicArea), nil
+		return view, err
 	})
 }
 
-func caseReporterGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID) (bool, error) {
-	reporter, err := q.ReadCaseGrant(ctx, sqlc.ReadCaseGrantParams{CaseID: id, ActorID: actor})
+func publicCaseView(ctx context.Context, q *sqlc.Queries, id pgtype.UUID) (*publicCase, error) {
+	row, err := q.ReadPublicCaseDetail(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, notFound
+		return nil, nil
 	}
-	return reporter, err
+	if err != nil {
+		return nil, err
+	}
+	result := newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status, row.ObservedAt,
+		row.UpdatedAt, row.HasPublicPosition, row.PublicLon, row.PublicLat, row.PublicArea)
+	return &result, nil
+}
+
+func currentCaseGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID) (sqlc.ReadCaseGrantRow, error) {
+	grant, err := q.ReadCaseGrant(ctx, sqlc.ReadCaseGrantParams{CaseID: id, ActorID: actor})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return grant, notFound
+	}
+	return grant, err
 }
 
 func (s *service) listMine(c *gin.Context) {
@@ -97,43 +109,41 @@ func (s *service) listMine(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		result := struct {
-			Scope string `json:"scope"`
-			casePage[participantCase]
-		}{Scope: scope, casePage: casePage[participantCase]{Items: []participantCase{}}}
-		token := params.Get("cursor")
-		if scope == "accepted" {
-			// Assignments do not exist until responder claims are implemented.
-			if token != "" {
-				return nil, invalidInput
-			}
-			return result, nil
-		}
-		cursorScope := "cases/reported/" + actor.String()
-		var before casePagePosition
-		if token != "" && (!s.decodeCursor(cursorScope, token, &before) || !before.ID.Valid || !before.UpdatedAt.Valid) {
-			return nil, invalidInput
-		}
-		rows, err := q.ReadOwnCasePage(ctx, sqlc.ReadOwnCasePageParams{
-			AuthorID: actor, BeforeID: before.ID, BeforeTime: before.UpdatedAt, PageSize: int32(limit + 1),
-		})
-		if err != nil {
-			return nil, err
-		}
-		if len(rows) > limit {
-			last := rows[limit-1]
-			next := s.encodeCursor(cursorScope, casePagePosition{ID: last.ID, UpdatedAt: last.UpdatedAt})
-			if next == "" {
-				return nil, unavailable
-			}
-			result.NextCursor = &next
-			rows = rows[:limit]
-		}
-		for _, row := range rows {
-			result.Items = append(result.Items, projectOwnCase(row))
-		}
-		return result, nil
+		return s.participantPage(ctx, q, actor, scope, params.Get("cursor"), limit)
 	})
+}
+
+func (s *service) participantPage(
+	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, scope, token string, limit int,
+) (responderCasePage[participantCase], error) {
+	result := responderCasePage[participantCase]{
+		Scope: scope, casePage: casePage[participantCase]{Items: []participantCase{}},
+	}
+	cursorScope := "cases/" + scope + "/" + actor.String()
+	var before casePagePosition
+	if token != "" && (!s.decodeCursor(cursorScope, token, &before) || !before.ID.Valid || !before.UpdatedAt.Valid) {
+		return result, invalidInput
+	}
+	rows, err := q.ReadOwnCasePage(ctx, sqlc.ReadOwnCasePageParams{
+		AuthorID: actor, Assignee: scope != "reported",
+		BeforeID: before.ID, BeforeTime: before.UpdatedAt, PageSize: int32(limit + 1),
+	})
+	if err != nil {
+		return result, err
+	}
+	if len(rows) > limit {
+		last := rows[limit-1]
+		next := s.encodeCursor(cursorScope, casePagePosition{ID: last.ID, UpdatedAt: last.UpdatedAt})
+		if next == "" {
+			return result, unavailable
+		}
+		result.NextCursor = &next
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		result.Items = append(result.Items, projectOwnCase(row))
+	}
+	return result, nil
 }
 
 type safeEvent struct {
@@ -164,22 +174,27 @@ func (s *service) listEvents(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		reporter, err := caseReporterGrant(ctx, q, id, actor)
+		grant, err := currentCaseGrant(ctx, q, id, actor)
 		if err != nil {
 			return nil, err
 		}
 		view := "safe"
 		cursorScope := "cases/events/" + id.String() + "/safe"
-		if reporter {
-			view = "private"
+		participant := grant.Reporter || grant.AssignmentID.Valid
+		if grant.Reporter {
 			cursorScope = "cases/events/" + id.String() + "/reported/" + actor.String()
+		} else if grant.AssignmentID.Valid {
+			cursorScope = "cases/events/" + id.String() + "/assigned/" + actor.String() + "/" + grant.AssignmentID.String()
+		}
+		if participant {
+			view = "private"
 		}
 		var after int64
 		if token := params.Get("cursor"); token != "" && (!s.decodeCursor(cursorScope, token, &after) || after < 1) {
 			return nil, invalidInput
 		}
 		rows, err := q.ReadCaseEventPage(ctx, sqlc.ReadCaseEventPageParams{
-			CaseID: id, Reporter: reporter, AfterSequence: after, PageSize: int32(limit + 1),
+			CaseID: id, Participant: participant, AfterSequence: after, PageSize: int32(limit + 1),
 		})
 		if err != nil {
 			return nil, err
@@ -193,7 +208,7 @@ func (s *service) listEvents(c *gin.Context) {
 			next = &token
 			rows = rows[:limit]
 		}
-		if reporter {
+		if participant {
 			items := make([]participantEvent, 0, len(rows))
 			for _, row := range rows {
 				items = append(items, participantEvent{

@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 adds manual responder verification and eligible case views. ASOS-018 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 adds manual responder verification and eligible case views. ASOS-018 adds atomic case claim and release. ASOS-019 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -209,10 +209,10 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-018 — Concurrent claim and release
 
 - Requirements: INV-08/09, US-05, §13.4; AC-07–10/21. Depends on: ASOS-017, ASOS-013.
-- Files: backend/internal/cases/{claim,release}.go, assignment schema migration, backend/tests/integration/claim_race_test.go, mobile case actions.
+- Files: backend/internal/cases/assignment.go, backend/db/migrations/0009_case_assignments.sql, backend/internal/integration/assignment_test.go, mobile case actions.
 - Contract: recheck eligibility in a transaction that keeps it consistent with the claim; enforce one active assignment; persist case, event and outbox together. Release revokes access and increments dispatch_generation.
 - Verification: 20 real competing transactions, self-claim, ineligible or blocked responder, role change during the race, timeout/retry and private replay after release.
-- Done when: one claim succeeds and the rest conflict without private data. Assignment history persists. The UI shows the server result.
+- Done when: one claim succeeds and the rest conflict without private data. Assignment history persists. The UI shows the server result. See [case assignment evidence](test-evidence/asos-018-atomic-case-assignment.md).
 
 ### ASOS-019 — Transitions, outcomes and operator coordination
 
@@ -225,7 +225,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-020 — Private text chat
 
 - Requirements: §3, §13, §14.2; AC-21/25. Depends on: ASOS-019.
-- Files: backend/internal/messaging/, backend/db/migrations/0009_messages.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/messaging/.
+- Files: backend/internal/messaging/, message schema migration, mobile/composeApp/src/commonMain/kotlin/animalsos/messaging/.
 - Contract: GET/POST messages, client_message_id, cursor(sent_at,id), foreground polling, plain text and no chat body in outbox.
 - Verification: retry after timeout, equal timestamps, reassignment, closure or backgrounding, forbidden access and staff reading only for a justified task with audit.
 - Done when: a repeated command creates only one message. A former responder cannot read or send messages. A local message draft is not sent after access is revoked.

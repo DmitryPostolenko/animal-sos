@@ -5,6 +5,21 @@ WHERE id = $1 AND author_id = $2
   AND (closed_at IS NULL OR closed_at > statement_timestamp() - interval '90 days')
 FOR UPDATE;
 
+-- name: LockCasePatchAssignment :one
+SELECT id, responder_id FROM public.case_assignments
+WHERE case_id = $1 AND ended_at IS NULL
+FOR UPDATE;
+
+-- name: CasePatchAssignmentMatches :one
+SELECT EXISTS (
+    SELECT 1 FROM public.responder_case_matches
+    WHERE case_id = $1 AND responder_id = $2
+)::boolean;
+
+-- name: SetCasePatchPhoneSharing :exec
+UPDATE public.case_assignments SET share_reporter_phone = $2
+WHERE id = $1 AND ended_at IS NULL;
+
 -- name: ReadCasePatchPoint :one
 SELECT ST_X(exact_position::geometry)::double precision AS lon,
        ST_Y(exact_position::geometry)::double precision AS lat

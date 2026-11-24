@@ -1,0 +1,16 @@
+<resources>
+    <string name="assignment_active_cases">Active assignments</string>
+    <string name="assignment_accepted_cases">Cases I accepted</string>
+    <string name="assignment_reported_cases">Cases I reported</string>
+    <string name="assignment_active_empty">You have no active assignments.</string>
+    <string name="assignment_accepted_empty">There are no accepted cases to show.</string>
+    <string name="assignment_case_detail">Open case</string>
+    <string name="assignment_claim">Accept case</string>
+    <string name="assignment_assigned_to_you">Assigned to you</string>
+    <string name="assignment_release_reason">Reason for releasing the case</string>
+    <string name="assignment_release">Release case</string>
+    <string name="assignment_released">Assignment released</string>
+    <string name="assignment_reporter_phone">Reporter’s phone: %1$s</string>
+    <string name="assignment_refresh">Refresh case</string>
+    <string name="assignment_retry">Retry original action</string>
+</resources>

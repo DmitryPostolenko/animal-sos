@@ -1,6 +1,7 @@
 package animalsos.responder
 
 import animalsos.cases.caseUuid
+import animalsos.cases.caseVersion
 import animalsos.cases.items
 import animalsos.cases.nextCursor
 import animalsos.cases.nullableObject
@@ -94,12 +95,12 @@ internal fun JsonObject.toEligibleCasesPage(): EligibleCasesPage {
     return EligibleCasesPage(items { toEligibleCase() }, nextCursor())
 }
 
-private fun JsonObject.toEligibleCase(): EligibleCase {
+internal fun JsonObject.toEligibleCase(): EligibleCase {
     require(keys == eligibleCaseFields)
     require(string("status") == "open")
     Instant.parse(string("observed_at"))
     Instant.parse(string("updated_at"))
-    require(primitive("version").long in 1L..9_007_199_254_740_991L)
+    val version = caseVersion(primitive("version").long)
     val publicPoint = nullableObject("approximate_point")?.validatedPoint()
     val distance = if (getValue("approximate_distance_m") == JsonNull) {
         null
@@ -116,6 +117,7 @@ private fun JsonObject.toEligibleCase(): EligibleCase {
         approximateDistanceMeters = distance,
         observations = enumSet("observations", DraftObservation.entries) { it.wire },
         urgency = DraftUrgency.entries.decode(string("urgency")) { it.wire },
+        version = version,
     )
 }
 
@@ -158,7 +160,7 @@ private val profileFields = setOf(
     "availability", "notification_preferences", "requested_area",
 )
 
-private val eligibleCaseFields = setOf(
+internal val eligibleCaseFields = setOf(
     "id", "animal_type", "situation", "status", "observed_at", "updated_at", "approximate_point", "district",
     "observations", "urgency", "version", "approximate_distance_m", "media_placeholders",
 )
