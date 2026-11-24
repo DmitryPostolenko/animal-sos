@@ -62,6 +62,10 @@ export function staffErrorMessage(error: unknown): string {
         return "This sign-in or session could not be verified. Start again or refresh your session.";
       case "STAFF_STEP_UP_REQUIRED":
         return "Enter a fresh authenticator code to continue.";
+      case "RESPONDER_AREA_REQUEST_CONFLICT":
+        return "The proposed or approved service area is no longer valid for this decision. Refresh the application and check the current area.";
+      case "RESPONDER_REVIEW_CONFLICT":
+        return "The current verification state does not allow this action. Refresh the application.";
       case "ACCESS_DENIED":
         return "Your current staff access does not allow this request.";
     }

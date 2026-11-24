@@ -38,6 +38,8 @@ import animalsos.map.MapPreviewMode
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
+import animalsos.responder.ResponderController
+import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
 import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
@@ -58,10 +60,12 @@ class AppController internal constructor(
     internal val auth: AuthController?,
     internal val cases: CaseBrowserController? = null,
     internal val followUp: CaseFollowUpController? = null,
+    internal val responder: ResponderController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
         auth?.onForeground()
+        responder?.onForeground()
     }
 }
 
@@ -105,6 +109,13 @@ internal fun createAppController(
     }
     val cases = caseApi?.let { CaseBrowserController(it, scope) }
     val followUp = caseApi?.let { CaseFollowUpController(it, draft.state, scope) }
+    val responder = if (caseApi != null && auth != null) {
+        ResponderController(caseApi, scope, currentOwner = {
+            auth.state.value.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id
+        })
+    } else {
+        null
+    }
     if (auth != null && sessions != null && cases != null) {
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
@@ -112,13 +123,14 @@ internal fun createAppController(
                 .distinctUntilChanged().collect { owner ->
                     cases.onSessionChanged(owner)
                     followUp?.onSessionChanged(owner)
+                    responder?.onSessionChanged(owner)
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp)
+    return AppController(draft, auth, cases, followUp, responder)
 }
 
-private enum class AppTab { Nearby, Report, MyCases }
+private enum class AppTab { Nearby, Report, MyCases, Responder }
 
 private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
 
@@ -137,6 +149,15 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
     val draft by controller.draft.state.collectAsState()
     var tab by remember { mutableStateOf(AppTab.Report) }
     var openReport by remember { mutableStateOf<OpenReport?>(null) }
+    var responderReturnTab by remember { mutableStateOf(AppTab.Report) }
+    val openResponder: (() -> Unit)? = if (controller.responder != null && tab != AppTab.Responder) {
+        {
+            responderReturnTab = tab
+            tab = AppTab.Responder
+        }
+    } else {
+        null
+    }
     LaunchedEffect(draft.publishedCase, ownerId) {
         val published = draft.publishedCase ?: return@LaunchedEffect
         val owner = ownerId ?: return@LaunchedEffect
@@ -154,11 +175,11 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
         Box(Modifier.weight(1f)) {
             if (tab == AppTab.Report) {
-                DraftScreen(controller.draft, mapMode, controller.followUp, ownerId) { AuthAction(auth) }
+                DraftScreen(controller.draft, mapMode, controller.followUp, ownerId) { AuthAction(auth, openResponder) }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        AuthAction(auth)
+                        AuthAction(auth, openResponder)
                     }
                     Box(Modifier.weight(1f)) {
                         when (tab) {
@@ -176,6 +197,10 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                         if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
                                     }
                                 }
+                            }
+                            AppTab.Responder -> {
+                                val responder = checkNotNull(controller.responder)
+                                ResponderScreen(responder, cases, ownerId, onBack = { tab = responderReturnTab })
                             }
                             AppTab.Report -> Unit
                         }

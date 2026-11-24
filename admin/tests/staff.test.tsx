@@ -328,3 +328,116 @@ it("limits regional controls for a moderator and verifies contact edits and conf
   expect(container.textContent).toContain("Contact removed.");
   expect(container.textContent).toContain("No contacts found.");
 });
+
+const responderId = "7bafd3c5-b234-44d3-ad84-d461c70e482a";
+const proposalId = "62054d3d-eff9-4dce-ad2a-5cdc164e9750";
+const responderPath = `/responders/${responderId}`;
+const verificationContact = "demo-responder@example.invalid";
+const responderItem = {
+  id: responderId,
+  region_id: demoRegionId,
+  verification_status: "pending_review",
+  requested_capabilities: ["basic_assistance", "transport"],
+  updated_at: "2026-11-24T10:00:00Z",
+};
+const responderDetail = {
+  ...responderItem,
+  display_name: "DEMO Responder",
+  organization_name: null,
+  area_center: null,
+  radius_m: null,
+  availability: "available",
+  approved_capabilities: [],
+  requested_area: { id: proposalId, area_center: { lat: 0, lon: 0 }, radius_m: 3000 },
+};
+
+it("keeps contact disclosure separate and retries an unconfirmed decision for the exact area proposal", async () => {
+  let decisionAttempts = 0;
+  const approved = {
+    ...responderDetail,
+    verification_status: "approved",
+    approved_capabilities: ["basic_assistance"],
+    area_center: responderDetail.requested_area.area_center,
+    radius_m: responderDetail.requested_area.radius_m,
+    requested_area: null,
+  };
+  fetchMock.mockImplementation(async (url, request) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/responders") {
+      return page([{ ...responderItem, verification_status: decisionAttempts > 1 ? "approved" : "pending_review", area_review_pending: decisionAttempts < 2 }]);
+    }
+    if (url === `/api/v1/admin${responderPath}`) return Response.json(decisionAttempts > 1 ? approved : responderDetail);
+    if (url === "/api/v1/admin/auth/step-up") return Response.json({ expires_at: new Date(Date.now() + 60_000).toISOString() });
+    if (url === `/api/v1/admin${responderPath}/contact`) return Response.json({ type: "email", value: verificationContact });
+    if (url === `/api/v1/admin${responderPath}/review` && request?.method === "POST") {
+      decisionAttempts++;
+      if (decisionAttempts === 1) throw new TypeError("Synthetic lost response");
+      return Response.json({ responder: approved });
+    }
+    throw new Error(`Unexpected admin URL ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Responder verification");
+  expect(requests(responderPath, "GET")).toHaveLength(0);
+  await act(async () => find<HTMLButtonElement>('[aria-labelledby="responders-heading"] li button').click());
+  expect(container.textContent).toContain("DEMO Responder");
+  expect(container.textContent).not.toContain(verificationContact);
+  expect(requests(`${responderPath}/contact`, "POST")).toHaveLength(0);
+
+  await clickButton("Request verification contact");
+  await submit("#responder-contact-code", demoMfaCode);
+  expect(container.textContent).toContain(verificationContact);
+  const disclosures = requests(`${responderPath}/contact`, "POST");
+  expect(disclosures).toHaveLength(1);
+  expect(new Headers(disclosures[0].headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(JSON.parse(String(disclosures[0].body))).toEqual({ reason: "Contact for responder application verification" });
+
+  await clickButton("Approve verification");
+  expect(container.textContent).not.toContain(verificationContact);
+  await act(async () => find<HTMLInputElement>('input[name="capability"][value="basic_assistance"]').click());
+  find<HTMLTextAreaElement>("#responder-review-reason").value = "DEMO Verified basic assistance";
+  await submit("#responder-review-code", demoMfaCode);
+  expect(container.textContent).toContain("The save could not be confirmed");
+  await clickButton("Retry this change");
+  expect(container.textContent).toContain("Verification decision saved.");
+  const decisions = requests(`${responderPath}/review`, "POST");
+  expect(decisions).toHaveLength(2);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(2);
+  expect(JSON.parse(String(decisions[0].body))).toEqual({
+    outcome: "approved",
+    reason: "DEMO Verified basic assistance",
+    approved_capabilities: ["basic_assistance"],
+    approved_area_request_id: proposalId,
+  });
+  expect(decisions[0].body).toBe(decisions[1].body);
+  const firstHeaders = new Headers(decisions[0].headers);
+  expect(firstHeaders.get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(firstHeaders.get("Idempotency-Key")).toBeTruthy();
+  expect(new Headers(decisions[1].headers).get("Idempotency-Key")).toBe(firstHeaders.get("Idempotency-Key"));
+  expect(find('[aria-labelledby="responder-detail-heading"]').textContent).not.toContain("Request verification contact");
+});
+
+it("closes a disclosed contact when leaving the responder workspace", async () => {
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("admin");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/responders") return page([{ ...responderItem, area_review_pending: true }]);
+    if (url === `/api/v1/admin${responderPath}`) return Response.json(responderDetail);
+    if (url === "/api/v1/admin/auth/step-up") return Response.json({ expires_at: new Date(Date.now() + 60_000).toISOString() });
+    if (url === `/api/v1/admin${responderPath}/contact`) return Response.json({ type: "email", value: verificationContact });
+    throw new Error(`Unexpected admin URL ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Responder verification");
+  await act(async () => find<HTMLButtonElement>('[aria-labelledby="responders-heading"] li button').click());
+  await clickButton("Request verification contact");
+  await submit("#responder-contact-code", demoMfaCode);
+  expect(container.textContent).toContain(verificationContact);
+  await clickButton("Audit log");
+  expect(container.textContent).not.toContain(verificationContact);
+  await clickButton("Responder verification");
+  expect(container.textContent).not.toContain(verificationContact);
+});

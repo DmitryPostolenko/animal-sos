@@ -480,14 +480,14 @@ private fun DraftText(text: String, modifier: Modifier = Modifier) {
     BasicText(text, modifier, style = TextStyle(color = DraftBody, fontSize = 15.sp))
 }
 
-private val DraftUrgency.label: StringResource
+internal val DraftUrgency.label: StringResource
     get() = when (this) {
         DraftUrgency.Unknown -> Res.string.case_option_unknown
         DraftUrgency.Standard -> Res.string.draft_urgency_standard
         DraftUrgency.Urgent -> Res.string.draft_urgency_urgent
     }
 
-private val DraftObservation.label: StringResource
+internal val DraftObservation.label: StringResource
     get() = when (this) {
         DraftObservation.NotMoving -> Res.string.draft_observation_not_moving
         DraftObservation.CannotStand -> Res.string.draft_observation_cannot_stand

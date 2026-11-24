@@ -53,9 +53,10 @@ func (scope directoryScope) allows(region pgtype.UUID) bool {
 }
 
 type directoryFilters struct {
-	RegionID pgtype.UUID
-	Category string
-	Status   string
+	RegionID          pgtype.UUID
+	Category          string
+	Status            string
+	AreaReviewPending *bool `json:",omitempty"`
 }
 
 type directoryPage[T any] struct {
@@ -63,7 +64,7 @@ type directoryPage[T any] struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
-func parseDirectoryQuery(query string, contacts bool) (directoryFilters, int, string, error) {
+func parseDirectoryQuery(query, targetType string) (directoryFilters, int, string, error) {
 	var filters directoryFilters
 	limit, cursor := 30, ""
 	values, err := url.ParseQuery(query)
@@ -78,19 +79,27 @@ func parseDirectoryQuery(query string, contacts bool) (directoryFilters, int, st
 		switch name {
 		case "region_id":
 			filters.RegionID = readUUID(value)
-			if !contacts || !filters.RegionID.Valid {
+			if targetType == "region" || !filters.RegionID.Valid {
 				return filters, 0, "", errInvalidInput
 			}
 		case "category":
-			if !contacts || !geo.ValidContactCategory(value) {
+			if targetType != "contact" || !geo.ValidContactCategory(value) {
 				return filters, 0, "", errInvalidInput
 			}
 			filters.Category = value
 		case "verification_status":
-			if !contacts || (value != "current" && value != "expired") {
+			if (targetType == "contact" && (value == "current" || value == "expired")) ||
+				(targetType == "responder" && validResponderStatus(value)) {
+				filters.Status = value
+			} else {
 				return filters, 0, "", errInvalidInput
 			}
-			filters.Status = value
+		case "area_review_pending":
+			if targetType != "responder" || (value != "true" && value != "false") {
+				return filters, 0, "", errInvalidInput
+			}
+			pending := value == "true"
+			filters.AreaReviewPending = &pending
 		case "limit":
 			limit, err = strconv.Atoi(value)
 			if err != nil || limit < 1 || limit > 100 {
@@ -113,7 +122,7 @@ func listDirectory[T any](
 	readPage func(context.Context, pgx.Tx, directoryScope, directoryFilters, pgtype.UUID, int) ([]T, error),
 	itemID func(T) pgtype.UUID,
 ) {
-	filters, limit, cursor, err := parseDirectoryQuery(c.Request.URL.RawQuery, targetType == "contact")
+	filters, limit, cursor, err := parseDirectoryQuery(c.Request.URL.RawQuery, targetType)
 	if err != nil {
 		writeStaffError(c, err)
 		return
@@ -263,11 +272,11 @@ func (request directoryRequest) replay(ctx context.Context, tx pgx.Tx, actorID p
 	}
 }
 
-func (request directoryRequest) record(ctx context.Context, tx pgx.Tx, event auditEntry) error {
+func (request directoryRequest) record(ctx context.Context, tx pgx.Tx, resultID pgtype.UUID, event auditEntry) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO public.staff_directory_requests (actor_id, operation, key_digest, command_digest, result_id)
 		VALUES ($1, $2, $3, $4, $5)`,
-		event.ActorID, request.operation, request.keyDigest, request.commandDigest, event.TargetID)
+		event.ActorID, request.operation, request.keyDigest, request.commandDigest, resultID)
 	if err != nil {
 		return err
 	}

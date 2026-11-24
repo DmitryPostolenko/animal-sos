@@ -42,7 +42,7 @@ private val AuthInk = Color(0xFF1D5D6F)
 private val AuthBody = Color(0xFF37474F)
 
 @Composable
-internal fun AuthAction(controller: AuthController) {
+internal fun AuthAction(controller: AuthController, onOpenResponder: (() -> Unit)? = null) {
     val state by controller.state.collectAsState()
     val title = when (state.stage) {
         AuthStage.Starting -> Res.string.auth_restoring
@@ -63,13 +63,13 @@ internal fun AuthAction(controller: AuthController) {
     }
     if (state.panelOpen) {
         Dialog(onDismissRequest = controller::closePanel) {
-            AuthPanel(state, controller)
+            AuthPanel(state, controller, onOpenResponder)
         }
     }
 }
 
 @Composable
-private fun AuthPanel(state: AuthUiState, controller: AuthController) {
+private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResponder: (() -> Unit)?) {
     var now by remember { mutableStateOf(Clock.System.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -140,6 +140,12 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController) {
                     "auth_save_profile",
                     !state.busy && name.isNotBlank() && name.trim() != profile.displayName,
                 ) { controller.updateDisplayName(name) }
+                if (onOpenResponder != null) {
+                    ActionButton(stringResource(Res.string.responder_entry), "responder_entry") {
+                        controller.closePanel()
+                        onOpenResponder()
+                    }
+                }
                 SignOutActions(controller)
             }
             AuthStage.RestoreUnavailable -> {

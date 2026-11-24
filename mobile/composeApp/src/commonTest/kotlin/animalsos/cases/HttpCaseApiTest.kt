@@ -13,6 +13,14 @@ import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
 import animalsos.report.LocationSelection
+import animalsos.responder.ContactType
+import animalsos.responder.ResponderApplication
+import animalsos.responder.ResponderArea
+import animalsos.responder.ResponderAvailability
+import animalsos.responder.ResponderCapability
+import animalsos.responder.ResponderContact
+import animalsos.responder.ResponderProfilePatch
+import animalsos.responder.VerificationStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -224,6 +232,82 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun responderRequestsAreOwnerScopedAndRejectParticipantDataInEligibleRows() = runTest {
+        var requests = 0
+        var pages = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (request.url.encodedPath) {
+                "/api/v1/responders/application" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals(draftId, request.headers["Idempotency-Key"])
+                    assertTrue(request.url.parameters.names().isEmpty())
+                    val body = parseObject(request.body.toByteArray().decodeToString())
+                    assertEquals(
+                        parseObject(
+                            """{"display_name":"DEMO Applicant","organization_name":null,
+                                "verification_contact":{"type":"email","value":"demo@example.invalid"},
+                                "region_id":"$regionId","area_center":{"lat":0.25,"lon":0.5},"radius_m":2000,
+                                "animal_types":["dog"],"requested_capabilities":["basic_assistance"],"availability":"paused"}""",
+                        ),
+                        body,
+                    )
+                    respond(responderProfile(), HttpStatusCode.Created)
+                }
+                "/api/v1/me/responder-profile" -> {
+                    if (request.method == HttpMethod.Patch) {
+                        assertEquals(draftId, request.headers["Idempotency-Key"])
+                        assertEquals(
+                            parseObject("""{"availability":"paused","notification_preferences":{"new_case_push":false}}"""),
+                            parseObject(request.body.toByteArray().decodeToString()),
+                        )
+                    } else {
+                        assertEquals(HttpMethod.Get, request.method)
+                        assertNull(request.headers["Idempotency-Key"])
+                    }
+                    respond(responderProfile())
+                }
+                "/api/v1/responder/cases" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals("eligible", request.url.parameters["scope"])
+                    assertEquals("opaque next", request.url.parameters["cursor"])
+                    val unsafe = if (++pages == 2) """ ,"private_landmark":"DEMO private"""" else ""
+                    val item = summary().dropLast(1) + """,
+                        "observations":["not_moving"],"urgency":"urgent","version":2,
+                        "approximate_distance_m":1000,"media_placeholders":[]$unsafe}"""
+                    respond("""{"scope":"eligible","items":[$item],"next_cursor":null}""")
+                }
+                else -> error("Unexpected responder API route")
+            }
+        }
+
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val application = ResponderApplication(
+                "DEMO Applicant", null, ResponderContact(ContactType.Email, "demo@example.invalid"),
+                regionId, ResponderArea(GeoPoint(0.25, 0.5), 2_000), setOf(DraftAnimal.Dog),
+                setOf(ResponderCapability.BasicAssistance), ResponderAvailability.Paused,
+            )
+            val changes = ResponderProfilePatch(availability = ResponderAvailability.Paused, newCasePush = false)
+            assertFailsWith<AuthApiError> { api.profile(otherOwner) }
+            assertFailsWith<AuthApiError> { api.apply(otherOwner, draftId, application) }
+            assertFailsWith<AuthApiError> { api.update(otherOwner, draftId, changes) }
+            assertFailsWith<AuthApiError> { api.eligibleCases(otherOwner) }
+            assertEquals(0, requests)
+
+            assertEquals(VerificationStatus.Pending, api.apply(ownerId, draftId, application).status)
+            assertEquals(2_000, api.profile(ownerId).proposedArea?.area?.radiusMeters)
+            assertFalse(api.update(ownerId, draftId, changes).newCasePush)
+            val eligible = api.eligibleCases(ownerId, "opaque next").items.single()
+            assertEquals(1_000, eligible.approximateDistanceMeters)
+            assertEquals(setOf(DraftObservation.NotMoving), eligible.observations)
+            assertFailsWith<CaseResponseError> { api.eligibleCases(ownerId, "opaque next") }
+        }
+    }
+
+    @Test
     fun publicConfigurationAndDirectoryRetainReadOnlyAndExpiredContactHours() = runTest {
         val engine = MockEngine { request ->
             assertNull(request.headers[HttpHeaders.Authorization])
@@ -288,6 +372,13 @@ class HttpCaseApiTest {
             assertNull(conflict.message)
         }
     }
+
+    private fun responderProfile() = """{
+        "id":"$ownerId","verification_status":"pending_review","display_name":"DEMO Applicant","organization_name":null,
+        "verification_contact":{"type":"email","value":"demo@example.invalid"},"region_id":"$regionId",
+        "area_center":null,"radius_m":null,"animal_types":["dog"],"requested_capabilities":["basic_assistance"],
+        "approved_capabilities":[],"availability":"paused","notification_preferences":{"new_case_push":false},
+        "requested_area":{"id":"$draftId","area_center":{"lat":0.25,"lon":0.5},"radius_m":2000}}"""
 
     private fun caseApi(client: HttpClient): HttpCaseApi {
         val store = object : SecureSessionStore {

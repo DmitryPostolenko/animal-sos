@@ -306,7 +306,7 @@ func (s *Service) changeContact(operation string) gin.HandlerFunc {
 				return err
 			}
 			result = contact.staffContact
-			return request.record(ctx, tx, auditEntry{
+			return request.record(ctx, tx, result.ID, auditEntry{
 				ActorID: actor.AccountID, Action: "change_config", TargetType: "contact",
 				TargetID: result.ID, RegionID: result.RegionID, Reason: reason,
 			})

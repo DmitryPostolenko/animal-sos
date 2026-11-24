@@ -1,7 +1,7 @@
 # Animal SOS — MVP implementation breakdown and delivery order
 
 Date: 2026-11-24.
-Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
+Status: MVP breakdown. ASOS-001/002 and the local ASOS-003/004 map and draft flows are verified; ASOS-005 SDK compilation and unconfigured launches are verified; ASOS-006 SDK checks and concrete store blockers are documented; ASOS-007 runs in Docker, the ASOS-008 contract, ASOS-009 mobile identity and ASOS-010 staff access are verified in Docker. ASOS-011 checks pass locally and on GitHub Actions. ASOS-012 regional coverage and contacts and ASOS-013 case publication pass in Docker. ASOS-014 case views and updates pass in Docker. ASOS-015 connects the debug mobile app to publication and case views. ASOS-016 adds case follow-up and passes the Docker and shared mobile checks. ASOS-017 adds manual responder verification and eligible case views. ASOS-018 is next. MapTiler and native GPS checks remain open. Check status is in docs/progress.md and docs/test-evidence/.
 Requirements source: [Specification](specification.md), version 1.0.
 All paths below are planned unless explicitly stated otherwise. A path in this plan does not imply that the file or feature already exists.
 
@@ -201,15 +201,15 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-017 — Responder profile and manual verification
 
 - Requirements: US-04, §3, §6; AC-08/26. Depends on: ASOS-014.
-- Files: backend/internal/responders/, responder schema migration, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responders/.
+- Files: backend/internal/responders/, backend/db/migrations/0008_responder_verification.sql, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responder/.
 - Contract: application/profile/responder-cases and staff review. Verification is separate from capabilities, organization and availability. No background tracking.
 - Verification: no self-verification; reviewers are region-scoped; wildlife requires relevant capabilities; pausing does not revoke an existing assignment.
-- Done when: a responder application receives a real staff decision and the responder sees the appropriate preaccept projection.
+- Done when: a responder application receives a scoped staff decision and the approved and available responder sees the pre-acceptance projection. See [verification evidence](test-evidence/asos-017-responder-verification.md).
 
 ### ASOS-018 — Concurrent claim and release
 
 - Requirements: INV-08/09, US-05, §13.4; AC-07–10/21. Depends on: ASOS-017, ASOS-013.
-- Files: backend/internal/cases/{claim,release}.go, backend/db/migrations/0008_assignments.sql, backend/tests/integration/claim_race_test.go, mobile case actions.
+- Files: backend/internal/cases/{claim,release}.go, assignment schema migration, backend/tests/integration/claim_race_test.go, mobile case actions.
 - Contract: recheck eligibility in a transaction that keeps it consistent with the claim; enforce one active assignment; persist case, event and outbox together. Release revokes access and increments dispatch_generation.
 - Verification: 20 real competing transactions, self-claim, ineligible or blocked responder, role change during the race, timeout/retry and private replay after release.
 - Done when: one claim succeeds and the rest conflict without private data. Assignment history persists. The UI shows the server result.

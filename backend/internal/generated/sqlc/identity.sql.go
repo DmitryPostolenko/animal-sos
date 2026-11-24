@@ -411,9 +411,11 @@ func (q *Queries) LatestIdentityChallengeResend(ctx context.Context, emailKey []
 }
 
 const lockIdentityAccount = `-- name: LockIdentityAccount :one
-SELECT id, display_name, locale, status, responder_verified
-FROM public.identity_accounts
-WHERE id = $1
+SELECT account.id, account.display_name, account.locale, account.status,
+       EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id
+               AND r.verification_status = 'approved')::boolean AS responder_verified
+FROM public.identity_accounts AS account
+WHERE account.id = $1
 FOR UPDATE
 `
 
@@ -518,7 +520,9 @@ func (q *Queries) LockIdentityRefresh(ctx context.Context, refreshDigest []byte)
 }
 
 const readIdentityProfile = `-- name: ReadIdentityProfile :one
-SELECT account.id, account.display_name, account.locale, account.status, account.responder_verified
+SELECT account.id, account.display_name, account.locale, account.status,
+       EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id
+               AND r.verification_status = 'approved')::boolean AS responder_verified
 FROM public.identity_accounts AS account
 JOIN public.identity_families AS family ON family.account_id = account.id
 JOIN public.identity_sessions AS session ON session.family_id = family.id
@@ -612,7 +616,9 @@ UPDATE public.identity_accounts
 SET display_name = COALESCE($1, display_name),
     locale = COALESCE($2, locale)
 WHERE id = $3
-RETURNING id, display_name, locale, status, responder_verified
+RETURNING id, display_name, locale, status,
+          EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = identity_accounts.id
+                  AND r.verification_status = 'approved')::boolean AS responder_verified
 `
 
 type UpdateIdentityProfileParams struct {
