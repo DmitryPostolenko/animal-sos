@@ -245,7 +245,11 @@ The SOS button is available even when the map fails to load. Do not show a payme
 
 Suggested heuristic [D]. Search for open cases of the same animal type within 300 m from the past 24 hours. Merging requires a separate action. Show the user only the public projection they are allowed to see.
 
-The user can choose “This is the same situation” to follow safe updates and submit a private clarification, or “This is a different case” to continue the submission. A supplementary observation grants no access to the main case's contacts, chat, or private photos.
+The user can choose “This is the same situation” to follow safe updates and
+submit a private clarification, or “This is a different case” to continue the
+submission. Submitting an observation also follows the case in the same
+transaction. A supplementary observation grants no access to the main case's
+contacts, chat, or private photos.
 
 A moderator merges duplicates manually. The source case becomes `cancelled/duplicate`, and `duplicate_of_case_id` points to the main case. Keep the source case's history. Do not automatically merge private chats.
 

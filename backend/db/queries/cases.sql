@@ -66,4 +66,5 @@ INSERT INTO public.idempotency_records (account_id, operation, key_digest, comma
 VALUES ($1, 'case.create', $2, $3, $4, $5);
 
 -- name: PruneCaseRequestKeys :exec
-DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update') AND expires_at <= statement_timestamp();
+DELETE FROM public.idempotency_records WHERE operation IN ('case.create', 'case.update', 'case.follow', 'case.observation')
+    AND expires_at <= statement_timestamp();

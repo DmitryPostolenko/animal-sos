@@ -2,6 +2,7 @@ package animalsos.cases
 
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
 import kotlin.time.Instant
@@ -12,6 +13,9 @@ internal interface CaseApi {
     suspend fun nearby(viewport: CaseViewport? = null, cursor: String? = null): CasesPage
     suspend fun reported(ownerId: String, cursor: String? = null): CasesPage
     suspend fun detail(caseId: String, ownerId: String? = null): CaseDetail
+    suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String? = null): CasesPage
+    suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?)
+    suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation)
     suspend fun regions(cursor: String? = null): RegionsPage
     suspend fun contacts(regionId: String, cursor: String? = null): ContactsPage
 }
@@ -56,6 +60,14 @@ internal data class CaseDetail(
 }
 
 internal data class CasesPage(val items: List<CaseSummary>, val nextCursor: String?)
+
+internal data class CaseObservation(
+    val observedAt: Instant,
+    val privateNote: String,
+    val observations: Set<DraftObservation> = emptySet(),
+) {
+    override fun toString(): String = "CaseObservation"
+}
 
 internal data class RegionsPage(val items: List<ServiceRegion>, val nextCursor: String?)
 

@@ -3818,9 +3818,9 @@ paths:
     post:
       operationId: followCase
       summary: Follow safe case updates
-      description: No request body. Active signed-in user may follow a currently visible case. The relation
-        is unique for the case and user. Following does not grant participant, media or messaging access.
-        Updates use the current safe projection.
+      description: No request body. An active signed-in user may follow a listed active case in an enabled
+        region. The relation is unique for the case and user. Updates use the current safe projection.
+        A replay requires current visibility and leaves a removed relation unchanged.
       security:
       - MobileBearer: []
       parameters:
@@ -3828,7 +3828,7 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '204':
-          description: Following enabled.
+          description: Follow command accepted or replayed.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -3959,9 +3959,9 @@ paths:
       operationId: addCaseObservation
       summary: Add an additional witness observation
       description: An active signed-in witness may add structured facts or a private clarification to
-        a currently visible open case. The additional observation and its private history event are committed
-        together. The record does not edit the report or expand the witness's permissions. The note is
-        available only under participant or staff policy. No participant projection is returned.
+        a listed open case in an enabled region. Commit the observation, private history event and
+        follow relation together. The note is available only under participant or staff policy.
+        Return a safe receipt. Replays require current visibility and leave a removed follow unchanged.
       security:
       - MobileBearer: []
       parameters:

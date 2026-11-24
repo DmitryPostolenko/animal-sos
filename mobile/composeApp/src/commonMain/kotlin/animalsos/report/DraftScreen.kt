@@ -36,6 +36,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import animalsos.cases.CaseBrowserPage
+import animalsos.cases.CaseFollowUpController
+import animalsos.cases.DuplicateQuery
+import animalsos.cases.DuplicateSuggestionPanel
 import animalsos.cases.label
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
@@ -59,6 +63,17 @@ fun DraftScreen(
     controller: DraftController,
     mapMode: MapPreviewMode,
     accountAction: (@Composable () -> Unit)? = null,
+) {
+    DraftScreen(controller, mapMode, null, null, accountAction)
+}
+
+@Composable
+internal fun DraftScreen(
+    controller: DraftController,
+    mapMode: MapPreviewMode,
+    followUp: CaseFollowUpController?,
+    ownerId: String?,
+    accountAction: (@Composable () -> Unit)?,
 ) {
     val state by controller.state.collectAsState()
     var showDetails by remember { mutableStateOf(false) }
@@ -168,6 +183,8 @@ fun DraftScreen(
                     state = state,
                     controller = controller,
                     publicationAvailable = accountAction != null,
+                    followUp = followUp,
+                    ownerId = ownerId,
                     onLocation = { focus.clearFocus(); showDetails = false },
                     onDelete = { focus.clearFocus(); pendingDeletionId = draft.clientRequestId },
                 )
@@ -212,6 +229,8 @@ private fun DraftDetails(
     state: DraftUiState,
     controller: DraftController,
     publicationAvailable: Boolean,
+    followUp: CaseFollowUpController?,
+    ownerId: String?,
     onLocation: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -300,8 +319,25 @@ private fun DraftDetails(
                 DraftText(stringResource(Res.string.draft_confirm_before_publish))
                 ActionButton(stringResource(Res.string.draft_location_tab), "draft_confirm_before_publish", onLocation)
             }
+            val query = DuplicateQuery.from(ownerId, draft)
+            val duplicatePage = if (followUp != null && query != null) {
+                val suggestions by followUp.suggestions.collectAsState()
+                val page = suggestions?.takeIf { it.query == query }?.page ?: CaseBrowserPage()
+                DuplicateSuggestionPanel(
+                    followUp, query, page, Instant.fromEpochMilliseconds(draft.observedAtEpochMillis),
+                )
+                page
+            } else {
+                null
+            }
             DraftPublicationControls(draft, state.publication, controller)
-            ActionButton(stringResource(Res.string.draft_publish), "draft_publish", state.canPublish) {
+            val publishLabel = if (duplicatePage?.items?.isNotEmpty() == true) {
+                Res.string.case_duplicate_publish_separate
+            } else {
+                Res.string.draft_publish
+            }
+            val canPublish = state.canPublish && (followUp == null || ownerId == draft.ownerId)
+            ActionButton(stringResource(publishLabel), "draft_publish", canPublish) {
                 focus.clearFocus()
                 controller.publishDraft()
             }
@@ -396,7 +432,7 @@ private fun <T> DraftChoice(
 }
 
 @Composable
-private fun DraftField(
+internal fun DraftField(
     title: StringResource,
     tag: String,
     value: String,

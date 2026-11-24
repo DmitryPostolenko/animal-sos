@@ -17,12 +17,14 @@ FROM (
     SELECT id, region_id, expires_at FROM public.regional_contacts LIMIT 0
 ) AS contact_schema,
 (
-    SELECT c.id, l.exact_position, d.description, d.reporter_phone, e.sequence, i.case_id, j.event_id
+    SELECT c.id, l.exact_position, d.description, d.reporter_phone, e.sequence, i.observation_id, j.event_id, f.user_id, o.private_note
     FROM public.cases c
     JOIN public.case_locations l ON l.case_id = c.id
     JOIN public.case_private_details d ON d.case_id = c.id
     JOIN public.case_events e ON e.case_id = c.id
     JOIN public.idempotency_records i ON i.case_id = c.id
     JOIN public.outbox_jobs j ON j.event_id = e.id
+    JOIN public.case_follows f ON f.case_id = c.id
+    JOIN public.case_observations o ON o.event_id = e.id
     LIMIT 0
 ) AS case_schema;

@@ -63,3 +63,12 @@ SELECT NOT EXISTS (
     \ir versions/0006_case_views.sql
     INSERT INTO public.schema_migrations (version) VALUES (6);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 7
+) AS apply_0007 \gset
+
+\if :apply_0007
+    \ir versions/0007_follows_observations.sql
+    INSERT INTO public.schema_migrations (version) VALUES (7);
+\endif

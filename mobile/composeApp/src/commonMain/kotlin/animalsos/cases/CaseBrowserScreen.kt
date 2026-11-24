@@ -49,7 +49,12 @@ private val BrowserInk = Color(0xFF1D5D6F)
 private val BrowserBody = Color(0xFF37474F)
 
 @Composable
-internal fun NearbyCasesScreen(controller: CaseBrowserController, mapMode: MapPreviewMode) {
+internal fun NearbyCasesScreen(
+    controller: CaseBrowserController,
+    mapMode: MapPreviewMode,
+    followUp: CaseFollowUpController? = null,
+    ownerId: String? = null,
+) {
     val nearby by controller.nearby.collectAsState()
     val selected by controller.publicCase.collectAsState()
     var showContacts by remember { mutableStateOf(false) }
@@ -136,6 +141,9 @@ internal fun NearbyCasesScreen(controller: CaseBrowserController, mapMode: MapPr
                             recenterRequest++
                             scope.launch { listState.animateScrollToItem(1) }
                         }
+                    }
+                    if (summary != null && followUp != null) {
+                        CaseFollowUpActions(followUp, ownerId, summary)
                     }
                     ActionButton(stringResource(Res.string.case_close_detail), "case_close_public_detail") {
                         controller.clearPublicCase()
@@ -334,7 +342,7 @@ private fun <T> BrowserPageActions(
 }
 
 @Composable
-private fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
+internal fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
     val card = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))
     Column(
         (if (onOpen == null) card else card.clickable(role = Role.Button, onClick = onOpen)
@@ -351,11 +359,11 @@ private fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun BrowserTitle(text: String, modifier: Modifier = Modifier) {
+internal fun BrowserTitle(text: String, modifier: Modifier = Modifier) {
     BasicText(text, modifier, style = TextStyle(color = BrowserInk, fontSize = 18.sp, fontWeight = FontWeight.Bold))
 }
 
 @Composable
-private fun BrowserText(text: String, modifier: Modifier = Modifier) {
+internal fun BrowserText(text: String, modifier: Modifier = Modifier) {
     BasicText(text, modifier, style = TextStyle(color = BrowserBody, fontSize = 15.sp))
 }

@@ -18,6 +18,7 @@ ASOS-012 adds regional coverage, point validation and staff directory management
 ASOS-013 adds authenticated case publication, retry handling and a dispatch outbox.
 ASOS-014 adds public case list and map queries, protected reads and versioned edits.
 ASOS-015 connects the mobile draft, publication confirmation and case views.
+ASOS-016 adds duplicate hints, follow preferences and private witness observations.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -61,10 +62,12 @@ The closed operational pilot is still in development.
 
 - Verified manual mobile publication, outside-coverage recovery and a
   process restart after a lost response on each platform.
+- Verified public duplicate search, separate publication and atomic witness writes
+  in Docker. Shared mobile tests verify the hint and retry flows on Android and iOS.
 
 ## Next steps
 
-ASOS-016 adds duplicate suggestions, following and supplementary observations.
+ASOS-017 adds responder applications, profiles and manual verification.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -80,7 +83,8 @@ probe does not establish production cold-start recovery or backend ledger handli
 [CI](test-evidence/asos-011-ci.md), [regional coverage](test-evidence/asos-012-regional-coverage.md),
 [case publication](test-evidence/asos-013-case-publication.md),
 [case views and updates](test-evidence/asos-014-case-views.md),
-[mobile publication](test-evidence/asos-015-mobile-publication.md), [compatibility](compatibility.md).
+[mobile publication](test-evidence/asos-015-mobile-publication.md),
+[case follow-up](test-evidence/asos-016-case-follow-up.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

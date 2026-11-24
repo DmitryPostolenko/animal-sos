@@ -1,0 +1,22 @@
+package animalsos.cases
+
+import animalsos.drafts.Draft
+import animalsos.drafts.DraftAnimal
+import animalsos.location.GeoPoint
+
+internal abstract class StubCaseApi : CaseApi {
+    override suspend fun configuration(): CaseConfiguration = unused()
+    override suspend fun publish(draft: Draft): CaseDetail = unused()
+    override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage = unused()
+    override suspend fun reported(ownerId: String, cursor: String?): CasesPage = unused()
+    override suspend fun detail(caseId: String, ownerId: String?): CaseDetail = unused()
+    override suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String?): CasesPage = unused()
+    override suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?): Unit = unused()
+    override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation): Unit =
+        unused()
+
+    override suspend fun regions(cursor: String?): RegionsPage = unused()
+    override suspend fun contacts(regionId: String, cursor: String?): ContactsPage = unused()
+
+    private fun unused(): Nothing = error("Unexpected case API call")
+}
