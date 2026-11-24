@@ -25,7 +25,8 @@ map style.
   and relaunch. The test opened the confirmed report, My cases and the regional
   directory. Earlier attempts exposed the system keyboard introduction and a
   test setup race. The final test starts with a draft on the dedicated simulator
-  and scrolls within the active form.
+  and scrolls within the active form. The four existing iOS UI scenarios also
+  passed after moving the draft deletion action to the start of Details.
 - PostGIS confirms one case, one creation event and one dispatch job for each
   of the Android and iOS reports after retry.
 

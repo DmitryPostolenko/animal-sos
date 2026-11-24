@@ -164,7 +164,7 @@ final class AnimalSOSUITests: XCTestCase {
         reveal(element("draft_retry_needed"))
         reveal(descriptionField)
         XCTAssertEqual(fieldValue(descriptionField), description)
-        tap("draft_publish")
+        tapPublish()
         XCTAssertTrue(element("owner_case_confirmation").waitForExistence(timeout: 30))
         XCTAssertTrue(element("owner_case_detail").exists)
         tap("app_nav_mine")
@@ -178,16 +178,31 @@ final class AnimalSOSUITests: XCTestCase {
     private func setPublicationPoint(latitude: String) {
         enter(latitude, in: "latitude_input")
         enter("0.005", in: "longitude_input")
+        XCTAssertEqual(Double(fieldValue(element("latitude_input"))), Double(latitude))
+        XCTAssertEqual(Double(fieldValue(element("longitude_input"))), 0.005)
         tap("confirm_location")
         XCTAssertTrue(element("location_confirmed").waitForExistence(timeout: 10))
         waitForSaved()
     }
 
     private func approveAndPublish() {
+        let form = element("draft_details")
         let publish = element("draft_publish")
-        reveal(publish)
-        if !publish.isEnabled { tap("draft_ugc_consent") }
-        tap("draft_publish")
+        reveal(publish, inside: form)
+        if !publish.isEnabled {
+            let consent = element("draft_ugc_consent")
+            reveal(consent, inside: form)
+            consent.tap()
+        }
+        tapPublish()
+    }
+
+    private func tapPublish() {
+        let publish = element("draft_publish")
+        reveal(publish, inside: element("draft_details"))
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: publish)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
+        publish.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func publicationMailCode(email: String) async throws -> String {
