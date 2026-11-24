@@ -1,0 +1,16 @@
+<resources>
+    <string name="assignment_active_cases">Активни назначения</string>
+    <string name="assignment_accepted_cases">Случаи, които приех</string>
+    <string name="assignment_reported_cases">Случаи, за които подадох сигнал</string>
+    <string name="assignment_active_empty">Нямате активни назначения.</string>
+    <string name="assignment_accepted_empty">Няма приети случаи за показване.</string>
+    <string name="assignment_case_detail">Отворете случая</string>
+    <string name="assignment_claim">Приемете случая</string>
+    <string name="assignment_assigned_to_you">Случаят е възложен на вас</string>
+    <string name="assignment_release_reason">Причина за освобождаване на случая</string>
+    <string name="assignment_release">Освободете случая</string>
+    <string name="assignment_released">Назначението е освободено</string>
+    <string name="assignment_reporter_phone">Телефон на подателя: %1$s</string>
+    <string name="assignment_refresh">Обновете случая</string>
+    <string name="assignment_retry">Повторете първоначалното действие</string>
+</resources>

@@ -62,6 +62,8 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cf
 	api.POST("/cases/:id/follow", s.followCase)
 	api.DELETE("/cases/:id/follow", s.unfollowCase)
 	api.POST("/cases/:id/observations", s.addObservation)
+	api.POST("/cases/:id/claim", s.claimCase)
+	api.POST("/cases/:id/release", s.releaseCase)
 	api.POST("/cases", s.create)
 	api.GET("/cases/:id", s.getDetail)
 	api.GET("/cases/:id/events", s.listEvents)

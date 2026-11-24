@@ -3694,7 +3694,8 @@ paths:
         assignment, update version and status, append event and queue outbox in one transaction. A still-authorized
         concurrent loser receives 409 CASE_ALREADY_ASSIGNED without private winner data; other stale requests
         receive 409 VERSION_CONFLICT. Return private data only after commit and current authorization;
-        retries never repeat assignment or expose revoked access.
+        a replay returns private data only for the same currently authorized assignment. After that
+        grant ends, return the current public view or 404 if the case is unavailable.
       security:
       - MobileBearer: []
       parameters:

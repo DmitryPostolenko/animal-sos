@@ -38,6 +38,7 @@ import animalsos.map.MapPreviewMode
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
+import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
 import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
@@ -61,11 +62,13 @@ class AppController internal constructor(
     internal val cases: CaseBrowserController? = null,
     internal val followUp: CaseFollowUpController? = null,
     internal val responder: ResponderController? = null,
+    internal val assignments: CaseAssignmentController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
         auth?.onForeground()
         responder?.onForeground()
+        assignments?.onForeground()
     }
 }
 
@@ -109,13 +112,9 @@ internal fun createAppController(
     }
     val cases = caseApi?.let { CaseBrowserController(it, scope) }
     val followUp = caseApi?.let { CaseFollowUpController(it, draft.state, scope) }
-    val responder = if (caseApi != null && auth != null) {
-        ResponderController(caseApi, scope, currentOwner = {
-            auth.state.value.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id
-        })
-    } else {
-        null
-    }
+    val currentOwner = { auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id }
+    val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
+    val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
     if (auth != null && sessions != null && cases != null) {
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
@@ -124,10 +123,11 @@ internal fun createAppController(
                     cases.onSessionChanged(owner)
                     followUp?.onSessionChanged(owner)
                     responder?.onSessionChanged(owner)
+                    assignments?.onSessionChanged(owner)
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder)
+    return AppController(draft, auth, cases, followUp, responder, assignments)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder }
@@ -193,14 +193,17 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                         justPublished = opened.justPublished,
                                     )
                                 } else {
-                                    MyCasesScreen(cases, ownerId) { id ->
+                                    MyCasesScreen(cases, ownerId, controller.assignments) { id ->
                                         if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
                                     }
                                 }
                             }
                             AppTab.Responder -> {
                                 val responder = checkNotNull(controller.responder)
-                                ResponderScreen(responder, cases, ownerId, onBack = { tab = responderReturnTab })
+                                ResponderScreen(
+                                    responder, cases, checkNotNull(controller.assignments), ownerId,
+                                    onBack = { tab = responderReturnTab },
+                                )
                             }
                             AppTab.Report -> Unit
                         }

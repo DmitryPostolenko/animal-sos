@@ -37,7 +37,7 @@ func (s *service) followCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	key, valid := readCaseKey(c)
-	if !id.Valid || !valid || !emptyFollowRequest(c.Request) {
+	if !id.Valid || !valid || !emptyCaseCommand(c.Request) {
 		writeCaseProblem(c, invalidInput)
 		return
 	}
@@ -51,7 +51,7 @@ func (s *service) followCase(c *gin.Context) {
 func (s *service) unfollowCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
-	if !id.Valid || !emptyFollowRequest(c.Request) {
+	if !id.Valid || !emptyCaseCommand(c.Request) {
 		writeCaseProblem(c, invalidInput)
 		return
 	}
@@ -62,7 +62,7 @@ func (s *service) unfollowCase(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func emptyFollowRequest(request *http.Request) bool {
+func emptyCaseCommand(request *http.Request) bool {
 	if request.URL.RawQuery != "" || request.ContentLength > 0 {
 		return false
 	}

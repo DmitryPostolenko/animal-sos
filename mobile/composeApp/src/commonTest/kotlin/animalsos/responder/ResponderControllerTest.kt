@@ -113,6 +113,7 @@ class ResponderControllerTest {
         controller.show(owner)
         runCurrent()
         assertEquals(listOf(case()), controller.state.value.cases.items)
+        assertTrue(controller.canClaim(owner, case()))
 
         controller.loadCases(owner, append = true)
         runCurrent()
@@ -129,6 +130,7 @@ class ResponderControllerTest {
 
         assertEquals(listOf(null, "next", null), requests)
         assertEquals(ResponderAvailability.Paused, controller.state.value.profile?.availability)
+        assertFalse(controller.canClaim(owner, case()))
     }
 
     @Test
@@ -152,7 +154,7 @@ class ResponderControllerTest {
     )
 
     private fun case() = EligibleCase(
-        "case", DraftAnimal.Dog, DraftSituation.Injured, null, null, emptySet(), DraftUrgency.Standard,
+        "case", DraftAnimal.Dog, DraftSituation.Injured, null, null, emptySet(), DraftUrgency.Standard, version = 1,
     )
 
     private open class StubResponderApi : ResponderApi {

@@ -10,7 +10,17 @@ import (
 )
 
 func ownCaseView(ctx context.Context, queries *sqlc.Queries, id, author pgtype.UUID) (participantCase, error) {
-	rows, err := queries.ReadOwnCasePage(ctx, sqlc.ReadOwnCasePageParams{CaseID: id, AuthorID: author, PageSize: 1})
+	return participantDetail(ctx, queries, sqlc.ReadOwnCasePageParams{CaseID: id, AuthorID: author, PageSize: 1})
+}
+
+func assigneeView(ctx context.Context, queries *sqlc.Queries, id, actor, assignmentID pgtype.UUID) (participantCase, error) {
+	return participantDetail(ctx, queries, sqlc.ReadOwnCasePageParams{
+		CaseID: id, AuthorID: actor, Assignee: true, AssignmentID: assignmentID, PageSize: 1,
+	})
+}
+
+func participantDetail(ctx context.Context, queries *sqlc.Queries, input sqlc.ReadOwnCasePageParams) (participantCase, error) {
+	rows, err := queries.ReadOwnCasePage(ctx, input)
 	if err != nil {
 		return participantCase{}, err
 	}
@@ -31,7 +41,17 @@ func projectOwnCase(row sqlc.ReadOwnCasePageRow) participantCase {
 		ReporterIsNearby: row.ReporterIsNearby, RelatedCaseID: row.VisibleRelatedCaseID,
 		ClosedAt: timePointer(row.ClosedAt), Outcome: textPointer(row.Outcome),
 		OutcomeNote: textPointer(row.OutcomeNote), CancelReason: textPointer(row.CancelReason),
-		Media: []caseMediaState{}, ReporterPhone: textPointer(row.ReporterPhone),
+		Media: []caseMediaState{},
+	}
+	if row.ReporterPhone != "" {
+		result.ReporterPhone = &row.ReporterPhone
+	}
+	if row.AssignmentID.Valid {
+		result.Assignment = &caseAssignment{
+			ID: row.AssignmentID, ResponderID: row.ResponderID,
+			ResponderDisplayName: textPointer(row.ResponderDisplayName), StartedAt: row.AssignedAt.Time.UTC(),
+		}
+		result.ResponseState = "assigned"
 	}
 	if row.ClosedAt.Valid {
 		result.ResponseState = "closed"

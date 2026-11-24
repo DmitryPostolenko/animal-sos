@@ -40,6 +40,8 @@ import animalsos.map.MapStatus
 import animalsos.map.PublicCasePin
 import animalsos.report.ActionButton
 import animalsos.resources.*
+import animalsos.responder.AcceptedCasesScreen
+import animalsos.responder.CaseAssignmentController
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -168,11 +170,17 @@ internal fun NearbyCasesScreen(
 internal fun MyCasesScreen(
     controller: CaseBrowserController,
     ownerId: String?,
+    assignments: CaseAssignmentController?,
     onOpenCase: (String) -> Unit,
 ) {
     val activeOwner by controller.ownerId.collectAsState()
     val cases by controller.reported.collectAsState()
     val owner = ownerId?.takeIf { it == activeOwner }
+    var showAccepted by remember(owner) { mutableStateOf(false) }
+    if (showAccepted && owner != null && assignments != null) {
+        AcceptedCasesScreen(assignments, owner) { showAccepted = false }
+        return
+    }
     val visibleCases = cases.takeIf { owner != null && it.contextId == owner } ?: CaseBrowserPage()
     LaunchedEffect(controller, owner) { if (owner != null) controller.loadReported(owner) }
 
@@ -183,6 +191,13 @@ internal fun MyCasesScreen(
     ) {
         item { BrowserTitle(stringResource(Res.string.case_tab_mine)) }
         if (owner != null) {
+            if (assignments != null) {
+                item {
+                    ActionButton(stringResource(Res.string.assignment_accepted_cases), "case_mine_accepted") {
+                        showAccepted = true
+                    }
+                }
+            }
             items(visibleCases.items, key = { it.id }) { entry ->
                 CaseCard(entry, onOpen = { onOpenCase(entry.id) })
             }

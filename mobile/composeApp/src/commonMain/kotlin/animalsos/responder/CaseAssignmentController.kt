@@ -1,0 +1,220 @@
+package animalsos.responder
+
+import animalsos.cases.CaseBrowserPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
+
+internal data class AssignmentUiState(
+    val ownerId: String? = null,
+    val list: AssignmentList? = null,
+    val page: CaseBrowserPage<AssignmentEntry> = CaseBrowserPage(),
+    val detail: AssignmentDetailState? = null,
+)
+
+internal data class AssignmentDetailState(
+    val caseId: String,
+    val view: AssignmentView? = null,
+    val working: Boolean = false,
+    val issue: ResponderIssue? = null,
+    val recovering: Boolean = false,
+    val canRetry: Boolean = false,
+    val released: Boolean = false,
+)
+
+// Only the selected, freshly authorized detail contains participant fields.
+internal class CaseAssignmentController(
+    private val api: CaseAssignmentApi,
+    private val scope: CoroutineScope,
+    private val currentOwner: () -> String?,
+    private val newKey: () -> String = { Uuid.random().toString() },
+) {
+    private val mutableState = MutableStateFlow(AssignmentUiState())
+    val state = mutableState.asStateFlow()
+    private var actor = Actor(null)
+    private var pending: Command? = null
+    private var pageJob: Job? = null
+    private var detailJob: Job? = null
+    private var writeJob: Job? = null
+    private var writing = false
+
+    fun onSessionChanged(ownerId: String?) {
+        if (actor.id == ownerId) return
+        clearReads()
+        writeJob?.cancel()
+        writing = false
+        pending = null
+        actor = Actor(ownerId)
+        mutableState.value = AssignmentUiState(ownerId)
+    }
+
+    fun show(ownerId: String, list: AssignmentList) {
+        if (currentOwner() != ownerId) return
+        onSessionChanged(ownerId)
+        if (state.value.list == list) return
+        clearReads()
+        val detail = pending?.let { AssignmentDetailState(it.caseId, working = writing, recovering = !writing) }
+        mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
+        onForeground()
+    }
+
+    fun hide(ownerId: String, list: AssignmentList) {
+        if (state.value.ownerId != ownerId || state.value.list != list) return
+        clearReads()
+        mutableState.value = AssignmentUiState(ownerId)
+    }
+
+    fun onForeground() {
+        val ownerId = state.value.ownerId ?: return
+        val list = state.value.list ?: return
+        val detail = state.value.detail
+        if (detail != null) {
+            refreshDetail(ownerId, list)
+        } else {
+            pageJob?.cancel()
+            mutableState.value = state.value.copy(page = CaseBrowserPage())
+            loadPage(ownerId, list)
+        }
+    }
+
+    fun loadPage(ownerId: String, list: AssignmentList, append: Boolean = false) {
+        val current = state.value
+        if (!isVisible(ownerId, list) || current.detail != null || current.page.loading) return
+        val cursor = if (append) current.page.nextCursor ?: return else null
+        val previous = if (append) current.page else CaseBrowserPage()
+        val requestActor = actor
+        mutableState.value = current.copy(page = previous.copy(loading = true, failed = false))
+        pageJob = scope.launch {
+            val result = readResponder { api.assignments(ownerId, list, cursor) }
+            if (!isVisible(ownerId, list, requestActor) || state.value.detail != null) return@launch
+            val page = result.value
+            mutableState.value = state.value.copy(page = if (page == null) {
+                CaseBrowserPage(failed = true)
+            } else {
+                CaseBrowserPage(
+                    items = (previous.items + page.items).distinctBy { it.id },
+                    nextCursor = page.nextCursor,
+                    loaded = true,
+                )
+            })
+        }
+    }
+
+    fun open(ownerId: String, list: AssignmentList, caseId: String) {
+        if (!isVisible(ownerId, list) || state.value.page.items.none { it.id == caseId }) return
+        pageJob?.cancel()
+        mutableState.value = state.value.copy(page = CaseBrowserPage(), detail = AssignmentDetailState(caseId))
+        refreshDetail(ownerId, list)
+    }
+
+    fun close(ownerId: String, list: AssignmentList) {
+        if (!isVisible(ownerId, list) || pending != null) return
+        detailJob?.cancel()
+        mutableState.value = state.value.copy(detail = null)
+        loadPage(ownerId, list)
+    }
+
+    fun refreshDetail(ownerId: String, list: AssignmentList) {
+        val detail = state.value.detail ?: return
+        if (!isVisible(ownerId, list) || writing) return
+        checkGrant(ownerId, list, detail.caseId, issue = detail.issue.takeIf { pending != null })
+    }
+
+    fun claim(ownerId: String, case: EligibleCase) {
+        val list = AssignmentList.Active
+        if (!isVisible(ownerId, list) || pending != null || state.value.detail != null) return
+        pageJob?.cancel()
+        mutableState.value = state.value.copy(page = CaseBrowserPage())
+        execute(ownerId, Command(case.id, case.version, newKey()))
+    }
+
+    fun release(ownerId: String, list: AssignmentList, reason: String) {
+        val current = state.value.detail ?: return
+        if (!isVisible(ownerId, list) || pending != null || current.working) return
+        val version = current.view?.participant?.detail?.version ?: return
+        val normalized = releaseReason(reason) ?: return
+        execute(ownerId, Command(current.caseId, version, newKey(), normalized))
+    }
+
+    fun retry(ownerId: String, list: AssignmentList) {
+        if (!isVisible(ownerId, list) || state.value.detail?.canRetry != true) return
+        val command = pending ?: return
+        execute(ownerId, command)
+    }
+
+    private fun execute(ownerId: String, command: Command) {
+        val requestActor = actor
+        val reason = command.reason
+        detailJob?.cancel()
+        pending = command
+        writing = true
+        showDetail(AssignmentDetailState(command.caseId, working = true))
+        writeJob = scope.launch {
+            val result = readResponder {
+                val view = if (reason == null) {
+                    api.claim(ownerId, command.caseId, command.version, command.key)
+                } else {
+                    api.release(ownerId, command.caseId, command.version, command.key, reason).also {
+                        check(it?.participant == null)
+                    }
+                }
+                view.also { check(it == null || it.entry.id == command.caseId) }
+            }
+            if (!owns(ownerId, requestActor)) return@launch
+            writing = false
+            if (!result.retryable) pending = null
+            val list = state.value.list ?: return@launch
+            if (result.issue == null) {
+                showDetail(AssignmentDetailState(command.caseId, view = result.value, released = reason != null))
+            } else {
+                checkGrant(ownerId, list, command.caseId, result.issue)
+            }
+        }
+    }
+
+    private fun checkGrant(ownerId: String, list: AssignmentList, caseId: String, issue: ResponderIssue?) {
+        val requestActor = actor
+        val command = pending?.takeIf { it.caseId == caseId }
+        detailJob?.cancel()
+        showDetail(AssignmentDetailState(caseId, working = true, issue = issue, recovering = command != null))
+        detailJob = scope.launch {
+            val result = readResponder { api.assignment(ownerId, caseId).also { check(it.entry.id == caseId) } }
+            if (!isVisible(ownerId, list, requestActor) || state.value.detail?.caseId != caseId) return@launch
+            // A fresh safe projection or a 404 can precede an authorized replay.
+            val currentGrantKnown = result.issue == null || result.status == 404
+            val value = result.value?.takeUnless { command?.reason != null && it.participant != null }
+            val denied = result.status == 401 || result.status == 403
+            if (denied) pending = null
+            showDetail(
+                AssignmentDetailState(
+                    caseId,
+                    view = value,
+                    issue = if (denied) result.issue else issue ?: result.issue,
+                    recovering = pending != null,
+                    canRetry = command != null && currentGrantKnown,
+                ),
+            )
+        }
+    }
+
+    private fun clearReads() {
+        pageJob?.cancel()
+        detailJob?.cancel()
+    }
+
+    private fun isVisible(ownerId: String, list: AssignmentList, requestActor: Actor = actor): Boolean =
+        owns(ownerId, requestActor) && state.value.list == list
+
+    private fun owns(ownerId: String, requestActor: Actor): Boolean =
+        actor === requestActor && actor.id == ownerId && currentOwner() == ownerId
+
+    private fun showDetail(detail: AssignmentDetailState) {
+        mutableState.value = state.value.copy(detail = detail)
+    }
+
+    private class Actor(val id: String?)
+    private class Command(val caseId: String, val version: Long, val key: String, val reason: String? = null)
+}

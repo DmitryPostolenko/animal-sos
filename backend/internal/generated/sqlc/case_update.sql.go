@@ -126,6 +126,25 @@ func (q *Queries) ApplyCasePrivatePatch(ctx context.Context, arg ApplyCasePrivat
 	return err
 }
 
+const casePatchAssignmentMatches = `-- name: CasePatchAssignmentMatches :one
+SELECT EXISTS (
+    SELECT 1 FROM public.responder_case_matches
+    WHERE case_id = $1 AND responder_id = $2
+)::boolean
+`
+
+type CasePatchAssignmentMatchesParams struct {
+	CaseID      pgtype.UUID
+	ResponderID pgtype.UUID
+}
+
+func (q *Queries) CasePatchAssignmentMatches(ctx context.Context, arg CasePatchAssignmentMatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, casePatchAssignmentMatches, arg.CaseID, arg.ResponderID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteExpiredCaseUpdateKey = `-- name: DeleteExpiredCaseUpdateKey :exec
 DELETE FROM public.idempotency_records
 WHERE account_id = $1 AND operation = 'case.update' AND key_digest = $2 AND expires_at <= $3::timestamptz
@@ -192,6 +211,24 @@ func (q *Queries) InsertCasePatchedEvent(ctx context.Context, arg InsertCasePatc
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockCasePatchAssignment = `-- name: LockCasePatchAssignment :one
+SELECT id, responder_id FROM public.case_assignments
+WHERE case_id = $1 AND ended_at IS NULL
+FOR UPDATE
+`
+
+type LockCasePatchAssignmentRow struct {
+	ID          pgtype.UUID
+	ResponderID pgtype.UUID
+}
+
+func (q *Queries) LockCasePatchAssignment(ctx context.Context, caseID pgtype.UUID) (LockCasePatchAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, lockCasePatchAssignment, caseID)
+	var i LockCasePatchAssignmentRow
+	err := row.Scan(&i.ID, &i.ResponderID)
+	return i, err
 }
 
 const lockReporterCaseForUpdate = `-- name: LockReporterCaseForUpdate :one
@@ -276,5 +313,20 @@ func (q *Queries) RecordCaseUpdate(ctx context.Context, arg RecordCaseUpdatePara
 		arg.CaseID,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const setCasePatchPhoneSharing = `-- name: SetCasePatchPhoneSharing :exec
+UPDATE public.case_assignments SET share_reporter_phone = $2
+WHERE id = $1 AND ended_at IS NULL
+`
+
+type SetCasePatchPhoneSharingParams struct {
+	ID                 pgtype.UUID
+	ShareReporterPhone bool
+}
+
+func (q *Queries) SetCasePatchPhoneSharing(ctx context.Context, arg SetCasePatchPhoneSharingParams) error {
+	_, err := q.db.Exec(ctx, setCasePatchPhoneSharing, arg.ID, arg.ShareReporterPhone)
 	return err
 }
