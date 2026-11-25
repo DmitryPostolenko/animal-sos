@@ -79,3 +79,9 @@ WHERE a.responder_id = sqlc.arg(actor_id)::uuid
 ORDER BY c.updated_at DESC, c.id DESC
 LIMIT sqlc.arg(page_size)
 FOR SHARE OF c;
+
+-- name: QueueAssignmentHandoff :exec
+INSERT INTO public.operator_tasks (region_id, case_id, kind, dispatch_generation, due_at)
+SELECT c.region_id, c.id, 'assignment_handoff', c.dispatch_generation, clock_timestamp()
+FROM public.cases c WHERE c.id = $1
+ON CONFLICT (case_id, dispatch_generation, kind, activity_version) DO NOTHING;

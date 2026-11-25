@@ -244,6 +244,9 @@ func (f caseTestFixture) assertBlockedAssignment(t *testing.T, chat caseMessageF
 	`, chat.item.ID, chat.assignment).Scan(&released, &jobsLinked); err != nil || !released || !jobsLinked || after.jobs != before.jobs+2 {
 		t.Fatal("block did not end the grant and link the operator and dispatch jobs to a safe release event")
 	}
+	if f.operatorTaskCount(t, chat.item.ID, "assignment_handoff") != 1 {
+		t.Fatal("block did not publish a handoff in the operator queue")
+	}
 }
 
 func (f caseTestFixture) delayMessageJob(t *testing.T, messageID, status string) {

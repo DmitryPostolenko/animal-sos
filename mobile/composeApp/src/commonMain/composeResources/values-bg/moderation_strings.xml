@@ -1,0 +1,33 @@
+<resources>
+    <string name="complaint_case">Подай сигнал за този случай</string>
+    <string name="complaint_photo">Подай сигнал за тази снимка</string>
+    <string name="complaint_message">Подай сигнал за това съобщение</string>
+    <string name="complaint_user">Подай сигнал за този участник</string>
+    <string name="complaint_appeal">Обжалвай решението</string>
+    <string name="complaint_choose_reason">Каква е причината за сигнала?</string>
+    <string name="complaint_shock">Шокиращо съдържание</string>
+    <string name="complaint_unrelated">Съдържание без връзка с оказването на помощ</string>
+    <string name="complaint_violence">Насилие или заплахи</string>
+    <string name="complaint_personal_data">Разкриване на лични данни</string>
+    <string name="complaint_spam">Спам или измама</string>
+    <string name="complaint_incorrect">Невярна информация</string>
+    <string name="complaint_other">Друго</string>
+    <string name="complaint_optional_text">Допълнителни подробности за модераторите (по желание)</string>
+    <string name="complaint_appeal_text">Защо модераторите да преразгледат решението?</string>
+    <string name="complaint_submit">Изпрати за разглеждане</string>
+    <string name="complaint_sending">Изпращане…</string>
+    <string name="complaint_received">Сигналът ти е получен.</string>
+    <string name="complaint_appeal_received">Жалбата ти е получена.</string>
+    <string name="complaint_close">Затвори</string>
+    <string name="complaint_retry_notice">Получаването не е потвърдено. Опитай отново, за да провериш или завършиш изпращането.</string>
+    <string name="complaint_unavailable">Този елемент вече не е достъпен за този профил.</string>
+    <string name="complaint_appeal_unavailable">За обжалване е необходимо окончателно решение. Можеш да го обжалваш само веднъж.</string>
+    <string name="complaint_rejected">Сигналът не бе приет за разглеждане.</string>
+    <string name="complaint_warn_safety">Оператор издаде предупреждение за безопасност за твоя профил.</string>
+    <string name="complaint_warn_privacy">Оператор издаде предупреждение за поверителност за твоя профил.</string>
+    <string name="complaint_warn_conduct">Оператор издаде предупреждение за поведение за твоя профил.</string>
+    <string name="complaint_warn">Предупреждение за профила</string>
+    <string name="complaint_operators">Свържи се с оператор относно модерацията</string>
+    <string name="complaint_operators_empty">Няма оператор с актуално потвърдени данни за този регион.</string>
+    <string name="complaint_operators_more">На тази страница няма оператор с актуално потвърдени данни. Провери на следващата страница.</string>
+</resources>

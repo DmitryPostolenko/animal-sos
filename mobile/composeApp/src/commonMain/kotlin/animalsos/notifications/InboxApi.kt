@@ -21,6 +21,7 @@ internal data class InboxEntry(
     val createdAt: Instant,
     val isRead: Boolean,
     val reportReply: ReportReply?,
+    val warning: AccountWarning? = null,
 )
 
 internal enum class NotificationType(val wire: String) {
@@ -34,10 +35,15 @@ internal enum class NotificationType(val wire: String) {
     NoCandidates("no_candidates"),
     NoResponse("no_response"),
     ResponderVerificationDecided("responder_verification_decided"),
-    ReportReply("report_reply");
+    ReportReply("report_reply"),
+    AccountWarning("account_warning");
 
     val isEligibilityNotice: Boolean
         get() = this == EligibleCaseOpened || this == EligibleCaseReopened
+}
+
+internal enum class AccountWarning(val wire: String) {
+    Safety("moderation.safety_warning"), Privacy("moderation.privacy_warning"), Conduct("moderation.conduct_warning"),
 }
 
 internal enum class ReportReply(val wire: String) {

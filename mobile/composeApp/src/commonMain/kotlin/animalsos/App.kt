@@ -45,6 +45,9 @@ import animalsos.media.LocalPhotoSupport
 import animalsos.media.PhotoPicker
 import animalsos.media.PhotoSupport
 import animalsos.media.platformMediaHttpClient
+import animalsos.moderation.ComplaintController
+import animalsos.moderation.ComplaintDialog
+import animalsos.moderation.LocalComplaints
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxController
 import animalsos.notifications.InboxScreen
@@ -90,6 +93,7 @@ class AppController internal constructor(
     internal val devicePush: DevicePushController? = null,
     internal val pushLinks: PushLinks = PushLinks(),
     internal val photos: PhotoSupport? = null,
+    internal val complaints: ComplaintController? = null,
 ) {
     fun pushTokenChanged() {
         devicePush?.refresh()
@@ -174,6 +178,7 @@ internal fun createAppController(
     }
     val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
+    val complaints = caseApi?.let { ComplaintController(it, scope, currentOwner) }
     val inbox = caseApi?.let { InboxController(it, scope, currentOwner) }
     val chatForeground = MutableStateFlow(false)
     val photos = if (caseApi != null && sessions != null && localAuthUrl != null) {
@@ -216,11 +221,12 @@ internal fun createAppController(
                     responder?.onSessionChanged(owner)
                     assignments?.onSessionChanged(owner)
                     blocks?.onSessionChanged(owner)
+                    complaints?.onSessionChanged(owner)
                     inbox?.onSessionChanged(owner)
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks, photos)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks, photos, complaints)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox }
@@ -229,7 +235,9 @@ private data class OpenReport(val id: String, val ownerId: String, val justPubli
 
 @Composable
 fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo) {
-    CompositionLocalProvider(LocalPhotoSupport provides controller.photos) { AppContent(controller, mapMode) }
+    CompositionLocalProvider(LocalPhotoSupport provides controller.photos, LocalComplaints provides controller.complaints) {
+        AppContent(controller, mapMode)
+    }
 }
 
 @Composable
@@ -244,6 +252,7 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
 
     val account by auth.state.collectAsState()
     val ownerId = account.profile?.id?.takeIf { account.stage == AuthStage.SignedIn }
+    if (ownerId != null && controller.complaints != null) ComplaintDialog(controller.complaints, ownerId)
     val draft by controller.draft.state.collectAsState()
     var tab by remember { mutableStateOf(AppTab.Report) }
     var openReport by remember { mutableStateOf<OpenReport?>(null) }
@@ -394,6 +403,6 @@ private fun InboxTab(controller: AppController, cases: CaseBrowserController, ow
             checkNotNull(controller.assignments), ownerId, openedCase.id, openedCase.allowEligible,
             chat = controller.chat, blocks = controller.blocks, onBack = { inbox.closeCase(ownerId) },
         )
-        null -> InboxScreen(inbox, ownerId, visibleState, controller.devicePush, onBack)
+        null -> InboxScreen(inbox, ownerId, visibleState, controller.devicePush, cases, onBack)
     }
 }

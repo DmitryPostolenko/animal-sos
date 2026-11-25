@@ -13,6 +13,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import animalsos.moderation.ComplaintAction
+import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
@@ -100,6 +102,7 @@ private fun CaseChatContent(chat: CaseChatController, ownerId: String) {
             state.messages.forEach { message ->
                 val sender = if (message.senderId == ownerId) Res.string.chat_you else Res.string.chat_participant
                 BrowserText(stringResource(sender, message.text), Modifier.testTag("case_chat_message"))
+                ComplaintAction(ownerId, ComplaintTarget.Message, message.id)
             }
         }
         if (state.canWrite) {

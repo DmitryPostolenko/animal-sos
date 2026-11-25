@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
@@ -42,13 +43,14 @@ type pageScope struct {
 	caseID          pgtype.UUID
 	assignmentID    pgtype.UUID
 	reporterHistory bool
+	staffHistory    bool
 	tokenBinding    string
 }
 
 // ReadParticipantPage uses a current grant obtained while holding the case lock.
 func ReadParticipantPage(
 	ctx context.Context, q *sqlc.Queries, key [32]byte,
-	caseID, actor, currentAssignment pgtype.UUID, reporter bool, before, after string, limit int,
+	caseID, actor, currentAssignment pgtype.UUID, reporter bool, revision int64, before, after string, limit int,
 ) (Page, error) {
 	scope := pageScope{
 		caseID: caseID, assignmentID: currentAssignment, reporterHistory: reporter,
@@ -57,6 +59,9 @@ func ReadParticipantPage(
 	if reporter {
 		scope.assignmentID = pgtype.UUID{}
 		scope.tokenBinding += "/reporter"
+	}
+	if revision != 0 {
+		scope.tokenBinding += "/moderation/" + strconv.FormatInt(revision, 10)
 	}
 	forward := after != ""
 	raw := before
@@ -72,7 +77,7 @@ func ReadStaffPage(
 	ctx context.Context, q *sqlc.Queries, key [32]byte, scope string, caseID pgtype.UUID, after string, limit int,
 ) (Page, error) {
 	return readPage(ctx, q, key, pageScope{
-		caseID: caseID, tokenBinding: "staff/v1/" + caseID.String() + "/" + scope,
+		caseID: caseID, staffHistory: true, tokenBinding: "staff/v1/" + caseID.String() + "/" + scope,
 	}, after, true, limit)
 }
 
@@ -142,7 +147,7 @@ func messageRows(
 	ctx context.Context, q *sqlc.Queries, scope pageScope, start position, forward bool, count int,
 ) ([]sqlc.ReadCaseMessagesAfterRow, error) {
 	query := sqlc.ReadCaseMessagesAfterParams{
-		CaseID: scope.caseID, AssignmentID: scope.assignmentID, ReporterHistory: scope.reporterHistory,
+		CaseID: scope.caseID, AssignmentID: scope.assignmentID, ReporterHistory: scope.reporterHistory, StaffHistory: scope.staffHistory,
 		CursorTime: start.Time, CursorID: start.ID, PageSize: int32(count),
 	}
 	if forward {

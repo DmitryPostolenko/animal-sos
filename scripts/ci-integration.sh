@@ -47,6 +47,9 @@ export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=200
 "${compose[@]}" run --rm --no-deps -e ASOS_OPERATOR_RESPONSE=1 case-publication-test \
   go test ./internal/integration -run '^TestOperatorResponseIntegration$' -count=1 -v
 
+"${compose[@]}" run --rm --no-deps -e ASOS_REPORT_MODERATION=1 -e ASOS_MODERATION_ACTIONS=1 case-publication-test \
+  go test ./internal/integration -run '^Test(ReportModeration|ModerationActions)Integration$' -count=1 -v
+
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 "${compose[@]}" up --wait --wait-timeout 180 worker api
 "${compose[@]}" run --rm --no-deps -e ASOS_NOTIFICATIONS_WORKER=1 case-publication-test \
@@ -58,6 +61,9 @@ export ANIMAL_SOS_MEDIA_STORAGE_MODE=local ANIMAL_SOS_MEDIA_UPLOAD_BASE=https://
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false
 "${media_compose[@]}" up --build --wait --wait-timeout 180 admin api media-store
 "${media_compose[@]}" run --rm --no-deps --build media-test
+# Run the moderation checks before the upload fault fixtures leave pending work.
+"${media_compose[@]}" run --rm --no-deps -e ASOS_REPORT_MEDIA=1 -e ASOS_MODERATION_MEDIA=1 media-test \
+  go test ./internal/integration -run '^Test(ReportMediaTarget|ModerationMedia)Integration$' -count=1 -v
 "${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_INTEGRATION=1 -e ASOS_MEDIA_ACCESS=1 media-test \
   go test ./internal/integration -run '^TestMedia(Upload|Access)Integration$' -count=1 -v
 "${media_compose[@]}" up --build --wait --wait-timeout 180 media-worker

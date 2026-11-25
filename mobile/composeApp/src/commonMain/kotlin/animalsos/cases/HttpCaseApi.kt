@@ -1,5 +1,8 @@
 package animalsos.cases
 
+import animalsos.moderation.ComplaintApi
+import animalsos.moderation.ComplaintSubject
+import animalsos.moderation.ComplaintReason
 import animalsos.media.photos
 import animalsos.auth.AuthApiError
 import animalsos.auth.SessionRepository
@@ -66,7 +69,34 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi, InboxApi, DeviceApi {
+) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi, ComplaintApi, InboxApi, DeviceApi {
+    override suspend fun submitComplaint(owner: String, subject: ComplaintSubject, reason: ComplaintReason?, explanation: String?, key: String) {
+        val id = caseUuid(subject.id)
+        val path = when (subject) {
+            is ComplaintSubject.Target -> "/reports"
+            is ComplaintSubject.Appeal -> "/reports/$id/appeal"
+        }
+        val body = buildJsonObject {
+            if (subject is ComplaintSubject.Target) {
+                put("target_type", subject.type.wire)
+                put("target_id", id)
+                put("reason", requireNotNull(reason).wire)
+            } else require(reason == null && !explanation.isNullOrBlank())
+            explanation?.let {
+                require(it.isNotBlank() && it.count { c -> !c.isLowSurrogate() } <= 1000)
+                put("explanation", it)
+            }
+        }
+        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            request(path, method = HttpMethod.Post, expectedStatus = HttpStatusCode.Created,
+                body = body, token = token, idempotencyKey = caseUuid(key)) { receipt ->
+                require(receipt.keys == setOf("id", "status"))
+                caseUuid(receipt.string("id"))
+                require(receipt.string("status") in setOf("pending_review", "resolved", "dismissed"))
+            }
+        }
+    }
+
     override suspend fun registerDevice(owner: String, installation: String, platform: String, token: String, locale: String): String =
         sessions.authenticatedForOwner(caseUuid(owner)) { access ->
             request("/devices", method = HttpMethod.Post, token = access, body = buildJsonObject {
@@ -666,6 +696,7 @@ private fun JsonObject.toRegionalContact(expectedRegion: String): RegionalContac
         url = nullableString("url"),
         hours = getValue("hours").jsonArray.map { it.jsonObject.toOperatingHoursInterval() },
         isExpired = verification == "expired",
+        isOperator = this["category"] != null && string("category") == "operator",
         expiresAt = Instant.parse(string("expires_at")),
     )
 }

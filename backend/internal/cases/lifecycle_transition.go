@@ -152,7 +152,10 @@ func ReleaseCaseLifecycle(ctx context.Context, q *sqlc.Queries, id, assignment, 
 
 // ReleaseCaseForBlock reopens a case and queues an operator notice while the caller holds the case lock.
 func ReleaseCaseForBlock(ctx context.Context, q *sqlc.Queries, id, assignment, actor pgtype.UUID, at pgtype.Timestamptz) error {
-	return releaseAssignmentWithNotice(ctx, q, id, assignment, actor, "participant_block", "operator_case_blocked", at)
+	if err := releaseAssignmentWithNotice(ctx, q, id, assignment, actor, "participant_block", "operator_case_blocked", at); err != nil {
+		return err
+	}
+	return q.QueueAssignmentHandoff(ctx, id)
 }
 
 func lifecycleText(value string) pgtype.Text {

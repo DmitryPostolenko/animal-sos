@@ -5,8 +5,9 @@ import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi"
 
 export type StaffCasePhoto = { id: string; processing_state: string; moderation_state: string; sensitivity: string };
 type VisiblePhoto = { url: string; expiresAt: number };
+type PhotoReviewTarget = { photos: StaffCasePhoto[]; photoId?: never } | { photos?: never; photoId: string };
 
-export function StaffCasePhotos({ photos, csrf, onSessionExpired }: CoverageSession & { photos: StaffCasePhoto[] }) {
+export function StaffCasePhotos({ photos, photoId, csrf, onSessionExpired }: CoverageSession & PhotoReviewTarget) {
   const [selected, setSelected] = useState<string | null>(null);
   const [photo, setPhoto] = useState<VisiblePhoto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,11 +103,16 @@ export function StaffCasePhotos({ photos, csrf, onSessionExpired }: CoverageSess
     }
   }
 
-  if (!photos.length) return null;
+  if (!photoId && !photos?.length) return null;
   return (
-    <section aria-label="Case photos">
-      <h4>Case photos</h4>
-      {!selected && (
+    <section aria-label={photoId ? "Photo review" : "Case photos"}>
+      <h4>{photoId ? "Photo review" : "Case photos"}</h4>
+      {!selected && photoId && (
+        <button type="button" className="secondary" onClick={() => setSelected(photoId)}>
+          Review processed photo
+        </button>
+      )}
+      {!selected && photos && (
         <ul>
           {photos.map((item) => (
             <li key={item.id}>

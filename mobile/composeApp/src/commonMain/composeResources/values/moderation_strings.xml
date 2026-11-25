@@ -1,0 +1,33 @@
+<resources>
+    <string name="complaint_case">Report this case</string>
+    <string name="complaint_photo">Report this photo</string>
+    <string name="complaint_message">Report this message</string>
+    <string name="complaint_user">Report this participant</string>
+    <string name="complaint_appeal">Appeal the decision</string>
+    <string name="complaint_choose_reason">Why are you reporting this?</string>
+    <string name="complaint_shock">Shocking content</string>
+    <string name="complaint_unrelated">Unrelated content</string>
+    <string name="complaint_violence">Violence or threats</string>
+    <string name="complaint_personal_data">Disclosure of personal data</string>
+    <string name="complaint_spam">Spam or fraud</string>
+    <string name="complaint_incorrect">Incorrect information</string>
+    <string name="complaint_other">Other</string>
+    <string name="complaint_optional_text">Additional details for the review team (optional)</string>
+    <string name="complaint_appeal_text">Why should the review team reconsider?</string>
+    <string name="complaint_submit">Submit for review</string>
+    <string name="complaint_sending">Submitting…</string>
+    <string name="complaint_received">Your report has been received.</string>
+    <string name="complaint_appeal_received">Your appeal has been received.</string>
+    <string name="complaint_close">Close</string>
+    <string name="complaint_retry_notice">Delivery is unconfirmed. Retry to check or finish this submission.</string>
+    <string name="complaint_unavailable">This item is no longer available to this account.</string>
+    <string name="complaint_appeal_unavailable">An appeal requires a final decision and can be submitted only once.</string>
+    <string name="complaint_rejected">The review team could not accept this submission.</string>
+    <string name="complaint_warn_safety">An operator issued a safety warning for your account.</string>
+    <string name="complaint_warn_privacy">An operator issued a privacy warning for your account.</string>
+    <string name="complaint_warn_conduct">An operator issued a conduct warning for your account.</string>
+    <string name="complaint_warn">Account warning</string>
+    <string name="complaint_operators">Contact an operator about moderation</string>
+    <string name="complaint_operators_empty">No currently verified operator is listed for this region.</string>
+    <string name="complaint_operators_more">No currently verified operator on this page. Check the next page.</string>
+</resources>

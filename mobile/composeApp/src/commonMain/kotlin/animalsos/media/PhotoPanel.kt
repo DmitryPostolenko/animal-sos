@@ -18,6 +18,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
+import animalsos.moderation.ComplaintAction
+import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import kotlinx.coroutines.flow.StateFlow
@@ -87,6 +89,7 @@ internal fun PhotoPanel(
                 controller.open(photo, acknowledged = photo.warning)
             }
         } else BrowserText(stringResource(Res.string.photo_not_ready))
+        ComplaintAction(owner, ComplaintTarget.Photo, photo.id)
         if (reporter) {
             if (confirmingRemove == photo.id) {
                 ActionButton(stringResource(Res.string.photo_confirm_remove), "photo_confirm_remove", !state.removing) {

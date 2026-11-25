@@ -255,11 +255,16 @@ func readProfilePatch(c *gin.Context) (profilePatch, bool) {
 // These requests are flat objects with string members. Read one member at a
 // time so duplicate names, explicit nulls and unknown fields are rejected.
 func ReadStringObject(c *gin.Context, allowed ...string) (map[string]string, bool) {
+	return ReadStringObjectLimit(c, 4096, allowed...)
+}
+
+// ReadStringObjectLimit applies the same strict decoding to larger bounded commands.
+func ReadStringObjectLimit(c *gin.Context, maxBytes int64, allowed ...string) (map[string]string, bool) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		return nil, false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes))
 	if err != nil || !utf8.Valid(body) {
 		return nil, false
 	}

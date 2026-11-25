@@ -51,9 +51,10 @@ func (q *Queries) EndCaseAssignment(ctx context.Context, arg EndCaseAssignmentPa
 }
 
 const enqueueAssignmentNotice = `-- name: EnqueueAssignmentNotice :exec
-INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at)
+INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, status)
 VALUES ($1::uuid, $2::text,
-        $2::text || ':' || $1::uuid::text, $3::timestamptz)
+        $2::text || ':' || $1::uuid::text, $3::timestamptz,
+        CASE WHEN $2::text = 'operator_case_blocked' THEN 'done' ELSE 'pending' END)
 `
 
 type EnqueueAssignmentNoticeParams struct {

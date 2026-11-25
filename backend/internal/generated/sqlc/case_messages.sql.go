@@ -12,7 +12,7 @@ import (
 )
 
 const findCaseMessage = `-- name: FindCaseMessage :one
-SELECT id, sender_id, plain_text, sent_at, assignment_id, command_digest
+SELECT id, sender_id, plain_text, sent_at, assignment_id, command_digest, moderation_state
 FROM public.case_messages
 WHERE case_id = $1 AND sender_id = $2 AND client_message_id = $3
 `
@@ -24,12 +24,13 @@ type FindCaseMessageParams struct {
 }
 
 type FindCaseMessageRow struct {
-	ID            pgtype.UUID
-	SenderID      pgtype.UUID
-	PlainText     string
-	SentAt        pgtype.Timestamptz
-	AssignmentID  pgtype.UUID
-	CommandDigest []byte
+	ID              pgtype.UUID
+	SenderID        pgtype.UUID
+	PlainText       string
+	SentAt          pgtype.Timestamptz
+	AssignmentID    pgtype.UUID
+	CommandDigest   []byte
+	ModerationState string
 }
 
 func (q *Queries) FindCaseMessage(ctx context.Context, arg FindCaseMessageParams) (FindCaseMessageRow, error) {
@@ -42,6 +43,7 @@ func (q *Queries) FindCaseMessage(ctx context.Context, arg FindCaseMessageParams
 		&i.SentAt,
 		&i.AssignmentID,
 		&i.CommandDigest,
+		&i.ModerationState,
 	)
 	return i, err
 }
@@ -176,12 +178,12 @@ func (q *Queries) MessageRateWindowStart(ctx context.Context, arg MessageRateWin
 const readCaseMessageGrant = `-- name: ReadCaseMessageGrant :one
 SELECT (c.author_id = $1::uuid
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))::boolean AS reporter,
-       a.id AS assignment_id, a.responder_id
+       a.id AS assignment_id, a.responder_id, c.chat_moderation_revision
 FROM public.cases c
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND c.status IN ('accepted', 'in_progress')
     AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
-WHERE c.id = $2::uuid
+WHERE c.id = $2::uuid AND c.visibility <> 'hidden'
 `
 
 type ReadCaseMessageGrantParams struct {
@@ -190,15 +192,21 @@ type ReadCaseMessageGrantParams struct {
 }
 
 type ReadCaseMessageGrantRow struct {
-	Reporter     bool
-	AssignmentID pgtype.UUID
-	ResponderID  pgtype.UUID
+	Reporter               bool
+	AssignmentID           pgtype.UUID
+	ResponderID            pgtype.UUID
+	ChatModerationRevision int64
 }
 
 func (q *Queries) ReadCaseMessageGrant(ctx context.Context, arg ReadCaseMessageGrantParams) (ReadCaseMessageGrantRow, error) {
 	row := q.db.QueryRow(ctx, readCaseMessageGrant, arg.ActorID, arg.CaseID)
 	var i ReadCaseMessageGrantRow
-	err := row.Scan(&i.Reporter, &i.AssignmentID, &i.ResponderID)
+	err := row.Scan(
+		&i.Reporter,
+		&i.AssignmentID,
+		&i.ResponderID,
+		&i.ChatModerationRevision,
+	)
 	return i, err
 }
 
@@ -206,16 +214,18 @@ const readCaseMessagesAfter = `-- name: ReadCaseMessagesAfter :many
 SELECT id, sender_id, plain_text, sent_at, assignment_id
 FROM public.case_message_history
 WHERE case_id = $1::uuid
-    AND ($2::uuid IS NULL OR assignment_id = $2::uuid)
-    AND (NOT $3::boolean OR reporter_visible)
-    AND ($4::timestamptz IS NULL
-        OR (sent_at, id) > ($4::timestamptz, $5::uuid))
+    AND ($2::boolean OR moderation_state = 'visible')
+    AND ($3::uuid IS NULL OR assignment_id = $3::uuid)
+    AND (NOT $4::boolean OR reporter_visible)
+    AND ($5::timestamptz IS NULL
+        OR (sent_at, id) > ($5::timestamptz, $6::uuid))
 ORDER BY sent_at, id
-LIMIT $6
+LIMIT $7
 `
 
 type ReadCaseMessagesAfterParams struct {
 	CaseID          pgtype.UUID
+	StaffHistory    bool
 	AssignmentID    pgtype.UUID
 	ReporterHistory bool
 	CursorTime      pgtype.Timestamptz
@@ -234,6 +244,7 @@ type ReadCaseMessagesAfterRow struct {
 func (q *Queries) ReadCaseMessagesAfter(ctx context.Context, arg ReadCaseMessagesAfterParams) ([]ReadCaseMessagesAfterRow, error) {
 	rows, err := q.db.Query(ctx, readCaseMessagesAfter,
 		arg.CaseID,
+		arg.StaffHistory,
 		arg.AssignmentID,
 		arg.ReporterHistory,
 		arg.CursorTime,
@@ -268,16 +279,18 @@ const readCaseMessagesBefore = `-- name: ReadCaseMessagesBefore :many
 SELECT id, sender_id, plain_text, sent_at, assignment_id
 FROM public.case_message_history
 WHERE case_id = $1::uuid
-    AND ($2::uuid IS NULL OR assignment_id = $2::uuid)
-    AND (NOT $3::boolean OR reporter_visible)
-    AND ($4::timestamptz IS NULL
-        OR (sent_at, id) < ($4::timestamptz, $5::uuid))
+    AND ($2::boolean OR moderation_state = 'visible')
+    AND ($3::uuid IS NULL OR assignment_id = $3::uuid)
+    AND (NOT $4::boolean OR reporter_visible)
+    AND ($5::timestamptz IS NULL
+        OR (sent_at, id) < ($5::timestamptz, $6::uuid))
 ORDER BY sent_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ReadCaseMessagesBeforeParams struct {
 	CaseID          pgtype.UUID
+	StaffHistory    bool
 	AssignmentID    pgtype.UUID
 	ReporterHistory bool
 	CursorTime      pgtype.Timestamptz
@@ -296,6 +309,7 @@ type ReadCaseMessagesBeforeRow struct {
 func (q *Queries) ReadCaseMessagesBefore(ctx context.Context, arg ReadCaseMessagesBeforeParams) ([]ReadCaseMessagesBeforeRow, error) {
 	rows, err := q.db.Query(ctx, readCaseMessagesBefore,
 		arg.CaseID,
+		arg.StaffHistory,
 		arg.AssignmentID,
 		arg.ReporterHistory,
 		arg.CursorTime,

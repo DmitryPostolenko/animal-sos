@@ -81,6 +81,19 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 			return filters, 0, "", errInvalidInput
 		}
 		value := values[0]
+		if targetType == "report" && (name == "status" || name == "target_type" || name == "appeal_status") {
+			if !setReportFilter(&filters, name, value) {
+				return filters, 0, "", errInvalidInput
+			}
+			continue
+		}
+		if targetType == "media" && name == "moderation_state" {
+			if !slices.Contains([]string{"pending", "allowed_restricted", "blocked"}, value) {
+				return filters, 0, "", errInvalidInput
+			}
+			filters.State = value
+			continue
+		}
 		if targetType == "operations" && name != "region_id" {
 			return filters, 0, "", errInvalidInput
 		}

@@ -701,3 +701,241 @@ it("keeps case photos private until an explicit scoped review and releases its b
     revoke.mockRestore();
   }
 });
+
+const reportId = "00000000-0000-4000-8000-000000000810";
+const appealId = "00000000-0000-4000-8000-000000000811";
+const reportedUserId = "00000000-0000-4000-8000-000000000812";
+const reportedPhotoId = "00000000-0000-4000-8000-000000000813";
+const reportedMessageId = "00000000-0000-4000-8000-000000000814";
+const reportPath = `/reports/${reportId}`;
+const reportSummary = {
+  id: reportId,
+  status: "pending_review",
+  target_type: "case",
+  target_id: caseID,
+  category: "personal_data",
+  region_id: demoRegionId,
+  created_at: "2026-11-24T04:00:00Z",
+  appeal_status: null,
+};
+const moderationReason = "Reviewed synthetic moderation evidence";
+
+function moderatorRequest(url: RequestInfo | URL) {
+  if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+  if (url === "/api/v1/admin/audit") return page([]);
+  if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+}
+
+it("filters and paginates report metadata and opens explanations only through scoped detail", async () => {
+  const explanation = "<img src=demo> Synthetic private report";
+  const filtered = `/reports?region_id=${demoRegionId}&status=resolved&target_type=case&appeal_status=pending_review`;
+  fetchMock.mockImplementation(async (url) => {
+    const session = moderatorRequest(url);
+    if (session) return session;
+    if (url === "/api/v1/admin/reports") return page([{ ...reportSummary, explanation }]);
+    if (url === `/api/v1/admin${filtered}`) return page([], "demo-cursor");
+    if (url === `/api/v1/admin${filtered}&cursor=demo-cursor`) return page([reportSummary]);
+    if (url === `/api/v1/admin${reportPath}`) {
+      return Response.json({ ...reportSummary, reporter_id: "demo-reporter", explanation, appeal: null });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Moderation");
+  expect(container.textContent).toContain("personal data");
+  expect(container.textContent).not.toContain(explanation);
+  expect(requests(reportPath, "GET")).toHaveLength(0);
+
+  find<HTMLInputElement>("[name=region_id]").value = demoRegionId;
+  find<HTMLSelectElement>("[name=status]").value = "resolved";
+  find<HTMLSelectElement>("[name=target_type]").value = "case";
+  find<HTMLSelectElement>("[name=appeal_status]").value = "pending_review";
+  await clickButton("Filter reports");
+  expect(requests(filtered, "GET")).toHaveLength(1);
+  await clickButton("Next page");
+  expect(requests(`${filtered}&cursor=demo-cursor`, "GET")).toHaveLength(1);
+
+  await clickButton(reportId);
+  expect(container.textContent).toContain(explanation);
+  expect(container.querySelector("img")).toBeNull();
+  expect(requests(`/cases/${caseID}`, "GET")).toHaveLength(0);
+  await clickButton("Close report");
+  expect(container.textContent).not.toContain(explanation);
+});
+
+it("confirms report and appeal decisions with current MFA and replays an unconfirmed decision with its original key", async () => {
+  const decisionPath = `${reportPath}/decision`;
+  const appealPath = `${reportPath}/appeal/decision`;
+  const replyPath = `${reportPath}/reply`;
+  let reportStatus = "pending_review";
+  let appealStatus = "pending_review";
+  fetchMock.mockImplementation(async (url) => {
+    const session = moderatorRequest(url);
+    if (session) return session;
+    if (url === "/api/v1/admin/reports") return page([{ ...reportSummary, status: reportStatus }]);
+    if (url === `/api/v1/admin${reportPath}`) {
+      return Response.json({
+        ...reportSummary,
+        status: reportStatus,
+        reporter_id: "demo-reporter",
+        explanation: null,
+        appeal:
+          reportStatus === "resolved" ? { id: appealId, status: appealStatus, explanation: "Synthetic appeal", created_at: reportSummary.created_at } : null,
+      });
+    }
+    if (url === `/api/v1/admin${decisionPath}`) {
+      reportStatus = "resolved";
+      if (requests(decisionPath, "POST").length === 1) throw new TypeError("Synthetic lost response");
+      return Response.json({ status: reportStatus });
+    }
+    if (url === `/api/v1/admin${appealPath}`) {
+      appealStatus = "resolved";
+      return Response.json({ id: appealId, status: appealStatus });
+    }
+    if (url === `/api/v1/admin${replyPath}`) return new Response(null, { status: 202 });
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Moderation");
+  await clickButton(reportId);
+  await clickButton("Uphold report");
+  expect(requests(decisionPath, "POST")).toHaveLength(0);
+  find<HTMLTextAreaElement>("#report-command-reason").value = moderationReason;
+  await submit("#report-command-code", demoMfaCode);
+  await clickButton("Retry this change");
+  const [original, retried] = requests(decisionPath, "POST");
+  expect(JSON.parse(String(original.body))).toEqual({ action: "uphold", reason: moderationReason });
+  expect(retried.body).toBe(original.body);
+  const key = new Headers(original.headers).get("Idempotency-Key");
+  expect(key).toBeTruthy();
+  expect(new Headers(retried.headers).get("Idempotency-Key")).toBe(key);
+  expect(new Headers(retried.headers).get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(1);
+  expect(container.textContent).toContain("Report upheld.");
+  expect(container.textContent).toContain("Synthetic appeal");
+
+  await clickButton("Affirm report decision");
+  find<HTMLTextAreaElement>("#report-command-reason").value = moderationReason;
+  await submit("#report-command-code", demoMfaCode);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(2);
+  expect(requests(appealPath, "POST")[0].body).toBe(JSON.stringify({ action: "affirm", reason: moderationReason }));
+  expect(container.textContent).toContain("Report decision affirmed.");
+
+  await clickButton("Reply: Review complete");
+  expect(container.querySelector("#report-command-code")).toBeNull();
+  await submit("#report-command-reason", moderationReason);
+  expect(requests(replyPath, "POST")[0].body).toBe(JSON.stringify({ message_key: "reports.review_complete", reason: moderationReason }));
+  expect(container.textContent).toContain("Reply queued for the reporter.");
+});
+
+it.each([
+  { type: "case", id: caseID, label: "Hide case", actionPath: `/cases/${caseID}/moderation`, body: { action: "hide" }, version: '"7"' },
+  { type: "message", id: reportedMessageId, label: "Remove message", actionPath: `/messages/${reportedMessageId}/moderation`, body: { action: "remove" } },
+  { type: "user", id: reportedUserId, label: "Suspend account", actionPath: `/users/${reportedUserId}/status`, body: { status: "suspended" } },
+])("uses the scoped $type moderation operation independently of report adjudication", async ({ type, id, label, actionPath, body, version }) => {
+  const report = { ...reportSummary, target_type: type, target_id: id };
+  const casePath = `/cases/${caseID}`;
+  const userPath = `/users/${reportedUserId}`;
+  let accountStatus = "active";
+  fetchMock.mockImplementation(async (url) => {
+    const session = moderatorRequest(url);
+    if (session) return session;
+    if (url === "/api/v1/admin/reports") return page([report]);
+    if (url === `/api/v1/admin${reportPath}`) return Response.json({ ...report, reporter_id: "demo-reporter", explanation: null, appeal: null });
+    if (url === `/api/v1/admin${casePath}`) {
+      return Response.json({ status: "open", moderation_state: "normal", version: 7, private_landmark: "synthetic exact landmark" });
+    }
+    if (url === `/api/v1/admin${userPath}`) {
+      return Response.json({
+        status: accountStatus,
+        display_name: "DEMO account",
+        locale: "en",
+        created_at: reportSummary.created_at,
+        email: demoEmail,
+      });
+    }
+    if (url === `/api/v1/admin${actionPath}`) {
+      accountStatus = "suspended";
+      return new Response(null, { status: 204 });
+    }
+    if (url === `/api/v1/admin${userPath}/warn`) return new Response(null, { status: 202 });
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Moderation");
+  await clickButton(reportId);
+  expect(requests(casePath, "GET")).toHaveLength(0);
+  expect(requests(userPath, "GET")).toHaveLength(0);
+  await clickButton(`Open reported ${type}`);
+  expect(container.textContent).not.toContain("synthetic exact landmark");
+  expect(container.textContent).not.toContain(demoEmail);
+  if (type === "user") {
+    expect(container.textContent).toContain("DEMO account");
+    await clickButton("Send privacy warning");
+    await submit("#user-moderation-reason", moderationReason);
+    expect(requests(`${userPath}/warn`, "POST")[0].body).toBe(JSON.stringify({ message_key: "moderation.privacy_warning", reason: moderationReason }));
+    expect(requests("/auth/step-up", "POST")).toHaveLength(0);
+  }
+  await clickButton(label);
+  expect(requests(actionPath, "POST")).toHaveLength(0);
+  if (type === "message") expect(container.textContent).toContain("This permanently removes the message from participant view.");
+  find<HTMLTextAreaElement>(`#${type}-moderation-reason`).value = moderationReason;
+  await submit(`#${type}-moderation-code`, demoMfaCode);
+  const [command] = requests(actionPath, "POST");
+  expect(command.body).toBe(JSON.stringify({ ...body, reason: moderationReason }));
+  const headers = new Headers(command.headers);
+  expect(headers.get("If-Match")).toBe(version ?? null);
+  expect(headers.get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(headers.get("Idempotency-Key")).toBeTruthy();
+  expect(requests(`${reportPath}/decision`, "POST")).toHaveLength(0);
+  if (type === "user") expect(container.textContent).toContain("Restore account");
+});
+
+it("lists only photo metadata and requires an audited action for access or a moderation decision", async () => {
+  const path = `/media/${reportedPhotoId}`;
+  const item = {
+    id: reportedPhotoId,
+    case_id: caseID,
+    region_id: demoRegionId,
+    processing_state: "ready",
+    moderation_state: "pending",
+    sensitivity: "unknown",
+    created_at: reportSummary.created_at,
+  };
+  fetchMock.mockImplementation(async (url) => {
+    const session = moderatorRequest(url);
+    if (session) return session;
+    if (url === "/api/v1/admin/reports") return page([]);
+    if (url === "/api/v1/admin/media") return page([item]);
+    if (url === `/api/v1/admin${path}/access`) return new Response(null, { status: 404 });
+    if (url === `/api/v1/admin${path}/decision`) return Response.json({ ...item, moderation_state: "blocked" });
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Moderation");
+  await clickButton("Photos");
+  expect(container.textContent).toContain(reportedPhotoId);
+  expect(container.querySelector("img")).toBeNull();
+  await clickButton(reportedPhotoId);
+  await clickButton("Review processed photo");
+  expect(requests(`${path}/access`, "POST")).toHaveLength(0);
+  find<HTMLTextAreaElement>("#staff-photo-reason").value = moderationReason;
+  await submit("#staff-photo-code", demoMfaCode);
+  expect(requests(`${path}/access`, "POST")[0].body).toBe(JSON.stringify({ rendition: "processed", reason: moderationReason }));
+  expect(requests(`${path}/stream`, "GET")).toHaveLength(0);
+  expect(container.textContent).toContain("This item is no longer available within your staff scope.");
+
+  await clickButton("Block photo");
+  find<HTMLSelectElement>("[name=sensitivity]").value = "prohibited";
+  find<HTMLTextAreaElement>("#photo-moderation-reason").value = moderationReason;
+  await submit("#photo-moderation-code", demoMfaCode);
+  expect(requests(`${path}/decision`, "POST")[0].body).toBe(
+    JSON.stringify({ moderation_state: "blocked", sensitivity: "prohibited", reason: moderationReason }),
+  );
+  expect(requests("/auth/step-up", "POST")).toHaveLength(2);
+  expect(container.textContent).toContain("Photo blocked.");
+});

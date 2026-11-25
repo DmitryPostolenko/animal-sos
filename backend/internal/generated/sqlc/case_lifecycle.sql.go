@@ -217,6 +217,18 @@ func (q *Queries) PruneCaseLifecycleRequests(ctx context.Context) error {
 	return err
 }
 
+const queueAssignmentHandoff = `-- name: QueueAssignmentHandoff :exec
+INSERT INTO public.operator_tasks (region_id, case_id, kind, dispatch_generation, due_at)
+SELECT c.region_id, c.id, 'assignment_handoff', c.dispatch_generation, clock_timestamp()
+FROM public.cases c WHERE c.id = $1
+ON CONFLICT (case_id, dispatch_generation, kind, activity_version) DO NOTHING
+`
+
+func (q *Queries) QueueAssignmentHandoff(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, queueAssignmentHandoff, id)
+	return err
+}
+
 const readCaseMilestone = `-- name: ReadCaseMilestone :one
 SELECT EXISTS (SELECT 1 FROM public.case_events WHERE assignment_id = $1 AND type = $2)::boolean
 `

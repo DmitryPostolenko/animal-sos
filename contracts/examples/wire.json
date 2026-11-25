@@ -1352,5 +1352,29 @@
       ],
       "next_cursor": null
     }
+  },
+  {
+    "name": "DEMO moderation warning contains only an approved key",
+    "response": [
+      "/notifications",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "type": "account_warning",
+          "case_id": null,
+          "report_id": null,
+          "report_reply_key": null,
+          "account_warning_key": "moderation.safety_warning",
+          "created_at": "2026-11-07T06:01:00Z",
+          "read_at": null
+        }
+      ],
+      "next_cursor": null
+    }
   }
 ]
