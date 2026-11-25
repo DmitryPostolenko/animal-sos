@@ -16,6 +16,7 @@ func (s *Service) registerCases(routes *gin.RouterGroup) {
 	routes.GET("/cases", s.listCases)
 	routes.GET("/cases/:id", s.caseRead(false))
 	routes.GET("/cases/:id/events", s.caseRead(true))
+	routes.POST("/cases/:id/messages/access", s.readStaffCaseMessages)
 	for _, action := range []string{"assign", "release", "progress", "complete", "cancel", "reopen", "compare", "merge"} {
 		routes.POST("/cases/:id/"+action, s.staffCaseAction(action))
 	}

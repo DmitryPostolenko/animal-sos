@@ -174,6 +174,7 @@ internal fun MyCasesScreen(
     controller: CaseBrowserController,
     ownerId: String?,
     assignments: CaseAssignmentController?,
+    chat: CaseChatSupport?,
     onOpenCase: (String) -> Unit,
 ) {
     val activeOwner by controller.ownerId.collectAsState()
@@ -181,7 +182,7 @@ internal fun MyCasesScreen(
     val owner = ownerId?.takeIf { it == activeOwner }
     var showAccepted by remember(owner) { mutableStateOf(false) }
     if (showAccepted && owner != null && assignments != null) {
-        AcceptedCasesScreen(assignments, owner) { showAccepted = false }
+        AcceptedCasesScreen(assignments, owner, chat) { showAccepted = false }
         return
     }
     val visibleCases = cases.takeIf { owner != null && it.contextId == owner } ?: CaseBrowserPage()
@@ -222,6 +223,7 @@ internal fun OwnerCaseScreen(
     caseId: String,
     onBack: () -> Unit,
     justPublished: Boolean = false,
+    chat: CaseChatSupport? = null,
 ) {
     val activeOwner by controller.ownerId.collectAsState()
     val ownerCase by controller.ownerCase.collectAsState()
@@ -283,6 +285,10 @@ internal fun OwnerCaseScreen(
             }
             else -> BrowserText(stringResource(Res.string.case_loading))
         }
+        CaseChatPanel(
+            chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
+            checking = request?.working == true,
+        )
         if (request?.canRetry == true) {
             ActionButton(stringResource(Res.string.assignment_retry), "case_retry_owner_action") {
                 controller.retryOwnerAction(owner)

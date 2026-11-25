@@ -8,6 +8,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         MainViewControllerKt.appDidEnterForeground()
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        MainViewControllerKt.setChatForeground(active: true)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        MainViewControllerKt.setChatForeground(active: false)
+    }
+
     func scene(
         _ scene: UIScene,
         willConnectTo session: UISceneSession,

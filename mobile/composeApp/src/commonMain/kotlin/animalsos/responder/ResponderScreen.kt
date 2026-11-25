@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import animalsos.cases.CaseBrowserController
 import animalsos.cases.CaseBrowserPage
+import animalsos.cases.CaseChatSupport
 import animalsos.cases.ServiceRegion
 import animalsos.cases.label
 import animalsos.drafts.DraftAnimal
@@ -54,6 +55,7 @@ internal fun ResponderScreen(
     caseBrowser: CaseBrowserController,
     assignments: CaseAssignmentController,
     ownerId: String?,
+    chat: CaseChatSupport?,
     onBack: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
@@ -84,7 +86,7 @@ internal fun ResponderScreen(
         val profile = state.profile
         val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
         if (approved && active?.detail != null) {
-            AssignmentPanel(assignments, ownerId, AssignmentList.Active, active) {
+            AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat) {
                 assignments.close(ownerId, AssignmentList.Active)
                 controller.loadCases(ownerId)
             }
@@ -123,7 +125,7 @@ internal fun ResponderScreen(
             }
         }
         if (approved) {
-            if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active)
+            if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat)
             EligibleCases(state, onLoad = { append -> controller.loadCases(ownerId, append) }) { case ->
                 if (controller.canClaim(ownerId, case)) assignments.claim(ownerId, case)
             }

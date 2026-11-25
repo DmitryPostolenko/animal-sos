@@ -1,6 +1,6 @@
 # Progress
 
-Date: 2026-11-24.
+Date: 2026-11-25.
 
 ## Current state
 
@@ -22,6 +22,7 @@ ASOS-016 adds duplicate hints, follow preferences and private witness observatio
 ASOS-017 adds responder applications, staff decisions and eligible case projections.
 ASOS-018 adds atomic claim, release and current assignment grants.
 ASOS-019 adds case progress, outcomes, review requests and scoped operator actions.
+ASOS-020 adds private chat for participants and scoped, audited reads for staff.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -76,7 +77,7 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-020 adds private text chat for the current assignment.
+ASOS-021 adds blocking and atomic revocation of the current assignment.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -97,7 +98,7 @@ probe does not establish production cold-start recovery or backend ledger handli
 [responder verification](test-evidence/asos-017-responder-verification.md),
 [case assignment](test-evidence/asos-018-atomic-case-assignment.md),
 [case outcomes](test-evidence/asos-019-case-outcomes.md),
-[compatibility](compatibility.md).
+[private chat](test-evidence/asos-020-private-case-chat.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

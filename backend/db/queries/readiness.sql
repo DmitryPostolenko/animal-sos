@@ -50,4 +50,10 @@ FROM (
     JOIN public.case_transition_requests q ON q.case_id = c.id
     JOIN public.case_review_requests r ON r.case_id = c.id
     LIMIT 0
-) AS lifecycle_schema;
+) AS lifecycle_schema,
+(
+    SELECT m.id, m.assignment_id, m.sent_at, m.reporter_visible, k.message_id
+    FROM public.case_message_history m
+    JOIN public.idempotency_records k ON k.message_id = m.id AND k.case_id = m.case_id
+    LIMIT 0
+) AS message_schema;

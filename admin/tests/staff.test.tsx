@@ -536,3 +536,57 @@ it("merges only after comparing two scoped cases and sends both displayed versio
   expect(JSON.parse(String(merge.body))).toEqual({ reason: "DEMO confirmed duplicate", target_case_id: mainCaseID, target_version: 12 });
   expect(container.textContent).toContain("The case changed");
 });
+
+it("opens private chat only with an operational reason, pages with CSRF, and clears text on close", async () => {
+  const path = `/cases/${caseID}`;
+  const reporterID = "00000000-0000-4000-8000-000000000123";
+  const chatCalls: number[] = [];
+  const body = { reason: "DEMO review a complaint" };
+  const firstMessage = "DEMO first private message";
+  const secondMessage = "<b>DEMO second private message</b>";
+  const message = { id: "demo-message", sender_id: reporterID, sent_at: "2026-11-24T04:00:00Z" };
+
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true }]);
+    if (url === `/api/v1/admin${path}`) return Response.json({ ...caseDetail, reporter_id: reporterID });
+    if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === `/api/v1/admin${path}/messages/access`) {
+      chatCalls.push(fetchMock.mock.calls.length - 1);
+      if (chatCalls.length === 1)
+        return Response.json({ items: [{ ...message, plain_text: firstMessage }], next_cursor: "more", after_cursor: "demo-chat-cursor" });
+      if (chatCalls.length === 2)
+        return Response.json({ items: [{ ...message, plain_text: secondMessage }], next_cursor: null, after_cursor: "demo-end-cursor" });
+      return Response.json({ error: { code: "ACCESS_DENIED" } }, { status: 403 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  expect(chatCalls).toHaveLength(0);
+  await submit("#case-chat-reason", "   ");
+  expect(chatCalls).toHaveLength(0);
+  expect(container.textContent).toContain("Enter an operational reason");
+
+  await submit("#case-chat-reason", body.reason);
+  expectPost(chatCalls[0], `${path}/messages/access`, demoSessionCsrf, body);
+  expect(container.textContent).toContain(firstMessage);
+
+  await clickButton("Next chat page");
+  expectPost(chatCalls[1], `${path}/messages/access`, demoSessionCsrf, { ...body, after_cursor: "demo-chat-cursor" });
+  expect(container.textContent).toContain(secondMessage);
+  expect(find(".case-chat-message").children).toHaveLength(0);
+  expect(container.textContent).not.toContain(firstMessage);
+
+  await clickButton("Close chat");
+  expect(container.textContent).not.toContain(secondMessage);
+  expect(find<HTMLTextAreaElement>("#case-chat-reason").value).toBe("");
+
+  await submit("#case-chat-reason", body.reason);
+  expectPost(chatCalls[2], `${path}/messages/access`, demoSessionCsrf, body);
+  expect(container.textContent).toContain("Your current staff access does not allow this request.");
+  expect(container.querySelector(".case-chat-message")).toBeNull();
+});

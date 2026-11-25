@@ -57,7 +57,7 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi, ResponderApi, CaseAssignmentApi {
+) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi {
     override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
         CaseConfiguration(
             reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
@@ -304,6 +304,44 @@ internal class HttpCaseApi(
 
     private class ReleaseReceipt(val view: AssignmentView?)
 
+    override suspend fun chatAccess(target: CaseChatTarget): CaseChatAccess? {
+        if (target.reporter) return CaseChatAccess(detail(target.caseId, target.ownerId).assignmentId)
+        val assignmentId = assignment(target.ownerId, target.caseId).participant?.detail?.assignmentId ?: return null
+        return CaseChatAccess(assignmentId)
+    }
+
+    override suspend fun messages(target: CaseChatTarget, cursor: String?, afterCursor: String?): CaseMessagesPage {
+        require(cursor == null || afterCursor == null)
+        val id = caseUuid(target.caseId)
+        return sessions.authenticatedForOwner(caseUuid(target.ownerId)) { token ->
+            request(
+                "/cases/$id/messages", mapOf("cursor" to cursor, "after_cursor" to afterCursor, "limit" to "30"),
+                token = token,
+            ) { it.toCaseMessagesPage() }
+        }
+    }
+
+    override suspend fun sendMessage(target: CaseChatTarget, command: CaseMessageCommand): CaseMessage {
+        val id = caseUuid(target.caseId)
+        val owner = caseUuid(target.ownerId)
+        val assignment = caseUuid(command.assignmentId)
+        val body = buildJsonObject {
+            put("client_message_id", caseUuid(command.clientMessageId))
+            put("assignment_id", assignment)
+            put("plain_text", command.text)
+        }
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/cases/$id/messages", method = HttpMethod.Post, expectedStatus = HttpStatusCode.Created,
+                body = body, token = token, idempotencyKey = caseUuid(command.requestKey),
+            ) {
+                it.toCaseMessage().also { message ->
+                    require(message.assignmentId == assignment && message.senderId == owner && message.text == command.text)
+                }
+            }
+        }
+    }
+
     override suspend fun events(caseId: String, ownerId: String?, cursor: String?): CaseEventsPage {
         val id = caseUuid(caseId)
         val path = "/cases/$id/events"
@@ -501,6 +539,10 @@ internal fun JsonObject.toParticipantDetail(): CaseDetail {
         version = caseVersion(primitive("version").long),
         privateLandmark = nullableString("private_landmark"),
         closure = if (summary.status.terminal) toClosure() else null,
+        assignmentId = nullableObject("assignment")?.let {
+            require(summary.status.assigned)
+            caseUuid(it.string("id"))
+        },
     )
 }
 
