@@ -178,7 +178,7 @@ func (q *Queries) MessageRateWindowStart(ctx context.Context, arg MessageRateWin
 const readCaseMessageGrant = `-- name: ReadCaseMessageGrant :one
 SELECT (c.author_id = $1::uuid
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))::boolean AS reporter,
-       a.id AS assignment_id, a.responder_id
+       a.id AS assignment_id, a.responder_id, c.chat_moderation_revision
 FROM public.cases c
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND c.status IN ('accepted', 'in_progress')
@@ -192,15 +192,21 @@ type ReadCaseMessageGrantParams struct {
 }
 
 type ReadCaseMessageGrantRow struct {
-	Reporter     bool
-	AssignmentID pgtype.UUID
-	ResponderID  pgtype.UUID
+	Reporter               bool
+	AssignmentID           pgtype.UUID
+	ResponderID            pgtype.UUID
+	ChatModerationRevision int64
 }
 
 func (q *Queries) ReadCaseMessageGrant(ctx context.Context, arg ReadCaseMessageGrantParams) (ReadCaseMessageGrantRow, error) {
 	row := q.db.QueryRow(ctx, readCaseMessageGrant, arg.ActorID, arg.CaseID)
 	var i ReadCaseMessageGrantRow
-	err := row.Scan(&i.Reporter, &i.AssignmentID, &i.ResponderID)
+	err := row.Scan(
+		&i.Reporter,
+		&i.AssignmentID,
+		&i.ResponderID,
+		&i.ChatModerationRevision,
+	)
 	return i, err
 }
 

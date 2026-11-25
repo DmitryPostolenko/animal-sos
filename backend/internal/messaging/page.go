@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
@@ -49,7 +50,7 @@ type pageScope struct {
 // ReadParticipantPage uses a current grant obtained while holding the case lock.
 func ReadParticipantPage(
 	ctx context.Context, q *sqlc.Queries, key [32]byte,
-	caseID, actor, currentAssignment pgtype.UUID, reporter bool, before, after string, limit int,
+	caseID, actor, currentAssignment pgtype.UUID, reporter bool, revision int64, before, after string, limit int,
 ) (Page, error) {
 	scope := pageScope{
 		caseID: caseID, assignmentID: currentAssignment, reporterHistory: reporter,
@@ -58,6 +59,9 @@ func ReadParticipantPage(
 	if reporter {
 		scope.assignmentID = pgtype.UUID{}
 		scope.tokenBinding += "/reporter"
+	}
+	if revision != 0 {
+		scope.tokenBinding += "/moderation/" + strconv.FormatInt(revision, 10)
 	}
 	forward := after != ""
 	raw := before

@@ -74,7 +74,7 @@ func (s *service) listCaseMessages(c *gin.Context) {
 			return nil, err
 		}
 		page, err := messaging.ReadParticipantPage(
-			ctx, q, s.cfg.CreateKey, id, actor, grant.AssignmentID, grant.Reporter, before, after, limit,
+			ctx, q, s.cfg.CreateKey, id, actor, grant.AssignmentID, grant.Reporter, grant.ChatModerationRevision, before, after, limit,
 		)
 		if errors.Is(err, messaging.ErrInvalidCursor) {
 			return nil, invalidInput

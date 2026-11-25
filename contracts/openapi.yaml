@@ -3882,7 +3882,9 @@ paths:
         history after closure during retention. Use cursor to read history and after_cursor for forward
         polling; they are mutually exclusive. Forward pages order by sent_at and id ascending, history
         traverses the same key newest first. Bind cursors to case, principal, assignment grant, access
-        scope and direction. An empty page keeps a valid polling watermark.
+        scope, direction and the current moderation revision. An empty page keeps a valid polling watermark.
+        If moderation invalidates a cursor, return 400 VALIDATION_FAILED so the client clears cached
+        messages and reloads the first page.
       security:
       - MobileBearer: []
       parameters:

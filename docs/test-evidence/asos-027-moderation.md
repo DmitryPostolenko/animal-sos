@@ -17,7 +17,7 @@ Verified on 2026-11-25 using synthetic accounts and disposable Docker projects.
   Resolving a complaint leaves the existing case status and assignment intact.
   Reopening can produce a new final decision with a separate appeal slot.
 - Content and account tests cover versioned restriction, hiding, restoration,
-  message history and replay revocation, in-app reply and warning isolation,
+  message cursor invalidation and replay revocation after hide or restore, in-app reply and warning isolation,
   suspension, relinquished coordination and scoped operator handoff.
 - Complaint and warning notices contain approved localization keys and go
   through a PostgreSQL outbox to the recipient's private inbox. They have no
@@ -27,10 +27,11 @@ Verified on 2026-11-25 using synthetic accounts and disposable Docker projects.
 
 - `make admin-check` passed the staff SPA typecheck and build and 17 UI tests.
   The focused case, message and account action tests and lint also passed.
-- `make mobile-check` passed 116 shared Android tests, assembly and lint.
-  `make ios-check` passed 120 shared iOS tests and the simulator app build.
+- `make mobile-check` passed 117 shared Android tests, assembly and lint.
+  `make ios-check` passed 121 shared iOS tests and the simulator app build.
   Shared tests cover authentication ownership, idempotent retries, and appeals
-  after new final decisions. The English and Bulgarian forms preserve drafts
+  after new final decisions. The shared chat test clears visible history after
+  a stale cursor and reloads a restored message. The English and Bulgarian forms preserve drafts
   for retries in memory.
 
 ## Limits

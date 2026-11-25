@@ -2,6 +2,7 @@ package integration
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"testing"
 
@@ -81,6 +82,7 @@ func testMessageModeration(t *testing.T) {
 	command := caseMessageCommand{chat.assignment, newID(t), "DEMO chat to be hidden"}
 	key := newID(t)
 	message := chat.send(t, command, chat.reporter, key)
+	visible := assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
 	var job string
 	err := f.db.QueryRow(f.ctx, `SELECT j.id FROM public.outbox_jobs j
 		JOIN public.case_messages m ON m.event_id=j.event_id WHERE m.id=$1 AND j.kind='case_message'`, message.ID).Scan(&job)
@@ -91,10 +93,12 @@ func testMessageModeration(t *testing.T) {
 	inboxID := f.noticeID(t, job, chat.assignee.id)
 	path := "/messages/" + message.ID + "/moderation"
 	staff.staff(http.MethodPost, path, map[string]string{"action": "hide", "reason": "DEMO moderation"}, session, newID(t)).want(t, http.StatusOK)
-	assertMessagePage(t, chat.list(chat.assignee, ""))
+	wantError(t, chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(visible.After)), http.StatusBadRequest, "VALIDATION_FAILED")
+	hidden := assertMessagePage(t, chat.list(chat.assignee, ""))
 	wantError(t, chat.post(command, chat.reporter, key), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, f.api(http.MethodGet, "/notifications/"+inboxID, nil, chat.assignee.access, ""), http.StatusNotFound, "NOT_FOUND")
 	staff.staff(http.MethodPost, path, map[string]string{"action": "restore", "reason": "DEMO review complete"}, session, newID(t)).want(t, http.StatusOK)
+	wantError(t, chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(hidden.After)), http.StatusBadRequest, "VALIDATION_FAILED")
 	assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
 	chat.post(command, chat.reporter, key).want(t, http.StatusCreated)
 	staff.staff(http.MethodPost, path, map[string]string{"action": "remove", "reason": "DEMO confirmed violation"}, session, newID(t)).want(t, http.StatusOK)

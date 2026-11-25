@@ -1,4 +1,5 @@
 ALTER TABLE public.cases
+    ADD COLUMN chat_moderation_revision bigint NOT NULL DEFAULT 0 CHECK (chat_moderation_revision >= 0),
     ADD COLUMN moderation_state text NOT NULL DEFAULT 'normal'
         CHECK (moderation_state IN ('normal', 'restricted', 'hidden')),
     ADD CONSTRAINT case_moderation_visibility CHECK (
@@ -9,6 +10,17 @@ ALTER TABLE public.case_messages
     ADD COLUMN moderation_state text NOT NULL DEFAULT 'visible'
         CHECK (moderation_state IN ('visible', 'hidden', 'removed')),
     ADD COLUMN moderated_at timestamptz;
+
+-- Invalidate cached participant history in the same transaction as moderation.
+CREATE FUNCTION public.revise_case_message_history() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.cases SET chat_moderation_revision = chat_moderation_revision + 1 WHERE id = NEW.case_id;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER revise_case_message_history AFTER UPDATE OF moderation_state ON public.case_messages
+FOR EACH ROW WHEN (OLD.moderation_state IS DISTINCT FROM NEW.moderation_state)
+EXECUTE FUNCTION public.revise_case_message_history();
 
 CREATE OR REPLACE VIEW public.case_message_history AS
 SELECT m.id, m.case_id, m.sender_id, m.plain_text, m.sent_at, m.assignment_id,

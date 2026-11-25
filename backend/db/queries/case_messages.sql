@@ -7,7 +7,7 @@ FOR SHARE OF c, r;
 -- name: ReadCaseMessageGrant :one
 SELECT (c.author_id = sqlc.arg(actor_id)::uuid
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))::boolean AS reporter,
-       a.id AS assignment_id, a.responder_id
+       a.id AS assignment_id, a.responder_id, c.chat_moderation_revision
 FROM public.cases c
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND c.status IN ('accepted', 'in_progress')

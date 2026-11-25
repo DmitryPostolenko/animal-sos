@@ -137,6 +137,54 @@ class CaseChatControllerTest {
     }
 
     @Test
+    fun moderationInvalidatesForwardCursorAndRefreshesVisibleHistoryWithinSameAssignment() = runTest {
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        val older = message("older").copy(sentAt = Instant.parse("2026-11-25T09:00:00Z"))
+        val latest = message("latest")
+        val refreshAfterHide = CompletableDeferred<Unit>()
+        var revision = 1
+        api.read = { cursor, after ->
+            assertNull(cursor)
+            val watermark = "revision-$revision"
+            when {
+                after == watermark -> CaseMessagesPage(emptyList(), null, watermark)
+                after != null -> throw AuthApiError(400, "VALIDATION_FAILED", null)
+                revision == 2 -> {
+                    refreshAfterHide.await()
+                    CaseMessagesPage(listOf(latest), null, watermark)
+                }
+                else -> CaseMessagesPage(listOf(latest, older), null, watermark)
+            }
+        }
+        val chat = CaseChatController(api, reporter.copy(reporter = false), backgroundScope, { true })
+        chat.show(grant)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf("older", "latest"), chat.state.value.ids)
+
+        revision = 2
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue(chat.state.value.messages.isEmpty())
+        assertFalse(chat.state.value.loaded)
+        refreshAfterHide.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("latest"), chat.state.value.ids)
+
+        revision = 3
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf("older", "latest"), chat.state.value.ids)
+        assertEquals(grant, chat.state.value.access)
+        assertEquals(
+            listOf<Pair<String?, String?>>(null to null, null to "revision-1", null to "revision-1", null to null, null to "revision-2", null to null),
+            api.reads,
+        )
+    }
+
+    @Test
     fun invalidatedReporterCursorResetsScopeAndDropsThePriorAssignmentRetry() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         api.write = { throw AuthApiError(503, "UNAVAILABLE", null) }
