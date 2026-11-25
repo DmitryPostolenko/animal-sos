@@ -1,0 +1,23 @@
+<resources>
+    <string name="photo_warning">Hidden photo. It may show distressing content.</string>
+    <string name="photo_hidden">Private photo hidden</string>
+    <string name="photo_close">Close photo</string>
+    <string name="photo_image">Opened case photo</string>
+    <string name="photo_open">Open photo</string>
+    <string name="photo_ack_open">I understand. Open photo</string>
+    <string name="photo_failed">The photo action could not be completed.</string>
+    <string name="photo_not_ready">Photo unavailable for viewing</string>
+    <string name="photo_remove">Remove photo</string>
+    <string name="photo_confirm_remove">Confirm photo removal</string>
+    <string name="photo_cancel">Cancel</string>
+    <string name="photo_guidance">Photos are optional. Do not put yourself in danger to take a photo.</string>
+    <string name="photo_library">Choose a photo</string>
+    <string name="photo_camera">Take a photo</string>
+    <string name="photo_assessment">How graphic is this photo? Current choice: %1$s</string>
+    <string name="photo_unknown">Unsure</string>
+    <string name="photo_ordinary">Non-graphic</string>
+    <string name="photo_sensitive">Sensitive</string>
+    <string name="photo_extreme">Extremely graphic</string>
+    <string name="photo_upload">Upload photo</string>
+    <string name="photo_uploading">Uploading photo…</string>
+</resources>

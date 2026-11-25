@@ -211,6 +211,12 @@ func RunWorker(ctx context.Context, db *pgxpool.Pool, logger *slog.Logger, store
 }
 
 func prune(ctx context.Context, db *pgxpool.Pool) error {
+	if _, err := db.Exec(ctx, `DELETE FROM public.mobile_media_grants WHERE expires_at<=clock_timestamp()`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM public.staff_media_grants WHERE expires_at<=clock_timestamp()`); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `DELETE FROM public.media_completion_keys WHERE expires_at<=clock_timestamp()`)
 	if err != nil {
 		return err

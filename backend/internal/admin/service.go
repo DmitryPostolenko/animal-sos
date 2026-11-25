@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -58,7 +59,7 @@ func New(db *pgxpool.Pool, email *identity.Service, origin string, key [32]byte)
 	return s, nil
 }
 
-func (s *Service) Register(api *gin.RouterGroup) {
+func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore) {
 	routes := api.Group("/admin", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
@@ -78,6 +79,9 @@ func (s *Service) Register(api *gin.RouterGroup) {
 	s.registerResponders(routes)
 	s.registerCases(routes)
 	s.registerOperations(routes)
+	if mediaStore != nil {
+		s.registerMedia(routes, mediaStore)
+	}
 }
 
 // Prune removes only expired temporary staff credentials and replay records.
@@ -95,6 +99,10 @@ func Prune(ctx context.Context, db *pgxpool.Pool) error {
 		return err
 	}
 	_, err = db.Exec(ctx, "DELETE FROM public.staff_directory_requests WHERE expires_at <= statement_timestamp()")
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, "DELETE FROM public.staff_media_grants WHERE expires_at <= statement_timestamp()")
 	return err
 }
 

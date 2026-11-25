@@ -174,7 +174,7 @@ private fun AssignmentDetail(
     if (participant != null) BrowserTitle(stringResource(Res.string.assignment_assigned_to_you))
     when {
         eligible != null && onClaimEligible != null -> {
-            EligibleCaseCard(eligible, canClaim = !state.working && !state.recovering) { onClaimEligible(eligible) }
+            EligibleCaseCard(eligible, ownerId, canClaim = !state.working && !state.recovering) { onClaimEligible(eligible) }
         }
         summary != null -> CaseCard(summary)
         else -> view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
@@ -183,6 +183,7 @@ private fun AssignmentDetail(
     view?.entry?.closure?.let { CaseClosure(it) }
     if (participant != null) {
         val detail = participant.detail
+        detail.assignmentId?.let { animalsos.media.PhotoPanel(ownerId, state.caseId, detail.photos, it, checking = state.working || state.recovering) }
         detail.description?.let { BrowserText(it) }
         detail.privateLandmark?.let { BrowserText(stringResource(Res.string.case_private_landmark, it)) }
         detail.exactPoint?.let { point ->

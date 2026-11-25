@@ -214,8 +214,11 @@ services:
       context: ../backend
       target: media-tooling
     command: ["go", "test", "-v", "./internal/media"]
+    user: "65532:65532"
     environment:
       <<: *backend-environment
+      GOCACHE: /tmp/go-build
+      STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
       ANIMAL_SOS_REQUIRE_VIPS: "1"
       MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
       MEDIA_UPLOAD_BASE: https://media-store:8443

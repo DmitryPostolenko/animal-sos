@@ -80,4 +80,11 @@ FROM (
     FROM public.operator_tasks t
     JOIN public.case_response_observations o ON o.case_id = t.case_id
     LIMIT 0
-) AS operator_schema;
+) AS operator_schema,
+(
+    SELECT m.id, g.family_id, s.staff_session_id
+    FROM public.case_media m
+    JOIN public.mobile_media_grants g ON g.media_id = m.id
+    JOIN public.staff_media_grants s ON s.media_id = m.id
+    LIMIT 0
+) AS media_schema;

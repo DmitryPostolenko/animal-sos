@@ -1,0 +1,23 @@
+<resources>
+    <string name="photo_warning">Снимката е скрита. Възможно е да съдържа обезпокоителни кадри.</string>
+    <string name="photo_hidden">Личната снимка е скрита</string>
+    <string name="photo_close">Затвори снимката</string>
+    <string name="photo_image">Отворена снимка към сигнала</string>
+    <string name="photo_open">Отвори снимката</string>
+    <string name="photo_ack_open">Разбирам. Отвори снимката</string>
+    <string name="photo_failed">Действието със снимката не успя.</string>
+    <string name="photo_not_ready">Снимката не е достъпна за преглед</string>
+    <string name="photo_remove">Премахни снимката</string>
+    <string name="photo_confirm_remove">Потвърди премахването на снимката</string>
+    <string name="photo_cancel">Отказ</string>
+    <string name="photo_guidance">Снимките са по желание. Не се излагай на опасност, за да направиш снимка.</string>
+    <string name="photo_library">Избери снимка</string>
+    <string name="photo_camera">Направи снимка</string>
+    <string name="photo_assessment">Какво показва снимката? Текущ избор: %1$s</string>
+    <string name="photo_unknown">Не съм сигурен/сигурна</string>
+    <string name="photo_ordinary">Без обезпокоителни кадри</string>
+    <string name="photo_sensitive">Обезпокоително съдържание</string>
+    <string name="photo_extreme">Силно шокиращо съдържание</string>
+    <string name="photo_upload">Качи снимката</string>
+    <string name="photo_uploading">Снимката се качва…</string>
+</resources>

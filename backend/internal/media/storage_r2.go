@@ -63,6 +63,23 @@ func (s *R2Store) SignUpload(ctx context.Context, key, mime string, size int64, 
 	return request.URL, nil
 }
 
+func (s *R2Store) SignRead(ctx context.Context, key string, expiresAt time.Time) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	ttl := time.Until(expiresAt)
+	if derivativeLimit(key) == 0 || ttl < time.Second || ttl > readTTL {
+		return "", errObjectRequest
+	}
+	request, err := s.signer.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: &s.bucket, Key: &key, ResponseCacheControl: aws.String("private, no-store"), ResponseContentType: aws.String("image/jpeg"),
+	}, func(o *s3.PresignOptions) { o.Expires = ttl.Truncate(time.Second) })
+	if err != nil {
+		return "", r2Error(ctx, err)
+	}
+	return request.URL, nil
+}
+
 func r2Status(err error) int {
 	var response *smithyhttp.ResponseError
 	if errors.As(err, &response) {

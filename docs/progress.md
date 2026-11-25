@@ -28,6 +28,7 @@ ASOS-022 adds outbox processing, lease recovery and the in-app inbox.
 ASOS-023 adds encrypted device registration, push delivery and authorized links.
 ASOS-024 adds candidate and response states, regional contacts and scoped operator queues.
 ASOS-025 adds private upload, recovery and metadata-free immutable photo derivatives.
+ASOS-026 adds authorized photo viewing and optional mobile uploads.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -82,7 +83,7 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-026 adds authorized derivative retrieval and the mobile photo workflow.
+ASOS-027 adds reports, moderation decisions and the operator queue.
 Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -108,12 +109,14 @@ probe does not establish production cold-start recovery or backend ledger handli
 [in-app inbox](test-evidence/asos-022-in-app-notifications.md),
 [device push](test-evidence/asos-023-device-push.md),
 [operator response](test-evidence/asos-024-no-response.md),
-[private photo upload](test-evidence/asos-025-private-upload.md), [compatibility](compatibility.md).
+[private photo upload](test-evidence/asos-025-private-upload.md),
+[authorized photo viewing](test-evidence/asos-026-media-access.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
-The worker processes in-app delivery jobs and prunes expired authentication
-and idempotency records. Provider push and photo handling are future tasks.
+The local stack verifies in-app delivery, push retries with test adapters, and
+private photo processing with local storage. Hosted R2 and signed-device push
+remain open.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.

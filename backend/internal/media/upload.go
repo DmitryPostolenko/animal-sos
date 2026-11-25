@@ -21,6 +21,10 @@ type upload struct {
 }
 
 func (s *service) authorized(r *http.Request, run func(pgx.Tx, pgtype.UUID) error) error {
+	return s.withSession(r, func(tx pgx.Tx, actor, _ pgtype.UUID) error { return run(tx, actor) })
+}
+
+func (s *service) withSession(r *http.Request, run func(pgx.Tx, pgtype.UUID, pgtype.UUID) error) error {
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -30,11 +34,11 @@ func (s *service) authorized(r *http.Request, run func(pgx.Tx, pgtype.UUID) erro
 	if _, err = tx.Exec(ctx, "SET LOCAL lock_timeout='2000ms'"); err != nil {
 		return err
 	}
-	owner, err := s.auth.ActiveAccountInTx(r, sqlc.New(tx))
+	owner, family, err := s.auth.ActiveSessionInTx(r, sqlc.New(tx))
 	if err != nil {
 		return err
 	}
-	if err = run(tx, owner); err != nil {
+	if err = run(tx, owner, family); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -40,7 +40,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!app.photoPicker.onResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     override fun onDestroy() {
+        if (isFinishing) app.photoPicker.abandon()
         app.pushRegistration.detach(askPermission)
         super.onDestroy()
     }
@@ -63,9 +71,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as AnimalSosApplication).appController.setChatForeground(true)
+        app.photoPicker.resume(this)
     }
 
     override fun onPause() {
+        app.photoPicker.pause(this)
         (application as AnimalSosApplication).appController.setChatForeground(false)
         super.onPause()
     }

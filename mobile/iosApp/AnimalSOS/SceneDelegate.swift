@@ -4,6 +4,10 @@ import UIKit
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
+    func sceneDidDisconnect(_ scene: UIScene) {
+        (UIApplication.shared.delegate as? AppDelegate)?.photoPicker.disconnect()
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) {
         MainViewControllerKt.appDidEnterForeground()
     }
@@ -33,8 +37,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             mapFailure: ProcessInfo.processInfo.arguments.contains("-AnimalSOSMapFailure"),
             localAuth: localAuth,
             secureSessionAccess: IOSSecureSessionAccess(),
-            pushRegistration: app.pushRegistration
+            pushRegistration: app.pushRegistration,
+            photoPicker: app.photoPicker
         )
+        app.photoPicker.presenter = window.rootViewController
         self.window = window
         window.makeKeyAndVisible()
         if let response = connectionOptions.notificationResponse { app.pushRegistration.open(response) }

@@ -355,7 +355,7 @@ private fun EligibleCases(
     if (page.loading) Body(stringResource(Res.string.responder_working))
     if (page.loaded && page.items.isEmpty()) Body(stringResource(Res.string.responder_no_cases))
     page.items.forEach { case ->
-        EligibleCaseCard(case, canClaim = !page.loading) { onClaim(case) }
+        EligibleCaseCard(case, requireNotNull(state.ownerId), canClaim = !page.loading) { onClaim(case) }
     }
     if (page.failed) {
         ActionButton(stringResource(Res.string.responder_retry), "responder_cases_retry") { onLoad(false) }
@@ -365,7 +365,7 @@ private fun EligibleCases(
 }
 
 @Composable
-internal fun EligibleCaseCard(case: EligibleCase, canClaim: Boolean, onClaim: () -> Unit) {
+internal fun EligibleCaseCard(case: EligibleCase, ownerId: String, canClaim: Boolean, onClaim: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(Color.White, CardShape).padding(12.dp).testTag("responder_case_${case.id}"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -378,6 +378,7 @@ internal fun EligibleCaseCard(case: EligibleCase, canClaim: Boolean, onClaim: ()
         if (case.observations.isNotEmpty()) {
             Body(case.observations.map { stringResource(it.draftLabel) }.joinToString(", "))
         }
+        animalsos.media.PhotoPanel(ownerId, case.id, case.photos, grant = "eligible", checking = !canClaim)
         ActionButton(stringResource(Res.string.assignment_claim), "assignment_claim_${case.id}", canClaim, onClaim)
     }
 }

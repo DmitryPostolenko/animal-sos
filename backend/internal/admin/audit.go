@@ -20,7 +20,7 @@ import (
 var (
 	auditActions = []string{
 		"sign_in", "sign_out", "mfa_enroll", "step_up", "grant_role", "revoke_role",
-		"read_private", "deny_access", "change_status", "change_assignment", "moderate",
+		"read_private", "grant_media_access", "deny_access", "change_status", "change_assignment", "moderate",
 		"change_config", "requeue", "resolve_task", "request_deletion", "send_reply", "send_reminder", "warn_account",
 	}
 	auditTargetTypes = []string{

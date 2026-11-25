@@ -16,7 +16,8 @@ SELECT c.id, c.animal_type, c.situation, c.status, c.observed_at, c.updated_at, 
        (l.public_position IS NOT NULL)::boolean AS has_public_position,
        coalesce(ST_X(l.public_position::geometry), 0)::double precision AS public_lon,
        coalesce(ST_Y(l.public_position::geometry), 0)::double precision AS public_lat, l.public_area,
-       coalesce(round(ST_Distance(m.area_center, l.public_position) / 100)::integer * 100, 0)::integer AS public_distance_m
+       coalesce(round(ST_Distance(m.area_center, l.public_position) / 100)::integer * 100, 0)::integer AS public_distance_m,
+       public.mobile_case_media_summary($1::uuid, c.id, true)::jsonb AS media_placeholders
 FROM public.responder_case_matches m
 JOIN public.cases c ON c.id = m.case_id
 JOIN public.case_locations l ON l.case_id = c.id
@@ -53,6 +54,7 @@ type ReadEligibleResponderCasesRow struct {
 	PublicLat         float64
 	PublicArea        pgtype.Text
 	PublicDistanceM   int32
+	MediaPlaceholders []byte
 }
 
 func (q *Queries) ReadEligibleResponderCases(ctx context.Context, arg ReadEligibleResponderCasesParams) ([]ReadEligibleResponderCasesRow, error) {
@@ -85,6 +87,7 @@ func (q *Queries) ReadEligibleResponderCases(ctx context.Context, arg ReadEligib
 			&i.PublicLat,
 			&i.PublicArea,
 			&i.PublicDistanceM,
+			&i.MediaPlaceholders,
 		); err != nil {
 			return nil, err
 		}

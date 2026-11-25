@@ -3,6 +3,7 @@ import UIKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+    let photoPicker = IOSPhotoPicker()
     let pushRegistration = IOSPushRegistration()
     let supportBilling: SupportBilling = IOSSupportBilling()
 

@@ -1,5 +1,6 @@
 package animalsos.cases
 
+import animalsos.media.photos
 import animalsos.auth.AuthApiError
 import animalsos.auth.SessionRepository
 import animalsos.auth.parseObject
@@ -163,6 +164,7 @@ internal class HttpCaseApi(
     override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
         CaseConfiguration(
             reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
+            mediaUploadEnabled = json.getValue("flags").jsonObject["media_upload_enabled"]?.jsonPrimitive?.boolean == true,
             ugcRulesVersion = json.string("ugc_rules_version").also { require(it.isNotBlank()) },
         )
     }
@@ -485,7 +487,7 @@ internal class HttpCaseApi(
         }
     }
 
-    private suspend fun <T> request(
+    internal suspend fun <T> request(
         path: String,
         query: Map<String, String?> = emptyMap(),
         method: HttpMethod = HttpMethod.Get,
@@ -509,7 +511,7 @@ internal class HttpCaseApi(
         }
     }
 
-    private suspend fun requestResponse(
+    internal suspend fun requestResponse(
         path: String,
         query: Map<String, String?> = emptyMap(),
         method: HttpMethod,
@@ -647,6 +649,7 @@ internal fun JsonObject.toParticipantDetail(): CaseDetail {
             caseUuid(it.string("id"))
         },
         regionId = caseUuid(string("region_id")),
+        photos = photos(),
         responseState = CaseResponseState.entries.first { it.wire == responseState },
     )
 }
