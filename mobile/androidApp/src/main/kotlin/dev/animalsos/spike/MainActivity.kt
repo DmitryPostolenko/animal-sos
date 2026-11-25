@@ -13,6 +13,16 @@ class MainActivity : ComponentActivity() {
         (application as AnimalSosApplication).appController.onForeground()
     }
 
+    override fun onResume() {
+        super.onResume()
+        (application as AnimalSosApplication).appController.setChatForeground(true)
+    }
+
+    override fun onPause() {
+        (application as AnimalSosApplication).appController.setChatForeground(false)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

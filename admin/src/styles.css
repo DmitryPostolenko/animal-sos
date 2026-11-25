@@ -211,6 +211,11 @@ button.secondary:hover:not(:disabled) {
     margin: 0;
 }
 
+.case-chat-message {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
 .staff-error {
     padding: 0.75rem 1rem;
     border-radius: 0.75rem;

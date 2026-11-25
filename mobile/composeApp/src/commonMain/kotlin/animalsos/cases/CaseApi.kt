@@ -57,6 +57,7 @@ internal data class CaseDetail(
     val privateLandmark: String? = null,
     val closure: ClosedCaseSummary? = null,
     val outcomeNote: String? = null,
+    val assignmentId: String? = null,
 ) {
     override fun toString(): String = "CaseDetail"
 }

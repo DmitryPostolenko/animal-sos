@@ -3914,12 +3914,13 @@ paths:
       summary: Send a plain-text chat message
       description: Only the reporter and current assignee on an active assignment may send. Require the
         assignment_id from the participant projection and recheck that exact assignment and block policy
-        under lock. For a caller who can still see the case, a changed grant returns 409 CASE_ASSIGNMENT_CHANGED
-        without delivering the message. Otherwise use the normal authorization response. Bind assignment_id
+        under lock. A caller who still has participant chat access receives 409 CASE_ASSIGNMENT_CHANGED for
+        a stale assignment. Callers without the chat grant receive the normal authorization response. Bind assignment_id
         to the request digest and persisted message. Unique case, sender and client_message_id prevents
         another send after replay expiry. Same durable ID with changed assignment or text conflicts. Recheck
         access before replaying a message. No attachments. Commit the message and outbox together. Do
         not deliver prior-assignment notifications to a replacement assignee or put text in notifications.
+        Limit the sender to 30 new messages in a rolling minute across cases. Matching replays do not count.
       security:
       - MobileBearer: []
       parameters:

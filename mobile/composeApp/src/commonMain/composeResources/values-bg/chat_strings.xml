@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_title">Личен чат за сигнала</string>
+    <string name="chat_unavailable">Този разговор вече не е достъпен.</string>
+    <string name="chat_load_failed">Разговорът не можа да се обнови. Скоро ще опитаме отново.</string>
+    <string name="chat_empty">Все още няма съобщения.</string>
+    <string name="chat_history_failed">По-старите съобщения не можаха да се заредят.</string>
+    <string name="chat_older">Зареди по-старите съобщения</string>
+    <string name="chat_you">Вие: %1$s</string>
+    <string name="chat_participant">Друг участник: %1$s</string>
+    <string name="chat_input">Съобщение</string>
+    <string name="chat_send">Изпрати съобщението</string>
+    <string name="chat_sending">Изпращане…</string>
+    <string name="chat_retry_send">Опитай да изпратиш отново</string>
+    <string name="chat_retry_notice">Доставката не е потвърдена. При повторен опит ще използваме същото съобщение.</string>
+    <string name="chat_read_only">Можете да изпращате съобщения, когато има назначен доброволец.</string>
+    <string name="chat_assignment_changed">Назначението се промени. Прегледайте разговора, преди да изпратите ново съобщение.</string>
+    <string name="chat_send_failed">Съобщението не можа да бъде изпратено.</string>
+</resources>

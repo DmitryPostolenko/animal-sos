@@ -40,7 +40,7 @@ PostgreSQL and the servers run in containers.
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
-| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races and case lifecycle with real PostGIS and Mailpit; always remove the disposable test project |
+| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle and private chat with real PostGIS and Mailpit; always remove the disposable test project |
 | `make lint` | Check Go formatting/vet/modules, shell scripts, workflow syntax and admin lint/format |
 | `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
 | `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |

@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
 import animalsos.cases.BrowserTitle
 import animalsos.cases.CaseCard
+import animalsos.cases.CaseChatAccess
+import animalsos.cases.CaseChatPanel
+import animalsos.cases.CaseChatSupport
+import animalsos.cases.CaseChatTarget
 import animalsos.cases.CaseClosure
 import animalsos.cases.CaseLifecycleActions
 import animalsos.cases.CaseTimelinePanel
@@ -31,7 +35,12 @@ import animalsos.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun AcceptedCasesScreen(controller: CaseAssignmentController, ownerId: String, onBack: () -> Unit) {
+internal fun AcceptedCasesScreen(
+    controller: CaseAssignmentController,
+    ownerId: String,
+    chat: CaseChatSupport?,
+    onBack: () -> Unit,
+) {
     val state by controller.state.collectAsState()
     val list = AssignmentList.Accepted
     DisposableEffect(controller, ownerId) {
@@ -44,7 +53,7 @@ internal fun AcceptedCasesScreen(controller: CaseAssignmentController, ownerId: 
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ActionButton(stringResource(Res.string.assignment_reported_cases), "case_mine_reported", onBack)
-        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state)
+        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state, chat)
     }
 }
 
@@ -54,11 +63,12 @@ internal fun AssignmentPanel(
     ownerId: String,
     list: AssignmentList,
     state: AssignmentUiState,
+    chat: CaseChatSupport?,
     onClose: () -> Unit = { controller.close(ownerId, list) },
 ) {
     val detail = state.detail
     if (detail != null) {
-        AssignmentDetail(controller, ownerId, list, detail, onClose)
+        AssignmentDetail(controller, ownerId, list, detail, chat, onClose)
         return
     }
     val active = list == AssignmentList.Active
@@ -101,6 +111,7 @@ private fun AssignmentDetail(
     ownerId: String,
     list: AssignmentList,
     state: AssignmentDetailState,
+    chat: CaseChatSupport?,
     onClose: () -> Unit,
 ) {
     val timeline by controller.timeline.collectAsState()
@@ -151,4 +162,9 @@ private fun AssignmentDetail(
         }
     }
     if (view != null) CaseTimelinePanel(timeline) { append -> controller.loadTimeline(ownerId, list, append) }
+    CaseChatPanel(
+        chat, CaseChatTarget(ownerId, state.caseId, reporter = false),
+        participant?.detail?.assignmentId?.let(::CaseChatAccess),
+        checking = state.working || state.recovering,
+    )
 }

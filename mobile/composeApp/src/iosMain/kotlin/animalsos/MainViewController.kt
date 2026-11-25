@@ -20,6 +20,10 @@ fun appDidEnterForeground() {
     appController?.onForeground()
 }
 
+fun setChatForeground(active: Boolean) {
+    appController?.setChatForeground(active)
+}
+
 fun MainViewController(
     mapFailure: Boolean,
     localAuth: Boolean,

@@ -3,6 +3,7 @@ import { field, PageStatus, uuidPattern } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
 import { CaseActions } from "./CaseActions";
+import { CaseChat } from "./CaseChat";
 
 type CaseItem = {
   id: string;
@@ -17,6 +18,7 @@ type CaseItem = {
 };
 export type CaseDetail = Pick<CaseItem, "id" | "region_id" | "animal_type" | "situation" | "status" | "urgency"> & {
   version: number;
+  reporter_id: string;
   description: string | null;
   private_landmark: string | null;
   observed_at: string;
@@ -180,6 +182,7 @@ function CaseView({ id, refresh, ...session }: CoverageSession & { id: string; r
         </section>
       )}
       <CaseActions detail={detail} refresh={refresh} {...session} />
+      <CaseChat id={id} reporterID={detail.reporter_id} {...session} />
       <History id={id} onSessionExpired={onSessionExpired} />
     </article>
   );

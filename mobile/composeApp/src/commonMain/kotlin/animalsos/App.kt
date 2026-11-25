@@ -27,6 +27,7 @@ import animalsos.auth.SecureSessionStore
 import animalsos.auth.SessionRepository
 import animalsos.auth.platformAuthHttpClient
 import animalsos.cases.CaseBrowserController
+import animalsos.cases.CaseChatSupport
 import animalsos.cases.CaseFollowUpController
 import animalsos.cases.HttpCaseApi
 import animalsos.cases.MyCasesScreen
@@ -48,6 +49,7 @@ import animalsos.resources.case_tab_report
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -63,6 +65,8 @@ class AppController internal constructor(
     internal val followUp: CaseFollowUpController? = null,
     internal val responder: ResponderController? = null,
     internal val assignments: CaseAssignmentController? = null,
+    internal val chat: CaseChatSupport? = null,
+    private val chatForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
 ) {
     fun onForeground() {
         draft.onForeground()
@@ -70,6 +74,10 @@ class AppController internal constructor(
         cases?.onForeground()
         responder?.onForeground()
         assignments?.onForeground()
+    }
+
+    fun setChatForeground(active: Boolean) {
+        chatForeground.value = active
     }
 }
 
@@ -116,6 +124,8 @@ internal fun createAppController(
     val currentOwner = { auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id }
     val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
+    val chatForeground = MutableStateFlow(false)
+    val chat = caseApi?.let { CaseChatSupport(it, chatForeground, currentOwner) }
     if (auth != null && sessions != null && cases != null) {
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
@@ -128,7 +138,7 @@ internal fun createAppController(
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder }
@@ -192,9 +202,10 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                         cases, opened.ownerId, opened.id,
                                         onBack = { openReport = null },
                                         justPublished = opened.justPublished,
+                                        chat = controller.chat,
                                     )
                                 } else {
-                                    MyCasesScreen(cases, ownerId, controller.assignments) { id ->
+                                    MyCasesScreen(cases, ownerId, controller.assignments, controller.chat) { id ->
                                         if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
                                     }
                                 }
@@ -202,7 +213,7 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                             AppTab.Responder -> {
                                 val responder = checkNotNull(controller.responder)
                                 ResponderScreen(
-                                    responder, cases, checkNotNull(controller.assignments), ownerId,
+                                    responder, cases, checkNotNull(controller.assignments), ownerId, controller.chat,
                                     onBack = { tab = responderReturnTab },
                                 )
                             }
