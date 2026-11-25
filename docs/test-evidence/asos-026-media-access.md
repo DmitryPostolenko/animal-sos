@@ -8,8 +8,8 @@ Verified on 2026-11-25 with synthetic images and local test accounts.
   HTTPS storage. The isolated media profile also ran the libvips worker.
 - `TestMediaAccessIntegration` covered an unrelated account, eligible
   responder, current and released assignee, owner deletion, expired grants,
-  staff MFA, foreign region and a one-time staff grant with separate access
-  and read audit records. The fixture fetched a real local HTTPS derivative
+  staff MFA, foreign region, denied staff access to hidden, blocked or prohibited
+  content, and a one-time staff grant with separate access and read audit records. The fixture fetched a real local HTTPS derivative
   and verified the no-store response. `TestMediaUploadIntegration` and
   `TestMediaWorkerCompose` covered the preceding upload and processing flow.
 - The OpenAPI and generated SQL were checked in Docker. The staff UI check

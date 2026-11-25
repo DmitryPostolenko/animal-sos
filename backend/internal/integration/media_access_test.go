@@ -192,15 +192,27 @@ func testStaffMediaAccess(t *testing.T) {
 		t.Fatal("staff response did not produce a scoped stream grant")
 	}
 	assertShortPhotoTTL(t, grant.ExpiresAt)
-	stream := func(credentials staffCredentials) response {
+	stream := func(credentials staffCredentials, token string) response {
 		headers := http.Header{}
 		headers.Set("Cookie", credentials.cookie.Name+"="+credentials.cookie.Value)
-		headers.Set("X-Staff-Media-Grant", grant.Token)
+		headers.Set("X-Staff-Media-Grant", token)
 		return admin.request(http.MethodGet, staffAPIURL+path+"/stream", nil, headers)
 	}
-	wantError(t, stream(foreign), http.StatusNotFound, "NOT_FOUND")
-	assertPhotoBytes(t, stream(staff))
-	wantError(t, stream(staff), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, stream(foreign, grant.Token), http.StatusNotFound, "NOT_FOUND")
+	assertPhotoBytes(t, stream(staff, grant.Token))
+	wantError(t, stream(staff, grant.Token), http.StatusNotFound, "NOT_FOUND")
+
+	revoked := decode[staffPhotoAccess](t, admin.staff(http.MethodPost, path+"/access", map[string]string{
+		"rendition": "processed", "reason": "Verify synthetic access revocation",
+	}, staff, ""), http.StatusOK)
+	f.exec(t, "UPDATE public.cases SET visibility='hidden' WHERE id=$1", id)
+	wantError(t, admin.staff(http.MethodPost, path+"/access", command, staff, ""), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "UPDATE public.cases SET visibility='listed' WHERE id=$1", id)
+	wantError(t, stream(staff, revoked.Token), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "UPDATE public.case_media SET moderation_state='blocked' WHERE id=$1", mediaID)
+	wantError(t, admin.staff(http.MethodPost, path+"/access", command, staff, ""), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "UPDATE public.case_media SET moderation_state='pending',sensitivity='prohibited' WHERE id=$1", mediaID)
+	wantError(t, admin.staff(http.MethodPost, path+"/access", command, staff, ""), http.StatusNotFound, "NOT_FOUND")
 
 	for _, action := range []string{"grant_media_access", "read_private"} {
 		var count int

@@ -117,6 +117,7 @@ func readStaffMediaTarget(ctx context.Context, tx pgx.Tx, actor staffPrincipal, 
 		LEFT JOIN public.media_object_cleanup raw ON raw.object_key=m.source_key
 		WHERE m.id=$1 AND ($3::boolean OR c.region_id=ANY($4::uuid[]))
 			AND m.processing_state='ready' AND (c.closed_at IS NULL OR c.closed_at>clock_timestamp()-interval '90 days')
+			AND c.visibility<>'hidden' AND m.moderation_state<>'blocked' AND m.sensitivity<>'prohibited'
 			AND ($2::text='processed' OR raw.delete_after>clock_timestamp())
 		FOR SHARE OF c,m,u`,
 		id, rendition, scope.global, scope.regions, actor.ExpiresAt).Scan(
@@ -147,15 +148,14 @@ func (s *Service) streamMedia(c *gin.Context, store media.ObjectStore) {
 	digest := s.staffDigest("staff-media-grant", []byte(tokens[0]))
 	var target staffMediaTarget
 	var rendition, reason string
-	var expires time.Time
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		actor, err := s.fullStaff(c, tx, false)
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT rendition,reason,expires_at FROM public.staff_media_grants
+		err = tx.QueryRow(ctx, `SELECT rendition,reason FROM public.staff_media_grants
 			WHERE token_digest=$1 AND staff_session_id=$2 AND media_id=$3
-			AND consumed_at IS NULL AND expires_at>clock_timestamp()`, digest, actor.ID, id).Scan(&rendition, &reason, &expires)
+			AND consumed_at IS NULL AND expires_at>clock_timestamp()`, digest, actor.ID, id).Scan(&rendition, &reason)
 		if err != nil {
 			return staffMediaDenial(ctx, tx, actor, id, err)
 		}
@@ -198,7 +198,14 @@ func (s *Service) streamMedia(c *gin.Context, store media.ObjectStore) {
 				return err
 			}
 		}
-		if current.objectKey != target.objectKey || !time.Now().Before(expires) {
+		var live bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.staff_media_grants
+			WHERE token_digest=$1 AND staff_session_id=$2 AND media_id=$3
+			AND consumed_at IS NOT NULL AND expires_at>clock_timestamp())`, digest, actor.ID, id).Scan(&live)
+		if err != nil {
+			return err
+		}
+		if current.objectKey != target.objectKey || !live {
 			return staffMediaDenial(ctx, tx, actor, id, pgx.ErrNoRows)
 		}
 		return insertAudit(ctx, tx, auditEntry{ActorID: actor.AccountID, TargetID: id, RegionID: current.regionID,
