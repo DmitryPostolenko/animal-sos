@@ -7,6 +7,7 @@ import animalsos.auth.SecureSessionStore
 import animalsos.auth.installationId
 import animalsos.drafts.data.createDraftStorage
 import animalsos.map.MapPreviewMode
+import animalsos.media.PhotoPicker
 import animalsos.push.PushRegistration
 import platform.Foundation.NSLocale
 import platform.Foundation.preferredLanguages
@@ -38,6 +39,7 @@ fun MainViewController(
     localAuth: Boolean,
     secureSessionAccess: IosSecureSessionAccess,
     pushRegistration: PushRegistration,
+    photoPicker: PhotoPicker,
 ): UIViewController {
     val controller = appController ?: createAppController(
         draftStorage = createDraftStorage(),
@@ -47,6 +49,7 @@ fun MainViewController(
         installationId = ::installationId,
         platform = "ios",
         pushRegistration = pushRegistration,
+        photoPicker = photoPicker,
     ).also { appController = it }
     launchNotification?.let(controller::pushTapped)
     launchNotification = null

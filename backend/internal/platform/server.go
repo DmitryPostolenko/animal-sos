@@ -142,7 +142,7 @@ func serve(service Service, logger *slog.Logger) error {
 		if err != nil {
 			return errors.New("failed to initialize staff identity")
 		}
-		staff.Register(routes)
+		staff.Register(routes, mediaStore)
 		geo.New(pool, auth.RequireActiveAccount, staffKey, nil).Register(routes)
 		caseKey, err := readIdentityKey("CASE_CREATE_KEY")
 		if err != nil {

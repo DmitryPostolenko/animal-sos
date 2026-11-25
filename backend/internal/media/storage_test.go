@@ -183,3 +183,93 @@ func TestLocalConcurrentImmutable(t *testing.T) {
 		t.Fatalf("%d competing writes succeeded", success)
 	}
 }
+
+func TestLocalSignedRead(t *testing.T) {
+	s := testLocalStore(t)
+	ctx := context.Background()
+	const key = "preview/DEMO-read"
+	if err := s.PutImmutable(ctx, key, "image/jpeg", []byte("DEMO")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.SignRead(ctx, key, time.Now().Add(readTTL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*http.Request)
+		status int
+	}{
+		{"valid", func(*http.Request) {}, 200},
+		{"no TLS", func(r *http.Request) { r.TLS = nil }, 403},
+		{"other rendition", func(r *http.Request) { r.URL.Path = "/download/processed/DEMO-read" }, 403},
+		{"other object", func(r *http.Request) { r.URL.Path += "1" }, 403},
+		{"wrong method", func(r *http.Request) { r.Method = "PUT" }, 405},
+		{"duplicate signature", func(r *http.Request) { r.URL.RawQuery += "&sig=0" }, 403},
+		{"expired", func(r *http.Request) {
+			exp := time.Now().Add(-time.Second).Unix()
+			q := r.URL.Query()
+			q.Set("expires", strconv.FormatInt(exp, 10))
+			q.Set("sig", hex.EncodeToString(s.readSignature(key, exp)))
+			r.URL.RawQuery = q.Encode()
+		}, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, raw, nil)
+			tc.change(r)
+			w := httptest.NewRecorder()
+			s.DownloadHandler().ServeHTTP(w, r)
+			if w.Code != tc.status || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatalf("unexpected response status or cache policy: %d", w.Code)
+			}
+			if tc.status == 200 {
+				if w.Header().Get("Content-Type") != "image/jpeg" || w.Body.String() != "DEMO" {
+					t.Fatal("wrong derivative")
+				}
+			} else if w.Body.Len() != 0 {
+				t.Fatal("rejected request returned bytes")
+			}
+		})
+	}
+}
+
+func TestReadSignersRestrictScopeAndExpiry(t *testing.T) {
+	r2, err := NewR2Store("https://store.example.invalid", "demo-bucket", "DEMO", "DEMO-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []ObjectStore{testLocalStore(t), r2} {
+		for _, key := range []string{"accepted/DEMO", "quarantine/DEMO", "preview/../accepted", "processed/DEMO/part"} {
+			if _, err := s.SignRead(context.Background(), key, time.Now().Add(readTTL)); err == nil {
+				t.Fatal("signed an invalid namespace")
+			}
+		}
+		for _, ttl := range []time.Duration{-time.Second, readTTL + time.Second} {
+			if _, err := s.SignRead(context.Background(), "processed/DEMO", time.Now().Add(ttl)); err == nil {
+				t.Fatal("signed an invalid expiry")
+			}
+		}
+	}
+}
+
+func TestR2SignedRead(t *testing.T) {
+	s, err := NewR2Store("https://store.example.invalid", "demo-bucket", "DEMO", "DEMO-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.SignRead(context.Background(), "processed/DEMO", time.Now().Add(readTTL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("invalid presigned GET")
+	}
+	q := u.Query()
+	ttl, _ := strconv.Atoi(q.Get("X-Amz-Expires"))
+	if u.Scheme != "https" || u.Host != "store.example.invalid" || u.Path != "/demo-bucket/processed/DEMO" ||
+		q.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" || len(q.Get("X-Amz-Signature")) != 64 || ttl < 1 || ttl > 60 ||
+		q.Get("response-cache-control") != "private, no-store" || q.Get("response-content-type") != "image/jpeg" {
+		t.Fatal("incorrect R2 GET rendition, cache policy or expiry")
+	}
+}

@@ -169,22 +169,23 @@ func writeError(c *gin.Context, err error) {
 
 // ActiveAccountInTx holds the current account lock through the caller's work.
 func (s *Service) ActiveAccountInTx(request *http.Request, queries *sqlc.Queries) (pgtype.UUID, error) {
+	accountID, _, err := s.ActiveSessionInTx(request, queries)
+	return accountID, err
+}
+
+// ActiveSessionInTx authenticates the bearer and returns the current session family.
+func (s *Service) ActiveSessionInTx(request *http.Request, q *sqlc.Queries) (pgtype.UUID, pgtype.UUID, error) {
 	token, ok := bearerToken(request)
 	if !ok {
-		return pgtype.UUID{}, errAuthRequired
+		return pgtype.UUID{}, pgtype.UUID{}, errAuthRequired
 	}
-	accountID, _, err := activeAccess(request.Context(), queries, token)
-	return accountID, err
+	return activeAccess(request.Context(), q, token)
 }
 
 // ActiveInstallationInTx authenticates the session and its current bound installation.
 func (s *Service) ActiveInstallationInTx(request *http.Request, q *sqlc.Queries) (accountID, familyID, deviceID pgtype.UUID, err error) {
-	token, ok := bearerToken(request)
-	if !ok {
-		return accountID, familyID, deviceID, errAuthRequired
-	}
 	ctx := request.Context()
-	accountID, familyID, err = activeAccess(ctx, q, token)
+	accountID, familyID, err = s.ActiveSessionInTx(request, q)
 	if err == nil {
 		deviceID, err = q.ReadActiveInstallation(ctx, sqlc.ReadActiveInstallationParams{
 			FamilyID: familyID, AccountID: accountID,

@@ -108,7 +108,10 @@ func readStaffCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, scope directo
         'district',l.public_area,'location',jsonb_build_object('lat',ST_Y(l.exact_position::geometry),'lon',ST_X(l.exact_position::geometry),'source',l.source,'accuracy_m',l.accuracy_m),
         'location_updated_at',to_char(l.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'private_landmark',l.private_landmark,'description',d.description,'reporter_is_nearby',d.reporter_is_nearby,
         'assignment',CASE WHEN a.id IS NOT NULL THEN jsonb_build_object('id',a.id,'responder_id',a.responder_id,'started_at',to_char(a.started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-            'responder_display_name',p.display_name,'organization_id',NULL) END,'media','[]'::jsonb,
+            'responder_display_name',p.display_name,'organization_id',NULL) END,
+        'media',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'processing_state',m.processing_state,
+            'moderation_state',m.moderation_state,'sensitivity',m.sensitivity) ORDER BY m.id)
+            FROM public.case_media m WHERE m.case_id=c.id AND m.processing_state<>'deleted'),'[]'::jsonb),
         'review_requests',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',rr.id,'type',rr.type,'reason',rr.reason,'note',rr.note,'created_at',to_char(rr.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
             ORDER BY rr.created_at DESC,rr.id DESC) FROM (SELECT id,type,reason,note,created_at FROM public.case_review_requests WHERE case_id=c.id AND state='queued' ORDER BY created_at DESC,id DESC LIMIT 50) rr),'[]'::jsonb))
         FROM public.cases c JOIN public.case_locations l ON l.case_id=c.id JOIN public.case_private_details d ON d.case_id=c.id

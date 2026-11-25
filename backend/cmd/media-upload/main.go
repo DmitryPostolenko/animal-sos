@@ -67,6 +67,7 @@ func serve() error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.Handle("/download/", store.DownloadHandler())
 	mux.Handle("/", store.UploadHandler())
 	server := &http.Server{
 		Addr:              ":8443",

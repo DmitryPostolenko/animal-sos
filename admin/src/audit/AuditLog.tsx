@@ -29,6 +29,7 @@ const actions = new Set([
   "grant_role",
   "revoke_role",
   "read_private",
+  "grant_media_access",
   "deny_access",
   "change_status",
   "change_assignment",

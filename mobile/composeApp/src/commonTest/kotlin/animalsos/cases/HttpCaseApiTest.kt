@@ -12,6 +12,9 @@ import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
+import animalsos.media.HttpPhotoApi
+import animalsos.media.Photo
+import animalsos.media.Sensitivity
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.NotificationType
 import animalsos.notifications.ReportReply
@@ -844,6 +847,109 @@ class HttpCaseApiTest {
         }
     }
 
+    @Test
+    fun photoAccessFetchesOnlyTheGrantedObjectOrExactAuthenticatedStream() = runTest {
+        val photo = Photo(draftId, warning = true, ready = true)
+        var kind = "signed_get"
+        var streamPath = "/api/v1/media/$draftId/stream"
+        var expires = "2026-11-24T12:01:00Z"
+        var gets = 0
+        var returnRedirect = false
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/media/$draftId/access", request.url.encodedPath)
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals(parseObject("""{"acknowledge_warning":true,"rendition":"processed"}"""),
+                parseObject(request.body.toByteArray().decodeToString()))
+            val location = if (kind == "signed_get") """"get_url":"https://objects.example.invalid/processed"""" else """"stream_path":"$streamPath""""
+            respond("""{"kind":"$kind",$location,"expires_at":"$expires","content_type":"image/jpeg"}""")
+        }
+        val data = MockEngine { request ->
+            gets++
+            if (kind == "signed_get") {
+                assertEquals("objects.example.invalid", request.url.host)
+                assertNull(request.headers[HttpHeaders.Authorization])
+            } else {
+                assertEquals("localhost", request.url.host)
+                assertEquals(streamPath, request.url.encodedPath)
+                assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            }
+            if (returnRedirect) respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://other.example.invalid/forbidden"))
+            else respond(byteArrayOf(1, 2), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            HttpClient(data) { configureAuthClient() }.use { objects ->
+                val sessions = caseSessions(client)
+                val api = HttpPhotoApi(HttpCaseApi(client, baseUrl, sessions), objects, baseUrl, sessions) { Instant.parse(observedAt) }
+                assertEquals(2, api.open(ownerId, photo, true).bytes.size)
+                kind = "authorized_stream"
+                assertEquals(2, api.open(ownerId, photo, true).bytes.size)
+                streamPath = "/api/v1/admin/media/$draftId/stream"
+                assertFailsWith<IllegalArgumentException> { api.open(ownerId, photo, true) }
+                assertEquals(2, gets)
+                kind = "signed_get"
+                expires = "2026-11-24T12:02:00Z"
+                assertFailsWith<IllegalArgumentException> { api.open(ownerId, photo, true) }
+                assertEquals(2, gets)
+                expires = "2026-11-24T12:01:00Z"
+                returnRedirect = true
+                assertFailsWith<IllegalArgumentException> { api.open(ownerId, photo, true) }
+                assertEquals(3, gets)
+            }
+        }
+    }
+
+    @Test
+    fun privateUploadUsesTheReservedMimeLengthAndNoProductTokenAtStorage() = runTest {
+        val bytes = byteArrayOf(4, 3, 2, 1)
+        var requiredLength = "4"
+        val calls = mutableListOf<String>()
+        val apiEngine = MockEngine { request ->
+            val path = request.url.encodedPath
+            calls += path
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            when (path) {
+                "/api/v1/cases/$caseId/uploads" -> {
+                    assertEquals(regionId, request.headers["Idempotency-Key"])
+                    assertEquals(parseObject("""{"content_type":"image/png","byte_size":4,"sensitivity":"sensitive"}"""),
+                        parseObject(request.body.toByteArray().decodeToString()))
+                    respond("""{"id":"$draftId","put_url":"https://objects.example.invalid/reservation",
+                        "required_headers":{"Content-Type":"image/png","Content-Length":"$requiredLength"},
+                        "max_bytes":10485760,"expires_at":"2026-11-24T12:05:00Z"}""", HttpStatusCode.Created)
+                }
+                "/api/v1/uploads/$draftId/complete" -> {
+                    assertEquals(otherOwner, request.headers["Idempotency-Key"])
+                    respond("""{"id":"$caseId","processing_state":"queued","moderation_state":"pending","sensitivity":"sensitive"}""", HttpStatusCode.Accepted)
+                }
+                "/api/v1/media/$caseId" -> {
+                    assertEquals(HttpMethod.Delete, request.method)
+                    respond("", HttpStatusCode.NoContent)
+                }
+                else -> error("Unexpected route")
+            }
+        }
+        val storageEngine = MockEngine { request ->
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertEquals(HttpMethod.Put, request.method)
+            assertEquals("image/png", request.body.contentType.toString())
+            assertEquals(4L, request.body.contentLength)
+            assertTrue(request.body.toByteArray().contentEquals(bytes))
+            respond("", HttpStatusCode.NoContent)
+        }
+        HttpClient(apiEngine) { configureAuthClient() }.use { client ->
+            HttpClient(storageEngine) { configureAuthClient() }.use { objects ->
+                val sessions = caseSessions(client)
+                val api = HttpPhotoApi(HttpCaseApi(client, baseUrl, sessions), objects, baseUrl, sessions) { Instant.parse(observedAt) }
+                val ticket = api.reserve(ownerId, caseId, regionId, "image/png", bytes.size, Sensitivity.Sensitive)
+                api.put(ticket, bytes, "image/png")
+                api.complete(ownerId, ticket.id, otherOwner)
+                api.remove(ownerId, caseId)
+                requiredLength = "9"
+                assertFailsWith<CaseResponseError> { api.reserve(ownerId, caseId, regionId, "image/png", bytes.size, Sensitivity.Sensitive) }
+                assertEquals(4, calls.size)
+            }
+        }
+    }
+
     private fun responderProfile() = """{
         "id":"$ownerId","verification_status":"pending_review","display_name":"DEMO Applicant","organization_name":null,
         "verification_contact":{"type":"email","value":"demo@example.invalid"},"region_id":"$regionId",
@@ -851,7 +957,9 @@ class HttpCaseApiTest {
         "approved_capabilities":[],"availability":"paused","notification_preferences":{"new_case_push":false},
         "requested_area":{"id":"$draftId","area_center":{"lat":0.25,"lon":0.5},"radius_m":2000}}"""
 
-    private fun caseApi(client: HttpClient): HttpCaseApi {
+    private fun caseApi(client: HttpClient) = HttpCaseApi(client, baseUrl, caseSessions(client))
+
+    private fun caseSessions(client: HttpClient): SessionRepository {
         val store = object : SecureSessionStore {
             private var session: String? = """{
                 "owner_id":"$ownerId","access_token":"demo-case-access","access_expires_at":"2026-11-25T12:00:00Z",
@@ -862,13 +970,12 @@ class HttpCaseApiTest {
             override fun write(value: String) { session = value }
             override fun clear() { session = null }
         }
-        val sessions = SessionRepository(
+        return SessionRepository(
             api = HttpAuthApi(client, baseUrl),
             store = store,
             newRefreshKey = { error("Unexpected refresh") },
             now = { Instant.parse(observedAt) },
         )
-        return HttpCaseApi(client, baseUrl, sessions)
     }
 
     private fun draft() = Draft(
@@ -905,7 +1012,7 @@ class HttpCaseApiTest {
     private fun participant(reporter: String = ownerId, id: String = caseId) = summary(id).dropLast(1) + """,
         "reporter_id":"$reporter","region_id":"$regionId","version":3,"response_state":"not_evaluated",
         "location":{"lat":11.2345,"lon":22.3456,"source":"manual","accuracy_m":null},
-        "private_landmark":"DEMO landmark","description":"DEMO report","assignment":null}"""
+        "private_landmark":"DEMO landmark","description":"DEMO report","media":[],"assignment":null}"""
 }
 
 private const val baseUrl = "http://localhost:18080"

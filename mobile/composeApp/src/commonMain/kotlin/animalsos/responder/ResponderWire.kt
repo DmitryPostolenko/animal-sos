@@ -1,5 +1,6 @@
 package animalsos.responder
 
+import animalsos.media.photos
 import animalsos.cases.caseUuid
 import animalsos.cases.caseVersion
 import animalsos.cases.items
@@ -107,14 +108,13 @@ internal fun JsonObject.toEligibleCase(): EligibleCase {
     } else {
         primitive("approximate_distance_m").int.also { require(it >= 0 && publicPoint != null) }
     }
-    // Media stays unfetched until a separate authorized access flow exists.
-    require(getValue("media_placeholders").jsonArray.size <= 3)
     return EligibleCase(
         id = caseUuid(string("id")),
         animal = DraftAnimal.entries.decode(string("animal_type")) { it.wire },
         situation = DraftSituation.entries.decode(string("situation")) { it.wire },
         district = nullableString("district"),
         approximateDistanceMeters = distance,
+        photos = photos(placeholders = true),
         observations = enumSet("observations", DraftObservation.entries) { it.wire },
         urgency = DraftUrgency.entries.decode(string("urgency")) { it.wire },
         version = version,

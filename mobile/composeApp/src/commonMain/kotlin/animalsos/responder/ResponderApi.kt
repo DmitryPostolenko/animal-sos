@@ -190,6 +190,7 @@ internal data class EligibleCase(
     val observations: Set<DraftObservation>,
     val urgency: DraftUrgency,
     val version: Long,
+    val photos: List<animalsos.media.Photo> = emptyList(),
 )
 
 internal data class EligibleCasesPage(val items: List<EligibleCase>, val nextCursor: String?)

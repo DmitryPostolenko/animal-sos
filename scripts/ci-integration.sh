@@ -56,10 +56,10 @@ export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 # Use a separate account and object store fixture for the private media profile.
 export ANIMAL_SOS_MEDIA_STORAGE_MODE=local ANIMAL_SOS_MEDIA_UPLOAD_BASE=https://media-store:8443
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false
-"${media_compose[@]}" up --build --wait --wait-timeout 180 api media-store
+"${media_compose[@]}" up --build --wait --wait-timeout 180 admin api media-store
 "${media_compose[@]}" run --rm --no-deps --build media-test
-"${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_INTEGRATION=1 media-test \
-  go test ./internal/integration -run '^TestMediaUploadIntegration$' -count=1 -v
+"${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_INTEGRATION=1 -e ASOS_MEDIA_ACCESS=1 media-test \
+  go test ./internal/integration -run '^TestMedia(Upload|Access)Integration$' -count=1 -v
 "${media_compose[@]}" up --build --wait --wait-timeout 180 media-worker
 "${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_WORKER=1 media-test \
   go test ./internal/integration -run '^TestMediaWorkerCompose$' -count=1 -v

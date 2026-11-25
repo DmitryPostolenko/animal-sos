@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +40,11 @@ import animalsos.cases.OwnerCaseScreen
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
 import animalsos.map.MapPreviewMode
+import animalsos.media.HttpPhotoApi
+import animalsos.media.LocalPhotoSupport
+import animalsos.media.PhotoPicker
+import animalsos.media.PhotoSupport
+import animalsos.media.platformMediaHttpClient
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxController
 import animalsos.notifications.InboxScreen
@@ -83,6 +89,7 @@ class AppController internal constructor(
     internal val inbox: InboxController? = null,
     internal val devicePush: DevicePushController? = null,
     internal val pushLinks: PushLinks = PushLinks(),
+    internal val photos: PhotoSupport? = null,
 ) {
     fun pushTokenChanged() {
         devicePush?.refresh()
@@ -113,6 +120,7 @@ class AppController internal constructor(
 
     fun setChatForeground(active: Boolean) {
         chatForeground.value = active
+        if (!active) photos?.background()
     }
 }
 
@@ -124,6 +132,7 @@ internal fun createAppController(
     installationId: () -> String,
     platform: String,
     pushRegistration: PushRegistration,
+    photoPicker: PhotoPicker? = null,
 ): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val client = localAuthUrl?.let { platformAuthHttpClient() }
@@ -167,6 +176,9 @@ internal fun createAppController(
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
     val inbox = caseApi?.let { InboxController(it, scope, currentOwner) }
     val chatForeground = MutableStateFlow(false)
+    val photos = if (caseApi != null && sessions != null && localAuthUrl != null) {
+        PhotoSupport(HttpPhotoApi(caseApi, platformMediaHttpClient(), localAuthUrl, sessions), photoPicker, currentOwner, chatForeground)
+    } else null
     val chat = caseApi?.let { CaseChatSupport(it, chatForeground, currentOwner) }
     val blocks = caseApi?.let {
         CaseBlockController(
@@ -177,6 +189,7 @@ internal fun createAppController(
             },
             onAccessChanging = { owner, working ->
                 chat?.invalidate()
+                photos?.invalidate()
                 cases?.onBlockChanging(owner, working)
                 assignments?.onBlockChanging(owner, working)
                 responder?.onBlockChanging(owner, working)
@@ -197,6 +210,7 @@ internal fun createAppController(
         scope.launch {
             auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
                 .distinctUntilChanged().collect { owner ->
+                    photos?.invalidate()
                     cases.onSessionChanged(owner)
                     followUp?.onSessionChanged(owner)
                     responder?.onSessionChanged(owner)
@@ -206,7 +220,7 @@ internal fun createAppController(
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks, photos)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox }
@@ -215,6 +229,11 @@ private data class OpenReport(val id: String, val ownerId: String, val justPubli
 
 @Composable
 fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo) {
+    CompositionLocalProvider(LocalPhotoSupport provides controller.photos) { AppContent(controller, mapMode) }
+}
+
+@Composable
+private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
     val auth = controller.auth
     val cases = controller.cases
     if (auth == null || cases == null) {

@@ -36,6 +36,27 @@ bundles. Test permission, token rotation, foreground receipt and warm/cold taps
 on the configured devices separately. The earlier local SDK baseline is in
 [push evidence](../../docs/test-evidence/p0-push.md).
 
+## Private photo selection
+
+The report owner can attach a photo after case publication. Android launches
+the system single-image picker with its document-picker fallback. The app uses
+the one-time content grant. The delegated camera returns its in-memory preview
+bitmap, so capture resolution depends on the system camera. Library selection
+supports larger source photos. Neither path requests camera or storage
+permissions or creates an app capture file.
+
+On iOS, PHPicker grants access to one chosen image. The adapter reads the
+provider's temporary file during its callback. ImageIO reads the image type and
+dimensions before decoding an oriented thumbnail, including HEIC. The camera
+asks for video-device permission only when requested and returns a UIImage.
+Cancellation returns to the report, and camera denial or absence leaves the
+library choice available.
+
+Both hosts produce a fresh JPEG up to 2048 pixels on the longest side, with
+source metadata removed. Library input is limited to 10 MiB and 40 megapixels.
+No selected bytes or rendered photo are saved by the app. Signed transfers use
+separate HTTP clients with redirects disabled, without disk or cookie caches.
+
 ## Platform support
 
 `SupportBilling.availability()` currently returns `Disabled` on both platforms.

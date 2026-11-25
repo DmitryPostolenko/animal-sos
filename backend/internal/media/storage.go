@@ -31,6 +31,7 @@ var (
 // ObjectStore exposes no listing or public read capability.
 type ObjectStore interface {
 	SignUpload(ctx context.Context, key, mime string, size int64, expiresAt time.Time) (string, error)
+	SignRead(ctx context.Context, derivative string, expiresAt time.Time) (string, error)
 	Read(ctx context.Context, key string, maxBytes int64) ([]byte, error)
 	PutImmutable(ctx context.Context, key, mime string, data []byte) error
 	Delete(ctx context.Context, key string) error
@@ -112,6 +113,75 @@ func (s *LocalStore) SignUpload(ctx context.Context, key, mime string, size int6
 		"sig":     {hex.EncodeToString(s.signature(key, mime, size, expires))},
 	}
 	return s.uploadBase + "/upload/" + key + "?" + query.Encode(), nil
+}
+
+const readTTL = time.Minute
+
+// Only verified worker renditions can enter the signed GET namespace.
+func derivativeLimit(key string) int64 {
+	kind, id, ok := strings.Cut(key, "/")
+	if !ok || !objectSegment.MatchString(id) || !validObjectKey(key) {
+		return 0
+	}
+	switch kind {
+	case "preview":
+		return previewLimit
+	case "processed":
+		return processedLimit
+	}
+	return 0
+}
+
+func (s *LocalStore) readSignature(key string, expires int64) []byte {
+	mac := hmac.New(sha256.New, s.signingKey[:])
+	fmt.Fprintf(mac, "GET\n%s\n%d", key, expires)
+	return mac.Sum(nil)
+}
+
+func (s *LocalStore) SignRead(ctx context.Context, key string, expiresAt time.Time) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	now := time.Now()
+	expires := expiresAt.Unix()
+	if derivativeLimit(key) == 0 || expires <= now.Unix() || expiresAt.After(now.Add(readTTL)) {
+		return "", errObjectRequest
+	}
+	query := url.Values{"expires": {strconv.FormatInt(expires, 10)}, "sig": {hex.EncodeToString(s.readSignature(key, expires))}}
+	return s.uploadBase + "/download/" + key + "?" + query.Encode(), nil
+}
+
+func (s *LocalStore) DownloadHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		key, found := strings.CutPrefix(r.URL.Path, "/download/")
+		limit := derivativeLimit(key)
+		query, queryErr := url.ParseQuery(r.URL.RawQuery)
+		expires, err := strconv.ParseInt(query.Get("expires"), 10, 64)
+		sig, sigErr := hex.DecodeString(query.Get("sig"))
+		now := time.Now()
+		if r.TLS == nil || !found || limit == 0 || queryErr != nil || len(query) != 2 || len(query["expires"]) != 1 || len(query["sig"]) != 1 || err != nil || sigErr != nil || expires <= now.Unix() || expires > now.Add(readTTL).Unix() || !hmac.Equal(s.readSignature(key, expires), sig) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		data, err := s.Read(r.Context(), key, limit)
+		if errors.Is(err, ErrObjectMissing) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+	})
 }
 
 func (s *LocalStore) UploadHandler() http.Handler {

@@ -36,6 +36,9 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, st
 	s := &service{db: db, auth: auth, store: store, key: key, writesEnabled: writesEnabled}
 	api.POST("/cases/:id/uploads", s.create)
 	api.POST("/uploads/:id/complete", s.complete)
+	api.POST("/media/:id/access", s.openMedia)
+	api.GET("/media/:id/stream", s.streamMedia)
+	api.DELETE("/media/:id", s.deleteMedia)
 }
 
 type command struct {
@@ -102,11 +105,20 @@ func fail(c *gin.Context, err error) {
 
 var validKey = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
-func input(c *gin.Context) (pgtype.UUID, string, bool) {
+func mediaID(c *gin.Context) (pgtype.UUID, bool) {
 	c.Header("Cache-Control", "private, no-store")
 	var id pgtype.UUID
+	raw := c.Param("id")
+	if c.Request.URL.RawQuery != "" || len(raw) != 36 || id.Scan(raw) != nil || !strings.EqualFold(id.String(), raw) {
+		return pgtype.UUID{}, false
+	}
+	return id, true
+}
+
+func input(c *gin.Context) (pgtype.UUID, string, bool) {
+	id, ok := mediaID(c)
 	keys := c.Request.Header.Values("Idempotency-Key")
-	if c.Request.URL.RawQuery != "" || len(c.Param("id")) != 36 || id.Scan(c.Param("id")) != nil || !strings.EqualFold(id.String(), c.Param("id")) || len(keys) != 1 || !validKey.MatchString(keys[0]) {
+	if !ok || len(keys) != 1 || !validKey.MatchString(keys[0]) {
 		return id, "", false
 	}
 	return id, keys[0], true
@@ -114,45 +126,10 @@ func input(c *gin.Context) (pgtype.UUID, string, bool) {
 
 func readCommand(c *gin.Context) (command, bool) {
 	req := command{Sensitivity: "unknown"}
-	typ, _, err := mime.ParseMediaType(c.Request.Header.Get("Content-Type"))
-	if err != nil || typ != "application/json" {
-		return req, false
-	}
-	d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 2048))
-	first, err := d.Token()
-	if err != nil || first != json.Delim('{') {
-		return req, false
-	}
-	seen := map[string]bool{}
-	for d.More() {
-		tok, err := d.Token()
-		name, ok := tok.(string)
-		if err != nil || !ok || seen[name] {
-			return req, false
-		}
-		seen[name] = true
-		var dst any
-		switch name {
-		case "content_type":
-			dst = &req.ContentType
-		case "byte_size":
-			dst = &req.ByteSize
-		case "sensitivity":
-			dst = &req.Sensitivity
-		case "suspected_cruelty":
-			dst = &req.SuspectedCruelty
-		default:
-			return req, false
-		}
-		var raw json.RawMessage
-		if d.Decode(&raw) != nil || string(raw) == "null" || json.Unmarshal(raw, dst) != nil {
-			return req, false
-		}
-	}
-	if last, err := d.Token(); err != nil || last != json.Delim('}') {
-		return req, false
-	}
-	if _, err := d.Token(); err != io.EOF || req.ByteSize < 1 || req.ByteSize > maxUploadBytes || (req.ContentType != "image/png" && req.ContentType != "image/jpeg") {
+	if !readFields(c, map[string]any{
+		"content_type": &req.ContentType, "byte_size": &req.ByteSize,
+		"sensitivity": &req.Sensitivity, "suspected_cruelty": &req.SuspectedCruelty,
+	}) || req.ByteSize < 1 || req.ByteSize > maxUploadBytes || (req.ContentType != "image/png" && req.ContentType != "image/jpeg") {
 		return req, false
 	}
 	switch req.Sensitivity {
@@ -161,6 +138,38 @@ func readCommand(c *gin.Context) (command, bool) {
 	default:
 		return req, false
 	}
+}
+
+func readFields(c *gin.Context, fields map[string]any) bool {
+	typ, _, err := mime.ParseMediaType(c.Request.Header.Get("Content-Type"))
+	if err != nil || typ != "application/json" {
+		return false
+	}
+	d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 2048))
+	if first, err := d.Token(); err != nil || first != json.Delim('{') {
+		return false
+	}
+	for d.More() {
+		tok, err := d.Token()
+		name, ok := tok.(string)
+		if err != nil || !ok {
+			return false
+		}
+		dst, found := fields[name]
+		if !found {
+			return false
+		}
+		delete(fields, name)
+		var raw json.RawMessage
+		if d.Decode(&raw) != nil || string(raw) == "null" || json.Unmarshal(raw, dst) != nil {
+			return false
+		}
+	}
+	if last, err := d.Token(); err != nil || last != json.Delim('}') {
+		return false
+	}
+	_, err = d.Token()
+	return err == io.EOF
 }
 
 func (s *service) digest(domain string, data []byte) []byte {

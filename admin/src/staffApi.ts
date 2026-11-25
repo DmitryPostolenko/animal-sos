@@ -18,10 +18,11 @@ type RequestOptions = {
   idempotencyKey?: string;
   version?: number;
   signal?: AbortSignal;
+  mediaGrant?: string;
 };
 
 export async function staffRequest(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { method = "GET", body, csrf, idempotencyKey, version, signal } = options;
+  const { method = "GET", body, csrf, idempotencyKey, version, signal, mediaGrant } = options;
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -36,6 +37,10 @@ export async function staffRequest(path: string, options: RequestOptions = {}): 
 
   if (version !== undefined) {
     headers.set("If-Match", `"${version}"`);
+  }
+
+  if (mediaGrant !== undefined) {
+    headers.set("X-Staff-Media-Grant", mediaGrant);
   }
 
   const timeout = AbortSignal.timeout(10000);

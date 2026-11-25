@@ -1,0 +1,131 @@
+package animalsos.media
+
+import animalsos.auth.AuthApiError
+import animalsos.auth.SessionRepository
+import animalsos.cases.HttpCaseApi
+import animalsos.cases.caseUuid
+import animalsos.cases.primitive
+import animalsos.cases.string
+import io.ktor.client.HttpClient
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.preparePut
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.contentLength
+import io.ktor.http.contentType
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+internal expect fun platformMediaHttpClient(): HttpClient
+
+internal class HttpPhotoApi(
+    private val cases: HttpCaseApi,
+    private val objects: HttpClient,
+    private val baseUrl: String,
+    private val sessions: SessionRepository,
+    private val now: () -> Instant = { Clock.System.now() },
+) : PhotoApi {
+    override suspend fun uploadEnabled() = cases.configuration().let { it.reportsEnabled && it.mediaUploadEnabled }
+
+    override suspend fun reserve(owner: String, caseId: String, key: String, type: String, size: Int, sensitivity: Sensitivity): UploadTicket {
+        require(type in photoTypes && size in 1..MaxPhotoBytes)
+        return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            cases.request("/cases/${caseUuid(caseId)}/uploads", method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.Created, token = token, idempotencyKey = caseUuid(key),
+                body = buildJsonObject {
+                    put("content_type", type)
+                    put("byte_size", size)
+                    put("sensitivity", sensitivity.wire)
+                }) {
+                val headers = it.getValue("required_headers").jsonObject
+                require(headers.keys == setOf(HttpHeaders.ContentType, HttpHeaders.ContentLength))
+                require(headers.string(HttpHeaders.ContentType) == type && headers.string(HttpHeaders.ContentLength) == size.toString())
+                require(it.primitive("max_bytes").int in size..MaxPhotoBytes)
+                UploadTicket(caseUuid(it.string("id")), signedUrl(it.string("put_url")), Instant.parse(it.string("expires_at")))
+            }
+        }
+    }
+
+    override suspend fun put(ticket: UploadTicket, bytes: ByteArray, type: String) {
+        require(bytes.size in 1..MaxPhotoBytes && type in photoTypes)
+        if (now() >= ticket.expires) throw AuthApiError(409, "UPLOAD_EXPIRED", null)
+        objects.preparePut(signedUrl(ticket.url)) {
+            // ByteArrayContent supplies the exact signed Content-Type and Content-Length.
+            setBody(ByteArrayContent(bytes, ContentType.parse(type)))
+        }.execute { require(it.status.value in 200..299) }
+    }
+
+    override suspend fun complete(owner: String, ticketId: String, key: String) {
+        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            cases.request("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.Accepted, token = token, idempotencyKey = caseUuid(key)) { it.toPhoto() }
+        }
+    }
+
+    override suspend fun open(owner: String, photo: Photo, acknowledged: Boolean): OpenedPhoto {
+        val id = caseUuid(photo.id)
+        require(photo.ready && (!photo.warning || acknowledged))
+        return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            val grant = cases.request("/media/$id/access", method = HttpMethod.Post, token = token,
+                body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") }) { it }
+            val expires = Instant.parse(grant.string("expires_at"))
+            val current = now()
+            require(expires > current && expires <= current + 60.seconds)
+            val type = grant.string("content_type").also { require(it in photoTypes) }
+            val stream = grant.string("kind") == "authorized_stream"
+            val url = if (stream) {
+                require(grant.string("stream_path") == "/api/v1/media/$id/stream")
+                "$baseUrl/api/v1/media/$id/stream"
+            } else {
+                require(grant.string("kind") == "signed_get")
+                signedUrl(grant.string("get_url"))
+            }
+            objects.prepareGet(url) {
+                header(HttpHeaders.CacheControl, "no-store")
+                if (stream) bearerAuth(token)
+            }.execute { response ->
+                if (stream && response.status.value in setOf(401, 403, 404)) throw AuthApiError(response.status.value, null, null)
+                require(response.status == HttpStatusCode.OK && response.contentType()?.withoutParameters()?.toString() == type)
+                val declared = response.contentLength()
+                require(declared == null || declared in 1L..MaxRenditionBytes.toLong())
+                val bytes = response.bodyAsChannel().readRemaining(MaxRenditionBytes + 1L).readByteArray()
+                if (bytes.size !in 1..MaxRenditionBytes || (declared != null && declared != bytes.size.toLong()) || now() >= expires) {
+                    bytes.fill(0)
+                    error("Invalid photo rendition")
+                }
+                OpenedPhoto(bytes, expires)
+            }
+        }
+    }
+
+    override suspend fun remove(owner: String, photoId: String) {
+        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            cases.requestResponse("/media/${caseUuid(photoId)}", method = HttpMethod.Delete, expectedStatus = HttpStatusCode.NoContent, token = token)
+        }
+    }
+}
+
+internal fun signedUrl(raw: String): String {
+    require(raw.startsWith("https://") && raw.none { it.isWhitespace() || it.isISOControl() || it == '\\' || it == '#' })
+    val authority = raw.substringAfter("https://").takeWhile { it != '/' && it != '?' }
+    require(authority.isNotEmpty() && '@' !in authority && '%' !in authority)
+    val url = Url(raw)
+    require(url.protocol == URLProtocol.HTTPS && url.host.isNotBlank() && url.user == null && url.password == null)
+    return raw
+}

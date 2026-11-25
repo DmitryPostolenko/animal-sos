@@ -153,3 +153,12 @@ SELECT NOT EXISTS (
     \ir versions/0016_media.sql
     INSERT INTO public.schema_migrations (version) VALUES (16);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 17
+) AS apply_0017 \gset
+
+\if :apply_0017
+    \ir versions/0017_media_access.sql
+    INSERT INTO public.schema_migrations (version) VALUES (17);
+\endif

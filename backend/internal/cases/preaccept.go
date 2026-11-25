@@ -2,6 +2,7 @@ package cases
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
@@ -10,11 +11,11 @@ import (
 
 type preAcceptCase struct {
 	publicCase
-	Observations         []string   `json:"observations"`
-	Urgency              string     `json:"urgency"`
-	Version              int64      `json:"version"`
-	ApproximateDistanceM *int32     `json:"approximate_distance_m"`
-	MediaPlaceholders    []struct{} `json:"media_placeholders"`
+	Observations         []string        `json:"observations"`
+	Urgency              string          `json:"urgency"`
+	Version              int64           `json:"version"`
+	ApproximateDistanceM *int32          `json:"approximate_distance_m"`
+	MediaPlaceholders    json.RawMessage `json:"media_placeholders"`
 }
 
 type responderCasePage[T any] struct {
@@ -68,7 +69,7 @@ func projectPreAcceptCase(row sqlc.ReadEligibleResponderCasesRow) preAcceptCase 
 		publicCase: newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status, row.ObservedAt,
 			row.UpdatedAt, row.HasPublicPosition, row.PublicLon, row.PublicLat, row.PublicArea),
 		Observations: row.Observations, Urgency: row.Urgency, Version: row.Version,
-		MediaPlaceholders: []struct{}{},
+		MediaPlaceholders: row.MediaPlaceholders,
 	}
 	if row.HasPublicPosition {
 		result.ApproximateDistanceM = &row.PublicDistanceM

@@ -4,6 +4,7 @@ import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
 import { CaseActions } from "./CaseActions";
 import { CaseChat } from "./CaseChat";
+import { type StaffCasePhoto, StaffCasePhotos } from "./CasePhotos";
 
 type CaseItem = {
   id: string;
@@ -29,6 +30,7 @@ export type CaseDetail = Pick<CaseItem, "id" | "region_id" | "animal_type" | "si
   outcome_note: string | null;
   cancel_reason: string | null;
   duplicate_of_case_id: string | null;
+  media?: StaffCasePhoto[];
   review_requests?: { id: string; type: string; reason: string; note: string | null; created_at: string }[];
 };
 
@@ -182,6 +184,7 @@ function CaseView({ id, refresh, ...session }: CoverageSession & { id: string; r
         </section>
       )}
       <CaseActions detail={detail} refresh={refresh} {...session} />
+      <StaffCasePhotos photos={detail.media ?? []} {...session} />
       <CaseChat id={id} reporterID={detail.reporter_id} {...session} />
       <History id={id} onSessionExpired={onSessionExpired} />
     </article>

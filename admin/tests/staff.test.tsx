@@ -641,3 +641,63 @@ it("opens a scoped operator case and requires fresh proof before job requeue", a
   expect(new Headers(fetchMock.mock.calls[commands[1]][1]?.headers).get("Idempotency-Key")).toBeTruthy();
   expect(container.textContent).toContain("This job cannot be requeued");
 });
+
+it("keeps case photos private until an explicit scoped review and releases its blob on close", async () => {
+  const photoId = "00000000-0000-4000-8000-000000000789";
+  const mediaPath = `/media/${photoId}`;
+  const photoToken = "a".repeat(43);
+  const streams: number[] = [];
+  const commands: number[] = [];
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:staff-photo-fixture");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  try {
+    fetchMock.mockImplementation(async (url) => {
+      if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+      if (url === "/api/v1/admin/audit") return page([]);
+      if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true }]);
+      if (url === `/api/v1/admin/cases/${caseID}`)
+        return Response.json({ ...caseDetail, media: [{ id: photoId, processing_state: "ready", moderation_state: "pending", sensitivity: "unknown" }] });
+      if (url === `/api/v1/admin/cases/${caseID}/events`) return page([]);
+      if (url === "/api/v1/admin/auth/step-up") {
+        commands.push(fetchMock.mock.calls.length - 1);
+        return new Response(null, { status: 204 });
+      }
+      if (url === `/api/v1/admin${mediaPath}/access`) {
+        commands.push(fetchMock.mock.calls.length - 1);
+        return Response.json({
+          media_id: photoId,
+          stream_grant: photoToken,
+          content_type: "image/jpeg",
+          expires_at: new Date(Date.now() + 30000).toISOString(),
+        });
+      }
+      if (url === `/api/v1/admin${mediaPath}/stream`) {
+        streams.push(fetchMock.mock.calls.length - 1);
+        return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "Content-Type": "image/jpeg" } });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    await renderConsole();
+    await clickButton("Case coordination");
+    await clickButton(caseID);
+    await clickButton("Review processed photo");
+    expect(commands).toHaveLength(0);
+    expect(streams).toHaveLength(0);
+    const reason = container.querySelector<HTMLTextAreaElement>("#staff-photo-reason");
+    if (!reason) throw new Error("Expected a moderation reason");
+    reason.value = "Verify a synthetic media report";
+    await submit("#staff-photo-code", demoMfaCode);
+    expectPost(commands[0], "/auth/step-up", demoSessionCsrf, { code: demoMfaCode });
+    expectPost(commands[1], `${mediaPath}/access`, demoSessionCsrf, { rendition: "processed", reason: reason.value });
+    expect(new Headers(fetchMock.mock.calls[streams[0]][1]?.headers).get("X-Staff-Media-Grant")).toBe(photoToken);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[alt="Private case attachment"]')).not.toBeNull();
+    await clickButton("Close photo review");
+    expect(revoke).toHaveBeenCalledWith("blob:staff-photo-fixture");
+    expect(container.querySelector('[alt="Private case attachment"]')).toBeNull();
+  } finally {
+    create.mockRestore();
+    revoke.mockRestore();
+  }
+});

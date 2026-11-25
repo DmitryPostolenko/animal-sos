@@ -20,7 +20,7 @@ internal interface CaseApi : CaseLifecycleApi {
     suspend fun contacts(regionId: String, cursor: String? = null): ContactsPage
 }
 
-internal data class CaseConfiguration(val reportsEnabled: Boolean, val ugcRulesVersion: String)
+internal data class CaseConfiguration(val reportsEnabled: Boolean, val ugcRulesVersion: String, val mediaUploadEnabled: Boolean = false)
 
 internal data class CaseViewport(val west: Double, val south: Double, val east: Double, val north: Double) {
     init {
@@ -69,6 +69,7 @@ internal data class CaseDetail(
     val assignedResponderId: String? = null,
     val regionId: String? = null,
     val responseState: CaseResponseState? = null,
+    val photos: List<animalsos.media.Photo> = emptyList(),
 ) {
     val contactRegionId: String?
         get() = regionId.takeIf {
