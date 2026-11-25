@@ -28,7 +28,8 @@ internal fun JsonObject.toAssignmentView(ownerId: String, caseId: String): Assig
         verifyAssignee(ownerId)
         val detail = toParticipantDetail()
         val phone = nullableString("reporter_phone")?.also { require(phonePattern.matches(it)) }
-        AssignmentView(detail.summary.toAssignmentEntry(), AssignedCase(detail, phone))
+        val reporterId = caseUuid(string("reporter_id"))
+        AssignmentView(detail.summary.toAssignmentEntry(), AssignedCase(detail, phone, reporterId))
     } else {
         AssignmentView(toSafeAssignmentEntry())
     }

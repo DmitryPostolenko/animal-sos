@@ -47,6 +47,7 @@ internal class ResponderController(
     private var casesJob: Job? = null
     private var writeJob: Job? = null
     private var pending: Write? = null
+    private var blockChanging = false
 
     fun onSessionChanged(ownerId: String?) {
         if (session.ownerId == ownerId) return
@@ -54,6 +55,7 @@ internal class ResponderController(
         casesJob?.cancel()
         writeJob?.cancel()
         pending = null
+        blockChanging = false
         visible = false
         session = Session(ownerId)
         mutableState.value = ResponderUiState(ownerId)
@@ -113,7 +115,7 @@ internal class ResponderController(
 
     fun loadCases(ownerId: String, append: Boolean = false) {
         val current = state.value
-        if (!visible || !owns(ownerId) || current.loading || current.saving || pending != null ||
+        if (blockChanging || !visible || !owns(ownerId) || current.loading || current.saving || pending != null ||
             current.profile?.mayLoadCases != true || current.cases.loading
         ) return
         val cursor = if (append) current.cases.nextCursor ?: return else null
@@ -136,6 +138,13 @@ internal class ResponderController(
             }
             setState { copy(cases = next, casesIssue = result.issue) }
         }
+    }
+
+    fun onBlockChanging(ownerId: String, working: Boolean) {
+        if (!owns(ownerId)) return
+        blockChanging = working
+        clearCases()
+        if (!working) loadCases(ownerId)
     }
 
     private fun execute(ownerId: String, command: Write) {

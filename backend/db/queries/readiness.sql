@@ -56,4 +56,10 @@ FROM (
     FROM public.case_message_history m
     JOIN public.idempotency_records k ON k.message_id = m.id AND k.case_id = m.case_id
     LIMIT 0
-) AS message_schema;
+) AS message_schema,
+(
+    SELECT b.id, r.command_digest, r.block_id, r.affected_case_ids
+    FROM public.user_blocks b
+    JOIN public.user_block_requests r ON r.block_id = b.id
+    LIMIT 0
+) AS blocking_schema;

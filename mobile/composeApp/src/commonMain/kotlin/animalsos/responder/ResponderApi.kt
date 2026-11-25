@@ -41,7 +41,11 @@ internal data class AssignmentsPage(val items: List<AssignmentEntry>, val nextCu
 
 internal data class AssignmentView(val entry: AssignmentEntry, val participant: AssignedCase? = null)
 
-internal data class AssignedCase(val detail: CaseDetail, val reporterPhone: String?) {
+internal data class AssignedCase(
+    val detail: CaseDetail,
+    val reporterPhone: String?,
+    val reporterId: String? = null,
+) {
     override fun toString(): String = "AssignedCase"
 }
 

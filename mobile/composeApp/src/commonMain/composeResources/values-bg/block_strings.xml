@@ -1,0 +1,18 @@
+<resources>
+    <string name="block_participant">Блокиране на участника</string>
+    <string name="block_participant_question">Да блокирате ли този участник?</string>
+    <string name="block_participant_effect">Блокирането прекратява прекия контакт и връща общите ви активни назначения по SOS сигнали за координация.</string>
+    <string name="block_confirm">Блокирай участника</string>
+    <string name="block_cancel">Отказ</string>
+    <string name="block_pending">Участникът се блокира…</string>
+    <string name="unblock_pending">Блокирането се премахва…</string>
+    <string name="block_unknown">Блокирането не е потвърдено. Опитайте отново, за да проверите резултата.</string>
+    <string name="unblock_unknown">Премахването на блокирането не е потвърдено. Опитайте отново, за да проверите резултата.</string>
+    <string name="block_applied">Участникът е блокиран.</string>
+    <string name="block_remove">Премахни блокирането</string>
+    <string name="block_removed">Блокирането е премахнато. За бъдещо участие е нужно ново назначение.</string>
+    <string name="block_state_changed">Състоянието на блокирането се промени, преди действието да бъде потвърдено.</string>
+    <string name="block_failed">Заявката за блокиране е отхвърлена.</string>
+    <string name="unblock_failed">Заявката за премахване на блокирането е отхвърлена.</string>
+    <string name="block_dismiss">Затвори</string>
+</resources>

@@ -98,6 +98,7 @@ services:
       AUTH_TERMS_VERSION: demo-terms-v1
       AUTH_PRIVACY_VERSION: demo-privacy-v1
       AUTH_IP_SENDS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR:-30}"
+      AUTH_IP_VERIFICATIONS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR:-100}"
     volumes:
       - auth-keys:/run/auth-keys:ro
     depends_on:
@@ -245,6 +246,7 @@ services:
       ASOS_CASE_ASSIGNMENT: "1"
       ASOS_CASE_LIFECYCLE: "1"
       ASOS_CASE_MESSAGES: "1"
+      ASOS_PAIR_BLOCKS: "1"
       ASOS_RESPONDER_VERIFICATION: "1"
       STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
     depends_on:
@@ -252,7 +254,7 @@ services:
         condition: service_healthy
       admin:
         condition: service_healthy
-    command: ["go", "test", "./internal/integration", "-run", "^Test(Case(Creation|Views|FollowUp|Assignment(Policy)?|Lifecycle|Messages)|ResponderVerification)Integration$", "-count=1", "-v"]
+    command: ["go", "test", "./internal/integration", "-run", "^Test(Case(Creation|Views|FollowUp|Assignment(Policy)?|Lifecycle|Messages)|BlockPair|ResponderVerification)Integration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]

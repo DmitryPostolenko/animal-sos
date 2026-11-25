@@ -71,7 +71,7 @@ SELECT account.id, account.display_name, account.locale, account.status,
                AND r.verification_status = 'approved')::boolean AS responder_verified
 FROM public.identity_accounts AS account
 WHERE account.id = $1
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockIdentityRefresh :one
 SELECT session.id, session.family_id, session.refresh_expires_at, session.consumed_at, session.attempt_digest,

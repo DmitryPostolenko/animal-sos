@@ -136,6 +136,13 @@ func (s *service) applyAssignmentCommand(
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return absent, false, err
 	}
+	if operation == claimOperation {
+		if err := LockCaseInteractionPair(ctx, q, command.CaseID, actor); errors.Is(err, pgx.ErrNoRows) {
+			return absent, false, notFound
+		} else if err != nil {
+			return absent, false, err
+		}
+	}
 	current, err := lockAssignmentCase(ctx, q, command.CaseID)
 	if err != nil {
 		return absent, false, err
@@ -159,6 +166,15 @@ func (s *service) applyAssignmentCommand(
 		ExpiresAt: pgtype.Timestamptz{Time: at.Time.Add(caseRequestKeyTTL), Valid: true},
 	})
 	return assignment, false, err
+}
+
+// LockCaseInteractionPair serializes grant creation with block changes before the case row is locked.
+func LockCaseInteractionPair(ctx context.Context, q *sqlc.Queries, caseID, responderID pgtype.UUID) error {
+	authorID, err := q.ReadCaseInteractionAuthor(ctx, caseID)
+	if err != nil {
+		return err
+	}
+	return q.LockInteractionPair(ctx, sqlc.LockInteractionPairParams{FirstUserID: authorID, SecondUserID: responderID})
 }
 
 func lockAssignmentCase(ctx context.Context, q *sqlc.Queries, id pgtype.UUID) (sqlc.LockCaseForAssignmentRow, error) {
@@ -242,8 +258,12 @@ func performAssigneeRelease(
 	return a.ID, err
 }
 
-// Current callers hold the case row lock, which serializes changes to the active assignment.
 func releaseAssignment(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason string, at pgtype.Timestamptz) error {
+	return releaseAssignmentWithNotice(ctx, q, caseID, assignmentID, actor, reason, "case_assignment_released", at)
+}
+
+// The caller holds the case row lock, which serializes changes to the active assignment.
+func releaseAssignmentWithNotice(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason, notice string, at pgtype.Timestamptz) error {
 	n, err := q.EndCaseAssignment(ctx, sqlc.EndCaseAssignmentParams{
 		ID: assignmentID, EndedAt: at, EndReason: pgtype.Text{String: reason, Valid: true},
 	})
@@ -253,7 +273,7 @@ func releaseAssignment(ctx context.Context, q *sqlc.Queries, caseID, assignmentI
 	if n != 1 {
 		return caseAssignmentChanged
 	}
-	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", "case_assignment_released", at)
+	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", notice, at)
 }
 
 func recordAssignmentTransition(

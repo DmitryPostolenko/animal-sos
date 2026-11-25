@@ -26,6 +26,8 @@ import animalsos.auth.HttpAuthApi
 import animalsos.auth.SecureSessionStore
 import animalsos.auth.SessionRepository
 import animalsos.auth.platformAuthHttpClient
+import animalsos.cases.CaseBlockController
+import animalsos.cases.CaseBlockNotice
 import animalsos.cases.CaseBrowserController
 import animalsos.cases.CaseChatSupport
 import animalsos.cases.CaseFollowUpController
@@ -67,6 +69,7 @@ class AppController internal constructor(
     internal val assignments: CaseAssignmentController? = null,
     internal val chat: CaseChatSupport? = null,
     private val chatForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
+    internal val blocks: CaseBlockController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
@@ -126,6 +129,21 @@ internal fun createAppController(
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
     val chatForeground = MutableStateFlow(false)
     val chat = caseApi?.let { CaseChatSupport(it, chatForeground, currentOwner) }
+    val blocks = caseApi?.let {
+        CaseBlockController(
+            it, scope, currentOwner,
+            counterpart = { source ->
+                if (source.reporter) cases?.blockCounterpart(source.ownerId, source.caseId)
+                else assignments?.blockCounterpart(source.ownerId, source.caseId)
+            },
+            onAccessChanging = { owner, working ->
+                chat?.invalidate()
+                cases?.onBlockChanging(owner, working)
+                assignments?.onBlockChanging(owner, working)
+                responder?.onBlockChanging(owner, working)
+            },
+        )
+    }
     if (auth != null && sessions != null && cases != null) {
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
@@ -135,10 +153,11 @@ internal fun createAppController(
                     followUp?.onSessionChanged(owner)
                     responder?.onSessionChanged(owner)
                     assignments?.onSessionChanged(owner)
+                    blocks?.onSessionChanged(owner)
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder }
@@ -203,9 +222,10 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                         onBack = { openReport = null },
                                         justPublished = opened.justPublished,
                                         chat = controller.chat,
+                                        blocks = controller.blocks,
                                     )
                                 } else {
-                                    MyCasesScreen(cases, ownerId, controller.assignments, controller.chat) { id ->
+                                    MyCasesScreen(cases, ownerId, controller.assignments, controller.chat, controller.blocks) { id ->
                                         if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
                                     }
                                 }
@@ -214,6 +234,7 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                 val responder = checkNotNull(controller.responder)
                                 ResponderScreen(
                                     responder, cases, checkNotNull(controller.assignments), ownerId, controller.chat,
+                                    controller.blocks,
                                     onBack = { tab = responderReturnTab },
                                 )
                             }
@@ -223,6 +244,7 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                 }
             }
         }
+        if (ownerId != null && controller.blocks != null) CaseBlockNotice(controller.blocks, ownerId)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

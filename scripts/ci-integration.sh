@@ -23,7 +23,8 @@ trap cleanup EXIT
   go test ./internal/integration -run '^TestCasePublicationReadOnly$' -count=1 -v
 # Keep auth and regional checks on the default read-only stack. The case
 # suites share a Compose source IP across synthetic sign-ins, including the
-# 20 concurrent responders and the lifecycle staff accounts.
-export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=120
+# 20 concurrent responders, lifecycle staff and participant-block fixtures.
+export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=160
+export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=160
 "${compose[@]}" up --wait --wait-timeout 180 api
 "${compose[@]}" run --rm --no-deps --build case-publication-test

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 
@@ -23,7 +24,23 @@ internal class CaseChatSupport(
     val api: CaseChatApi,
     val foreground: StateFlow<Boolean>,
     val currentOwner: () -> String?,
-)
+) {
+    private val mounted = mutableSetOf<CaseChatController>()
+    private val accessRevision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = accessRevision
+
+    fun attach(chat: CaseChatController) { mounted.add(chat) }
+
+    fun detach(chat: CaseChatController) {
+        mounted.remove(chat)
+        chat.clear()
+    }
+
+    fun invalidate() {
+        accessRevision.value++
+        mounted.forEach(CaseChatController::clear)
+    }
+}
 
 @Composable
 internal fun CaseChatPanel(
@@ -34,13 +51,19 @@ internal fun CaseChatPanel(
 ) {
     if (support == null) return
     val scope = rememberCoroutineScope()
-    val chat = remember(support, target) {
+    val revision by support.revision.collectAsState()
+    val grantRevision = revision
+    val chat = remember(support, target, grantRevision) {
         CaseChatController(support.api, target, scope, {
-            support.foreground.value && support.currentOwner() == target.ownerId
+            support.foreground.value && support.currentOwner() == target.ownerId &&
+                support.revision.value == grantRevision
         })
     }
     val foreground by support.foreground.collectAsState()
-    DisposableEffect(chat) { onDispose(chat::clear) }
+    DisposableEffect(chat) {
+        support.attach(chat)
+        onDispose { support.detach(chat) }
+    }
     LaunchedEffect(chat, projection, checking) {
         when {
             checking -> chat.pause()

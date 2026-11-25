@@ -149,8 +149,9 @@ func (s *Service) staffCaseAction(action string) gin.HandlerFunc {
 			}
 			scope := scopeDirectory(actor.Roles)
 			var assigneeScoped bool
+			var replay pgtype.UUID
 			if action == "assign" {
-				assigneeScoped, err = lockStaffCandidate(ctx, tx, scope, readUUID(cmd.ResponderID))
+				assigneeScoped, replay, err = prepareStaffAssignment(ctx, tx, actor, scope, id, readUUID(cmd.ResponderID), request)
 				if err != nil {
 					return err
 				}
@@ -167,11 +168,12 @@ func (s *Service) staffCaseAction(action string) gin.HandlerFunc {
 			audit := func(caseID pgtype.UUID, kind, reason string) auditEntry {
 				return auditEntry{ActorID: actor.AccountID, TargetID: caseID, RegionID: rows[caseID].RegionID, Action: kind, TargetType: "case", Reason: reason}
 			}
-			var replay pgtype.UUID
 			if action != "compare" {
-				replay, err = request.replay(ctx, tx, actor.AccountID)
-				if err != nil {
-					return err
+				if action != "assign" {
+					replay, err = request.replay(ctx, tx, actor.AccountID)
+					if err != nil {
+						return err
+					}
 				}
 				if !replay.Valid {
 					if action == "assign" && !assigneeScoped {
@@ -224,7 +226,34 @@ func (s *Service) staffCaseAction(action string) gin.HandlerFunc {
 	}
 }
 
-// Account -> profile -> case matches mobile claim and staff verification lock order.
+func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal, scope directoryScope, id, candidate pgtype.UUID, request directoryRequest) (bool, pgtype.UUID, error) {
+	assigneeScoped, err := lockStaffCandidate(ctx, tx, scope, candidate)
+	if err != nil {
+		return false, pgtype.UUID{}, err
+	}
+	// Preserve the case scope check before replay and recheck scope under the case row lock.
+	var caseScoped bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM public.cases WHERE id=$1 AND ($2::boolean OR region_id=ANY($3::uuid[]))
+	)`, id, scope.global, scope.regions).Scan(&caseScoped)
+	if err != nil {
+		return false, pgtype.UUID{}, err
+	}
+	if !caseScoped {
+		return false, pgtype.UUID{}, denyDirectory(ctx, tx, actor, "case", "Case unavailable in current staff scope", errStaffNotFound)
+	}
+	replay, err := request.replay(ctx, tx, actor.AccountID)
+	if err != nil || replay.Valid || !assigneeScoped {
+		return assigneeScoped, replay, err
+	}
+	err = cases.LockCaseInteractionPair(ctx, sqlc.New(tx), id, candidate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, pgtype.UUID{}, denyDirectory(ctx, tx, actor, "case", "Case unavailable in current staff scope", errStaffNotFound)
+	}
+	return true, replay, err
+}
+
+// Grant creation locks the account, profile, interaction pair and case in that order.
 // Resolve scope again after the profile lock when a region change raced the first read.
 func lockStaffCandidate(ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID) (bool, error) {
 	var candidate pgtype.UUID
