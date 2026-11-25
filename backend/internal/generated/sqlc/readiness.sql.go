@@ -79,7 +79,13 @@ FROM (
     FROM public.in_app_notifications n
     JOIN public.outbox_jobs j ON j.event_id = n.event_id
     LIMIT 0
-) AS notification_schema
+) AS notification_schema,
+(
+    SELECT d.device_id, d.family_id, d.revision, j.device_revision, j.lease_token, j.expires_at
+    FROM public.push_devices d
+    JOIN public.outbound_push_jobs j ON j.device_binding_id = d.id
+    LIMIT 0
+) AS push_schema
 `
 
 type CheckReadinessRow struct {

@@ -2,11 +2,13 @@ package cases
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -63,14 +65,39 @@ func (s *service) notificationPage(
 		rows = rows[:limit]
 	}
 	for _, row := range rows {
-		item := inAppNotification{ID: row.ID, Type: row.Type, CaseID: row.CaseID, CreatedAt: row.CreatedAt.Time.UTC()}
-		if row.ReadAt.Valid {
-			read := row.ReadAt.Time.UTC()
-			item.ReadAt = &read
-		}
-		result.Items = append(result.Items, item)
+		result.Items = append(result.Items, notificationView(row.ID, row.Type, row.CaseID, row.CreatedAt, row.ReadAt))
 	}
 	return result, nil
+}
+
+func notificationView(
+	id pgtype.UUID, kind string, caseID pgtype.UUID, createdAt, readAt pgtype.Timestamptz,
+) inAppNotification {
+	item := inAppNotification{ID: id, Type: kind, CaseID: caseID, CreatedAt: createdAt.Time.UTC()}
+	if readAt.Valid {
+		read := readAt.Time.UTC()
+		item.ReadAt = &read
+	}
+	return item
+}
+
+func (s *service) getNotification(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	id := caseUUID(c.Param("id"))
+	if !id.Valid || c.Request.URL.RawQuery != "" {
+		writeCaseProblem(c, invalidInput)
+		return
+	}
+	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+		row, err := q.ReadInAppNotification(ctx, sqlc.ReadInAppNotificationParams{ID: id, RecipientID: actor})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, notFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		return notificationView(row.ID, row.Type, row.CaseID, row.CreatedAt, row.ReadAt), nil
+	})
 }
 
 func (s *service) markNotificationRead(c *gin.Context) {

@@ -4,6 +4,14 @@ import UIKit
 import XCTest
 
 final class PushFoundationTests: XCTestCase {
+    func testOnlyTypedNotificationUUIDIsRouted() {
+        let id = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
+        XCTAssertEqual(IOSPushRegistration.notificationId(["notification_id": id, "case_id": "ignored"]), id.lowercased())
+        XCTAssertNil(IOSPushRegistration.notificationId(["notification_id": 123]))
+        XCTAssertNil(IOSPushRegistration.notificationId(["case_id": id]))
+        XCTAssertNil(IOSPushRegistration.notificationId(["notification_id": "DEMO-invalid"]))
+    }
+
     @MainActor
     func testPushIsOffWithoutProviderConfiguration() async throws {
         let bundle = Bundle.main

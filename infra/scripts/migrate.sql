@@ -126,3 +126,12 @@ SELECT NOT EXISTS (
     \ir versions/0013_in_app_notifications.sql
     INSERT INTO public.schema_migrations (version) VALUES (13);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 14
+) AS apply_0014 \gset
+
+\if :apply_0014
+    \ir versions/0014_device_push.sql
+    INSERT INTO public.schema_migrations (version) VALUES (14);
+\endif

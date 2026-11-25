@@ -17,6 +17,39 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxControllerTest {
     @Test
+    fun pushTapResolvesThePersistedNoticeThenFetchesFreshScopeAndNeverMarksRead() = runTest {
+        val notice = entry("notice")
+        var revoked = false
+        val calls = mutableListOf<String>()
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = error("Unexpected page")
+            override suspend fun notification(ownerId: String, notificationId: String): InboxEntry {
+                calls += "notice:$ownerId:$notificationId"
+                if (revoked) throw AuthApiError(404, null, null)
+                return notice
+            }
+            override suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType): InboxCaseRoute {
+                calls += "case:$ownerId:$caseId"
+                return InboxCaseRoute.Reporter
+            }
+        }
+        val inbox = InboxController(api, backgroundScope) { "owner" }
+        inbox.openNotification("owner", notice.id)
+        runCurrent()
+        assertEquals(listOf("notice:owner:notice", "case:owner:case"), calls)
+        assertEquals(OpenedInboxCase("case", InboxCaseRoute.Reporter, false), inbox.state.value.openedCase)
+        assertFalse(inbox.state.value.items.single().isRead)
+
+        revoked = true
+        inbox.openNotification("owner", notice.id)
+        runCurrent()
+        assertEquals(InboxIssue.Link("notice", true), inbox.state.value.issue)
+        assertNull(inbox.state.value.openedCase)
+        assertTrue(inbox.state.value.items.isEmpty())
+        assertEquals(3, calls.size)
+    }
+
+    @Test
     fun paginationRetryRetainsTheExistingPageAndRefreshReplacesIt() = runTest {
         val calls = mutableListOf<String?>()
         val first = entry("first")
@@ -161,6 +194,7 @@ private fun entry(id: String) = InboxEntry(
 )
 
 private abstract class StubInboxApi : InboxApi {
+    override suspend fun notification(ownerId: String, notificationId: String): InboxEntry = error("Unexpected lookup")
     override suspend fun markNotificationRead(ownerId: String, notificationId: String): Unit =
         error("Unexpected acknowledgement")
     override suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType): InboxCaseRoute =

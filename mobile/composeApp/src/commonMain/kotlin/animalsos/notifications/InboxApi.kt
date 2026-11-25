@@ -3,6 +3,7 @@ package animalsos.notifications
 import kotlin.time.Instant
 
 internal interface InboxApi {
+    suspend fun notification(ownerId: String, notificationId: String): InboxEntry
     suspend fun notifications(ownerId: String, cursor: String?): InboxPage
     suspend fun markNotificationRead(ownerId: String, notificationId: String)
     suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType): InboxCaseRoute

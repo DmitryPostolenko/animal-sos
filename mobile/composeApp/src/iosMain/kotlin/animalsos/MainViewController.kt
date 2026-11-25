@@ -7,17 +7,26 @@ import animalsos.auth.SecureSessionStore
 import animalsos.auth.installationId
 import animalsos.drafts.data.createDraftStorage
 import animalsos.map.MapPreviewMode
+import animalsos.push.PushRegistration
 import platform.Foundation.NSLocale
 import platform.Foundation.preferredLanguages
 import platform.UIKit.UIViewController
 
 private var appController: AppController? = null
+private var launchNotification: String? = null
 
 fun createIosSecureSessionStore(access: IosSecureSessionAccess): SecureSessionStore =
     IosSecureSessionStore(access)
 
 fun appDidEnterForeground() {
     appController?.onForeground()
+}
+
+fun pushTokenChanged() { appController?.pushTokenChanged() }
+fun pushReceived(notificationId: String) { appController?.pushReceived(notificationId) }
+fun pushTapped(notificationId: String) {
+    val controller = appController
+    if (controller == null) launchNotification = notificationId else controller.pushTapped(notificationId)
 }
 
 fun setChatForeground(active: Boolean) {
@@ -28,6 +37,7 @@ fun MainViewController(
     mapFailure: Boolean,
     localAuth: Boolean,
     secureSessionAccess: IosSecureSessionAccess,
+    pushRegistration: PushRegistration,
 ): UIViewController {
     val controller = appController ?: createAppController(
         draftStorage = createDraftStorage(),
@@ -35,7 +45,11 @@ fun MainViewController(
         localAuthUrl = "http://localhost:18080".takeIf { localAuth },
         locale = NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-').orEmpty(),
         installationId = ::installationId,
+        platform = "ios",
+        pushRegistration = pushRegistration,
     ).also { appController = it }
+    launchNotification?.let(controller::pushTapped)
+    launchNotification = null
     return ComposeUIViewController {
         App(
             controller = controller,

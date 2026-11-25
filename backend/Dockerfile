@@ -13,6 +13,7 @@ RUN go build -trimpath -o /out/api ./cmd/api \
     && go build -trimpath -o /out/admin-bootstrap ./cmd/admin-bootstrap
 
 FROM scratch AS runtime
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/api /api
 COPY --from=build /out/worker /worker
 COPY --from=build /out/admin-bootstrap /admin-bootstrap

@@ -21,6 +21,7 @@ internal data class InboxState(
 )
 
 internal sealed interface InboxIssue {
+    data class Link(val id: String, val inaccessible: Boolean) : InboxIssue
     data class Page(val append: Boolean) : InboxIssue
     data class Read(val id: String) : InboxIssue
     data class Case(val id: String, val inaccessible: Boolean) : InboxIssue
@@ -99,6 +100,25 @@ internal class InboxController(
         }) {
             val route = api.notificationCaseRoute(ownerId, caseId, entry.type)
             applyTo(session) { it.copy(openedCase = OpenedInboxCase(caseId, route, entry.type.isEligibilityNotice)) }
+        }
+    }
+
+    fun openNotification(ownerId: String, id: String) {
+        if (currentOwner() != ownerId) return
+        operation?.cancel()
+        val session = VisibleSession(ownerId)
+        visibleSession = session
+        mutableState.value = InboxState(ownerId)
+        request(session, onFailure = { value, error ->
+            value.copy(issue = InboxIssue.Link(id, (error as? AuthApiError)?.status in setOf(401, 403, 404)))
+        }) {
+            val entry = api.notification(ownerId, id)
+            currentCoroutineContext().ensureActive()
+            if (visibleSession !== session || currentOwner() != ownerId) return@request
+            val target = entry.caseId?.let { caseId ->
+                OpenedInboxCase(caseId, api.notificationCaseRoute(ownerId, caseId, entry.type), entry.type.isEligibilityNotice)
+            }
+            applyTo(session) { it.copy(items = listOf(entry), loaded = true, openedCase = target) }
         }
     }
 

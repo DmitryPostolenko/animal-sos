@@ -177,6 +177,25 @@ func (s *Service) ActiveAccountInTx(request *http.Request, queries *sqlc.Queries
 	return accountID, err
 }
 
+// ActiveInstallationInTx authenticates the session and its current bound installation.
+func (s *Service) ActiveInstallationInTx(request *http.Request, q *sqlc.Queries) (accountID, familyID, deviceID pgtype.UUID, err error) {
+	token, ok := bearerToken(request)
+	if !ok {
+		return accountID, familyID, deviceID, errAuthRequired
+	}
+	ctx := request.Context()
+	accountID, familyID, err = activeAccess(ctx, q, token)
+	if err == nil {
+		deviceID, err = q.ReadActiveInstallation(ctx, sqlc.ReadActiveInstallationParams{
+			FamilyID: familyID, AccountID: accountID,
+		})
+		if isMissing(err) {
+			err = nil
+		}
+	}
+	return accountID, familyID, deviceID, err
+}
+
 // RequireActiveAccount validates a mobile bearer session and writes a safe denial.
 func (s *Service) RequireActiveAccount(c *gin.Context) (pgtype.UUID, bool) {
 	request := c.Request

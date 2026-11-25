@@ -28,12 +28,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #else
         let localAuth = false
         #endif
+        guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
         window.rootViewController = MainViewControllerKt.MainViewController(
             mapFailure: ProcessInfo.processInfo.arguments.contains("-AnimalSOSMapFailure"),
             localAuth: localAuth,
-            secureSessionAccess: IOSSecureSessionAccess()
+            secureSessionAccess: IOSSecureSessionAccess(),
+            pushRegistration: app.pushRegistration
         )
         self.window = window
         window.makeKeyAndVisible()
+        if let response = connectionOptions.notificationResponse { app.pushRegistration.open(response) }
     }
 }

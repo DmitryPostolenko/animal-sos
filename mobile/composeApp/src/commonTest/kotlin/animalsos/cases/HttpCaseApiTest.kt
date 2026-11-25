@@ -679,6 +679,43 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun deviceRegistrationRemovalAndPushLookupUseCurrentOwnerAndStrictResponseIdentity() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (request.url.encodedPath) {
+                "/api/v1/devices" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    val body = parseObject(request.body.toByteArray().decodeToString())
+                    assertEquals(setOf("platform", "device_id", "provider_token", "locale"), body.keys)
+                    assertEquals(listOf("android", draftId, "DEMO-device", "bg"),
+                        listOf("platform", "device_id", "provider_token", "locale").map { body.getValue(it).jsonPrimitive.content })
+                    respond("""{"id":"$caseId","device_id":"$draftId","platform":"android","locale":"bg","state":"active","updated_at":"$observedAt"}""")
+                }
+                "/api/v1/devices/$caseId" -> {
+                    assertEquals(HttpMethod.Delete, request.method)
+                    respond("", HttpStatusCode.NoContent)
+                }
+                "/api/v1/notifications/$draftId", "/api/v1/notifications/$regionId" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    respond("""{"id":"$draftId","type":"case_status_changed","case_id":"$caseId","report_id":null,
+                        "created_at":"$observedAt","read_at":null,"report_reply_key":null}""")
+                }
+                else -> error("Unexpected path")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertFailsWith<AuthApiError> { api.registerDevice(otherOwner, draftId, "android", "DEMO-device", "bg") }
+            val binding = api.registerDevice(ownerId, draftId, "android", "DEMO-device", "bg")
+            assertEquals(caseId, binding)
+            api.removeDevice(ownerId, binding)
+            assertEquals(caseId, api.notification(ownerId, draftId).caseId)
+            assertFailsWith<CaseResponseError> { api.notification(ownerId, regionId) }
+        }
+    }
+
+    @Test
     fun inboxUsesTheAuthenticatedRecipientOpaqueCursorAndEmptyAcknowledgement() = runTest {
         var requests = 0
         val item = """{"id":"$draftId","type":"case_message_received","case_id":"$caseId","report_id":null,

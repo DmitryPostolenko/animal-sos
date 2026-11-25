@@ -86,6 +86,26 @@ func serve(service Service, logger *slog.Logger) error {
 	gin.SetMode(gin.ReleaseMode)
 	queries := sqlc.New(pool)
 	router := healthRouter(logger, databaseCheck(queries), workerReady)
+	var deviceCodec *notifications.DeviceTokenCodec
+	var deviceKey [32]byte
+	var pushProvider notifications.PushProvider
+	pushEnabled := service == Worker && cfg.deliveryEnabled && cfg.pushMode != "off"
+	if service == API || pushEnabled {
+		deviceKey, err = readIdentityKey("PUSH_DEVICE_KEY")
+		if err != nil {
+			return err
+		}
+		deviceCodec, err = notifications.NewDeviceTokenCodec(deviceKey)
+		if err != nil {
+			return errors.New("failed to initialize device token storage")
+		}
+	}
+	if pushEnabled {
+		pushProvider, err = notifications.NewPushProvider(ctx, cfg.pushMode, cfg.fcmProject)
+		if err != nil {
+			return errors.New("failed to initialize configured push provider")
+		}
+	}
 	if service == API {
 		identityCfg, err := loadIdentityConfig()
 		if err != nil {
@@ -121,6 +141,9 @@ func serve(service Service, logger *slog.Logger) error {
 		if caseKey == identityCfg.OTPKey || caseKey == identityCfg.ReplayKey || caseKey == staffKey {
 			return errors.New("case creation key must be distinct")
 		}
+		if deviceKey == caseKey || deviceKey == staffKey || deviceKey == identityCfg.OTPKey || deviceKey == identityCfg.ReplayKey {
+			return errors.New("device token key must be distinct")
+		}
 		ugcRules, err := readIdentityVersion("CASE_UGC_RULES_VERSION")
 		if err != nil {
 			return err
@@ -128,7 +151,7 @@ func serve(service Service, logger *slog.Logger) error {
 		responders.Register(routes, pool, auth, caseKey)
 		if err := cases.Register(routes, pool, auth, cases.Config{
 			ReportsEnabled: cfg.reportsEnabled, TermsVersion: identityCfg.TermsVersion,
-			PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey,
+			PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey, DeviceTokens: deviceCodec,
 		}); err != nil {
 			return err
 		}
@@ -153,6 +176,9 @@ func serve(service Service, logger *slog.Logger) error {
 		go pruneExpiredRequests(pruneCtx, pool, queries, logger)
 		if cfg.deliveryEnabled {
 			go notifications.RunWorker(pruneCtx, pool, logger)
+			if pushProvider != nil {
+				go notifications.RunPushWorker(pruneCtx, pool, logger, deviceCodec, pushProvider)
+			}
 		}
 	}
 
@@ -195,7 +221,7 @@ func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe), queries.ExpirePushBindings(probe, nil))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

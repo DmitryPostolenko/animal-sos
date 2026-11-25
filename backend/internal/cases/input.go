@@ -56,15 +56,20 @@ func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
 	if !valid {
 		return nil, "", false
 	}
+	raw, valid := readPrivateCaseJSON(c)
+	return raw, key, valid
+}
+
+func readPrivateCaseJSON(c *gin.Context) (json.RawMessage, bool) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "application/json" {
-		return nil, "", false
+		return nil, false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxCreateBytes))
 	if err != nil || !utf8.Valid(raw) || !validUnicodeEscapes(raw) {
-		return nil, "", false
+		return nil, false
 	}
-	return raw, key, true
+	return raw, true
 }
 
 func readCreate(c *gin.Context) (createCommand, string, bool) {

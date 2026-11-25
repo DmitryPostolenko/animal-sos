@@ -12,6 +12,8 @@ type config struct {
 	workerReadyURL  string
 	reportsEnabled  bool
 	deliveryEnabled bool
+	pushMode        string
+	fcmProject      string
 }
 
 func loadConfig(service Service) (config, error) {
@@ -25,6 +27,16 @@ func loadConfig(service Service) (config, error) {
 	}
 
 	if service == Worker {
+		cfg.pushMode = os.Getenv("PUSH_MODE")
+		switch cfg.pushMode {
+		case "", "off":
+			cfg.pushMode = "off"
+		case "recording":
+		case "fcm":
+			cfg.fcmProject = os.Getenv("FCM_PROJECT_ID")
+		default:
+			return config{}, errors.New("PUSH_MODE must be off, recording or fcm")
+		}
 		switch os.Getenv("WORKER_DELIVERY_ENABLED") {
 		case "", "true":
 			cfg.deliveryEnabled = true
