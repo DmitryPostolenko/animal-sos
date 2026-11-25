@@ -464,7 +464,7 @@ func (f caseTestFixture) readCaseUpdateFacts(t *testing.T, id string) caseUpdate
 		       (SELECT count(*) FROM public.case_events WHERE case_id = c.id AND type = 'location_updated'
 		        AND actor_id = c.author_id AND safe_payload = '{}'::jsonb),
 		       (SELECT count(*) FROM public.outbox_jobs j JOIN public.case_events e ON e.id = j.event_id
-		        WHERE e.case_id = c.id AND e.type = 'location_updated' AND j.kind = 'evaluate_case_dispatch'
+		        WHERE e.case_id = c.id AND e.type = 'location_updated' AND j.kind IN ('evaluate_case_dispatch', 'case_location_changed')
 		        AND j.dedup_key = j.kind || ':' || e.id::text),
 		       (SELECT count(*) FROM public.idempotency_records WHERE case_id = c.id AND operation = 'case.update')
 		FROM public.cases c WHERE c.id = $1`, id).Scan(&state.Version, &state.Events, &state.SafeMoves, &state.Jobs, &state.Keys)

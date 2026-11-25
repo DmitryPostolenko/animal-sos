@@ -1,0 +1,27 @@
+<resources>
+    <string name="inbox_title">Известия</string>
+    <string name="inbox_empty">Все още нямате известия.</string>
+    <string name="inbox_read">Прочетено</string>
+    <string name="inbox_unread">Непрочетено</string>
+    <string name="inbox_open_case">Отвори случая</string>
+    <string name="inbox_mark_read">Отбележи като прочетено</string>
+    <string name="inbox_load_failed">Известията не можаха да се заредят.</string>
+    <string name="inbox_read_failed">Известието не можа да бъде отбелязано като прочетено. Опитайте отново.</string>
+    <string name="inbox_case_failed">Случаят не можа да се отвори. Опитайте отново.</string>
+    <string name="inbox_case_inaccessible">Този случай вече не е достъпен за вас.</string>
+    <string name="inbox_eligible_opened">Нов случай, по който може да помогнете</string>
+    <string name="inbox_eligible_reopened">Случай, по който може да помогнете, е отворен отново</string>
+    <string name="inbox_responder_assigned">Към случая е назначен доброволец</string>
+    <string name="inbox_message_received">Ново съобщение по случай</string>
+    <string name="inbox_location_changed">Местоположението на случая е обновено</string>
+    <string name="inbox_status_changed">Статусът на случая е обновен</string>
+    <string name="inbox_responder_released">Доброволец се е оттеглил от случая</string>
+    <string name="inbox_no_candidates">Няма намерени подходящи доброволци</string>
+    <string name="inbox_no_response">Все още няма отговор</string>
+    <string name="inbox_verification_decided">Проверката на доброволец е обновена</string>
+    <string name="inbox_report_reply">Обновен сигнал</string>
+    <string name="inbox_report_received">Сигналът ви е получен</string>
+    <string name="inbox_report_review_complete">Сигналът ви е разгледан</string>
+    <string name="inbox_report_action_taken">По вашия сигнал са предприети действия</string>
+    <string name="inbox_report_dismissed">Сигналът ви е отхвърлен</string>
+</resources>

@@ -239,11 +239,17 @@ func applyCasePatch(
 	if moved {
 		eventType = "location_updated"
 	}
-	event, err := queries.InsertCasePatchedEvent(ctx, sqlc.InsertCasePatchedEventParams{
-		CaseID: id, ActorID: author, Type: eventType, CreatedAt: at,
+	event, err := queries.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
+		CaseID: id, ActorID: author, Type: eventType, At: at,
+		AssignmentID: assignment.ID, Visibility: "participant",
 	})
 	if err != nil || !update.Reevaluate {
 		return err
+	}
+	if moved && assignment.ID.Valid {
+		return queries.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{
+			EventID: event, Kind: "case_location_changed", At: at,
+		})
 	}
 	return queries.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
 }

@@ -8,9 +8,10 @@ import (
 )
 
 type config struct {
-	databaseURL    string
-	workerReadyURL string
-	reportsEnabled bool
+	databaseURL     string
+	workerReadyURL  string
+	reportsEnabled  bool
+	deliveryEnabled bool
 }
 
 func loadConfig(service Service) (config, error) {
@@ -23,6 +24,15 @@ func loadConfig(service Service) (config, error) {
 		return config{}, errors.New("DATABASE_URL is required")
 	}
 
+	if service == Worker {
+		switch os.Getenv("WORKER_DELIVERY_ENABLED") {
+		case "", "true":
+			cfg.deliveryEnabled = true
+		case "false":
+		default:
+			return config{}, errors.New("WORKER_DELIVERY_ENABLED must be true or false")
+		}
+	}
 	if service == API {
 		switch os.Getenv("REPORTS_ENABLED") {
 		case "true":

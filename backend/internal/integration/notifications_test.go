@@ -1,0 +1,470 @@
+package integration
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
+	"github.com/jackc/pgx/v5"
+)
+
+func TestNotificationIntegration(t *testing.T) {
+	if os.Getenv("ASOS_NOTIFICATIONS") != "1" {
+		t.Skip("requires the isolated Compose API, PostGIS and Mailpit with delivery driven by the test")
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(caseTestFixture, *testing.T)
+	}{
+		{"recipient pages and stable read acknowledgements", caseTestFixture.testNotificationInbox},
+		{"blocks invalidate leased messages and remove old inbox references", caseTestFixture.testBlockedNotification},
+		{"delayed chat cannot reach a former or replacement assignee", caseTestFixture.testStaleNotificationGrant},
+		{"dispatch generation fences old work", caseTestFixture.testStaleNotificationDispatch},
+		{"lease contention, expiry, and committed delivery replay", caseTestFixture.testNotificationLeaseRecovery},
+		{"delivery rollback, retry and exhaustion", caseTestFixture.testNotificationRetry},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.run(newCaseTestFixture(t, true), t)
+		})
+	}
+}
+
+func TestNotificationWorkerCompose(t *testing.T) {
+	if os.Getenv("ASOS_NOTIFICATIONS_WORKER") != "1" {
+		t.Skip("requires the isolated Compose stack with notification delivery enabled")
+	}
+	f := newCaseTestFixture(t, true)
+	reporter, access := f.reporter(t)
+	body := f.publication(t)
+	recipient := f.newAssignmentResponder(t, body.Location)
+	item := f.assertPublished(t, f.createCase(body, access, newID(t)), reporter, body)
+	job := f.dispatchNotice(t, item.ID, "created", 1)
+
+	timeout := time.NewTimer(20 * time.Second)
+	defer timeout.Stop()
+	poll := time.NewTicker(150 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		reply := f.inbox(recipient.access, "")
+		page := decode[inboxPage](t, reply, http.StatusOK)
+		if len(page.Items) != 0 {
+			id := f.noticeID(t, job, recipient.id)
+			entry := assertInbox(t, reply, id).Items[0]
+			assertInboxCase(t, entry, "eligible_case_opened", item.ID)
+			f.assertNoticeJob(t, job, "done", 1, 1)
+			return
+		}
+		select {
+		case <-timeout.C:
+			t.Fatal("running Compose worker did not deliver the eligible case notification")
+		case <-poll.C:
+		}
+	}
+}
+
+type inboxItem struct {
+	ID        string     `json:"id"`
+	Type      string     `json:"type"`
+	CaseID    *string    `json:"case_id"`
+	CreatedAt time.Time  `json:"created_at"`
+	ReadAt    *time.Time `json:"read_at"`
+}
+
+type inboxPage struct {
+	Items []inboxItem `json:"items"`
+	Next  *string     `json:"next_cursor"`
+}
+
+func (f caseTestFixture) inbox(access, query string) response {
+	return f.api(http.MethodGet, "/notifications"+query, nil, access, "")
+}
+
+func assertInbox(t *testing.T, reply response, wantIDs ...string) inboxPage {
+	t.Helper()
+	assertCaseNoStore(t, reply)
+	fields := decode[caseObject](t, reply, http.StatusOK)
+	assertCaseFields(t, fields, "items", "next_cursor")
+	var items []caseObject
+	if err := json.Unmarshal(fields["items"], &items); err != nil || items == nil {
+		t.Fatal("inbox page did not return an items array")
+	}
+	if len(items) != len(wantIDs) {
+		t.Fatalf("wanted %d inbox entries, received %d", len(wantIDs), len(items))
+	}
+	page := decode[inboxPage](t, reply, http.StatusOK)
+	for i, fields := range items {
+		assertCaseFields(t, fields, "id", "type", "case_id", "report_id", "created_at", "read_at", "report_reply_key")
+		if item := page.Items[i]; item.ID != wantIDs[i] || item.Type == "" || item.CreatedAt.IsZero() {
+			t.Fatal("inbox returned invalid metadata or an unexpected entry order")
+		}
+		if string(fields["report_id"]) != "null" || string(fields["report_reply_key"]) != "null" {
+			t.Fatal("case notification unexpectedly returned report metadata")
+		}
+	}
+	return page
+}
+
+func assertInboxCase(t *testing.T, item inboxItem, typ, caseID string) {
+	t.Helper()
+	if item.Type != typ || (caseID == "" && item.CaseID != nil) ||
+		(caseID != "" && (item.CaseID == nil || *item.CaseID != caseID)) {
+		t.Fatal("inbox returned the wrong notification type or current case reference")
+	}
+}
+
+func (f caseTestFixture) testNotificationInbox(t *testing.T) {
+	chat := f.assignedChat(t)
+	_, outsider := f.reporter(t)
+	newNotice := func() string {
+		job := chat.queueMessageNotice(t, chat.reporter)
+		f.deliverNotice(t, job)
+		return f.noticeID(t, job, chat.assignee.id)
+	}
+	ids := []string{newNotice(), newNotice()}
+	slices.Sort(ids)
+	f.exec(t, `UPDATE public.in_app_notifications SET created_at = statement_timestamp() - interval '1 day'
+		WHERE id IN ($1, $2)`, ids[0], ids[1])
+	first := assertInbox(t, f.inbox(chat.assignee.access, "?limit=1"), ids[1])
+	assertInboxCase(t, first.Items[0], "case_message_received", chat.item.ID)
+	if first.Next == nil || *first.Next == "" || first.Items[0].ReadAt != nil {
+		t.Fatal("first inbox page lost the continuation or marked delivery as read")
+	}
+	cursor := url.QueryEscape(*first.Next)
+	newestID := newNotice()
+	second := assertInbox(t, f.inbox(chat.assignee.access, "?limit=1&cursor="+cursor), ids[0])
+	assertInboxCase(t, second.Items[0], "case_message_received", chat.item.ID)
+	if second.Next != nil || !second.Items[0].CreatedAt.Equal(first.Items[0].CreatedAt) {
+		t.Fatal("equal-time entries did not paginate by ID after a newer delivery")
+	}
+	assertInbox(t, f.inbox(chat.assignee.access, ""), newestID, ids[1], ids[0])
+	assertInbox(t, f.inbox(chat.reporter.access, ""))
+	assertInbox(t, f.inbox(outsider, ""))
+	wantError(t, f.inbox("", ""), http.StatusUnauthorized, "AUTH_REQUIRED")
+	wantError(t, f.inbox(outsider, "?cursor="+cursor), http.StatusBadRequest, "VALIDATION_FAILED")
+	for _, query := range []string{"?cursor=%21invalid", "?scope=all", "?limit=0", "?limit=101"} {
+		wantError(t, f.inbox(chat.assignee.access, query), http.StatusBadRequest, "VALIDATION_FAILED")
+	}
+
+	readPath := "/notifications/" + ids[1] + "/read"
+	wantError(t, f.api(http.MethodPost, readPath, nil, outsider, ""), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, f.api(http.MethodPost, "/notifications/"+newID(t)+"/read", nil, chat.assignee.access, ""), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, f.api(http.MethodPost, readPath, nil, "", ""), http.StatusUnauthorized, "AUTH_REQUIRED")
+	var initialRead time.Time
+	for i := range 2 {
+		reply := f.api(http.MethodPost, readPath, nil, chat.assignee.access, "")
+		reply.want(t, http.StatusNoContent)
+		assertCaseNoStore(t, reply)
+		if len(reply.body) != 0 {
+			t.Fatal("notification acknowledgement returned a response body")
+		}
+		page := assertInbox(t, f.inbox(chat.assignee.access, ""), newestID, ids[1], ids[0])
+		if page.Items[0].ReadAt != nil || page.Items[1].ReadAt == nil || page.Items[2].ReadAt != nil {
+			t.Fatal("notification acknowledgement did not update exactly one entry")
+		}
+		at := *page.Items[1].ReadAt
+		if at.IsZero() || (i != 0 && !at.Equal(initialRead)) {
+			t.Fatal("repeated acknowledgement changed the first read timestamp")
+		}
+		initialRead = at
+	}
+
+	replyJob := chat.queueMessageNotice(t, chat.assignee)
+	f.deliverNotice(t, replyJob)
+	f.assertNoticeJob(t, replyJob, "done", 1, 1)
+	replyID := f.noticeID(t, replyJob, chat.reporter.id)
+	reporter := assertInbox(t, f.inbox(chat.reporter.access, ""), replyID)
+	assertInboxCase(t, reporter.Items[0], "case_message_received", chat.item.ID)
+}
+
+func (f caseTestFixture) testBlockedNotification(t *testing.T) {
+	chat := f.assignedChat(t)
+	job := chat.queueMessageNotice(t, chat.reporter)
+	f.deliverNotice(t, job)
+	oldID := f.noticeID(t, job, chat.assignee.id)
+	before := assertInbox(t, f.inbox(chat.assignee.access, ""), oldID)
+	assertInboxCase(t, before.Items[0], "case_message_received", chat.item.ID)
+
+	delayed := chat.queueMessageNotice(t, chat.reporter)
+	lease := f.claimNotice(t, delayed)
+	assertBlockResult(t, f.block(chat.reporter, chat.assignee.id, newID(t)), "open", chat.item.ID)
+	f.processNotice(t, lease)
+	f.assertNoticeJob(t, delayed, "superseded", 1, 0)
+	after := assertInbox(t, f.inbox(chat.assignee.access, ""), oldID)
+	assertInboxCase(t, after.Items[0], "case_message_received", "")
+
+	replacement := f.newAssignmentResponder(t, chat.publication.Location)
+	chat.assignment = assertPrivateAssignmentResponse(t,
+		f.assignmentCommand(chat.path+"/claim", nil, replacement.access, newID(t), 3), chat.item, replacement.id, 4)
+	assertInbox(t, f.inbox(replacement.access, ""))
+	current := chat.queueMessageNotice(t, chat.reporter)
+	f.deliverNotice(t, current)
+	currentID := f.noticeID(t, current, replacement.id)
+	page := assertInbox(t, f.inbox(replacement.access, ""), currentID)
+	assertInboxCase(t, page.Items[0], "case_message_received", chat.item.ID)
+	retained := assertInbox(t, f.inbox(chat.assignee.access, ""), oldID)
+	assertInboxCase(t, retained.Items[0], "case_message_received", "")
+}
+
+func (f caseTestFixture) testStaleNotificationGrant(t *testing.T) {
+	chat := f.assignedChat(t)
+	delayed := chat.queueMessageNotice(t, chat.reporter)
+	assertSafeAssignmentResponse(t, f.assignmentCommand(chat.path+"/release", map[string]string{"reason": "DEMO shift ended"},
+		chat.assignee.access, newID(t), 2), chat.item, "open")
+	replacement := f.newAssignmentResponder(t, chat.publication.Location)
+	assertPrivateAssignmentResponse(t,
+		f.assignmentCommand(chat.path+"/claim", nil, replacement.access, newID(t), 3), chat.item, replacement.id, 4)
+	f.deliverNotice(t, delayed)
+	f.assertNoticeJob(t, delayed, "superseded", 1, 0)
+	assertInbox(t, f.inbox(chat.assignee.access, ""))
+	assertInbox(t, f.inbox(replacement.access, ""))
+}
+
+func (f caseTestFixture) testStaleNotificationDispatch(t *testing.T) {
+	reporter, access := f.reporter(t)
+	body := f.publication(t)
+	responder := f.newAssignmentResponder(t, body.Location)
+	item := f.assertPublished(t, f.createCase(body, access, newID(t)), reporter, body)
+	oldJob := f.dispatchNotice(t, item.ID, "created", 1)
+	lease := f.claimNotice(t, oldJob)
+
+	point := body.Location
+	point.Lat += 0.001
+	f.patchCase("/cases/"+item.ID, map[string]any{"location": point}, access, newID(t), `"1"`).want(t, http.StatusOK)
+	currentJob := f.dispatchNotice(t, item.ID, "location_updated", 2)
+	f.processNotice(t, lease)
+	f.assertNoticeJob(t, oldJob, "superseded", 1, 0)
+	assertInbox(t, f.inbox(responder.access, ""))
+
+	f.deliverNotice(t, currentJob)
+	f.assertNoticeJob(t, currentJob, "done", 1, 1)
+	id := f.noticeID(t, currentJob, responder.id)
+	page := assertInbox(t, f.inbox(responder.access, ""), id)
+	assertInboxCase(t, page.Items[0], "eligible_case_opened", item.ID)
+	f.exec(t, "UPDATE public.service_regions SET enabled = false WHERE id = $1", f.regionID)
+	after := assertInbox(t, f.inbox(responder.access, ""), id)
+	assertInboxCase(t, after.Items[0], page.Items[0].Type, "")
+}
+
+func (f caseTestFixture) dispatchNotice(t *testing.T, caseID, eventType string, generation int) string {
+	t.Helper()
+	var id string
+	var captured int
+	if err := f.db.QueryRow(f.ctx, `
+		SELECT j.id, j.dispatch_generation FROM public.outbox_jobs j
+		JOIN public.case_events e ON e.id = j.event_id
+		WHERE e.case_id = $1 AND e.type = $2 AND j.kind = 'evaluate_case_dispatch'`, caseID, eventType).
+		Scan(&id, &captured); err != nil || captured != generation {
+		t.Fatalf("dispatch job did not snapshot generation %d", generation)
+	}
+	return id
+}
+
+func (f caseMessageFixture) queueMessageNotice(t *testing.T, sender responderActor) string {
+	t.Helper()
+	message := f.send(t, caseMessageCommand{f.assignment, newID(t), "DEMO private inbox probe"}, sender, newID(t))
+	var id string
+	if err := f.db.QueryRow(f.ctx, `
+		SELECT j.id FROM public.outbox_jobs j JOIN public.case_messages m ON m.event_id = j.event_id
+		WHERE m.id = $1 AND j.kind = 'case_message'`, message.ID).Scan(&id); err != nil {
+		t.Fatal("message did not enqueue its notification job")
+	}
+	return id
+}
+
+func (f caseTestFixture) noticeID(t *testing.T, jobID, recipient string) string {
+	t.Helper()
+	var id string
+	if err := f.db.QueryRow(f.ctx, `
+		SELECT n.id FROM public.in_app_notifications n JOIN public.outbox_jobs j ON j.event_id = n.event_id
+		WHERE j.id = $1 AND n.recipient_id = $2 AND n.channel = 'in_app'`, jobID, recipient).Scan(&id); err != nil {
+		t.Fatal("expected the notification to be delivered to the intended recipient")
+	}
+	return id
+}
+
+func (f caseTestFixture) prioritizeNotice(t *testing.T, jobID string) {
+	t.Helper()
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = $1", jobID)
+}
+
+func (f caseTestFixture) claimNotice(t *testing.T, jobID string) sqlc.ClaimNotificationJobsRow {
+	t.Helper()
+	f.prioritizeNotice(t, jobID)
+	return f.claimNextNotice(t, jobID)
+}
+
+func (f caseTestFixture) claimNextNotice(t *testing.T, jobID string) sqlc.ClaimNotificationJobsRow {
+	t.Helper()
+	jobs, err := notifications.Claim(f.ctx, f.db, 1)
+	if err != nil || len(jobs) != 1 || jobs[0].ID.String() != jobID || !jobs[0].LeaseToken.Valid {
+		t.Fatal("worker did not claim the expected notification job with a lease token")
+	}
+	return jobs[0]
+}
+
+func (f caseTestFixture) deliverNotice(t *testing.T, jobID string) {
+	t.Helper()
+	f.processNotice(t, f.claimNotice(t, jobID))
+}
+
+func (f caseTestFixture) processNotice(t *testing.T, lease sqlc.ClaimNotificationJobsRow) {
+	t.Helper()
+	if err := notifications.Deliver(f.ctx, f.db, lease); err != nil {
+		t.Fatalf("notification processing failed: %v", err)
+	}
+}
+
+func (f caseTestFixture) assertNoticeJob(t *testing.T, id, wantStatus string, wantAttempts, wantEffects int) {
+	t.Helper()
+	var status string
+	var attempts, effects int
+	var leased bool
+	if err := f.db.QueryRow(f.ctx, `
+		SELECT j.status, j.attempts, j.lease_until IS NOT NULL AND j.lease_token IS NOT NULL,
+		    (SELECT count(*) FROM public.in_app_notifications n WHERE n.event_id = j.event_id)
+		FROM public.outbox_jobs j WHERE j.id = $1`, id).Scan(&status, &attempts, &leased, &effects); err != nil {
+		t.Fatal("could not inspect the claimed job and its delivery effects")
+	}
+	if status != wantStatus || attempts != wantAttempts || effects != wantEffects || leased != (status == "leased") {
+		t.Fatalf("wanted job %s with %d attempts and %d effects, received %s with %d attempts and %d effects (lease present: %t)",
+			wantStatus, wantAttempts, wantEffects, status, attempts, effects, leased)
+	}
+}
+
+func (f caseTestFixture) testNotificationLeaseRecovery(t *testing.T) {
+	chat := f.assignedChat(t)
+	first := chat.queueMessageNotice(t, chat.reporter)
+	second := chat.queueMessageNotice(t, chat.reporter)
+	f.prioritizeNotice(t, first)
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at = TIMESTAMPTZ '2000-01-02 00:00:00+00' WHERE id = $1", second)
+	if err := pgx.BeginFunc(f.ctx, f.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.outbox_jobs WHERE id = $1 FOR UPDATE", first); err != nil {
+			return err
+		}
+		lease := f.claimNextNotice(t, second)
+		f.processNotice(t, lease)
+		return nil
+	}); err != nil {
+		t.Fatal("could not hold the earlier job lock during a competing claim")
+	}
+	f.assertNoticeJob(t, first, "pending", 0, 0)
+	f.assertNoticeJob(t, second, "done", 1, 1)
+
+	abandoned := f.claimNextNotice(t, first)
+	f.assertNoticeJob(t, first, "leased", 1, 0)
+	f.expireNoticeLease(t, first)
+	f.processNotice(t, abandoned)
+	f.assertNoticeJob(t, first, "leased", 1, 0)
+	recovered := f.claimNextNotice(t, first)
+	if recovered.LeaseToken == abandoned.LeaseToken || recovered.Attempts != abandoned.Attempts+1 {
+		t.Fatal("expired job did not receive a new fence and count its recovery attempt")
+	}
+	f.processNotice(t, abandoned)
+	f.assertNoticeJob(t, first, "leased", 2, 0)
+	f.processNotice(t, recovered)
+	f.assertNoticeJob(t, first, "done", 2, 1)
+	id := f.noticeID(t, first, chat.assignee.id)
+
+	// A worker that loses the completion result must leave the committed effect intact.
+	f.processNotice(t, recovered)
+	f.assertNoticeJob(t, first, "done", 2, 1)
+	// Replay under a fresh fence also exercises the database's event-recipient uniqueness.
+	f.exec(t, "UPDATE public.outbox_jobs SET status = 'pending' WHERE id = $1", first)
+	f.deliverNotice(t, first)
+	f.assertNoticeJob(t, first, "done", 3, 1)
+	if f.noticeID(t, first, chat.assignee.id) != id {
+		t.Fatal("reprocessing changed the committed notification ID")
+	}
+}
+
+func (f caseTestFixture) expireNoticeLease(t *testing.T, jobID string) {
+	t.Helper()
+	f.exec(t, "UPDATE public.outbox_jobs SET lease_until = TIMESTAMPTZ '1999-12-31 00:00:00+00' WHERE id = $1", jobID)
+}
+
+func (f caseTestFixture) testNotificationRetry(t *testing.T) {
+	chat := f.assignedChat(t)
+	retry := chat.queueMessageNotice(t, chat.reporter)
+	t.Run("retry after the delivery transaction rolls back", func(t *testing.T) {
+		f.failNoticeCompletion(t, retry)
+		started := time.Now()
+		f.failNoticeBatch(t, retry)
+		f.assertNoticeJob(t, retry, "pending", 1, 0)
+		f.assertNoticeRetryScheduled(t, retry, started.Add(500*time.Millisecond))
+	})
+	f.deliverNotice(t, retry)
+	f.assertNoticeJob(t, retry, "done", 2, 1)
+
+	exhausted := chat.queueMessageNotice(t, chat.reporter)
+	t.Run("exhausted attempts are retained without effects", func(t *testing.T) {
+		f.failNoticeCompletion(t, exhausted)
+		for attempt := 1; attempt < 5; attempt++ {
+			started := time.Now()
+			f.failNoticeBatch(t, exhausted)
+			f.assertNoticeJob(t, exhausted, "pending", attempt, 0)
+			minimumDelay := 500 * time.Millisecond << (attempt - 1)
+			f.assertNoticeRetryScheduled(t, exhausted, started.Add(minimumDelay))
+		}
+		f.failNoticeBatch(t, exhausted)
+		f.assertNoticeJob(t, exhausted, "failed", 5, 0)
+	})
+	f.prioritizeNotice(t, exhausted)
+	if _, err := notifications.ProcessBatch(f.ctx, f.db); err != nil {
+		t.Fatal("worker failed while checking for due jobs after exhaustion")
+	}
+	f.assertNoticeJob(t, exhausted, "failed", 5, 0)
+
+	abandoned := chat.queueMessageNotice(t, chat.reporter)
+	f.exec(t, "UPDATE public.outbox_jobs SET attempts = 4 WHERE id = $1", abandoned)
+	f.claimNotice(t, abandoned)
+	f.assertNoticeJob(t, abandoned, "leased", 5, 0)
+	f.expireNoticeLease(t, abandoned)
+	if jobs, err := notifications.Claim(f.ctx, f.db, 1); err != nil || len(jobs) != 0 {
+		t.Fatal("worker reissued a lease beyond the retry budget")
+	}
+	f.assertNoticeJob(t, abandoned, "failed", 5, 0)
+}
+
+func (f caseTestFixture) failNoticeCompletion(t *testing.T, jobID string) {
+	t.Helper()
+	f.caseDDL(t, `CREATE FUNCTION public.demo_fail_notice_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE EXCEPTION 'DEMO notification completion failure';
+		END;
+		$$`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_fail_notice_completion()") })
+	// The fixture obtains jobID from an outbox uuid column. The failure occurs
+	// after the inbox insert and exercises rollback of the completed effects.
+	f.caseDDL(t, fmt.Sprintf(`CREATE TRIGGER demo_fail_notice_completion BEFORE UPDATE ON public.outbox_jobs
+		FOR EACH ROW WHEN (NEW.id = '%s'::uuid AND NEW.status = 'done')
+		EXECUTE FUNCTION public.demo_fail_notice_completion()`, jobID))
+	t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_notice_completion ON public.outbox_jobs") })
+}
+
+func (f caseTestFixture) failNoticeBatch(t *testing.T, jobID string) {
+	t.Helper()
+	f.prioritizeNotice(t, jobID)
+	if count, err := notifications.ProcessBatch(f.ctx, f.db); count == 0 || err == nil {
+		t.Fatal("worker batch did not encounter the injected delivery failure")
+	}
+}
+
+func (f caseTestFixture) assertNoticeRetryScheduled(t *testing.T, id string, earliestRetry time.Time) {
+	t.Helper()
+	var nextAttempt time.Time
+	var errorCode string
+	if err := f.db.QueryRow(f.ctx, "SELECT available_at, last_error_code FROM public.outbox_jobs WHERE id = $1", id).
+		Scan(&nextAttempt, &errorCode); err != nil {
+		t.Fatal("retry did not record its schedule and error code")
+	}
+	if nextAttempt.Before(earliestRetry) || errorCode != "DELIVERY_FAILED" {
+		t.Fatal("worker retry bypassed exponential backoff or retained the database error text")
+	}
+}

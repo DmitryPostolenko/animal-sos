@@ -17,6 +17,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders"
 	"github.com/gin-gonic/gin"
@@ -150,6 +151,9 @@ func serve(service Service, logger *slog.Logger) error {
 		pruneCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go pruneExpiredRequests(pruneCtx, pool, queries, logger)
+		if cfg.deliveryEnabled {
+			go notifications.RunWorker(pruneCtx, pool, logger)
+		}
 	}
 
 	done := make(chan error, 1)

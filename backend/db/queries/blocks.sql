@@ -44,7 +44,7 @@ ORDER BY c.id;
 
 -- name: SupersedeBlockedMessages :exec
 UPDATE public.outbox_jobs j
-SET status = 'superseded', lease_until = NULL, last_error_code = 'RELATIONSHIP_BLOCKED'
+SET status = 'superseded', lease_until = NULL, lease_token = NULL, last_error_code = 'RELATIONSHIP_BLOCKED'
 FROM public.case_messages m
 JOIN public.case_assignments a ON a.case_id = m.case_id AND a.id = m.assignment_id
 JOIN public.cases c ON c.id = m.case_id

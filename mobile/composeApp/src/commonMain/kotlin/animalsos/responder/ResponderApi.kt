@@ -39,7 +39,14 @@ internal data class AssignmentEntry(
 
 internal data class AssignmentsPage(val items: List<AssignmentEntry>, val nextCursor: String?)
 
-internal data class AssignmentView(val entry: AssignmentEntry, val participant: AssignedCase? = null)
+internal data class AssignmentView(
+    val entry: AssignmentEntry,
+    val participant: AssignedCase? = null,
+    val eligible: EligibleCase? = null,
+)
+
+internal fun AssignmentView.supportsInbox(allowEligible: Boolean): Boolean =
+    participant != null || entry.closure != null || (allowEligible && eligible != null)
 
 internal data class AssignedCase(
     val detail: CaseDetail,

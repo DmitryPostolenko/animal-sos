@@ -1,5 +1,6 @@
 package animalsos.responder
 
+import animalsos.auth.AuthApiError
 import animalsos.cases.CaseAction
 import animalsos.cases.CaseActionResult
 import animalsos.cases.CaseBrowserPage
@@ -47,6 +48,7 @@ internal class CaseAssignmentController(
     private var writeJob: Job? = null
     private var writing = false
     private var blockChanging = false
+    private var inboxAllowsEligible: Boolean? = null
 
     fun onSessionChanged(ownerId: String?) {
         if (actor.id == ownerId) return
@@ -54,6 +56,7 @@ internal class CaseAssignmentController(
         writeJob?.cancel()
         writing = false
         blockChanging = false
+        inboxAllowsEligible = null
         pending = null
         actor = Actor(ownerId)
         mutableState.value = AssignmentUiState(ownerId)
@@ -64,6 +67,7 @@ internal class CaseAssignmentController(
         onSessionChanged(ownerId)
         if (state.value.list == list) return
         clearReads()
+        inboxAllowsEligible = null
         val detail = pending?.let { AssignmentDetailState(it.caseId, working = writing, recovering = !writing) }
         mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
         onForeground()
@@ -72,7 +76,18 @@ internal class CaseAssignmentController(
     fun hide(ownerId: String, list: AssignmentList) {
         if (state.value.ownerId != ownerId || state.value.list != list) return
         clearReads()
+        inboxAllowsEligible = null
         mutableState.value = AssignmentUiState(ownerId)
+    }
+
+    fun openFromInbox(ownerId: String, caseId: String, allowEligible: Boolean) {
+        if (currentOwner() != ownerId || pending != null) return
+        onSessionChanged(ownerId)
+        clearReads()
+        inboxAllowsEligible = allowEligible
+        val list = AssignmentList.Accepted
+        mutableState.value = AssignmentUiState(ownerId, list, detail = AssignmentDetailState(caseId))
+        refreshDetail(ownerId, list)
     }
 
     fun onForeground() {
@@ -122,6 +137,7 @@ internal class CaseAssignmentController(
         if (!isVisible(ownerId, list) || pending != null) return
         detailJob?.cancel()
         caseHistory.clear()
+        inboxAllowsEligible = null
         mutableState.value = state.value.copy(detail = null)
         loadPage(ownerId, list)
     }
@@ -235,7 +251,13 @@ internal class CaseAssignmentController(
         detailJob?.cancel()
         showDetail(AssignmentDetailState(caseId, working = true, issue = issue, recovering = command != null))
         detailJob = scope.launch {
-            val result = readResponder { api.assignment(ownerId, caseId).also { check(it.entry.id == caseId) } }
+            val result = readResponder {
+                val view = api.assignment(ownerId, caseId)
+                check(view.entry.id == caseId)
+                val allowEligible = inboxAllowsEligible
+                if (allowEligible != null && !view.supportsInbox(allowEligible)) throw AuthApiError(404, null, null)
+                view
+            }
             if (!isVisible(ownerId, list, requestActor) || state.value.detail?.caseId != caseId) return@launch
             // A fresh safe projection or a 404 can precede an authorized replay.
             val currentGrantKnown = result.issue == null || result.status == 404

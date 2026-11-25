@@ -1,0 +1,125 @@
+package animalsos.notifications
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import animalsos.cases.BrowserText
+import animalsos.cases.BrowserTitle
+import animalsos.report.ActionButton
+import animalsos.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun InboxScreen(
+    controller: InboxController,
+    ownerId: String,
+    state: InboxState,
+    onBack: () -> Unit,
+) {
+    val pageIssue = state.issue as? InboxIssue.Page
+    val enabled = !state.working && state.ownerId == ownerId
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("notification_inbox"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton(stringResource(Res.string.case_back), "inbox_back", onBack)
+                BrowserTitle(stringResource(Res.string.inbox_title))
+                ActionButton(stringResource(Res.string.case_refresh), "inbox_refresh", enabled) { controller.load(ownerId) }
+                if (state.working || state.ownerId != ownerId) BrowserText(stringResource(Res.string.case_loading))
+                if (state.loaded && state.items.isEmpty()) BrowserText(stringResource(Res.string.inbox_empty))
+            }
+        }
+        items(state.items, key = { it.id }) { entry ->
+            InboxCard(
+                entry, state.issue, enabled,
+                onRead = { controller.markRead(ownerId, entry.id) },
+                onOpen = { controller.openCase(ownerId, entry.id) },
+            )
+        }
+        item {
+            if (pageIssue != null) {
+                BrowserText(stringResource(Res.string.inbox_load_failed))
+                ActionButton(stringResource(Res.string.case_retry), "inbox_retry", enabled) {
+                    controller.load(ownerId, append = pageIssue.append)
+                }
+            } else if (state.nextCursor != null) {
+                ActionButton(stringResource(Res.string.case_load_more), "inbox_load_more", enabled) {
+                    controller.load(ownerId, append = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InboxCard(
+    entry: InboxEntry,
+    issue: InboxIssue?,
+    enabled: Boolean,
+    onRead: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp)
+            .testTag("inbox_entry_${entry.id}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BrowserTitle(stringResource(entry.reportReply?.label ?: entry.type.label))
+        BrowserText(stringResource(if (entry.isRead) Res.string.inbox_read else Res.string.inbox_unread))
+        BrowserText(entry.createdAt.toString().take(16).replace('T', ' ') + " UTC")
+
+        when (issue) {
+            is InboxIssue.Read -> if (issue.id == entry.id) BrowserText(stringResource(Res.string.inbox_read_failed))
+            is InboxIssue.Case -> if (issue.id == entry.id) {
+                val message = if (issue.inaccessible) Res.string.inbox_case_inaccessible else Res.string.inbox_case_failed
+                BrowserText(stringResource(message))
+            }
+            else -> Unit
+        }
+        if (entry.caseId != null) {
+            ActionButton(stringResource(Res.string.inbox_open_case), "inbox_open_case_${entry.id}", enabled, onOpen)
+        }
+        if (!entry.isRead) {
+            ActionButton(stringResource(Res.string.inbox_mark_read), "inbox_mark_read_${entry.id}", enabled, onRead)
+        }
+    }
+}
+
+private val NotificationType.label: StringResource
+    get() = when (this) {
+        NotificationType.EligibleCaseOpened -> Res.string.inbox_eligible_opened
+        NotificationType.EligibleCaseReopened -> Res.string.inbox_eligible_reopened
+        NotificationType.ResponderAssigned -> Res.string.inbox_responder_assigned
+        NotificationType.CaseMessageReceived -> Res.string.inbox_message_received
+        NotificationType.CaseLocationChanged -> Res.string.inbox_location_changed
+        NotificationType.CaseStatusChanged -> Res.string.inbox_status_changed
+        NotificationType.ResponderReleased -> Res.string.inbox_responder_released
+        NotificationType.NoCandidates -> Res.string.inbox_no_candidates
+        NotificationType.NoResponse -> Res.string.inbox_no_response
+        NotificationType.ResponderVerificationDecided -> Res.string.inbox_verification_decided
+        NotificationType.ReportReply -> Res.string.inbox_report_reply
+    }
+
+private val ReportReply.label: StringResource
+    get() = when (this) {
+        ReportReply.Received -> Res.string.inbox_report_received
+        ReportReply.ReviewComplete -> Res.string.inbox_report_review_complete
+        ReportReply.ActionTaken -> Res.string.inbox_report_action_taken
+        ReportReply.Dismissed -> Res.string.inbox_report_dismissed
+    }

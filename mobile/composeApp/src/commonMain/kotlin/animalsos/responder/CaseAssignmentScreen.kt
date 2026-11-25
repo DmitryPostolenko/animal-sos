@@ -62,6 +62,39 @@ internal fun AcceptedCasesScreen(
 }
 
 @Composable
+internal fun InboxAssignmentCaseScreen(
+    controller: CaseAssignmentController,
+    ownerId: String,
+    caseId: String,
+    allowEligible: Boolean,
+    chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
+    onBack: () -> Unit,
+) {
+    val state by controller.state.collectAsState()
+    val list = AssignmentList.Accepted
+    DisposableEffect(controller, ownerId, caseId, allowEligible) {
+        controller.openFromInbox(ownerId, caseId, allowEligible)
+        onDispose { controller.hide(ownerId, list) }
+    }
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
+            .testTag("inbox_assignment_case"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (state.ownerId == ownerId && state.list == list && state.detail?.caseId == caseId) {
+            AssignmentPanel(controller, ownerId, list, state, chat, blocks, onClose = onBack)
+        } else {
+            ActionButton(stringResource(Res.string.case_back), "assignment_detail_back", onBack)
+            BrowserText(stringResource(Res.string.inbox_case_failed))
+            ActionButton(stringResource(Res.string.case_retry), "inbox_assignment_retry") {
+                controller.openFromInbox(ownerId, caseId, allowEligible)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AssignmentPanel(
     controller: CaseAssignmentController,
     ownerId: String,

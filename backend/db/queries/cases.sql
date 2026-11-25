@@ -53,9 +53,11 @@ INSERT INTO public.case_events (case_id, sequence, type, actor_id, visibility_cl
 VALUES ($1, 1, 'created', $2, $3, $4) RETURNING id;
 
 -- name: EnqueueCaseDispatch :exec
-INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at)
-VALUES (sqlc.arg(event_id)::uuid, 'evaluate_case_dispatch',
-        'evaluate_case_dispatch:' || sqlc.arg(event_id)::uuid::text, sqlc.arg(available_at)::timestamptz);
+INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, dispatch_generation)
+SELECT e.id, 'evaluate_case_dispatch', 'evaluate_case_dispatch:' || e.id::text,
+    sqlc.arg(available_at)::timestamptz, c.dispatch_generation
+FROM public.case_events e JOIN public.cases c ON c.id = e.case_id
+WHERE e.id = sqlc.arg(event_id)::uuid;
 
 -- name: DeleteExpiredCaseCreateKey :exec
 DELETE FROM public.idempotency_records
