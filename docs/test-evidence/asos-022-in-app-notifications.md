@@ -25,14 +25,17 @@ database and Mailpit with synthetic accounts.
 
 ## Mobile
 
-- `make mobile-check` passed 93 Android host tests, runtime locks, debug
+- `make mobile-check` passed 95 Android host tests, runtime locks, debug
   assembly and lint. Lint recorded 14 existing warnings and one suppression.
-- `make ios-check` passed an unsigned iOS 27.2 simulator build and 97 tests.
+- `make ios-check` passed an unsigned iOS 27.2 simulator build and 99 tests.
   Kotlin/Native logged nonfatal debug-symbol and SQLite linker warnings.
 - Shared tests covered account changes, stale case access, page retry, mark-read,
   and API DTO parsing and navigation. An initial Android attempt overlapped a
   focused Gradle run in the same worktree and failed writing the test results.
   The standalone check passed with the same source.
+- Mobile regressions verify accepting an eligible case from the inbox with its
+  displayed version, refusing stale views and duplicate taps, and reusing the
+  same request after navigation during an ambiguous result.
 
 ## Operating limits
 

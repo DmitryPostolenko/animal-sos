@@ -281,6 +281,83 @@ class CaseAssignmentControllerTest {
         assertNull(controller.state.value.detail?.view?.participant)
     }
 
+    @Test
+    fun inboxClaimUsesTheDisplayedGrantAndReplaysTheOriginalCommandAfterReopening() = runTest {
+        val calls = mutableListOf<Triple<String, Long, String>>()
+        val displayed = eligible()
+        var grant = displayed
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView =
+                safeView().copy(eligible = grant)
+
+            override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView {
+                calls += Triple(caseId, version, key)
+                if (calls.size == 1) error("Lost receipt")
+                return privateView()
+            }
+        }
+        var keys = 0
+        val controller = CaseAssignmentController(api, backgroundScope, { owner }) { "key-${++keys}" }
+        val list = AssignmentList.Accepted
+        controller.openFromInbox(owner, caseId, allowEligible = true)
+        runCurrent()
+        assertEquals(displayed, controller.state.value.detail?.view?.eligible)
+
+        controller.claimFromInbox(owner, displayed.copy(version = 2))
+        controller.claimFromInbox("another-owner", displayed)
+        assertEquals(0, keys)
+        controller.claimFromInbox(owner, displayed)
+        controller.claimFromInbox(owner, displayed)
+        grant = displayed.copy(version = 4)
+        runCurrent()
+        assertEquals(listOf(Triple(caseId, 3L, "key-1")), calls)
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+        assertEquals(grant, controller.state.value.detail?.view?.eligible)
+        controller.claimFromInbox(owner, grant)
+        assertEquals(1, keys)
+
+        controller.hide(owner, list)
+        controller.openFromInbox(owner, caseId, allowEligible = true)
+        runCurrent()
+        assertTrue(assertNotNull(controller.state.value.detail).canRetry)
+        controller.retry(owner, list)
+        controller.retry(owner, list)
+        runCurrent()
+        assertEquals(List(2) { Triple(caseId, 3L, "key-1") }, calls)
+        assertEquals(1, keys)
+        assertNotNull(controller.state.value.detail?.view?.participant)
+        assertNull(controller.state.value.detail?.view?.eligible)
+    }
+
+    @Test
+    fun inboxClaimRequiresAnEligibleNoticeAndCurrentEligibility() = runTest {
+        val candidate = eligible()
+        var granted = true
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView =
+                safeView().copy(eligible = candidate.takeIf { granted })
+        }
+        var keys = 0
+        val controller = CaseAssignmentController(api, backgroundScope, { owner }) { "key-${++keys}" }
+        val list = AssignmentList.Accepted
+        controller.openFromInbox(owner, caseId, allowEligible = false)
+        runCurrent()
+        assertEquals(ResponderIssue.Forbidden, controller.state.value.detail?.issue)
+        controller.claimFromInbox(owner, candidate)
+
+        controller.openFromInbox(owner, caseId, allowEligible = true)
+        runCurrent()
+        assertEquals(candidate, controller.state.value.detail?.view?.eligible)
+        granted = false
+        controller.refreshDetail(owner, list)
+        controller.claimFromInbox(owner, candidate)
+        runCurrent()
+        assertEquals(ResponderIssue.Forbidden, controller.state.value.detail?.issue)
+        assertNull(controller.state.value.detail?.view)
+        controller.claimFromInbox(owner, candidate)
+        assertEquals(0, keys)
+    }
+
     private open class StubAssignmentApi : CaseAssignmentApi {
         override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage =
             AssignmentsPage(listOf(privateView().entry), null)

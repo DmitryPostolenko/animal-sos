@@ -81,12 +81,15 @@ internal class CaseAssignmentController(
     }
 
     fun openFromInbox(ownerId: String, caseId: String, allowEligible: Boolean) {
-        if (currentOwner() != ownerId || pending != null) return
+        if (currentOwner() != ownerId) return
         onSessionChanged(ownerId)
+        val command = pending
+        if (command != null && command.caseId != caseId) return
         clearReads()
         inboxAllowsEligible = allowEligible
         val list = AssignmentList.Accepted
-        mutableState.value = AssignmentUiState(ownerId, list, detail = AssignmentDetailState(caseId))
+        val detail = AssignmentDetailState(caseId, working = writing, recovering = command != null)
+        mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
         refreshDetail(ownerId, list)
     }
 
@@ -174,6 +177,14 @@ internal class CaseAssignmentController(
         if (!isVisible(ownerId, list) || pending != null || state.value.detail != null) return
         pageJob?.cancel()
         mutableState.value = state.value.copy(page = CaseBrowserPage())
+        execute(ownerId, Command(case.id, case.version, newKey()))
+    }
+
+    fun claimFromInbox(ownerId: String, case: EligibleCase) {
+        val list = AssignmentList.Accepted
+        val detail = state.value.detail ?: return
+        if (inboxAllowsEligible != true || !isVisible(ownerId, list) || pending != null || detail.working) return
+        if (detail.view?.eligible != case) return
         execute(ownerId, Command(case.id, case.version, newKey()))
     }
 

@@ -82,8 +82,14 @@ internal fun InboxAssignmentCaseScreen(
             .testTag("inbox_assignment_case"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.ownerId == ownerId && state.list == list && state.detail?.caseId == caseId) {
-            AssignmentPanel(controller, ownerId, list, state, chat, blocks, onClose = onBack)
+        val detail = state.detail?.takeIf {
+            state.ownerId == ownerId && state.list == list && it.caseId == caseId
+        }
+        if (detail != null) {
+            AssignmentDetail(
+                controller, ownerId, list, detail, chat, blocks, onClose = onBack,
+                onClaimEligible = { case -> controller.claimFromInbox(ownerId, case) },
+            )
         } else {
             ActionButton(stringResource(Res.string.case_back), "assignment_detail_back", onBack)
             BrowserText(stringResource(Res.string.inbox_case_failed))
@@ -152,6 +158,7 @@ private fun AssignmentDetail(
     chat: CaseChatSupport?,
     blocks: CaseBlockController?,
     onClose: () -> Unit,
+    onClaimEligible: ((EligibleCase) -> Unit)? = null,
 ) {
     val timeline by controller.timeline.collectAsState()
     ActionButton(
@@ -163,11 +170,14 @@ private fun AssignmentDetail(
     val view = state.view
     val participant = view?.participant
     val summary = view?.entry?.summary
+    val eligible = view?.eligible
     if (participant != null) BrowserTitle(stringResource(Res.string.assignment_assigned_to_you))
-    if (summary != null) {
-        CaseCard(summary)
-    } else {
-        view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
+    when {
+        eligible != null && onClaimEligible != null -> {
+            EligibleCaseCard(eligible, canClaim = !state.working && !state.recovering) { onClaimEligible(eligible) }
+        }
+        summary != null -> CaseCard(summary)
+        else -> view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
     }
     BrowserText(stringResource(Res.string.case_reference, state.caseId))
     view?.entry?.closure?.let { CaseClosure(it) }
