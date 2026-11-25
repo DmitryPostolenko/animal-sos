@@ -93,6 +93,7 @@ services:
     volumes:
       - ./scripts/init-auth-keys.sh:/scripts/init-auth-keys.sh:ro
       - auth-keys:/run/auth-keys
+      - media-data:/var/lib/animal-sos/media
 
   api:
     <<: *backend-runtime
@@ -105,6 +106,11 @@ services:
       STAFF_AUTH_KEY_FILE: /run/auth-keys/staff
       CASE_CREATE_KEY_FILE: /run/auth-keys/case-create
       PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
+      MEDIA_STORAGE_MODE: "${ANIMAL_SOS_MEDIA_STORAGE_MODE:-off}"
+      MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
+      MEDIA_UPLOAD_BASE: "${ANIMAL_SOS_MEDIA_UPLOAD_BASE:-https://localhost:18443}"
+      MEDIA_REQUEST_KEY_FILE: /run/auth-keys/media-request
+      MEDIA_UPLOAD_SIGNING_KEY_FILE: /run/auth-keys/media-upload
       CASE_UGC_RULES_VERSION: demo-ugc-v1
       REPORTS_ENABLED: "${ANIMAL_SOS_REPORTS_ENABLED:-false}"
       STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
@@ -114,6 +120,7 @@ services:
       AUTH_IP_VERIFICATIONS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR:-100}"
     volumes:
       - auth-keys:/run/auth-keys:ro
+      - media-data:/var/lib/animal-sos/media
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -130,6 +137,93 @@ services:
       interval: 5s
       timeout: 4s
       retries: 10
+
+  media-tls:
+    <<: *backend-runtime
+    profiles: [media]
+    command: ["/media-upload", "init"]
+    user: "0:0"
+    network_mode: none
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    volumes:
+      - media-tls:/run/media-tls
+      - media-trust:/run/media-trust
+
+  media-store:
+    <<: *backend-runtime
+    profiles: [media]
+    command: ["/media-upload"]
+    environment:
+      APP_ENV: dev
+      MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
+      MEDIA_UPLOAD_BASE: "${ANIMAL_SOS_MEDIA_UPLOAD_BASE:-https://localhost:18443}"
+      MEDIA_UPLOAD_SIGNING_KEY_FILE: /run/auth-keys/media-upload
+    depends_on:
+      auth-keys:
+        condition: service_completed_successfully
+      media-tls:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${ANIMAL_SOS_MEDIA_PORT:-18443}:8443"
+    volumes:
+      - auth-keys:/run/auth-keys:ro
+      - media-data:/var/lib/animal-sos/media
+      - media-tls:/run/media-tls:ro
+      - media-trust:/run/media-trust:ro
+    healthcheck:
+      test: ["CMD", "/media-upload", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  media-worker:
+    <<: *backend-runtime
+    profiles: [media]
+    build:
+      context: ../backend
+      target: media-runtime
+    command: ["/media-worker"]
+    environment:
+      <<: *backend-environment
+      MEDIA_STORAGE_MODE: "${ANIMAL_SOS_MEDIA_STORAGE_MODE:-local}"
+      MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
+      MEDIA_UPLOAD_BASE: "${ANIMAL_SOS_MEDIA_UPLOAD_BASE:-https://localhost:18443}"
+      MEDIA_UPLOAD_SIGNING_KEY_FILE: /run/auth-keys/media-upload
+    depends_on:
+      auth-keys:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - auth-keys:/run/auth-keys:ro
+      - media-data:/var/lib/animal-sos/media
+    tmpfs:
+      - /tmp:size=100m,mode=1777,noexec,nosuid,nodev
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/media-worker", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  media-test:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: media-tooling
+    command: ["go", "test", "-v", "./internal/media"]
+    environment:
+      <<: *backend-environment
+      ANIMAL_SOS_REQUIRE_VIPS: "1"
+      MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
+      MEDIA_UPLOAD_BASE: https://media-store:8443
+      MEDIA_UPLOAD_SIGNING_KEY_FILE: /run/auth-keys/media-upload
+    volumes:
+      - auth-keys:/run/auth-keys:ro
+      - media-data:/var/lib/animal-sos/media
+      - media-trust:/run/media-trust:ro
 
   admin:
     build:
@@ -296,3 +390,6 @@ services:
 volumes:
   postgres-data:
   auth-keys:
+  media-data:
+  media-tls:
+  media-trust:

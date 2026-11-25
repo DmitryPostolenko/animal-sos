@@ -14,7 +14,7 @@ import (
 )
 
 // Register exposes the current document versions and the local stack's service status.
-func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports bool) {
+func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports, allowMedia bool) {
 	routes.GET("/config", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -39,7 +39,7 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 		c.JSON(http.StatusOK, gin.H{
 			"flags": gin.H{
 				"reports_enabled":          reportsEnabled,
-				"media_upload_enabled":     false,
+				"media_upload_enabled":     allowMedia && reportsEnabled,
 				"support_one_time_enabled": false,
 				"support_monthly_enabled":  false,
 				"geocoding_enabled":        false,

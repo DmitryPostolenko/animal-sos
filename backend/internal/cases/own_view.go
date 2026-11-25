@@ -41,7 +41,7 @@ func projectOwnCase(row sqlc.ReadOwnCasePageRow) participantCase {
 		ReporterIsNearby: row.ReporterIsNearby, RelatedCaseID: row.VisibleRelatedCaseID, DuplicateOfCaseID: row.VisibleDuplicateOfID,
 		ClosedAt: timePointer(row.ClosedAt), Outcome: textPointer(row.Outcome),
 		OutcomeNote: textPointer(row.OutcomeNote), CancelReason: textPointer(row.CancelReason),
-		Media: []caseMediaState{},
+		Media: row.ReporterMedia,
 	}
 	if row.ReporterPhone != "" {
 		result.ReporterPhone = &row.ReporterPhone

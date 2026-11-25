@@ -153,6 +153,13 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        coalesce(ST_Y(l.public_position::geometry), 0)::double precision AS public_lat,
        l.source, l.accuracy_m, l.private_landmark, l.public_area, l.updated_at AS location_updated_at,
        d.description, d.reporter_is_nearby,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+           'id', m.id, 'processing_state', m.processing_state,
+           'moderation_state', m.moderation_state, 'sensitivity', m.sensitivity
+       ) ORDER BY m.id) FROM public.case_media m
+       WHERE NOT $2::boolean AND c.visibility <> 'hidden' AND m.case_id = c.id
+           AND m.owner_id = c.author_id AND m.processing_state <> 'deleted' AND m.moderation_state <> 'blocked'
+       ), '[]'::jsonb)::jsonb AS reporter_media,
        coalesce(CASE WHEN NOT $2::boolean OR a.share_reporter_phone THEN d.reporter_phone END, '')::text AS reporter_phone,
        a.id AS assignment_id, a.responder_id, a.started_at AS assigned_at, p.display_name AS responder_display_name
 FROM public.cases c
@@ -218,6 +225,7 @@ type ReadOwnCasePageRow struct {
 	LocationUpdatedAt    pgtype.Timestamptz
 	Description          pgtype.Text
 	ReporterIsNearby     bool
+	ReporterMedia        []byte
 	ReporterPhone        string
 	AssignmentID         pgtype.UUID
 	ResponderID          pgtype.UUID
@@ -273,6 +281,7 @@ func (q *Queries) ReadOwnCasePage(ctx context.Context, arg ReadOwnCasePageParams
 			&i.LocationUpdatedAt,
 			&i.Description,
 			&i.ReporterIsNearby,
+			&i.ReporterMedia,
 			&i.ReporterPhone,
 			&i.AssignmentID,
 			&i.ResponderID,
