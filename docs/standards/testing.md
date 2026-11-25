@@ -40,7 +40,7 @@ PostgreSQL and the servers run in containers.
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
-| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit; always remove the disposable test project |
+| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
 | `make lint` | Check Go formatting/vet/modules, shell scripts, workflow syntax and admin lint/format |
 | `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
 | `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |
@@ -66,6 +66,20 @@ and Mailpit stay up for a local device check until the project is stopped.
 make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
+
+### Private media
+
+The Compose media profile supplies a localhost HTTPS upload endpoint, its
+project CA, private filesystem storage and a separate decoder worker.
+
+```sh
+ANIMAL_SOS_MEDIA_STORAGE_MODE=local docker compose -f infra/compose.dev.yaml --profile media up --build --wait api media-store media-worker
+docker compose -f infra/compose.dev.yaml run --rm --build media-test
+```
+
+The combined Docker suite uses a separate test project with synthetic accounts,
+a private trust root and no external upload. Real R2 acceptance uses a
+private test bucket with explicit authorization.
 
 ### Mobile
 

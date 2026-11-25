@@ -2,7 +2,11 @@
 set -eu
 umask 077
 
-for name in otp replay staff case-create push-device; do
+mkdir -p /var/lib/animal-sos/media
+chown 65532:65532 /var/lib/animal-sos/media
+chmod 0700 /var/lib/animal-sos/media
+
+for name in otp replay staff case-create push-device media-request media-upload; do
     key_path="/run/auth-keys/$name"
     if [ -s "$key_path" ]; then
         continue

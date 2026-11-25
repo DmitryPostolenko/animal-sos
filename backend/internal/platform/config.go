@@ -19,6 +19,7 @@ type config struct {
 	pushMode           string
 	fcmProject         string
 	responseThresholds notifications.ResponseThresholds
+	mediaMode          string
 }
 
 func loadConfig(service Service) (config, error) {
@@ -29,6 +30,20 @@ func loadConfig(service Service) (config, error) {
 	cfg := config{databaseURL: os.Getenv("DATABASE_URL")}
 	if strings.TrimSpace(cfg.databaseURL) == "" {
 		return config{}, errors.New("DATABASE_URL is required")
+	}
+
+	if service == API || service == MediaWorker {
+		cfg.mediaMode = os.Getenv("MEDIA_STORAGE_MODE")
+		switch cfg.mediaMode {
+		case "", "off":
+			cfg.mediaMode = "off"
+		case "local", "r2":
+		default:
+			return config{}, errors.New("MEDIA_STORAGE_MODE must be off, local or r2")
+		}
+		if service == MediaWorker && cfg.mediaMode == "off" {
+			return config{}, errors.New("media worker requires a private storage mode")
+		}
 	}
 
 	if service == Worker {

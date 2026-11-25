@@ -17,6 +17,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders"
@@ -27,8 +28,9 @@ import (
 type Service string
 
 const (
-	API    Service = "api"
-	Worker Service = "worker"
+	API         Service = "api"
+	Worker      Service = "worker"
+	MediaWorker Service = "media-worker"
 
 	listenAddress = "0.0.0.0:8080"
 )
@@ -86,6 +88,14 @@ func serve(service Service, logger *slog.Logger) error {
 	gin.SetMode(gin.ReleaseMode)
 	queries := sqlc.New(pool)
 	router := healthRouter(logger, databaseCheck(queries), workerReady)
+	var mediaStore media.ObjectStore
+	if service == API || service == MediaWorker {
+		mediaStore, err = loadMediaStorage(cfg.mediaMode)
+		if err != nil {
+			return err
+		}
+	}
+
 	var deviceCodec *notifications.DeviceTokenCodec
 	var deviceKey [32]byte
 	var pushProvider notifications.PushProvider
@@ -155,7 +165,17 @@ func serve(service Service, logger *slog.Logger) error {
 		}); err != nil {
 			return err
 		}
-		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled)
+		if mediaStore != nil {
+			mediaKey, err := readIdentityKey("MEDIA_REQUEST_KEY")
+			if err != nil {
+				return err
+			}
+			if mediaKey == caseKey || mediaKey == staffKey || mediaKey == identityCfg.OTPKey || mediaKey == identityCfg.ReplayKey || mediaKey == deviceKey {
+				return errors.New("media request key must be distinct")
+			}
+			media.Register(routes, pool, auth, mediaStore, mediaKey)
+		}
+		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, mediaStore != nil)
 	}
 	server := &http.Server{
 		Handler:           router,
@@ -180,6 +200,10 @@ func serve(service Service, logger *slog.Logger) error {
 				go notifications.RunPushWorker(pruneCtx, pool, logger, deviceCodec, pushProvider)
 			}
 		}
+	}
+
+	if service == MediaWorker {
+		go media.RunWorker(ctx, pool, logger, mediaStore, media.NewVipsProcessor())
 	}
 
 	done := make(chan error, 1)

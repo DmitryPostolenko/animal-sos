@@ -5,11 +5,14 @@ cd "$(dirname "$0")/.."
 project="animal-sos-ci-${GITHUB_RUN_ID:-local}-$$"
 export ANIMAL_SOS_API_PORT=0 ANIMAL_SOS_ADMIN_PORT=0 ANIMAL_SOS_MAILPIT_PORT=0
 export ANIMAL_SOS_REPORTS_ENABLED=false ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=30
+export ANIMAL_SOS_MEDIA_STORAGE_MODE=off ANIMAL_SOS_MEDIA_PORT=0
 compose=(docker compose --project-name "$project" --file infra/compose.dev.yaml)
+media_compose=(docker compose --project-name "$project-media" --file infra/compose.dev.yaml --profile media)
 cleanup() {
   result=$?
   trap - EXIT
   "${compose[@]}" down --volumes --remove-orphans || result=1
+  "${media_compose[@]}" down --volumes --remove-orphans || result=1
   exit "$result"
 }
 trap cleanup EXIT
@@ -48,3 +51,15 @@ export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 "${compose[@]}" up --wait --wait-timeout 180 worker api
 "${compose[@]}" run --rm --no-deps -e ASOS_NOTIFICATIONS_WORKER=1 case-publication-test \
   go test ./internal/integration -run '^TestNotificationWorkerCompose$' -count=1 -v
+
+
+# Use a separate account and object store fixture for the private media profile.
+export ANIMAL_SOS_MEDIA_STORAGE_MODE=local ANIMAL_SOS_MEDIA_UPLOAD_BASE=https://media-store:8443
+export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false
+"${media_compose[@]}" up --build --wait --wait-timeout 180 api media-store
+"${media_compose[@]}" run --rm --no-deps --build media-test
+"${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_INTEGRATION=1 media-test \
+  go test ./internal/integration -run '^TestMediaUploadIntegration$' -count=1 -v
+"${media_compose[@]}" up --build --wait --wait-timeout 180 media-worker
+"${media_compose[@]}" run --rm --no-deps -e ASOS_MEDIA_WORKER=1 media-test \
+  go test ./internal/integration -run '^TestMediaWorkerCompose$' -count=1 -v
