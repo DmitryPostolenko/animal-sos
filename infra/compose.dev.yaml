@@ -64,6 +64,9 @@ services:
   worker:
     <<: *backend-runtime
     command: ["/worker"]
+    environment:
+      <<: *backend-environment
+      WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -1,0 +1,161 @@
+package notifications
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	workerBatchSize = 16
+	maxAttempts     = 5
+	leaseSeconds    = 30
+)
+
+var errLeaseLost = errors.New("notification lease expired")
+
+// Claim only inbox work. Staff reviews and operator handoffs have their own consumers.
+var inboxJobKinds = []string{
+	"evaluate_case_dispatch", "case_assigned", "case_assignment_released", "case_message",
+	"case_progress", "case_location_changed", "case_updated", "case_completed", "case_cancelled",
+}
+
+// RunWorker polls the persistent outbox until the process context is cancelled.
+func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		count, err := ProcessBatch(ctx, pool)
+		if err != nil && ctx.Err() == nil {
+			// A database error can contain a failing row, including private data.
+			logger.Error("notification outbox processing failed")
+		}
+		if err == nil && count == workerBatchSize {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// Claim acquires leases in one short database statement. Expired final attempts
+// become failed even if the previous process crashed before recording its error.
+func Claim(ctx context.Context, pool *pgxpool.Pool, limit int32) ([]sqlc.ClaimNotificationJobsRow, error) {
+	return sqlc.New(pool).ClaimNotificationJobs(ctx, sqlc.ClaimNotificationJobsParams{
+		Kinds: inboxJobKinds, BatchSize: min(max(limit, 0), workerBatchSize),
+		MaxAttempts: maxAttempts, LeaseSeconds: leaseSeconds,
+	})
+}
+
+// ProcessBatch attempts each claimed job independently so one failed delivery
+// cannot roll back notifications for other cases.
+func ProcessBatch(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	jobs, err := Claim(ctx, pool, workerBatchSize)
+	if err != nil {
+		return 0, err
+	}
+	q := sqlc.New(pool)
+	var batchErr error
+	for _, job := range jobs {
+		if ctx.Err() != nil {
+			return len(jobs), ctx.Err()
+		}
+		if err := Deliver(ctx, pool, job); err != nil {
+			retryErr := q.RetryNotificationJob(ctx, sqlc.RetryNotificationJobParams{
+				ID: job.ID, LeaseToken: job.LeaseToken, MaxAttempts: maxAttempts,
+				DelayMs: retryDelayMillis(job.ID, job.Attempts),
+			})
+			batchErr = errors.Join(batchErr, err, retryErr)
+		}
+	}
+	return len(jobs), batchErr
+}
+
+// Deliver inserts all permitted inbox entries and acknowledges their job in
+// one transaction. Losing the fence discards the entire transaction.
+func Deliver(ctx context.Context, pool *pgxpool.Pool, job sqlc.ClaimNotificationJobsRow) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		// Block and assignment mutations take the case lock before touching jobs.
+		if _, err := q.LockNotificationCase(ctx, job.EventID); err != nil {
+			return err
+		}
+		event, err := q.ReadFencedNotification(ctx, sqlc.ReadFencedNotificationParams{
+			ID: job.ID, EventID: job.EventID, LeaseToken: job.LeaseToken,
+		})
+		if err != nil {
+			return err
+		}
+
+		current, err := deliverEvent(ctx, q, job.EventID, event)
+		if err != nil {
+			return err
+		}
+		status := "done"
+		if !current {
+			status = "superseded"
+		}
+		n, err := q.FinishNotificationJob(ctx, sqlc.FinishNotificationJobParams{
+			ID: job.ID, LeaseToken: job.LeaseToken, Outcome: status,
+		})
+		if err == nil && n == 0 {
+			return errLeaseLost
+		}
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errLeaseLost) {
+		return nil
+	}
+	return err
+}
+
+func deliverEvent(ctx context.Context, q *sqlc.Queries, id pgtype.UUID, event sqlc.ReadFencedNotificationRow) (bool, error) {
+	if event.Kind == "evaluate_case_dispatch" {
+		if !event.CurrentDispatch {
+			return false, nil
+		}
+		noticeType := "eligible_case_opened"
+		if event.EventType == "assignment_released" || event.EventType == "reopened" {
+			noticeType = "eligible_case_reopened"
+		}
+		return true, q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{
+			EventID: id, NoticeType: noticeType,
+		})
+	}
+
+	noticeType := "case_status_changed"
+	switch event.Kind {
+	case "case_assigned":
+		noticeType = "responder_assigned"
+	case "case_assignment_released":
+		noticeType = "responder_released"
+	case "case_message":
+		noticeType = "case_message_received"
+	case "case_location_changed":
+		noticeType = "case_location_changed"
+	}
+	return q.DeliverParticipantNotifications(ctx, sqlc.DeliverParticipantNotificationsParams{
+		EventID: id, Kind: event.Kind, NoticeType: noticeType,
+	})
+}
+
+// Stable per-job jitter spreads retries across the second half of each
+// exponential window. Bounded arithmetic also handles restored legacy rows.
+func retryDelayMillis(id pgtype.UUID, attempt int32) int32 {
+	window := int32(1000) << (min(max(attempt, 1), 7) - 1)
+	half := min(window, 60000) / 2
+	seed := binary.BigEndian.Uint32(id.Bytes[:4])
+	return half + int32(seed%uint32(half+1))
+}

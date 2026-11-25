@@ -70,6 +70,8 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cf
 	api.GET("/cases/:id/messages", s.listCaseMessages)
 	api.POST("/cases/:id/messages", s.sendCaseMessage)
 	api.PATCH("/cases/:id", s.update)
+	api.GET("/notifications", s.listNotifications)
+	api.POST("/notifications/:id/read", s.markNotificationRead)
 	api.POST("/blocks", s.blockUser)
 	api.DELETE("/blocks/:user_id", s.unblockUser)
 	api.GET("/me/cases", s.listMine)

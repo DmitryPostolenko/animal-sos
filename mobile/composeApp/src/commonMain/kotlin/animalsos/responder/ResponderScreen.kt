@@ -355,27 +355,30 @@ private fun EligibleCases(
     if (page.loading) Body(stringResource(Res.string.responder_working))
     if (page.loaded && page.items.isEmpty()) Body(stringResource(Res.string.responder_no_cases))
     page.items.forEach { case ->
-        Column(
-            Modifier.fillMaxWidth().background(Color.White, CardShape).padding(12.dp).testTag("responder_case_${case.id}"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Heading(stringResource(case.animal.label))
-            Body(stringResource(case.situation.label))
-            Body(stringResource(case.urgency.draftLabel))
-            case.district?.let { Body(it) }
-            case.approximateDistanceMeters?.let { Body(stringResource(Res.string.responder_case_distance, it)) }
-            if (case.observations.isNotEmpty()) {
-                Body(case.observations.map { stringResource(it.draftLabel) }.joinToString(", "))
-            }
-            ActionButton(stringResource(Res.string.assignment_claim), "assignment_claim_${case.id}", !page.loading) {
-                onClaim(case)
-            }
-        }
+        EligibleCaseCard(case, canClaim = !page.loading) { onClaim(case) }
     }
     if (page.failed) {
         ActionButton(stringResource(Res.string.responder_retry), "responder_cases_retry") { onLoad(false) }
     } else if (page.nextCursor != null && !page.loading) {
         ActionButton(stringResource(Res.string.responder_load_more), "responder_cases_next") { onLoad(true) }
+    }
+}
+
+@Composable
+internal fun EligibleCaseCard(case: EligibleCase, canClaim: Boolean, onClaim: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Color.White, CardShape).padding(12.dp).testTag("responder_case_${case.id}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Heading(stringResource(case.animal.label))
+        Body(stringResource(case.situation.label))
+        Body(stringResource(case.urgency.draftLabel))
+        case.district?.let { Body(it) }
+        case.approximateDistanceMeters?.let { Body(stringResource(Res.string.responder_case_distance, it)) }
+        if (case.observations.isNotEmpty()) {
+            Body(case.observations.map { stringResource(it.draftLabel) }.joinToString(", "))
+        }
+        ActionButton(stringResource(Res.string.assignment_claim), "assignment_claim_${case.id}", canClaim, onClaim)
     }
 }
 

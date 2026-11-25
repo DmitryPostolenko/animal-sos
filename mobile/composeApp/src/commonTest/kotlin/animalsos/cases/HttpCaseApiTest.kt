@@ -12,6 +12,9 @@ import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
+import animalsos.notifications.InboxCaseRoute
+import animalsos.notifications.NotificationType
+import animalsos.notifications.ReportReply
 import animalsos.report.LocationSelection
 import animalsos.responder.AssignmentList
 import animalsos.responder.ContactType
@@ -672,6 +675,98 @@ class HttpCaseApiTest {
             assertEquals("REQUEST_IN_PROGRESS", conflict.code)
             assertEquals(5L, conflict.retryAfterSeconds)
             assertNull(conflict.message)
+        }
+    }
+
+    @Test
+    fun inboxUsesTheAuthenticatedRecipientOpaqueCursorAndEmptyAcknowledgement() = runTest {
+        var requests = 0
+        val item = """{"id":"$draftId","type":"case_message_received","case_id":"$caseId","report_id":null,
+            "created_at":"$observedAt","read_at":null,"report_reply_key":null}"""
+        val reply = """{"id":"$regionId","type":"report_reply","case_id":null,"report_id":"$draftId",
+            "created_at":"$observedAt","read_at":"$observedAt","report_reply_key":"reports.review_complete"}"""
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            if (request.method == HttpMethod.Get) {
+                assertEquals("/api/v1/notifications", request.url.encodedPath)
+                assertEquals("opaque +/ cursor", request.url.parameters["cursor"])
+                respond("""{"items":[$item,$reply],"next_cursor":null}""")
+            } else {
+                assertEquals(HttpMethod.Post, request.method)
+                assertEquals("/api/v1/notifications/$draftId/read", request.url.encodedPath)
+                assertTrue(request.body.toByteArray().isEmpty())
+                respond("", HttpStatusCode.NoContent)
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertFailsWith<AuthApiError> { api.notifications(otherOwner, null) }
+            assertFailsWith<AuthApiError> { api.markNotificationRead(otherOwner, draftId) }
+            val page = api.notifications(ownerId, "opaque +/ cursor")
+            val (message, complaint) = page.items
+            assertEquals(caseId, message.caseId)
+            assertEquals(draftId, message.id)
+            assertFalse(message.isRead)
+            assertEquals(ReportReply.ReviewComplete, complaint.reportReply)
+            assertEquals(draftId, complaint.reportId)
+            assertTrue(complaint.isRead)
+            api.markNotificationRead(ownerId, draftId)
+            api.markNotificationRead(ownerId, draftId)
+        }
+        assertEquals(3, requests)
+    }
+
+    @Test
+    fun inboxRejectsPrivateFieldsIncompleteObjectsAndInvalidTypes() = runTest {
+        val notice = """{"id":"$draftId","type":"responder_verification_decided","case_id":null,
+            "report_id":null,"created_at":"$observedAt","read_at":null,"report_reply_key":null}"""
+        val payloads = listOf(
+            """{"items":[$notice],"next_cursor":null,"unexpected":"DEMO data"}""",
+            """{"items":[${notice.dropLast(1)},"private_note":"DEMO data"}],"next_cursor":null}""",
+            """{"items":[${notice.replace(",\"report_reply_key\":null", "")}],"next_cursor":null}""",
+            """{"items":[${notice.replace("responder_verification_decided", "report_reply")}],"next_cursor":null}""",
+            """{"items":[${notice.replace("responder_verification_decided", "unknown_type")}],"next_cursor":null}""",
+            """{"items":[${notice.replace("case_id\":null", "case_id\":\"$caseId\"")}],"next_cursor":null}""",
+            """{"items":[$notice],"next_cursor":12}""",
+        )
+        var response = 0
+        val engine = MockEngine { respond(payloads[response++]) }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            repeat(payloads.size) { assertFailsWith<CaseResponseError> { api.notifications(ownerId, null) } }
+        }
+    }
+
+    @Test
+    fun inboxCaseRouteUsesFreshAuthenticatedProjectionsAndRejectsLostAccess() = runTest {
+        var calls = 0
+        val eligible = summary().dropLast(1) + """,
+            "approximate_distance_m":1000,"version":2,"observations":["not_moving"],
+            "urgency":"standard","media_placeholders":[]}"""
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/cases/$caseId", request.url.encodedPath)
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (++calls) {
+                1 -> respond(participant())
+                2 -> respond(assignee())
+                3, 4 -> respond(eligible)
+                5 -> respond(summary())
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val status = NotificationType.CaseStatusChanged
+            val opened = NotificationType.EligibleCaseOpened
+            assertEquals(InboxCaseRoute.Reporter, api.notificationCaseRoute(ownerId, caseId, status))
+            assertEquals(InboxCaseRoute.Responder, api.notificationCaseRoute(ownerId, caseId, status))
+            assertEquals(InboxCaseRoute.Responder, api.notificationCaseRoute(ownerId, caseId, opened))
+            assertEquals(404, assertFailsWith<AuthApiError> { api.notificationCaseRoute(ownerId, caseId, status) }.status)
+            assertEquals(404, assertFailsWith<AuthApiError> { api.notificationCaseRoute(ownerId, caseId, opened) }.status)
+            assertEquals(404, assertFailsWith<AuthApiError> { api.notificationCaseRoute(ownerId, caseId, status) }.status)
         }
     }
 

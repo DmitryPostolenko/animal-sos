@@ -352,6 +352,12 @@ func (s *Service) reviewResponder(c *gin.Context) {
 			if err != nil {
 				return err
 			}
+			if err := sqlc.New(tx).RecordResponderDecisionNotice(ctx, sqlc.RecordResponderDecisionNoticeParams{
+				ReviewID: result.Review.ID, RecipientID: responder.ID,
+				CreatedAt: pgtype.Timestamptz{Time: result.Review.ReviewedAt, Valid: true},
+			}); err != nil {
+				return err
+			}
 			return request.record(ctx, tx, result.Review.ID, auditEntry{
 				ActorID: actor.AccountID, TargetID: responder.ID, RegionID: responder.RegionID,
 				Action: "change_status", TargetType: "responder", Reason: "Responder verification outcome: " + command.Outcome,

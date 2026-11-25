@@ -24,6 +24,7 @@ ASOS-018 adds atomic claim, release and current assignment grants.
 ASOS-019 adds case progress, outcomes, review requests and scoped operator actions.
 ASOS-020 adds private chat for participants and scoped, audited reads for staff.
 ASOS-021 adds participant blocking, grant revocation and return to dispatch.
+ASOS-022 adds outbox processing, lease recovery and the in-app inbox.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -78,7 +79,7 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-022 adds outbox processing, retries and the in-app inbox.
+ASOS-023 adds device registration, push delivery and deep links.
 Configured push and store acceptance still require external setup. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -100,12 +101,13 @@ probe does not establish production cold-start recovery or backend ledger handli
 [case assignment](test-evidence/asos-018-atomic-case-assignment.md),
 [case outcomes](test-evidence/asos-019-case-outcomes.md),
 [private chat](test-evidence/asos-020-private-case-chat.md),
-[participant blocking](test-evidence/asos-021-pair-blocking.md), [compatibility](compatibility.md).
+[participant blocking](test-evidence/asos-021-pair-blocking.md),
+[in-app inbox](test-evidence/asos-022-in-app-notifications.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
-The worker exposes readiness and prunes expired authentication and idempotency
-records. Outbox processing and photo handling are future tasks.
+The worker processes in-app delivery jobs and prunes expired authentication
+and idempotency records. Provider push and photo handling are future tasks.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.

@@ -73,7 +73,13 @@ FROM (
     FROM public.user_blocks b
     JOIN public.user_block_requests r ON r.block_id = b.id
     LIMIT 0
-) AS blocking_schema
+) AS blocking_schema,
+(
+    SELECT n.recipient_id, n.read_at, j.lease_token, j.dispatch_generation
+    FROM public.in_app_notifications n
+    JOIN public.outbox_jobs j ON j.event_id = n.event_id
+    LIMIT 0
+) AS notification_schema
 `
 
 type CheckReadinessRow struct {

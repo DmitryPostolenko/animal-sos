@@ -251,7 +251,8 @@ func (f caseTestFixture) delayMessageJob(t *testing.T, messageID, status string)
 	f.exec(t, `
 		UPDATE public.outbox_jobs j
 		SET available_at = statement_timestamp() + interval '1 day', status = $2,
-		    lease_until = CASE WHEN $2 = 'leased' THEN statement_timestamp() + interval '1 day' END
+		    lease_until = CASE WHEN $2 = 'leased' THEN statement_timestamp() + interval '1 day' END,
+		    lease_token = CASE WHEN $2 = 'leased' THEN gen_random_uuid() END
 		FROM public.case_messages m
 		WHERE m.id = $1 AND j.event_id = m.event_id AND j.kind = 'case_message'
 	`, messageID, status)
@@ -264,6 +265,7 @@ func (f caseTestFixture) assertMessageJob(t *testing.T, messageID, status, error
 		SELECT count(*) FROM public.outbox_jobs j JOIN public.case_messages m ON m.event_id = j.event_id
 		WHERE m.id = $1 AND j.kind = 'case_message' AND j.status = $2
 		  AND coalesce(j.last_error_code, '') = $3 AND (j.lease_until IS NOT NULL) = ($2 = 'leased')
+		  AND (j.lease_token IS NOT NULL) = ($2 = 'leased')
 	`, messageID, status, errorCode).Scan(&matches); err != nil || matches != 1 {
 		t.Fatalf("expected one message job in %s state with its corresponding lease and error code", status)
 	}

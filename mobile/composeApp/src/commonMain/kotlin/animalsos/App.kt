@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,16 +39,22 @@ import animalsos.cases.OwnerCaseScreen
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
 import animalsos.map.MapPreviewMode
+import animalsos.notifications.InboxCaseRoute
+import animalsos.notifications.InboxController
+import animalsos.notifications.InboxScreen
+import animalsos.notifications.InboxState
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
 import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
+import animalsos.responder.InboxAssignmentCaseScreen
 import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
 import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
 import animalsos.resources.case_tab_report
+import animalsos.resources.inbox_title
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +77,7 @@ class AppController internal constructor(
     internal val chat: CaseChatSupport? = null,
     private val chatForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
     internal val blocks: CaseBlockController? = null,
+    internal val inbox: InboxController? = null,
 ) {
     fun onForeground() {
         draft.onForeground()
@@ -127,6 +135,7 @@ internal fun createAppController(
     val currentOwner = { auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id }
     val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
+    val inbox = caseApi?.let { InboxController(it, scope, currentOwner) }
     val chatForeground = MutableStateFlow(false)
     val chat = caseApi?.let { CaseChatSupport(it, chatForeground, currentOwner) }
     val blocks = caseApi?.let {
@@ -154,13 +163,14 @@ internal fun createAppController(
                     responder?.onSessionChanged(owner)
                     assignments?.onSessionChanged(owner)
                     blocks?.onSessionChanged(owner)
+                    inbox?.onSessionChanged(owner)
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox)
 }
 
-private enum class AppTab { Nearby, Report, MyCases, Responder }
+private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox }
 
 private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
 
@@ -180,6 +190,8 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
     var tab by remember { mutableStateOf(AppTab.Report) }
     var openReport by remember { mutableStateOf<OpenReport?>(null) }
     var responderReturnTab by remember { mutableStateOf(AppTab.Report) }
+    var inboxOwner by remember { mutableStateOf<String?>(null) }
+    var inboxReturnTab by remember { mutableStateOf(AppTab.Report) }
     val openResponder: (() -> Unit)? = if (controller.responder != null && tab != AppTab.Responder) {
         {
             responderReturnTab = tab
@@ -201,6 +213,11 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
     }
     LaunchedEffect(ownerId) {
         if (openReport?.ownerId != ownerId) openReport = null
+        if (inboxOwner != ownerId) {
+            inboxOwner = null
+            if (tab == AppTab.Inbox) tab = AppTab.Report
+            if (responderReturnTab == AppTab.Inbox) responderReturnTab = AppTab.Report
+        }
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
         Box(Modifier.weight(1f)) {
@@ -238,6 +255,9 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                                     onBack = { tab = responderReturnTab },
                                 )
                             }
+                            AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
+                                InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
+                            }
                             AppTab.Report -> Unit
                         }
                     }
@@ -271,6 +291,40 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
                     tab = AppTab.MyCases
                 }
             }
+            if (ownerId != null && controller.inbox != null) {
+                Box(Modifier.weight(1f)) {
+                    ActionButton(stringResource(Res.string.inbox_title), "app_nav_inbox", tab != AppTab.Inbox) {
+                        if (tab != AppTab.Responder || responderReturnTab != AppTab.Inbox) inboxReturnTab = tab
+                        inboxOwner = ownerId
+                        tab = AppTab.Inbox
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun InboxTab(controller: AppController, cases: CaseBrowserController, ownerId: String, onBack: () -> Unit) {
+    val inbox = checkNotNull(controller.inbox)
+    val state by inbox.state.collectAsState()
+    DisposableEffect(inbox, ownerId) {
+        inbox.show(ownerId)
+        onDispose { inbox.hide(ownerId) }
+    }
+    val visibleState = state.takeIf { it.ownerId == ownerId } ?: InboxState()
+    val openedCase = visibleState.openedCase
+    when (openedCase?.route) {
+        InboxCaseRoute.Reporter -> OwnerCaseScreen(
+            cases, ownerId, openedCase.id,
+            onBack = { inbox.closeCase(ownerId) },
+            chat = controller.chat,
+            blocks = controller.blocks,
+        )
+        InboxCaseRoute.Responder -> InboxAssignmentCaseScreen(
+            checkNotNull(controller.assignments), ownerId, openedCase.id, openedCase.allowEligible,
+            chat = controller.chat, blocks = controller.blocks, onBack = { inbox.closeCase(ownerId) },
+        )
+        null -> InboxScreen(inbox, ownerId, visibleState, onBack)
     }
 }

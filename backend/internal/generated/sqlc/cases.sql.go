@@ -39,18 +39,20 @@ func (q *Queries) DeleteExpiredCaseCreateKey(ctx context.Context, arg DeleteExpi
 }
 
 const enqueueCaseDispatch = `-- name: EnqueueCaseDispatch :exec
-INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at)
-VALUES ($1::uuid, 'evaluate_case_dispatch',
-        'evaluate_case_dispatch:' || $1::uuid::text, $2::timestamptz)
+INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, dispatch_generation)
+SELECT e.id, 'evaluate_case_dispatch', 'evaluate_case_dispatch:' || e.id::text,
+    $1::timestamptz, c.dispatch_generation
+FROM public.case_events e JOIN public.cases c ON c.id = e.case_id
+WHERE e.id = $2::uuid
 `
 
 type EnqueueCaseDispatchParams struct {
-	EventID     pgtype.UUID
 	AvailableAt pgtype.Timestamptz
+	EventID     pgtype.UUID
 }
 
 func (q *Queries) EnqueueCaseDispatch(ctx context.Context, arg EnqueueCaseDispatchParams) error {
-	_, err := q.db.Exec(ctx, enqueueCaseDispatch, arg.EventID, arg.AvailableAt)
+	_, err := q.db.Exec(ctx, enqueueCaseDispatch, arg.AvailableAt, arg.EventID)
 	return err
 }
 

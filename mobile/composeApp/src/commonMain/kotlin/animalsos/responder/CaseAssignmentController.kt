@@ -1,5 +1,6 @@
 package animalsos.responder
 
+import animalsos.auth.AuthApiError
 import animalsos.cases.CaseAction
 import animalsos.cases.CaseActionResult
 import animalsos.cases.CaseBrowserPage
@@ -47,6 +48,7 @@ internal class CaseAssignmentController(
     private var writeJob: Job? = null
     private var writing = false
     private var blockChanging = false
+    private var inboxAllowsEligible: Boolean? = null
 
     fun onSessionChanged(ownerId: String?) {
         if (actor.id == ownerId) return
@@ -54,6 +56,7 @@ internal class CaseAssignmentController(
         writeJob?.cancel()
         writing = false
         blockChanging = false
+        inboxAllowsEligible = null
         pending = null
         actor = Actor(ownerId)
         mutableState.value = AssignmentUiState(ownerId)
@@ -64,6 +67,7 @@ internal class CaseAssignmentController(
         onSessionChanged(ownerId)
         if (state.value.list == list) return
         clearReads()
+        inboxAllowsEligible = null
         val detail = pending?.let { AssignmentDetailState(it.caseId, working = writing, recovering = !writing) }
         mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
         onForeground()
@@ -72,7 +76,21 @@ internal class CaseAssignmentController(
     fun hide(ownerId: String, list: AssignmentList) {
         if (state.value.ownerId != ownerId || state.value.list != list) return
         clearReads()
+        inboxAllowsEligible = null
         mutableState.value = AssignmentUiState(ownerId)
+    }
+
+    fun openFromInbox(ownerId: String, caseId: String, allowEligible: Boolean) {
+        if (currentOwner() != ownerId) return
+        onSessionChanged(ownerId)
+        val command = pending
+        if (command != null && command.caseId != caseId) return
+        clearReads()
+        inboxAllowsEligible = allowEligible
+        val list = AssignmentList.Accepted
+        val detail = AssignmentDetailState(caseId, working = writing, recovering = command != null)
+        mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
+        refreshDetail(ownerId, list)
     }
 
     fun onForeground() {
@@ -122,6 +140,7 @@ internal class CaseAssignmentController(
         if (!isVisible(ownerId, list) || pending != null) return
         detailJob?.cancel()
         caseHistory.clear()
+        inboxAllowsEligible = null
         mutableState.value = state.value.copy(detail = null)
         loadPage(ownerId, list)
     }
@@ -158,6 +177,14 @@ internal class CaseAssignmentController(
         if (!isVisible(ownerId, list) || pending != null || state.value.detail != null) return
         pageJob?.cancel()
         mutableState.value = state.value.copy(page = CaseBrowserPage())
+        execute(ownerId, Command(case.id, case.version, newKey()))
+    }
+
+    fun claimFromInbox(ownerId: String, case: EligibleCase) {
+        val list = AssignmentList.Accepted
+        val detail = state.value.detail ?: return
+        if (inboxAllowsEligible != true || !isVisible(ownerId, list) || pending != null || detail.working) return
+        if (detail.view?.eligible != case) return
         execute(ownerId, Command(case.id, case.version, newKey()))
     }
 
@@ -235,7 +262,13 @@ internal class CaseAssignmentController(
         detailJob?.cancel()
         showDetail(AssignmentDetailState(caseId, working = true, issue = issue, recovering = command != null))
         detailJob = scope.launch {
-            val result = readResponder { api.assignment(ownerId, caseId).also { check(it.entry.id == caseId) } }
+            val result = readResponder {
+                val view = api.assignment(ownerId, caseId)
+                check(view.entry.id == caseId)
+                val allowEligible = inboxAllowsEligible
+                if (allowEligible != null && !view.supportsInbox(allowEligible)) throw AuthApiError(404, null, null)
+                view
+            }
             if (!isVisible(ownerId, list, requestActor) || state.value.detail?.caseId != caseId) return@launch
             // A fresh safe projection or a 404 can precede an authorized replay.
             val currentGrantKnown = result.issue == null || result.status == 404

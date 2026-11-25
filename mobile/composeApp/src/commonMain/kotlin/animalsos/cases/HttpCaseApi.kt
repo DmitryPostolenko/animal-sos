@@ -7,6 +7,11 @@ import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
+import animalsos.notifications.InboxApi
+import animalsos.notifications.InboxCaseRoute
+import animalsos.notifications.InboxPage
+import animalsos.notifications.NotificationType
+import animalsos.notifications.toInboxPage
 import animalsos.responder.AssignmentList
 import animalsos.responder.AssignmentView
 import animalsos.responder.AssignmentsPage
@@ -17,6 +22,7 @@ import animalsos.responder.ResponderApplication
 import animalsos.responder.ResponderProfile
 import animalsos.responder.ResponderProfilePatch
 import animalsos.responder.releaseReason
+import animalsos.responder.supportsInbox
 import animalsos.responder.toApplicationBody
 import animalsos.responder.toEligibleCasesPage
 import animalsos.responder.toProfile
@@ -57,7 +63,38 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi {
+) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi, InboxApi {
+    override suspend fun notifications(ownerId: String, cursor: String?): InboxPage =
+        sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
+            request("/notifications", query = mapOf("cursor" to cursor), token = token) { it.toInboxPage() }
+        }
+
+    override suspend fun markNotificationRead(ownerId: String, notificationId: String) {
+        val id = caseUuid(notificationId)
+        sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
+            requestResponse("/notifications/$id/read", method = HttpMethod.Post, expectedStatus = HttpStatusCode.NoContent,
+                token = token)
+        }
+    }
+
+    override suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType): InboxCaseRoute {
+        val owner = caseUuid(ownerId)
+        val id = caseUuid(caseId)
+        return sessions.authenticatedForOwner(owner) { token ->
+            val route = request("/cases/$id", token = token) { json ->
+                if (json["reporter_id"] != null && caseUuid(json.string("reporter_id")) == owner) {
+                    require(json.toOwnerDetail(owner).summary.id == id)
+                    InboxCaseRoute.Reporter
+                } else {
+                    val assignment = json.toAssignmentView(owner, id)
+                    InboxCaseRoute.Responder.takeIf { assignment.supportsInbox(type.isEligibilityNotice) }
+                }
+            }
+            // A public projection is still accessible by map, but does not renew inbox access.
+            route ?: throw AuthApiError(404, null, null)
+        }
+    }
+
     override suspend fun block(ownerId: String, targetId: String, key: String) {
         val owner = caseUuid(ownerId)
         val target = caseUuid(targetId)

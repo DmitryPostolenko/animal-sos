@@ -13,6 +13,7 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
+export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false
 "${compose[@]}" run --rm migration-check
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
 "${compose[@]}" run --rm --no-deps --build mobile-auth-test
@@ -28,3 +29,12 @@ export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=160
 export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=160
 "${compose[@]}" up --wait --wait-timeout 180 api
 "${compose[@]}" run --rm --no-deps --build case-publication-test
+
+# Control the clock and leases against PostGIS while the standard worker is idle.
+"${compose[@]}" run --rm --no-deps --build -e ASOS_NOTIFICATIONS=1 case-publication-test \
+  go test ./internal/integration -run '^TestNotificationIntegration$' -count=1 -v
+
+export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
+"${compose[@]}" up --wait --wait-timeout 180 worker api
+"${compose[@]}" run --rm --no-deps -e ASOS_NOTIFICATIONS_WORKER=1 case-publication-test \
+  go test ./internal/integration -run '^TestNotificationWorkerCompose$' -count=1 -v

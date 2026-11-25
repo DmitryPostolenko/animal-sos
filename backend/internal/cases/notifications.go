@@ -1,0 +1,108 @@
+package cases
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type inAppNotification struct {
+	ID             pgtype.UUID `json:"id"`
+	Type           string      `json:"type"`
+	CaseID         pgtype.UUID `json:"case_id"`
+	ReportID       pgtype.UUID `json:"report_id"`
+	CreatedAt      time.Time   `json:"created_at"`
+	ReadAt         *time.Time  `json:"read_at"`
+	ReportReplyKey *string     `json:"report_reply_key"`
+}
+
+type notificationPosition struct {
+	ID        pgtype.UUID        `json:"id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (s *service) listNotifications(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	params, limit, valid := readPageQuery(c.Request.URL.RawQuery)
+	if !valid {
+		writeCaseProblem(c, invalidInput)
+		return
+	}
+	raw := params.Get("cursor")
+	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+		return s.notificationPage(ctx, q, actor, raw, limit)
+	})
+}
+
+func (s *service) notificationPage(
+	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, raw string, limit int,
+) (casePage[inAppNotification], error) {
+	result := casePage[inAppNotification]{Items: []inAppNotification{}}
+	scope := "notification-list/v1/" + actor.String()
+	var cursor notificationPosition
+	if raw != "" && (!s.decodeCursor(scope, raw, &cursor) || !cursor.ID.Valid || !cursor.CreatedAt.Valid) {
+		return result, invalidInput
+	}
+	rows, err := q.ReadInAppNotificationPage(ctx, sqlc.ReadInAppNotificationPageParams{
+		RecipientID: actor, BeforeTime: cursor.CreatedAt, BeforeID: cursor.ID, PageSize: int32(limit + 1),
+	})
+	if err != nil {
+		return result, err
+	}
+	if len(rows) > limit {
+		row := rows[limit-1]
+		next := s.encodeCursor(scope, notificationPosition{ID: row.ID, CreatedAt: row.CreatedAt})
+		if next == "" {
+			return result, unavailable
+		}
+		result.NextCursor = &next
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		item := inAppNotification{ID: row.ID, Type: row.Type, CaseID: row.CaseID, CreatedAt: row.CreatedAt.Time.UTC()}
+		if row.ReadAt.Valid {
+			read := row.ReadAt.Time.UTC()
+			item.ReadAt = &read
+		}
+		result.Items = append(result.Items, item)
+	}
+	return result, nil
+}
+
+func (s *service) markNotificationRead(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	id := caseUUID(c.Param("id"))
+	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {
+		writeCaseProblem(c, invalidInput)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		writeCaseProblem(c, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := sqlc.New(tx)
+	actor, err := s.auth.ActiveAccountInTx(c.Request.WithContext(ctx), q)
+	if err == nil {
+		var updated int64
+		updated, err = q.MarkInAppNotificationRead(ctx, sqlc.MarkInAppNotificationReadParams{ID: id, RecipientID: actor})
+		if err == nil && updated == 0 {
+			err = notFound
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		writeCaseProblem(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
