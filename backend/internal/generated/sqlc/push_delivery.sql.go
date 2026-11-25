@@ -101,21 +101,11 @@ const readLivePushTarget = `-- name: ReadLivePushTarget :one
 SELECT n.id AS notification_id, n.type, n.case_id::uuid AS case_id,
        d.account_id, d.device_id, d.token_cipher, d.locale
 FROM public.outbound_push_jobs j
+JOIN public.live_push_job_grants g ON g.id = j.id
 JOIN public.in_app_notification_projections n ON n.id = j.notification_id
-JOIN public.push_devices d ON d.id = j.device_binding_id AND d.account_id = n.recipient_id
-JOIN public.identity_accounts u ON u.id = d.account_id AND u.status = 'active'
-JOIN public.identity_families f ON f.id = d.family_id AND f.account_id = d.account_id
+JOIN public.push_devices d ON d.id = j.device_binding_id
 WHERE j.id = $1::uuid AND j.status = 'leased' AND j.lease_token = $2::uuid
-    AND j.lease_until > clock_timestamp() AND j.expires_at > clock_timestamp()
-    AND d.revision = j.device_revision AND d.disabled_at IS NULL
-    AND f.revoked_at IS NULL AND f.device_id = d.device_id
-    AND EXISTS (SELECT 1 FROM public.identity_sessions s WHERE s.family_id = f.id
-        AND s.consumed_at IS NULL AND s.refresh_expires_at > clock_timestamp())
-    AND (n.origin_case_id IS NULL OR (n.case_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.cases c JOIN public.identity_accounts reporter ON reporter.id = c.author_id
-        WHERE c.id = n.case_id AND reporter.status = 'active')))
-    AND (n.type NOT IN ('eligible_case_opened', 'eligible_case_reopened') OR EXISTS (
-        SELECT 1 FROM public.responder_profiles p WHERE p.user_id = n.recipient_id AND p.new_case_push))
+    AND j.lease_until > clock_timestamp()
 `
 
 type ReadLivePushTargetParams struct {

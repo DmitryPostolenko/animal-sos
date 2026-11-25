@@ -38,6 +38,14 @@ internal enum class CaseStatus(val wire: String) {
     Unknown("unknown"),
 }
 
+internal enum class CaseResponseState(val wire: String) {
+    NotEvaluated("not_evaluated"),
+    NoCandidates("no_candidates"),
+    WaitingForAcceptance("waiting_for_acceptance"),
+    Assigned("assigned"),
+    Closed("closed"),
+}
+
 internal data class CaseSummary(
     val id: String,
     val animalType: DraftAnimal,
@@ -59,7 +67,15 @@ internal data class CaseDetail(
     val outcomeNote: String? = null,
     val assignmentId: String? = null,
     val assignedResponderId: String? = null,
+    val regionId: String? = null,
+    val responseState: CaseResponseState? = null,
 ) {
+    val contactRegionId: String?
+        get() = regionId.takeIf {
+            summary.status == CaseStatus.Open &&
+                (responseState == CaseResponseState.NoCandidates || responseState == CaseResponseState.WaitingForAcceptance)
+        }
+
     override fun toString(): String = "CaseDetail"
 }
 
@@ -92,7 +108,10 @@ internal data class RegionalContact(
     val url: String?,
     val hours: List<OperatingHoursInterval>,
     val isExpired: Boolean,
+    val expiresAt: Instant,
 ) {
+    fun isCurrentAt(now: Instant): Boolean = !isExpired && now < expiresAt
+
     override fun toString(): String = "RegionalContact"
 }
 

@@ -22,6 +22,14 @@
     <string name="case_created">Сигналът е създаден.</string>
     <string name="case_created_open">Сигналът е създаден. Все още никой не го е поел.</string>
     <string name="case_reference">Номер на сигнала %1$s</string>
+    <string name="case_response_pending">Предстои проверка за подходящи доброволци.</string>
+    <string name="case_response_no_candidates">Няма намерени подходящи доброволци.</string>
+    <string name="case_response_waiting">Изчаква се доброволец да приеме сигнала.</string>
+    <string name="case_owner_contacts_title">Потвърдени контакти в региона</string>
+    <string name="case_owner_contacts_local_hours">Работното време е посочено в местно време.</string>
+    <string name="case_owner_contacts_expired">Потвърждението на част от контактите е изтекло.</string>
+    <string name="case_owner_contacts_empty">Няма контакти с валидно потвърждение за този регион.</string>
+    <string name="case_owner_contacts_empty_so_far">Все още няма заредени контакти с валидно потвърждение.</string>
     <string name="case_private_landmark">Поверителен ориентир · %1$s</string>
     <string name="case_private_location">Поверителни координати · %1$s, %2$s</string>
     <string name="case_seen_at">Последно наблюдение %1$s</string>

@@ -81,83 +81,51 @@ func (q *Queries) ClaimNotificationJobs(ctx context.Context, arg ClaimNotificati
 	return items, nil
 }
 
-const deliverDispatchNotifications = `-- name: DeliverDispatchNotifications :exec
-INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id)
-SELECT e.id, m.responder_id, $1::text, e.case_id
-FROM public.case_events e
-JOIN public.responder_case_matches m ON m.case_id = e.case_id AND m.available
-WHERE e.id = $2::uuid
-ON CONFLICT (event_id, recipient_id, channel) DO NOTHING
+const deliverDispatchNotifications = `-- name: DeliverDispatchNotifications :one
+WITH candidates AS MATERIALIZED (
+    SELECT e.id, e.case_id, m.responder_id
+    FROM public.case_events e
+    JOIN public.responder_case_matches m ON m.case_id = e.case_id AND m.available
+    WHERE e.id = $1::uuid
+), delivered AS (
+    INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id)
+    SELECT id, responder_id, $2::text, case_id FROM candidates
+    ON CONFLICT (event_id, recipient_id, channel) DO NOTHING
+)
+SELECT EXISTS (SELECT 1 FROM candidates)::boolean AS has_candidates
 `
 
 type DeliverDispatchNotificationsParams struct {
-	NoticeType string
 	EventID    pgtype.UUID
+	NoticeType string
 }
 
-func (q *Queries) DeliverDispatchNotifications(ctx context.Context, arg DeliverDispatchNotificationsParams) error {
-	_, err := q.db.Exec(ctx, deliverDispatchNotifications, arg.NoticeType, arg.EventID)
-	return err
+func (q *Queries) DeliverDispatchNotifications(ctx context.Context, arg DeliverDispatchNotificationsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deliverDispatchNotifications, arg.EventID, arg.NoticeType)
+	var has_candidates bool
+	err := row.Scan(&has_candidates)
+	return has_candidates, err
 }
 
 const deliverParticipantNotifications = `-- name: DeliverParticipantNotifications :one
-WITH event_scope AS (
-    SELECT e.id, e.actor_id, e.assignment_id, c.id AS case_id, c.author_id, a.responder_id,
-        (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days') AS reporter_grant,
-        (a.ended_at IS NULL AND c.status IN ('accepted', 'in_progress') AND EXISTS (
-            SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id
-        )) AS current_assignment,
-        (c.closing_event_id = e.id AND c.status IN ('completed', 'cancelled')) AS current_closure,
-        (c.closing_assignment_id = a.id AND c.visibility <> 'hidden'
-            AND c.closed_at > statement_timestamp() - interval '7 days') AS closing_grant,
-        (a.ended_at IS NOT NULL) AS released
-    FROM public.case_events e
-    JOIN public.cases c ON c.id = e.case_id
-    JOIN public.identity_accounts reporter ON reporter.id = c.author_id AND reporter.status = 'active'
-    LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.id = e.assignment_id
-    WHERE e.id = $1::uuid
-        AND NOT EXISTS (
-            SELECT 1 FROM public.user_blocks b
-            WHERE (b.blocker_id = c.author_id AND b.blocked_user_id = a.responder_id)
-               OR (b.blocker_id = a.responder_id AND b.blocked_user_id = c.author_id)
-        )
-), recipients AS (
-    SELECT s.id, s.actor_id, s.assignment_id, s.case_id, s.author_id, s.responder_id, s.reporter_grant, s.current_assignment, s.current_closure, s.closing_grant, s.released, s.author_id AS user_id, true AS is_reporter FROM event_scope s
-    UNION ALL
-    SELECT s.id, s.actor_id, s.assignment_id, s.case_id, s.author_id, s.responder_id, s.reporter_grant, s.current_assignment, s.current_closure, s.closing_grant, s.released, s.responder_id AS user_id, false AS is_reporter FROM event_scope s
-), audience AS (
-    SELECT s.id, s.user_id, s.case_id, s.assignment_id
-    FROM recipients s
-    JOIN public.identity_accounts u ON u.id = s.user_id AND u.status = 'active'
-    WHERE (NOT s.is_reporter OR s.reporter_grant)
-        AND s.user_id IS DISTINCT FROM s.actor_id
-        AND CASE $2::text
-            WHEN 'case_assigned' THEN s.is_reporter AND s.current_assignment
-            WHEN 'case_assignment_released' THEN s.is_reporter AND s.released
-            WHEN 'case_message' THEN s.current_assignment AND s.actor_id IN (s.author_id, s.responder_id)
-            WHEN 'case_progress' THEN s.current_assignment
-            WHEN 'case_location_changed' THEN s.current_assignment
-            WHEN 'case_updated' THEN s.current_assignment OR (s.is_reporter AND s.assignment_id IS NULL)
-            WHEN 'case_completed' THEN s.current_closure AND (s.is_reporter OR s.closing_grant)
-            WHEN 'case_cancelled' THEN s.current_closure AND (s.is_reporter OR s.closing_grant)
-            ELSE false
-        END
+WITH audience AS (
+    SELECT event_id, user_id, case_id, assignment_id FROM public.participant_job_audience
+    WHERE job_id = $1::uuid
 ), delivered AS (
     INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id, assignment_id)
-    SELECT id, user_id, $3::text, case_id, assignment_id FROM audience
+    SELECT event_id, user_id, $2::text, case_id, assignment_id FROM audience
     ON CONFLICT (event_id, recipient_id, channel) DO NOTHING
 )
 SELECT EXISTS (SELECT 1 FROM audience)::boolean AS had_recipient
 `
 
 type DeliverParticipantNotificationsParams struct {
-	EventID    pgtype.UUID
-	Kind       string
+	JobID      pgtype.UUID
 	NoticeType string
 }
 
 func (q *Queries) DeliverParticipantNotifications(ctx context.Context, arg DeliverParticipantNotificationsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deliverParticipantNotifications, arg.EventID, arg.Kind, arg.NoticeType)
+	row := q.db.QueryRow(ctx, deliverParticipantNotifications, arg.JobID, arg.NoticeType)
 	var had_recipient bool
 	err := row.Scan(&had_recipient)
 	return had_recipient, err
@@ -191,7 +159,7 @@ FROM public.case_events e
 JOIN public.cases c ON c.id = e.case_id
 JOIN public.service_regions r ON r.id = c.region_id
 WHERE e.id = $1::uuid
-FOR SHARE OF c, r
+FOR UPDATE OF c FOR SHARE OF r
 `
 
 func (q *Queries) LockNotificationCase(ctx context.Context, eventID pgtype.UUID) (pgtype.UUID, error) {
@@ -202,15 +170,16 @@ func (q *Queries) LockNotificationCase(ctx context.Context, eventID pgtype.UUID)
 }
 
 const readFencedNotification = `-- name: ReadFencedNotification :one
-SELECT j.kind, e.type AS event_type,
-       coalesce(c.status = 'open' AND c.visibility = 'listed' AND r.enabled
-           AND reporter.status = 'active' AND c.dispatch_generation = j.dispatch_generation,
-           false)::boolean AS current_dispatch
+SELECT j.kind, e.type AS event_type, e.case_id, e.created_at AS source_at,
+       c.urgency, c.dispatch_generation, ro.due_at,
+       (ro.case_id IS NOT NULL)::boolean AS evaluated,
+       EXISTS (SELECT 1 FROM public.operator_tasks t WHERE t.case_id = c.id
+           AND t.dispatch_generation = c.dispatch_generation AND t.kind IN ('no_candidates', 'no_response'))::boolean AS response_signaled,
+       EXISTS (SELECT 1 FROM public.current_dispatch_jobs g WHERE g.id = j.id)::boolean AS current_dispatch
 FROM public.outbox_jobs j
 JOIN public.case_events e ON e.id = j.event_id
 JOIN public.cases c ON c.id = e.case_id
-JOIN public.service_regions r ON r.id = c.region_id
-JOIN public.identity_accounts reporter ON reporter.id = c.author_id
+LEFT JOIN public.case_response_observations ro ON ro.case_id = c.id AND ro.dispatch_generation = c.dispatch_generation
 WHERE j.id = $1::uuid AND j.event_id = $2::uuid AND j.status = 'leased'
     AND j.lease_token = $3::uuid AND j.lease_until > clock_timestamp()
 FOR UPDATE OF j
@@ -223,15 +192,33 @@ type ReadFencedNotificationParams struct {
 }
 
 type ReadFencedNotificationRow struct {
-	Kind            string
-	EventType       string
-	CurrentDispatch bool
+	Kind               string
+	EventType          string
+	CaseID             pgtype.UUID
+	SourceAt           pgtype.Timestamptz
+	Urgency            string
+	DispatchGeneration int32
+	DueAt              pgtype.Timestamptz
+	Evaluated          bool
+	ResponseSignaled   bool
+	CurrentDispatch    bool
 }
 
 func (q *Queries) ReadFencedNotification(ctx context.Context, arg ReadFencedNotificationParams) (ReadFencedNotificationRow, error) {
 	row := q.db.QueryRow(ctx, readFencedNotification, arg.ID, arg.EventID, arg.LeaseToken)
 	var i ReadFencedNotificationRow
-	err := row.Scan(&i.Kind, &i.EventType, &i.CurrentDispatch)
+	err := row.Scan(
+		&i.Kind,
+		&i.EventType,
+		&i.CaseID,
+		&i.SourceAt,
+		&i.Urgency,
+		&i.DispatchGeneration,
+		&i.DueAt,
+		&i.Evaluated,
+		&i.ResponseSignaled,
+		&i.CurrentDispatch,
+	)
 	return i, err
 }
 

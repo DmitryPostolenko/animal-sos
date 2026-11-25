@@ -43,9 +43,11 @@ import animalsos.report.ActionButton
 import animalsos.resources.*
 import animalsos.responder.AcceptedCasesScreen
 import animalsos.responder.CaseAssignmentController
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 
 private val BrowserBackground = Color(0xFFF8F9F3)
 private val BrowserInk = Color(0xFF1D5D6F)
@@ -262,6 +264,7 @@ internal fun OwnerCaseScreen(
                 }
                 CaseCard(detail.summary)
                 BrowserText(stringResource(Res.string.case_reference, detail.summary.id))
+                OwnerCaseResponse(detail, controller, owner)
                 detail.description?.let { BrowserText(it) }
                 detail.privateLandmark?.let { BrowserText(stringResource(Res.string.case_private_landmark, it)) }
                 detail.exactPoint?.let { point ->
@@ -299,6 +302,56 @@ internal fun OwnerCaseScreen(
                 controller.retryOwnerAction(owner)
             }
         }
+    }
+}
+
+@Composable
+private fun OwnerCaseResponse(detail: CaseDetail, controller: CaseBrowserController, owner: String) {
+    if (detail.summary.status != CaseStatus.Open) return
+    val response = detail.responseState ?: return
+    val label = when (response) {
+        CaseResponseState.NotEvaluated -> Res.string.case_response_pending
+        CaseResponseState.NoCandidates -> Res.string.case_response_no_candidates
+        CaseResponseState.WaitingForAcceptance -> Res.string.case_response_waiting
+        CaseResponseState.Assigned, CaseResponseState.Closed -> return
+    }
+    BrowserText(stringResource(label), Modifier.testTag("case_response_${response.wire}"))
+    if (detail.contactRegionId != null) {
+        val contacts by controller.ownerContacts.collectAsState()
+        val id = detail.summary.id
+        val page = contacts.takeIf { it.contextId == id } ?: CaseBrowserPage()
+        VerifiedRegionalContacts(page) { append -> controller.loadOwnerContacts(owner, id, append) }
+    }
+}
+
+@Composable
+private fun VerifiedRegionalContacts(page: CaseBrowserPage<RegionalContact>, load: (Boolean) -> Unit) {
+    var now by remember(page.items) { mutableStateOf(Clock.System.now()) }
+    LaunchedEffect(page.items) {
+        while (true) {
+            val current = Clock.System.now()
+            now = current
+            val nextExpiry = page.items.asSequence().filter { it.isCurrentAt(current) }.minOfOrNull { it.expiresAt }
+                ?: break
+            delay(nextExpiry - current)
+        }
+    }
+    val currentContacts = page.items.filter { it.isCurrentAt(now) }
+    Column(
+        Modifier.testTag("case_owner_contacts"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BrowserTitle(stringResource(Res.string.case_owner_contacts_title))
+        if (currentContacts.any { it.hours.isNotEmpty() }) {
+            BrowserText(stringResource(Res.string.case_owner_contacts_local_hours))
+        }
+        currentContacts.forEach { RegionalContactCard(it) }
+        if (currentContacts.size < page.items.size) {
+            BrowserText(stringResource(Res.string.case_owner_contacts_expired))
+        }
+        val empty = if (page.nextCursor == null) Res.string.case_owner_contacts_empty
+        else Res.string.case_owner_contacts_empty_so_far
+        BrowserPageActions(page.copy(items = currentContacts), empty, "case_owner_contacts", load)
     }
 }
 

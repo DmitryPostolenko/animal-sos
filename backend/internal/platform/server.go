@@ -175,7 +175,7 @@ func serve(service Service, logger *slog.Logger) error {
 		defer cancel()
 		go pruneExpiredRequests(pruneCtx, pool, queries, logger)
 		if cfg.deliveryEnabled {
-			go notifications.RunWorker(pruneCtx, pool, logger)
+			go notifications.RunWorkerWithThresholds(pruneCtx, pool, logger, cfg.responseThresholds)
 			if pushProvider != nil {
 				go notifications.RunPushWorker(pruneCtx, pool, logger, deviceCodec, pushProvider)
 			}

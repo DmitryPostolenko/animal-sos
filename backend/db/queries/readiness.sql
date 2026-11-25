@@ -74,4 +74,10 @@ FROM (
     FROM public.push_devices d
     JOIN public.outbound_push_jobs j ON j.device_binding_id = d.id
     LIMIT 0
-) AS push_schema;
+) AS push_schema,
+(
+    SELECT t.kind, t.resolved_at, o.response_state, o.due_at
+    FROM public.operator_tasks t
+    JOIN public.case_response_observations o ON o.case_id = t.case_id
+    LIMIT 0
+) AS operator_schema;

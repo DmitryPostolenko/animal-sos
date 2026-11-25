@@ -54,6 +54,8 @@ func (scope directoryScope) allows(region pgtype.UUID) bool {
 
 type directoryFilters struct {
 	RegionID          pgtype.UUID
+	Kind              string `json:",omitempty"`
+	State             string `json:",omitempty"`
 	Category          string
 	Status            string
 	Unassigned        bool  `json:",omitempty"`
@@ -79,11 +81,23 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 			return filters, 0, "", errInvalidInput
 		}
 		value := values[0]
+		if targetType == "operations" && name != "region_id" {
+			return filters, 0, "", errInvalidInput
+		}
 		switch name {
 		case "region_id":
 			filters.RegionID = readUUID(value)
 			if targetType == "region" || targetType == "events" || !filters.RegionID.Valid {
 				return filters, 0, "", errInvalidInput
+			}
+		case "kind", "state":
+			if !validQueueFilter(targetType, name, value) {
+				return filters, 0, "", errInvalidInput
+			}
+			if name == "kind" {
+				filters.Kind = value
+			} else {
+				filters.State = value
 			}
 		case "status":
 			if targetType != "case" || !slices.Contains([]string{"open", "accepted", "in_progress", "completed", "cancelled"}, value) {

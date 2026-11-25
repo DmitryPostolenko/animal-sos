@@ -131,6 +131,7 @@ const readOwnCasePage = `-- name: ReadOwnCasePage :many
 SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        c.observations, c.urgency, c.status, c.version, c.observed_at, c.updated_at,
        c.closed_at, c.outcome, c.outcome_note, c.cancel_reason,
+       coalesce(ro.response_state, 'not_evaluated')::text AS response_state,
        (SELECT linked.id FROM public.cases linked
         JOIN public.service_regions r ON r.id = linked.region_id
         WHERE linked.id = c.related_case_id AND (
@@ -157,6 +158,7 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
 FROM public.cases c
 JOIN public.case_locations l ON l.case_id = c.id
 JOIN public.case_private_details d ON d.case_id = c.id
+LEFT JOIN public.case_response_observations ro ON ro.case_id = c.id AND ro.dispatch_generation = c.dispatch_generation
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL AND c.status IN ('accepted', 'in_progress')
 LEFT JOIN public.responder_profiles p ON p.user_id = a.responder_id
 WHERE (
@@ -201,6 +203,7 @@ type ReadOwnCasePageRow struct {
 	Outcome              pgtype.Text
 	OutcomeNote          pgtype.Text
 	CancelReason         pgtype.Text
+	ResponseState        string
 	VisibleRelatedCaseID pgtype.UUID
 	VisibleDuplicateOfID pgtype.UUID
 	Lon                  float64
@@ -255,6 +258,7 @@ func (q *Queries) ReadOwnCasePage(ctx context.Context, arg ReadOwnCasePageParams
 			&i.Outcome,
 			&i.OutcomeNote,
 			&i.CancelReason,
+			&i.ResponseState,
 			&i.VisibleRelatedCaseID,
 			&i.VisibleDuplicateOfID,
 			&i.Lon,

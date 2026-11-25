@@ -47,9 +47,9 @@ function date(value: string) {
   return new Date(value).toLocaleString();
 }
 
-export function Cases(session: CoverageSession) {
+export function Cases({ initialCaseId, ...session }: CoverageSession & { initialCaseId?: string }) {
   const queue = useStaffPages<CaseItem>("/cases", session.onSessionExpired);
-  const [id, setID] = useState("");
+  const [id, setID] = useState(initialCaseId ?? "");
   const [revision, setRevision] = useState(0);
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

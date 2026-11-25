@@ -26,6 +26,7 @@ ASOS-020 adds private chat for participants and scoped, audited reads for staff.
 ASOS-021 adds participant blocking, grant revocation and return to dispatch.
 ASOS-022 adds outbox processing, lease recovery and the in-app inbox.
 ASOS-023 adds encrypted device registration, push delivery and authorized links.
+ASOS-024 adds candidate and response states, regional contacts and scoped operator queues.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -80,7 +81,7 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-024 adds no-candidate and no-response signals, staff queues and verified contacts.
+ASOS-025 adds private photo upload, quarantine and an immutable verified derivative.
 Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -104,7 +105,8 @@ probe does not establish production cold-start recovery or backend ledger handli
 [private chat](test-evidence/asos-020-private-case-chat.md),
 [participant blocking](test-evidence/asos-021-pair-blocking.md),
 [in-app inbox](test-evidence/asos-022-in-app-notifications.md),
-[device push](test-evidence/asos-023-device-push.md), [compatibility](compatibility.md).
+[device push](test-evidence/asos-023-device-push.md),
+[operator response](test-evidence/asos-024-no-response.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

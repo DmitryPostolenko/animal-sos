@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AuditLog } from "../audit/AuditLog";
 import { Cases } from "../cases/Cases";
 import { Contacts } from "../contacts/Contacts";
+import { Operations } from "../operations/Operations";
 import { Regions } from "../regions/Regions";
 import { Responders } from "../responders/Responders";
 import type { StaffRole } from "../staffApi";
@@ -9,6 +10,7 @@ import { type CoverageSession, type StaffRegion, useStaffPages } from "./staffCo
 
 const panels = [
   ["cases", "Case coordination"],
+  ["operations", "Operations"],
   ["audit", "Audit log"],
   ["regions", "Regions"],
   ["contacts", "Regional contacts"],
@@ -19,6 +21,7 @@ type Panel = (typeof panels)[number][0];
 
 export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: CoverageSession & { userId: string; roles: StaffRole[] }) {
   const [panel, setPanel] = useState<Panel>("audit");
+  const [caseToOpen, setCaseToOpen] = useState<string>();
   const [visited, setVisited] = useState({ audit: true, regions: false, contacts: false });
   const isAdmin = roles.some(({ role, region_id }) => role === "admin" && region_id === null);
   const scopedRegions = roles.flatMap(({ role, region_id }) => (role === "moderator" && region_id ? [region_id] : []));
@@ -27,6 +30,7 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
 
   function selectPanel(next: Panel) {
     setVisited((current) => ({ ...current, [next]: true }));
+    setCaseToOpen(undefined);
     setPanel(next);
   }
 
@@ -42,7 +46,17 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
       <div hidden={panel !== "audit"}>
         <AuditLog roles={roles} onSessionExpired={onSessionExpired} />
       </div>
-      {panel === "cases" && <Cases csrf={csrf} onSessionExpired={onSessionExpired} />}
+      {panel === "cases" && <Cases initialCaseId={caseToOpen} csrf={csrf} onSessionExpired={onSessionExpired} />}
+      {panel === "operations" && (
+        <Operations
+          csrf={csrf}
+          onSessionExpired={onSessionExpired}
+          onCase={(id) => {
+            setCaseToOpen(id);
+            setPanel("cases");
+          }}
+        />
+      )}
       {visited.regions && (
         <div hidden={panel !== "regions"}>
           <Regions list={regions} isAdmin={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />

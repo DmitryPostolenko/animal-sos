@@ -554,8 +554,6 @@ internal val publicCaseFields = setOf(
     "id", "animal_type", "situation", "status", "observed_at", "updated_at", "approximate_point", "district",
 )
 
-private val responseStates = setOf("not_evaluated", "no_candidates", "waiting_for_acceptance", "assigned", "closed")
-
 private val locationSources = setOf("gps", "manual", "address")
 
 private val operatingTimePattern = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
@@ -635,8 +633,7 @@ private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
 internal fun caseVersion(value: Long): Long = value.also { require(it in 1L..9_007_199_254_740_991L) }
 
 internal fun JsonObject.toParticipantDetail(): CaseDetail {
-    caseUuid(string("region_id"))
-    require(string("response_state") in responseStates)
+    val responseState = string("response_state")
     val summary = toSummary()
     return CaseDetail(
         summary = summary,
@@ -649,6 +646,8 @@ internal fun JsonObject.toParticipantDetail(): CaseDetail {
             require(summary.status.assigned)
             caseUuid(it.string("id"))
         },
+        regionId = caseUuid(string("region_id")),
+        responseState = CaseResponseState.entries.first { it.wire == responseState },
     )
 }
 
@@ -664,6 +663,7 @@ private fun JsonObject.toRegionalContact(expectedRegion: String): RegionalContac
         url = nullableString("url"),
         hours = getValue("hours").jsonArray.map { it.jsonObject.toOperatingHoursInterval() },
         isExpired = verification == "expired",
+        expiresAt = Instant.parse(string("expires_at")),
     )
 }
 

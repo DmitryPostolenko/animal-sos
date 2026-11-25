@@ -22,6 +22,14 @@
     <string name="case_created">Case created.</string>
     <string name="case_created_open">Case created. No one has accepted it yet.</string>
     <string name="case_reference">Case ID %1$s</string>
+    <string name="case_response_pending">Responder matching is pending.</string>
+    <string name="case_response_no_candidates">No eligible responders were found.</string>
+    <string name="case_response_waiting">Waiting for a responder to accept.</string>
+    <string name="case_owner_contacts_title">Verified regional contacts</string>
+    <string name="case_owner_contacts_local_hours">Hours are listed in local time.</string>
+    <string name="case_owner_contacts_expired">Some listings have expired verification.</string>
+    <string name="case_owner_contacts_empty">There are no currently verified contacts for this region.</string>
+    <string name="case_owner_contacts_empty_so_far">No currently verified contacts have been loaded.</string>
     <string name="case_private_landmark">Private landmark · %1$s</string>
     <string name="case_private_location">Private coordinates · %1$s, %2$s</string>
     <string name="case_seen_at">Last observed %1$s</string>
