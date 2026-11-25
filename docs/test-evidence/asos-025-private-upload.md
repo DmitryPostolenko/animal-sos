@@ -41,6 +41,10 @@ disposable PostGIS and Mailpit stack, a project TLS CA and synthetic images.
   visibility was revoked. The implementation records a failed job and clears
   its lease. The corrected media suite passed on a fresh Compose project and
   confirmed that restoring visibility cannot publish either late derivative.
+- The follow-up Docker run verified read-only behavior with local storage
+  still configured. New and unused reservations and new attachment requests
+  returned SERVICE_READ_ONLY. An authorized replay returned the existing media
+  state without adding any reservations or attachment jobs.
 - Go tests, lint, ShellCheck, SQLC and OpenAPI validation passed in Docker.
   The secret and high or critical dependency scans passed.
 

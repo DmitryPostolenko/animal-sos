@@ -173,7 +173,7 @@ func serve(service Service, logger *slog.Logger) error {
 			if mediaKey == caseKey || mediaKey == staffKey || mediaKey == identityCfg.OTPKey || mediaKey == identityCfg.ReplayKey || mediaKey == deviceKey {
 				return errors.New("media request key must be distinct")
 			}
-			media.Register(routes, pool, auth, mediaStore, mediaKey)
+			media.Register(routes, pool, auth, mediaStore, mediaKey, cfg.reportsEnabled)
 		}
 		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, mediaStore != nil)
 	}

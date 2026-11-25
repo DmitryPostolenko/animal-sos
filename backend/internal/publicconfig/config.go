@@ -39,7 +39,7 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 		c.JSON(http.StatusOK, gin.H{
 			"flags": gin.H{
 				"reports_enabled":          reportsEnabled,
-				"media_upload_enabled":     allowMedia && len(regions) > 0,
+				"media_upload_enabled":     allowMedia && reportsEnabled,
 				"support_one_time_enabled": false,
 				"support_monthly_enabled":  false,
 				"geocoding_enabled":        false,

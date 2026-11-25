@@ -94,6 +94,9 @@ func (s *service) reserve(r *http.Request, caseID pgtype.UUID, key string, cmd c
 		if !active {
 			return missing
 		}
+		if !s.writesEnabled {
+			return readOnly
+		}
 		var stored []byte
 		var live bool
 		err = tx.QueryRow(ctx, `SELECT id,quarantine_key,expires_at,command_digest,expires_at>clock_timestamp()
@@ -144,6 +147,12 @@ func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, erro
 	err := s.authorized(r, func(tx pgx.Tx, owner pgtype.UUID) error {
 		if err := b.inspect(ctx, tx, id, owner, k); err != nil {
 			return err
+		}
+		if !s.writesEnabled {
+			if b.state.ID.Valid {
+				return nil
+			}
+			return readOnly
 		}
 		if b.state.ID.Valid {
 			return s.recordKey(ctx, tx, owner, id, k)

@@ -4150,7 +4150,8 @@ paths:
         source uploads; at most three photos, 10 MiB per photo and 30 MiB per case. Use server-generated
         private quarantine keys and a short-lived HTTPS PUT. The PUT is separate from the product API
         and does not establish verified upload. An authorized retry cannot allocate a second slot; an
-        expired PUT requires a new authorized upload session.
+        expired PUT requires a new authorized upload session. Read-only mode rejects upload reservations
+        with SERVICE_READ_ONLY.
       security:
       - MobileBearer: []
       parameters:
@@ -5392,7 +5393,7 @@ paths:
         normalizes orientation, strips metadata, produces immutable derivatives and checks deletion and
         blocks before finalizing. Overwriting quarantine cannot replace accepted bytes or processed objects.
         An authorized replay of a committed completion returns the same media ID even after upload expiry,
-        without enqueuing again.
+        without enqueuing again. Read-only mode returns SERVICE_READ_ONLY for a new attachment.
       security:
       - MobileBearer: []
       parameters:

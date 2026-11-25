@@ -25,14 +25,15 @@ import (
 const maxUploadBytes int64 = 10 << 20
 
 type service struct {
-	db    *pgxpool.Pool
-	auth  *identity.Service
-	store ObjectStore
-	key   [32]byte
+	db            *pgxpool.Pool
+	auth          *identity.Service
+	store         ObjectStore
+	key           [32]byte
+	writesEnabled bool
 }
 
-func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, store ObjectStore, key [32]byte) {
-	s := &service{db: db, auth: auth, store: store, key: key}
+func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, store ObjectStore, key [32]byte, writesEnabled bool) {
+	s := &service{db: db, auth: auth, store: store, key: key, writesEnabled: writesEnabled}
 	api.POST("/cases/:id/uploads", s.create)
 	api.POST("/uploads/:id/complete", s.complete)
 }
@@ -62,6 +63,7 @@ func (p *problem) Error() string { return p.code }
 var (
 	invalid           = &problem{400, "VALIDATION_FAILED", 0}
 	missing           = &problem{404, "NOT_FOUND", 0}
+	readOnly          = &problem{403, "SERVICE_READ_ONLY", 0}
 	expired           = &problem{409, "UPLOAD_EXPIRED", 0}
 	quota             = &problem{409, "MEDIA_QUOTA_EXCEEDED", 0}
 	reused            = &problem{409, "IDEMPOTENCY_KEY_REUSED", 0}
