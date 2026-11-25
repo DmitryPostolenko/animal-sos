@@ -13,13 +13,14 @@ import (
 )
 
 type inAppNotification struct {
-	ID             pgtype.UUID `json:"id"`
-	Type           string      `json:"type"`
-	CaseID         pgtype.UUID `json:"case_id"`
-	ReportID       pgtype.UUID `json:"report_id"`
-	CreatedAt      time.Time   `json:"created_at"`
-	ReadAt         *time.Time  `json:"read_at"`
-	ReportReplyKey *string     `json:"report_reply_key"`
+	ID                pgtype.UUID `json:"id"`
+	Type              string      `json:"type"`
+	CaseID            pgtype.UUID `json:"case_id"`
+	ReportID          pgtype.UUID `json:"report_id"`
+	CreatedAt         time.Time   `json:"created_at"`
+	ReadAt            *time.Time  `json:"read_at"`
+	ReportReplyKey    *string     `json:"report_reply_key"`
+	AccountWarningKey *string     `json:"account_warning_key,omitempty"`
 }
 
 type notificationPosition struct {
@@ -65,18 +66,24 @@ func (s *service) notificationPage(
 		rows = rows[:limit]
 	}
 	for _, row := range rows {
-		result.Items = append(result.Items, notificationView(row.ID, row.Type, row.CaseID, row.CreatedAt, row.ReadAt))
+		result.Items = append(result.Items, notificationView(row.ID, row.Type, row.CaseID, row.ReportID, row.CreatedAt, row.ReadAt, row.ReportReplyKey, row.AccountWarningKey))
 	}
 	return result, nil
 }
 
 func notificationView(
-	id pgtype.UUID, kind string, caseID pgtype.UUID, createdAt, readAt pgtype.Timestamptz,
+	id pgtype.UUID, kind string, caseID, reportID pgtype.UUID, createdAt, readAt pgtype.Timestamptz, replyKey, warningKey pgtype.Text,
 ) inAppNotification {
-	item := inAppNotification{ID: id, Type: kind, CaseID: caseID, CreatedAt: createdAt.Time.UTC()}
+	item := inAppNotification{ID: id, Type: kind, CaseID: caseID, ReportID: reportID, CreatedAt: createdAt.Time.UTC()}
 	if readAt.Valid {
 		read := readAt.Time.UTC()
 		item.ReadAt = &read
+	}
+	if replyKey.Valid {
+		item.ReportReplyKey = &replyKey.String
+	}
+	if warningKey.Valid {
+		item.AccountWarningKey = &warningKey.String
 	}
 	return item
 }
@@ -96,7 +103,7 @@ func (s *service) getNotification(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		return notificationView(row.ID, row.Type, row.CaseID, row.CreatedAt, row.ReadAt), nil
+		return notificationView(row.ID, row.Type, row.CaseID, row.ReportID, row.CreatedAt, row.ReadAt, row.ReportReplyKey, row.AccountWarningKey), nil
 	})
 }
 

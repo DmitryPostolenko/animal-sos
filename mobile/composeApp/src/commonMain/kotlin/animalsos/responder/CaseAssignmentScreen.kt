@@ -32,6 +32,8 @@ import animalsos.cases.CaseLifecycleActions
 import animalsos.cases.CaseTimelinePanel
 import animalsos.cases.caseActionLabel
 import animalsos.cases.label as caseLabel
+import animalsos.moderation.ComplaintAction
+import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
@@ -179,6 +181,9 @@ private fun AssignmentDetail(
         summary != null -> CaseCard(summary)
         else -> view?.entry?.let { BrowserText(stringResource(it.status.caseLabel)) }
     }
+    if (view != null && (eligible == null || onClaimEligible == null) && !state.working && !state.recovering) {
+        ComplaintAction(ownerId, ComplaintTarget.Case, view.entry.id)
+    }
     BrowserText(stringResource(Res.string.case_reference, state.caseId))
     view?.entry?.closure?.let { CaseClosure(it) }
     if (participant != null) {
@@ -217,6 +222,7 @@ private fun AssignmentDetail(
         participant?.detail?.assignmentId?.let(::CaseChatAccess),
         checking = state.working || state.recovering,
     )
+    controller.blockCounterpart(ownerId, state.caseId)?.let { ComplaintAction(ownerId, ComplaintTarget.User, it) }
     if (participant?.reporterId != null && blocks != null) {
         BlockParticipantAction(blocks, CaseBlockSource(ownerId, state.caseId, reporter = false))
     }

@@ -6914,7 +6914,7 @@ components:
       - read_at
       - report_reply_key
       description: Safe inbox metadata. Localize ordinary notifications by type and complaint replies
-        by report_reply_key. Never expose raw event payloads.
+        by report_reply_key. Use account_warning_key for a moderation warning. Never expose raw event payloads.
       properties:
         id:
           $ref: '#/components/schemas/UUID'
@@ -6938,6 +6938,10 @@ components:
           anyOf:
           - $ref: '#/components/schemas/ReportReplyKey'
           - type: 'null'
+        account_warning_key:
+          anyOf:
+          - $ref: '#/components/schemas/AccountWarningKey'
+          - type: 'null'
       allOf:
       - if:
           properties:
@@ -6945,6 +6949,7 @@ components:
               enum:
               - responder_verification_decided
               - report_reply
+              - account_warning
         then:
           properties:
             case_id:
@@ -6964,6 +6969,20 @@ components:
             report_id:
               type: 'null'
             report_reply_key:
+              type: 'null'
+      - if:
+          properties:
+            type:
+              const: account_warning
+        then:
+          required:
+          - account_warning_key
+          properties:
+            account_warning_key:
+              $ref: '#/components/schemas/AccountWarningKey'
+        else:
+          properties:
+            account_warning_key:
               type: 'null'
     NotificationPage:
       type: object
@@ -6995,6 +7014,13 @@ components:
       - no_response
       - responder_verification_decided
       - report_reply
+      - account_warning
+    AccountWarningKey:
+      type: string
+      enum:
+      - moderation.safety_warning
+      - moderation.privacy_warning
+      - moderation.conduct_warning
     Observation:
       type: string
       enum:
@@ -8275,11 +8301,7 @@ components:
       - reason
       properties:
         message_key:
-          type: string
-          enum:
-          - moderation.safety_warning
-          - moderation.privacy_warning
-          - moderation.conduct_warning
+          $ref: '#/components/schemas/AccountWarningKey'
         reason:
           $ref: '#/components/schemas/StaffReason'
     StaffAppealDecisionRequest:

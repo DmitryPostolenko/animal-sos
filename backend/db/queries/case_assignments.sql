@@ -39,9 +39,10 @@ VALUES (
 ) RETURNING id;
 
 -- name: EnqueueAssignmentNotice :exec
-INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at)
+INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, status)
 VALUES (sqlc.arg(event_id)::uuid, sqlc.arg(kind)::text,
-        sqlc.arg(kind)::text || ':' || sqlc.arg(event_id)::uuid::text, sqlc.arg(at)::timestamptz);
+        sqlc.arg(kind)::text || ':' || sqlc.arg(event_id)::uuid::text, sqlc.arg(at)::timestamptz,
+        CASE WHEN sqlc.arg(kind)::text = 'operator_case_blocked' THEN 'done' ELSE 'pending' END);
 
 -- name: FindAssignmentRequest :one
 SELECT case_id, assignment_id, command_digest FROM public.idempotency_records

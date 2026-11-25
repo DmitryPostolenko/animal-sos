@@ -41,7 +41,11 @@ func RunWorkerWithThresholds(ctx context.Context, pool *pgxpool.Pool, logger *sl
 			// A database error can contain a failing row, including private data.
 			logger.Error("notification outbox processing failed")
 		}
-		if err == nil && count == workerBatchSize {
+		notices, noticeErr := ProcessModerationNotices(ctx, pool)
+		if noticeErr != nil && ctx.Err() == nil {
+			logger.Error("moderation inbox processing failed")
+		}
+		if (err == nil && count == workerBatchSize) || (noticeErr == nil && notices == workerBatchSize) {
 			continue
 		}
 		select {

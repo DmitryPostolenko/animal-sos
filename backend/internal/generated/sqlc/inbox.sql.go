@@ -31,7 +31,7 @@ func (q *Queries) MarkInAppNotificationRead(ctx context.Context, arg MarkInAppNo
 }
 
 const readInAppNotification = `-- name: ReadInAppNotification :one
-SELECT id, type, created_at, read_at, case_id
+SELECT id, type, created_at, read_at, case_id, report_id, report_reply_key, account_warning_key
 FROM public.in_app_notification_projections
 WHERE id = $1::uuid AND recipient_id = $2::uuid
     AND channel = 'in_app' AND (origin_case_id IS NULL OR case_id IS NOT NULL)
@@ -43,11 +43,14 @@ type ReadInAppNotificationParams struct {
 }
 
 type ReadInAppNotificationRow struct {
-	ID        pgtype.UUID
-	Type      string
-	CreatedAt pgtype.Timestamptz
-	ReadAt    pgtype.Timestamptz
-	CaseID    pgtype.UUID
+	ID                pgtype.UUID
+	Type              string
+	CreatedAt         pgtype.Timestamptz
+	ReadAt            pgtype.Timestamptz
+	CaseID            pgtype.UUID
+	ReportID          pgtype.UUID
+	ReportReplyKey    pgtype.Text
+	AccountWarningKey pgtype.Text
 }
 
 func (q *Queries) ReadInAppNotification(ctx context.Context, arg ReadInAppNotificationParams) (ReadInAppNotificationRow, error) {
@@ -59,12 +62,15 @@ func (q *Queries) ReadInAppNotification(ctx context.Context, arg ReadInAppNotifi
 		&i.CreatedAt,
 		&i.ReadAt,
 		&i.CaseID,
+		&i.ReportID,
+		&i.ReportReplyKey,
+		&i.AccountWarningKey,
 	)
 	return i, err
 }
 
 const readInAppNotificationPage = `-- name: ReadInAppNotificationPage :many
-SELECT n.id, n.type, n.created_at, n.read_at, n.case_id
+SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key
 FROM public.in_app_notification_projections n
 WHERE n.recipient_id = $1::uuid AND n.channel = 'in_app'
     AND ($2::timestamptz IS NULL
@@ -81,11 +87,14 @@ type ReadInAppNotificationPageParams struct {
 }
 
 type ReadInAppNotificationPageRow struct {
-	ID        pgtype.UUID
-	Type      string
-	CreatedAt pgtype.Timestamptz
-	ReadAt    pgtype.Timestamptz
-	CaseID    pgtype.UUID
+	ID                pgtype.UUID
+	Type              string
+	CreatedAt         pgtype.Timestamptz
+	ReadAt            pgtype.Timestamptz
+	CaseID            pgtype.UUID
+	ReportID          pgtype.UUID
+	ReportReplyKey    pgtype.Text
+	AccountWarningKey pgtype.Text
 }
 
 func (q *Queries) ReadInAppNotificationPage(ctx context.Context, arg ReadInAppNotificationPageParams) ([]ReadInAppNotificationPageRow, error) {
@@ -108,6 +117,9 @@ func (q *Queries) ReadInAppNotificationPage(ctx context.Context, arg ReadInAppNo
 			&i.CreatedAt,
 			&i.ReadAt,
 			&i.CaseID,
+			&i.ReportID,
+			&i.ReportReplyKey,
+			&i.AccountWarningKey,
 		); err != nil {
 			return nil, err
 		}

@@ -39,6 +39,8 @@ import animalsos.map.AnimalMap
 import animalsos.map.MapPreviewMode
 import animalsos.map.MapStatus
 import animalsos.map.PublicCasePin
+import animalsos.moderation.ComplaintAction
+import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import animalsos.responder.AcceptedCasesScreen
@@ -100,6 +102,7 @@ internal fun NearbyCasesScreen(
                     showContacts = !showContacts
                 }
                 if (showContacts) RegionalContacts(controller)
+                OperatorContactAction(controller)
             }
         }
         item {
@@ -148,6 +151,7 @@ internal fun NearbyCasesScreen(
                             scope.launch { listState.animateScrollToItem(1) }
                         }
                     }
+                    if (summary != null && ownerId != null) ComplaintAction(ownerId, ComplaintTarget.Case, summary.id)
                     if (summary != null && followUp != null) {
                         CaseFollowUpActions(followUp, ownerId, summary)
                     }
@@ -263,6 +267,7 @@ internal fun OwnerCaseScreen(
                     BrowserTitle(stringResource(confirmed), Modifier.testTag("owner_case_confirmation"))
                 }
                 CaseCard(detail.summary)
+                if (!request.working) ComplaintAction(owner, ComplaintTarget.Case, caseId)
                 BrowserText(stringResource(Res.string.case_reference, detail.summary.id))
                 OwnerCaseResponse(detail, controller, owner)
                 detail.description?.let { BrowserText(it) }
@@ -299,6 +304,7 @@ internal fun OwnerCaseScreen(
             chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
             checking = request?.working == true,
         )
+        controller.blockCounterpart(owner, caseId)?.let { ComplaintAction(owner, ComplaintTarget.User, it) }
         if (detail?.assignedResponderId != null && blocks != null) {
             BlockParticipantAction(blocks, CaseBlockSource(owner, caseId, reporter = true))
         }
@@ -330,7 +336,9 @@ private fun OwnerCaseResponse(detail: CaseDetail, controller: CaseBrowserControl
 }
 
 @Composable
-private fun VerifiedRegionalContacts(page: CaseBrowserPage<RegionalContact>, load: (Boolean) -> Unit) {
+private fun VerifiedRegionalContacts(
+    page: CaseBrowserPage<RegionalContact>, operatorsOnly: Boolean = false, load: (Boolean) -> Unit,
+) {
     var now by remember(page.items) { mutableStateOf(Clock.System.now()) }
     LaunchedEffect(page.items) {
         while (true) {
@@ -341,27 +349,40 @@ private fun VerifiedRegionalContacts(page: CaseBrowserPage<RegionalContact>, loa
             delay(nextExpiry - current)
         }
     }
-    val currentContacts = page.items.filter { it.isCurrentAt(now) }
+    val candidates = if (operatorsOnly) page.items.filter { it.isOperator } else page.items
+    val currentContacts = candidates.filter { it.isCurrentAt(now) }
+    val tag = if (operatorsOnly) "moderation_operators" else "case_owner_contacts"
     Column(
-        Modifier.testTag("case_owner_contacts"),
+        Modifier.testTag(tag),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BrowserTitle(stringResource(Res.string.case_owner_contacts_title))
+        if (!operatorsOnly) BrowserTitle(stringResource(Res.string.case_owner_contacts_title))
         if (currentContacts.any { it.hours.isNotEmpty() }) {
             BrowserText(stringResource(Res.string.case_owner_contacts_local_hours))
         }
         currentContacts.forEach { RegionalContactCard(it) }
-        if (currentContacts.size < page.items.size) {
+        if (currentContacts.size < candidates.size) {
             BrowserText(stringResource(Res.string.case_owner_contacts_expired))
         }
-        val empty = if (page.nextCursor == null) Res.string.case_owner_contacts_empty
-        else Res.string.case_owner_contacts_empty_so_far
-        BrowserPageActions(page.copy(items = currentContacts), empty, "case_owner_contacts", load)
+        val empty = when {
+            operatorsOnly && page.nextCursor != null -> Res.string.complaint_operators_more
+            operatorsOnly -> Res.string.complaint_operators_empty
+            page.nextCursor != null -> Res.string.case_owner_contacts_empty_so_far
+            else -> Res.string.case_owner_contacts_empty
+        }
+        BrowserPageActions(page.copy(items = currentContacts), empty, tag, load)
     }
 }
 
 @Composable
-private fun RegionalContacts(controller: CaseBrowserController) {
+internal fun OperatorContactAction(controller: CaseBrowserController) {
+    var open by remember { mutableStateOf(false) }
+    ActionButton(stringResource(Res.string.complaint_operators), "moderation_operator_contacts") { open = !open }
+    if (open) RegionalContacts(controller, operatorsOnly = true)
+}
+
+@Composable
+private fun RegionalContacts(controller: CaseBrowserController, operatorsOnly: Boolean = false) {
     val regions by controller.regions.collectAsState()
     val contacts by controller.contacts.collectAsState()
     val regionId by controller.contactRegionId.collectAsState()
@@ -374,9 +395,13 @@ private fun RegionalContacts(controller: CaseBrowserController) {
         if (selected != null) {
             val regionContacts = contacts.takeIf { it.contextId == selected.id } ?: CaseBrowserPage()
             BrowserText(stringResource(Res.string.case_contact_time_zone, selected.timezone))
-            regionContacts.items.forEach { RegionalContactCard(it) }
-            BrowserPageActions(regionContacts, Res.string.case_contacts_empty, "case_contacts") { append ->
-                controller.loadContacts(selected.id, append)
+            if (operatorsOnly) {
+                VerifiedRegionalContacts(regionContacts, operatorsOnly = true) { append -> controller.loadContacts(selected.id, append) }
+            } else {
+                regionContacts.items.forEach { RegionalContactCard(it) }
+                BrowserPageActions(regionContacts, Res.string.case_contacts_empty, "case_contacts") { append ->
+                    controller.loadContacts(selected.id, append)
+                }
             }
         }
         BrowserText(stringResource(Res.string.case_choose_region))

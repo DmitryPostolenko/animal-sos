@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
+import animalsos.cases.CaseBrowserController
+import animalsos.cases.OperatorContactAction
+import animalsos.moderation.AppealAction
 import animalsos.cases.BrowserTitle
 import animalsos.push.DevicePushController
 import animalsos.push.PushStatus
@@ -32,6 +35,7 @@ internal fun InboxScreen(
     ownerId: String,
     state: InboxState,
     devicePush: DevicePushController?,
+    cases: CaseBrowserController,
     onBack: () -> Unit,
 ) {
     val pageIssue = state.issue as? InboxIssue.Page
@@ -60,7 +64,7 @@ internal fun InboxScreen(
         }
         items(state.items, key = { it.id }) { entry ->
             InboxCard(
-                entry, state.issue, enabled,
+                entry, state.issue, enabled, ownerId, cases,
                 onRead = { controller.markRead(ownerId, entry.id) },
                 onOpen = { controller.openCase(ownerId, entry.id) },
             )
@@ -106,6 +110,8 @@ private fun InboxCard(
     entry: InboxEntry,
     issue: InboxIssue?,
     enabled: Boolean,
+    ownerId: String,
+    cases: CaseBrowserController,
     onRead: () -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -114,7 +120,11 @@ private fun InboxCard(
             .testTag("inbox_entry_${entry.id}"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BrowserTitle(stringResource(entry.reportReply?.label ?: entry.type.label))
+        BrowserTitle(stringResource(entry.warning?.label ?: entry.reportReply?.label ?: entry.type.label))
+        if (entry.warning != null) OperatorContactAction(cases)
+        if (entry.reportId != null && entry.reportReply != null && entry.reportReply != ReportReply.Received) {
+            AppealAction(ownerId, entry.reportId)
+        }
         BrowserText(stringResource(if (entry.isRead) Res.string.inbox_read else Res.string.inbox_unread))
         BrowserText(entry.createdAt.toString().take(16).replace('T', ' ') + " UTC")
 
@@ -147,8 +157,15 @@ private val NotificationType.label: StringResource
         NotificationType.NoCandidates -> Res.string.inbox_no_candidates
         NotificationType.NoResponse -> Res.string.inbox_no_response
         NotificationType.ResponderVerificationDecided -> Res.string.inbox_verification_decided
+        NotificationType.AccountWarning -> Res.string.complaint_warn
         NotificationType.ReportReply -> Res.string.inbox_report_reply
     }
+
+private val AccountWarning.label get() = when (this) {
+    AccountWarning.Safety -> Res.string.complaint_warn_safety
+    AccountWarning.Privacy -> Res.string.complaint_warn_privacy
+    AccountWarning.Conduct -> Res.string.complaint_warn_conduct
+}
 
 private val ReportReply.label: StringResource
     get() = when (this) {

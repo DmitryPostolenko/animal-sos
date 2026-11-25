@@ -98,7 +98,14 @@ FROM (
     JOIN public.mobile_media_grants g ON g.media_id = m.id
     JOIN public.staff_media_grants s ON s.media_id = m.id
     LIMIT 0
-) AS media_schema
+) AS media_schema,
+(
+    SELECT r.id, n.report_id, n.delivered_at, m.moderation_state
+    FROM public.reports r
+    JOIN public.moderation_notices n ON n.report_id = r.id
+    JOIN public.case_messages m ON m.case_id = r.case_id
+    LIMIT 0
+) AS moderation_schema
 `
 
 type CheckReadinessRow struct {

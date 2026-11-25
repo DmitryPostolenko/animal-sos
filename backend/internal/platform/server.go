@@ -18,6 +18,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders"
@@ -159,6 +160,7 @@ func serve(service Service, logger *slog.Logger) error {
 			return err
 		}
 		responders.Register(routes, pool, auth, caseKey)
+		moderation.Register(routes, pool, auth, caseKey)
 		if err := cases.Register(routes, pool, auth, cases.Config{
 			ReportsEnabled: cfg.reportsEnabled, TermsVersion: identityCfg.TermsVersion,
 			PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey, DeviceTokens: deviceCodec,
@@ -245,7 +247,7 @@ func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe), queries.ExpirePushBindings(probe, nil))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), moderation.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe), queries.ExpirePushBindings(probe, nil))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

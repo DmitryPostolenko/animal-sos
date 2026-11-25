@@ -15,6 +15,10 @@ import animalsos.location.GeoPoint
 import animalsos.media.HttpPhotoApi
 import animalsos.media.Photo
 import animalsos.media.Sensitivity
+import animalsos.moderation.ComplaintReason
+import animalsos.moderation.ComplaintSubject
+import animalsos.moderation.ComplaintTarget
+import animalsos.notifications.AccountWarning
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.NotificationType
 import animalsos.notifications.ReportReply
@@ -51,6 +55,62 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class HttpCaseApiTest {
+    @Test
+    fun moderationUsesTheCurrentOwnerAndValidatesTheReceiptBeforeSuccess() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertEquals(draftId, request.headers["Idempotency-Key"])
+            assertEquals(HttpMethod.Post, request.method)
+            val body = parseObject(request.body.toByteArray().decodeToString())
+            when (request.url.encodedPath) {
+                "/api/v1/reports" -> {
+                    assertEquals(setOf("target_type", "target_id", "reason"), body.keys)
+                    assertEquals(ComplaintTarget.entries[requests - 1].wire, body.getValue("target_type").jsonPrimitive.content)
+                    assertEquals(caseId, body.getValue("target_id").jsonPrimitive.content)
+                    assertEquals("incorrect_information", body.getValue("reason").jsonPrimitive.content)
+                }
+                "/api/v1/reports/$caseId/appeal" -> assertEquals(parseObject("""{"explanation":"DEMO appeal"}"""), body)
+                else -> error("Unexpected moderation route")
+            }
+            val status = if (requests == 6) HttpStatusCode.OK else HttpStatusCode.Created
+            val response = if (requests == 7) """{"id":"$caseId","status":"unknown"}""" else """{"id":"$caseId","status":"resolved"}"""
+            respond(response, status)
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val appeal = ComplaintSubject.Appeal(caseId)
+            assertFailsWith<AuthApiError> { api.submitComplaint(otherOwner, appeal, null, "DEMO appeal", draftId) }
+            for (type in ComplaintTarget.entries) {
+                api.submitComplaint(ownerId, ComplaintSubject.Target(type, caseId), ComplaintReason.Incorrect, null, draftId)
+            }
+            api.submitComplaint(ownerId, appeal, null, "DEMO appeal", draftId)
+            repeat(2) { assertFailsWith<CaseResponseError> { api.submitComplaint(ownerId, appeal, null, "DEMO appeal", draftId) } }
+            assertEquals(7, requests)
+        }
+    }
+
+    @Test
+    fun warningNoticesRequireAnApprovedWarningKeyAndNoTargetOrReportReference() = runTest {
+        val notice = """{"id":"$draftId","type":"account_warning","case_id":null,"report_id":null,
+            "created_at":"$observedAt","read_at":null,"report_reply_key":null,"account_warning_key":"moderation.safety_warning"}"""
+        val responses = listOf(
+            notice, notice.replace("moderation.safety_warning", "private.reason"),
+            notice.replace("\"report_id\":null", "\"report_id\":\"$caseId\""),
+            notice.replace("\"case_id\":null", "\"case_id\":\"$caseId\""),
+            notice.replace("account_warning\"", "case_status_changed\""),
+            notice.replace("\"moderation.safety_warning\"", "null"),
+        ).iterator()
+        val engine = MockEngine { respond(responses.next()) }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertEquals(AccountWarning.Safety, api.notification(ownerId, draftId).warning)
+            while (responses.hasNext()) assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
+        }
+    }
+
     @Test
     fun publicationRequiresCreatedAndReusesTheSameConfirmedCommand() = runTest {
         val bodies = mutableListOf<String>()
@@ -666,6 +726,7 @@ class HttpCaseApiTest {
                     respond(
                         """{"items":[{
                             "id":"$caseId","region_id":"$listedRegion","name":"DEMO public contact",
+                            "category":"${if (page == 1) "wildlife" else "operator"}",
                             "organization_name":null,"phone":null,"url":"https://example.invalid",
                             "hours":[{"day_of_week":1,"opens_at":"09:00","closes_at":"17:00"}],
                             "verification_status":"$verification","expires_at":"$expiry"
@@ -681,9 +742,11 @@ class HttpCaseApiTest {
             assertFalse(api.regions("next_regions").items.single().enabled)
             val contact = api.contacts(regionId).items.single()
             assertTrue(contact.isExpired)
+            assertFalse(contact.isOperator)
             assertFalse(contact.isCurrentAt(Instant.parse(observedAt)))
             assertEquals(listOf(OperatingHoursInterval(1, "09:00", "17:00")), contact.hours)
             val current = api.contacts(regionId).items.single()
+            assertTrue(current.isOperator)
             assertTrue(current.isCurrentAt(Instant.parse(observedAt)))
             assertFalse(current.isCurrentAt(Instant.parse(expiry)))
             assertFailsWith<CaseResponseError> { api.contacts(regionId) }

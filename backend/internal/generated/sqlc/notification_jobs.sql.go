@@ -111,6 +111,10 @@ const deliverParticipantNotifications = `-- name: DeliverParticipantNotification
 WITH audience AS (
     SELECT event_id, user_id, case_id, assignment_id FROM public.participant_job_audience
     WHERE job_id = $1::uuid
+      AND ($2::text <> 'case_message_received' OR EXISTS (
+          SELECT 1 FROM public.case_messages m
+          WHERE m.event_id = participant_job_audience.event_id AND m.moderation_state = 'visible'
+      ))
 ), delivered AS (
     INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id, assignment_id)
     SELECT event_id, user_id, $2::text, case_id, assignment_id FROM audience

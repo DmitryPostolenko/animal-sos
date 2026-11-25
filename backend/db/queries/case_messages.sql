@@ -12,12 +12,13 @@ FROM public.cases c
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND c.status IN ('accepted', 'in_progress')
     AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
-WHERE c.id = sqlc.arg(case_id)::uuid;
+WHERE c.id = sqlc.arg(case_id)::uuid AND c.visibility <> 'hidden';
 
 -- name: ReadCaseMessagesBefore :many
 SELECT id, sender_id, plain_text, sent_at, assignment_id
 FROM public.case_message_history
 WHERE case_id = sqlc.arg(case_id)::uuid
+    AND (sqlc.arg(staff_history)::boolean OR moderation_state = 'visible')
     AND (sqlc.narg(assignment_id)::uuid IS NULL OR assignment_id = sqlc.narg(assignment_id)::uuid)
     AND (NOT sqlc.arg(reporter_history)::boolean OR reporter_visible)
     AND (sqlc.narg(cursor_time)::timestamptz IS NULL
@@ -29,6 +30,7 @@ LIMIT sqlc.arg(page_size);
 SELECT id, sender_id, plain_text, sent_at, assignment_id
 FROM public.case_message_history
 WHERE case_id = sqlc.arg(case_id)::uuid
+    AND (sqlc.arg(staff_history)::boolean OR moderation_state = 'visible')
     AND (sqlc.narg(assignment_id)::uuid IS NULL OR assignment_id = sqlc.narg(assignment_id)::uuid)
     AND (NOT sqlc.arg(reporter_history)::boolean OR reporter_visible)
     AND (sqlc.narg(cursor_time)::timestamptz IS NULL
@@ -49,7 +51,7 @@ ON CONFLICT (account_id, operation, key_digest) DO UPDATE SET
 WHERE idempotency_records.expires_at <= clock_timestamp();
 
 -- name: FindCaseMessage :one
-SELECT id, sender_id, plain_text, sent_at, assignment_id, command_digest
+SELECT id, sender_id, plain_text, sent_at, assignment_id, command_digest, moderation_state
 FROM public.case_messages
 WHERE case_id = $1 AND sender_id = $2 AND client_message_id = $3;
 

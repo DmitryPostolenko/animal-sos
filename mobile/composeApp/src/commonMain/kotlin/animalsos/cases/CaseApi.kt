@@ -110,6 +110,7 @@ internal data class RegionalContact(
     val hours: List<OperatingHoursInterval>,
     val isExpired: Boolean,
     val expiresAt: Instant,
+    val isOperator: Boolean = false,
 ) {
     fun isCurrentAt(now: Instant): Boolean = !isExpired && now < expiresAt
 

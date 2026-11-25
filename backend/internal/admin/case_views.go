@@ -100,7 +100,7 @@ func readStaffCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, scope directo
 	err := tx.QueryRow(ctx, `SELECT jsonb_build_object(
         'id',c.id,'region_id',c.region_id,'reporter_id',c.author_id,'animal_type',c.animal_type,'situation',c.situation,
         'observations',c.observations,'urgency',c.urgency,'status',c.status,'version',c.version,'visibility',c.visibility,
-        'moderation_state','normal','dispatch_generation',c.dispatch_generation,'response_state',CASE WHEN c.closed_at IS NOT NULL THEN 'closed' WHEN a.id IS NOT NULL THEN 'assigned' ELSE coalesce(o.response_state, 'not_evaluated') END,
+        'moderation_state',CASE c.moderation_state WHEN 'restricted' THEN 'under_review' WHEN 'hidden' THEN 'blocked' ELSE 'normal' END,'dispatch_generation',c.dispatch_generation,'response_state',CASE WHEN c.closed_at IS NOT NULL THEN 'closed' WHEN a.id IS NOT NULL THEN 'assigned' ELSE coalesce(o.response_state, 'not_evaluated') END,
         'observed_at',to_char(c.observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'updated_at',to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'closed_at',to_char(c.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'outcome',c.outcome,'outcome_note',c.outcome_note,
         'cancel_reason',c.cancel_reason,'related_case_id',related.id,'duplicate_of_case_id',main.id,
         'approximate_point',CASE WHEN l.public_position IS NOT NULL AND c.visibility='listed' AND c.animal_type NOT IN ('bird','wild_mammal','reptile')

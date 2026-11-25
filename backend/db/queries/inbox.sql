@@ -1,5 +1,5 @@
 -- name: ReadInAppNotificationPage :many
-SELECT n.id, n.type, n.created_at, n.read_at, n.case_id
+SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key
 FROM public.in_app_notification_projections n
 WHERE n.recipient_id = sqlc.arg(recipient_id)::uuid AND n.channel = 'in_app'
     AND (sqlc.narg(before_time)::timestamptz IS NULL
@@ -8,7 +8,7 @@ ORDER BY n.created_at DESC, n.id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: ReadInAppNotification :one
-SELECT id, type, created_at, read_at, case_id
+SELECT id, type, created_at, read_at, case_id, report_id, report_reply_key, account_warning_key
 FROM public.in_app_notification_projections
 WHERE id = sqlc.arg(id)::uuid AND recipient_id = sqlc.arg(recipient_id)::uuid
     AND channel = 'in_app' AND (origin_case_id IS NULL OR case_id IS NOT NULL);

@@ -39,6 +39,8 @@ import animalsos.cases.CaseChatSupport
 import animalsos.cases.ServiceRegion
 import animalsos.cases.label
 import animalsos.drafts.DraftAnimal
+import animalsos.moderation.ComplaintAction
+import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.report.label as draftLabel
@@ -378,6 +380,7 @@ internal fun EligibleCaseCard(case: EligibleCase, ownerId: String, canClaim: Boo
         if (case.observations.isNotEmpty()) {
             Body(case.observations.map { stringResource(it.draftLabel) }.joinToString(", "))
         }
+        if (canClaim) ComplaintAction(ownerId, ComplaintTarget.Case, case.id)
         animalsos.media.PhotoPanel(ownerId, case.id, case.photos, grant = "eligible", checking = !canClaim)
         ActionButton(stringResource(Res.string.assignment_claim), "assignment_claim_${case.id}", canClaim, onClaim)
     }

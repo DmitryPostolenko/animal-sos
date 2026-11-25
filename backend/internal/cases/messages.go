@@ -176,6 +176,9 @@ func (s *service) persistCaseMessage(
 	})
 	switch {
 	case err == nil:
+		if message.ModerationState != "visible" {
+			return result, notFound
+		}
 		if !hmac.Equal(message.CommandDigest, digest) {
 			return result, messageIDReused
 		}

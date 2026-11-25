@@ -79,6 +79,8 @@ func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore) {
 	s.registerResponders(routes)
 	s.registerCases(routes)
 	s.registerOperations(routes)
+	s.registerReports(routes)
+	s.registerModeration(routes)
 	if mediaStore != nil {
 		s.registerMedia(routes, mediaStore)
 	}
