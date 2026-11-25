@@ -71,6 +71,8 @@ export function staffErrorMessage(error: unknown): string {
         return "The proposed or approved service area is no longer valid for this decision. Refresh the application and check the current area.";
       case "RESPONDER_REVIEW_CONFLICT":
         return "The current verification state does not allow this action. Refresh the application.";
+      case "JOB_NOT_RETRYABLE":
+        return "This job cannot be requeued with its current status or delivery access. Refresh the queue.";
       case "VERSION_CONFLICT":
         return "The case changed. Refresh the case and check its current version before submitting again.";
       case "TRANSITION_NOT_ALLOWED":

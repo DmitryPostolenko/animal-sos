@@ -590,3 +590,54 @@ it("opens private chat only with an operational reason, pages with CSRF, and cle
   expect(container.textContent).toContain("Your current staff access does not allow this request.");
   expect(container.querySelector(".case-chat-message")).toBeNull();
 });
+
+it("opens a scoped operator case and requires fresh proof before job requeue", async () => {
+  const at = "2026-11-24T04:00:00Z";
+  const jobID = "00000000-0000-4000-8000-000000000456";
+  const jobPath = `/jobs/${jobID}/requeue`;
+  const casePath = `/cases/${caseID}`;
+  const commands: number[] = [];
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/operator-tasks")
+      return page([{ id: "demo-task", region_id: demoRegionId, kind: "no_candidates", case_id: caseID, created_at: at, due_at: null, state: "open" }]);
+    if (url === "/api/v1/admin/cases") return page([]);
+    if (url === `/api/v1/admin${casePath}`) return Response.json(caseDetail);
+    if (url === `/api/v1/admin${casePath}/events`) return page([]);
+    if (url === "/api/v1/admin/operations") return Response.json({ failed_jobs: 1, undelivered_notifications: 1, oldest_pending_job_due_at: null });
+    if (url === "/api/v1/admin/jobs")
+      return page([
+        { id: jobID, region_id: demoRegionId, kind: "notification_delivery", state: "failed", attempts: 5, due_at: at, last_safe_error: "TRANSIENT" },
+      ]);
+    if (url === "/api/v1/admin/auth/step-up") {
+      commands.push(fetchMock.mock.calls.length - 1);
+      return new Response(null, { status: 204 });
+    }
+    if (url === `/api/v1/admin${jobPath}`) {
+      commands.push(fetchMock.mock.calls.length - 1);
+      return Response.json({ error: { code: "JOB_NOT_RETRYABLE" } }, { status: 409 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Operations");
+  expect(container.textContent).toContain("no candidates");
+  await clickButton(`Open case ${caseID}`);
+  expect(container.querySelector('[aria-label="Case detail"]')).not.toBeNull();
+
+  await clickButton("Operations");
+  await clickButton("Delivery jobs");
+  await clickButton("Review retry");
+  expect(commands).toHaveLength(0);
+  const reason = container.querySelector<HTMLTextAreaElement>("#job-requeue-reason");
+  if (!reason) throw new Error("Expected a reason input for the operator action");
+  reason.value = "Verified this synthetic delivery failure";
+  await submit("#retry-job-code", demoMfaCode);
+  expect(commands).toHaveLength(2);
+  expectPost(commands[0], "/auth/step-up", demoSessionCsrf, { code: demoMfaCode });
+  expectPost(commands[1], jobPath, demoSessionCsrf, { reason: reason.value });
+  expect(new Headers(fetchMock.mock.calls[commands[1]][1]?.headers).get("Idempotency-Key")).toBeTruthy();
+  expect(container.textContent).toContain("This job cannot be requeued");
+});

@@ -100,7 +100,7 @@ func readStaffCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, scope directo
 	err := tx.QueryRow(ctx, `SELECT jsonb_build_object(
         'id',c.id,'region_id',c.region_id,'reporter_id',c.author_id,'animal_type',c.animal_type,'situation',c.situation,
         'observations',c.observations,'urgency',c.urgency,'status',c.status,'version',c.version,'visibility',c.visibility,
-        'moderation_state','normal','dispatch_generation',c.dispatch_generation,'response_state',CASE WHEN c.closed_at IS NOT NULL THEN 'closed' WHEN a.id IS NOT NULL THEN 'assigned' ELSE 'not_evaluated' END,
+        'moderation_state','normal','dispatch_generation',c.dispatch_generation,'response_state',CASE WHEN c.closed_at IS NOT NULL THEN 'closed' WHEN a.id IS NOT NULL THEN 'assigned' ELSE coalesce(o.response_state, 'not_evaluated') END,
         'observed_at',to_char(c.observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'updated_at',to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'closed_at',to_char(c.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'outcome',c.outcome,'outcome_note',c.outcome_note,
         'cancel_reason',c.cancel_reason,'related_case_id',related.id,'duplicate_of_case_id',main.id,
         'approximate_point',CASE WHEN l.public_position IS NOT NULL AND c.visibility='listed' AND c.animal_type NOT IN ('bird','wild_mammal','reptile')
@@ -113,6 +113,7 @@ func readStaffCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, scope directo
             ORDER BY rr.created_at DESC,rr.id DESC) FROM (SELECT id,type,reason,note,created_at FROM public.case_review_requests WHERE case_id=c.id AND state='queued' ORDER BY created_at DESC,id DESC LIMIT 50) rr),'[]'::jsonb))
         FROM public.cases c JOIN public.case_locations l ON l.case_id=c.id JOIN public.case_private_details d ON d.case_id=c.id
         LEFT JOIN public.case_assignments a ON a.case_id=c.id AND a.ended_at IS NULL
+        LEFT JOIN public.case_response_observations o ON o.case_id=c.id AND o.dispatch_generation=c.dispatch_generation
         LEFT JOIN public.responder_profiles p ON p.user_id=a.responder_id
         LEFT JOIN public.cases related ON related.id=c.related_case_id AND ($2 OR related.region_id=ANY($3::uuid[]))
         LEFT JOIN public.cases main ON main.id=c.duplicate_of_case_id AND ($2 OR main.region_id=ANY($3::uuid[]))
@@ -177,7 +178,7 @@ func (s *Service) readStaffHistory(c *gin.Context, tx pgx.Tx, actor staffPrincip
         FROM public.case_events e LEFT JOIN public.identity_accounts a ON a.id=e.actor_id LEFT JOIN public.case_observations o ON o.case_id=e.case_id AND o.event_id=e.id
         WHERE e.case_id=$1 AND ($2::uuid IS NULL OR e.sequence>(SELECT sequence FROM public.case_events WHERE id=$2 AND case_id=$1))
         AND e.type IN ('created','assigned','departed','arrived','animal_located','animal_secured','location_updated','case_updated','observations_added','specialist_requested',
-        'handover_recorded','assignment_released','completed','cancelled','reopened','moderation_changed','cancel_requested','reopen_requested')
+        'handover_recorded','assignment_released','completed','cancelled','reopened','moderation_changed','cancel_requested','reopen_requested','no_candidates','no_response','stalled')
         ORDER BY e.sequence LIMIT $3`, id, after, limit+1)
 	if err != nil {
 		return nil, err

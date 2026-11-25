@@ -36,7 +36,7 @@ func projectOwnCase(row sqlc.ReadOwnCasePageRow) participantCase {
 		AnimalType: row.AnimalType, Situation: row.Situation, Status: row.Status,
 		ObservedAt: row.ObservedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 		District: textPointer(row.PublicArea), Observations: row.Observations, Urgency: row.Urgency,
-		ResponseState: "not_evaluated", LocationUpdatedAt: timePointer(row.LocationUpdatedAt),
+		ResponseState: row.ResponseState, LocationUpdatedAt: timePointer(row.LocationUpdatedAt),
 		PrivateLandmark: textPointer(row.PrivateLandmark), Description: textPointer(row.Description),
 		ReporterIsNearby: row.ReporterIsNearby, RelatedCaseID: row.VisibleRelatedCaseID, DuplicateOfCaseID: row.VisibleDuplicateOfID,
 		ClosedAt: timePointer(row.ClosedAt), Outcome: textPointer(row.Outcome),

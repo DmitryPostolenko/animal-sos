@@ -70,6 +70,8 @@ class HttpCaseApiTest {
             assertEquals(GeoPoint(11.2345, 22.3456), result.exactPoint)
             assertEquals(3L, result.version)
             assertEquals("DEMO report", result.description)
+            assertEquals(CaseResponseState.NotEvaluated, result.responseState)
+            assertNull(result.contactRegionId)
         }
         assertEquals(2, bodies.size)
         assertEquals(bodies[0], bodies[1])
@@ -122,6 +124,8 @@ class HttpCaseApiTest {
             assertNull(detail.description)
             assertNull(detail.exactPoint)
             assertNull(detail.version)
+            assertNull(detail.regionId)
+            assertNull(detail.responseState)
             assertFailsWith<CaseResponseError> { api.detail(caseId) }
         }
     }
@@ -556,6 +560,27 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun reporterDetailPreservesOpenResponseStatesAndRejectsUnknownState() = runTest {
+        val states = listOf(CaseResponseState.NoCandidates, CaseResponseState.WaitingForAcceptance)
+        val replies = (states.map { it.wire } + "unknown").iterator()
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/cases/$caseId", request.url.encodedPath)
+            respond(participant().replace("not_evaluated", replies.next()))
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            for (state in states) {
+                val detail = api.detail(caseId, ownerId)
+                assertEquals(CaseStatus.Open, detail.summary.status)
+                assertEquals(state, detail.responseState)
+                assertEquals(regionId, detail.regionId)
+                assertEquals(regionId, detail.contactRegionId)
+            }
+            assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId) }
+        }
+    }
+
+    @Test
     fun reporterDetailKeepsPrivateOutcomeNoteOnlyWhileCompleted() = runTest {
         val note = "DEMO transfer to local clinic"
         val completed = participant()
@@ -574,6 +599,8 @@ class HttpCaseApiTest {
             assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId = null) }
             val detail = api.detail(caseId, ownerId)
             assertEquals(CaseOutcome.HandedOver, detail.closure?.outcome)
+            assertEquals(CaseResponseState.Closed, detail.responseState)
+            assertNull(detail.contactRegionId)
             assertEquals(note, detail.outcomeNote)
             assertEquals("CaseDetail", detail.toString())
             assertNull(api.detail(caseId, ownerId).outcomeNote)
@@ -614,6 +641,8 @@ class HttpCaseApiTest {
 
     @Test
     fun publicConfigurationAndDirectoryRetainReadOnlyAndExpiredContactHours() = runTest {
+        val expiry = "2026-11-24T12:01:00Z"
+        var contactsRead = 0
         val engine = MockEngine { request ->
             assertNull(request.headers[HttpHeaders.Authorization])
             when (request.url.encodedPath) {
@@ -628,12 +657,15 @@ class HttpCaseApiTest {
                 }
                 "/api/v1/regional-contacts" -> {
                     assertEquals(regionId, request.url.parameters["region_id"])
+                    val page = ++contactsRead
+                    val listedRegion = if (page == 3) otherOwner else regionId
+                    val verification = if (page == 1) "expired" else "current"
                     respond(
                         """{"items":[{
-                            "id":"$caseId","region_id":"$regionId","name":"DEMO public contact",
+                            "id":"$caseId","region_id":"$listedRegion","name":"DEMO public contact",
                             "organization_name":null,"phone":null,"url":"https://example.invalid",
                             "hours":[{"day_of_week":1,"opens_at":"09:00","closes_at":"17:00"}],
-                            "verification_status":"expired"
+                            "verification_status":"$verification","expires_at":"$expiry"
                         }],"next_cursor":null}""",
                     )
                 }
@@ -646,7 +678,12 @@ class HttpCaseApiTest {
             assertFalse(api.regions("next_regions").items.single().enabled)
             val contact = api.contacts(regionId).items.single()
             assertTrue(contact.isExpired)
+            assertFalse(contact.isCurrentAt(Instant.parse(observedAt)))
             assertEquals(listOf(OperatingHoursInterval(1, "09:00", "17:00")), contact.hours)
+            val current = api.contacts(regionId).items.single()
+            assertTrue(current.isCurrentAt(Instant.parse(observedAt)))
+            assertFalse(current.isCurrentAt(Instant.parse(expiry)))
+            assertFailsWith<CaseResponseError> { api.contacts(regionId) }
         }
     }
 

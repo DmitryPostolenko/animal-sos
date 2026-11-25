@@ -43,11 +43,13 @@ internal class CaseBrowserController(
     private val reportedPages = PageLoader<CaseSummary>(scope)
     private val regionPages = PageLoader<ServiceRegion>(scope)
     private val contactPages = PageLoader<RegionalContact>(scope)
+    private val ownerContactPages = PageLoader<RegionalContact>(scope)
 
     val nearby = nearbyPages.state
     val reported = reportedPages.state
     val regions = regionPages.state
     val contacts = contactPages.state
+    val ownerContacts = ownerContactPages.state
 
     private val mutableOwnerId = MutableStateFlow<String?>(null)
     val ownerId = mutableOwnerId.asStateFlow()
@@ -79,7 +81,7 @@ internal class CaseBrowserController(
         pendingOwnerAction = null
         ownerWriting = false
         blockChanging = false
-        mutableOwnerCase.value = null
+        showOwnerCase(null)
         reportedPages.reset()
         mutableOwnerId.value = ownerId
     }
@@ -114,6 +116,16 @@ internal class CaseBrowserController(
         }
         contactPages.load(append, contextId = regionId) { cursor ->
             val page = api.contacts(regionId, cursor)
+            page.items to page.nextCursor
+        }
+    }
+
+    fun loadOwnerContacts(owner: String, caseId: String, append: Boolean = false) {
+        val current = ownerCase.value ?: return
+        if (ownerId.value != owner || current.ownerId != owner || current.id != caseId) return
+        val region = current.value?.contactRegionId ?: return
+        ownerContactPages.load(append, contextId = caseId) { cursor ->
+            val page = api.contacts(region, cursor)
             page.items to page.nextCursor
         }
     }
@@ -160,7 +172,7 @@ internal class CaseBrowserController(
         if (ownerId != this.ownerId.value || ownerWriting) return
         val current = ownerCase.value
         if (blockChanging) {
-            mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = ownerId, working = true)
+            showOwnerCase(CaseBrowserDetail(id, ownerId = ownerId, working = true))
             return
         }
         if (current?.id == id) {
@@ -182,7 +194,7 @@ internal class CaseBrowserController(
         ownerHistory.clear()
         pendingOwnerAction = null
         ownerWriting = false
-        mutableOwnerCase.value = null
+        showOwnerCase(null)
     }
 
     fun onForeground() {
@@ -209,7 +221,7 @@ internal class CaseBrowserController(
         reportedPages.reset()
         val current = ownerCase.value
         if (current != null) {
-            mutableOwnerCase.value = CaseBrowserDetail(current.id, ownerId = ownerId, working = true)
+            showOwnerCase(CaseBrowserDetail(current.id, ownerId = ownerId, working = true))
             if (!working) refreshOwnerCase(ownerId, current.id, receipt = current.receipt)
         }
         if (!working) loadReported(ownerId)
@@ -221,7 +233,7 @@ internal class CaseBrowserController(
         if (current.value == null || owner != ownerId.value) return
         ownerHistory.load(current.id, owner, privateView = true, append = append) {
             pendingOwnerAction = null
-            mutableOwnerCase.value = CaseBrowserDetail(current.id, failed = true, ownerId = owner)
+            showOwnerCase(CaseBrowserDetail(current.id, failed = true, ownerId = owner))
         }
     }
 
@@ -249,7 +261,7 @@ internal class CaseBrowserController(
         ownerWriting = true
         val id = command.id
         val receipt = ownerCase.value?.receipt
-        mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = owner, working = true)
+        showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true))
         ownerWriteRequest = scope.launch {
             val result = readResponder {
                 api.mutate(owner, id, command.version, command.key, command.action, reporter = true)
@@ -273,7 +285,7 @@ internal class CaseBrowserController(
         ownerCaseRequest?.cancel()
         ownerHistory.clear()
         val pending = pendingOwnerAction
-        mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = owner, working = true, recovering = pending != null)
+        showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true, recovering = pending != null))
         ownerCaseRequest = scope.launch {
             val result = readResponder { api.detail(id, owner) }
             if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
@@ -298,9 +310,14 @@ internal class CaseBrowserController(
         }
     }
 
-    private fun showOwnerCase(detail: CaseBrowserDetail<CaseDetail>) {
+    private fun showOwnerCase(detail: CaseBrowserDetail<CaseDetail>?) {
+        ownerContactPages.reset()
         mutableOwnerCase.value = detail
-        if (detail.value != null) loadOwnerTimeline()
+        val owner = detail?.ownerId ?: return
+        if (detail.value != null) {
+            loadOwnerTimeline()
+            loadOwnerContacts(owner, detail.id)
+        }
     }
 
     private class OwnerAction(val id: String, val version: Long, val key: String, val action: CaseAction)

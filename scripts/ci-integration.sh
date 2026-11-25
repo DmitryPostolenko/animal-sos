@@ -14,6 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false ANIMAL_SOS_PUSH_MODE=off
+export ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES=15 ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES=60
 "${compose[@]}" run --rm migration-check
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
 "${compose[@]}" run --rm --no-deps --build mobile-auth-test
@@ -24,9 +25,9 @@ export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false ANIMAL_SOS_PUSH_MODE=off
   go test ./internal/integration -run '^TestCasePublicationReadOnly$' -count=1 -v
 # Keep auth and regional checks on the default read-only stack. The case
 # suites share a Compose source IP across synthetic sign-ins, including the
-# 20 concurrent responders, lifecycle staff and participant-block fixtures.
-export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=160
-export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=160
+# 20 concurrent responders, lifecycle staff and operator queue fixtures.
+export ANIMAL_SOS_REPORTS_ENABLED=true ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR=200
+export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=200
 "${compose[@]}" up --wait --wait-timeout 180 api
 "${compose[@]}" run --rm --no-deps --build case-publication-test
 
@@ -38,6 +39,10 @@ export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=160
   -e PUSH_DEVICE_KEY_FILE=/run/auth-keys/push-device \
   --volume "${project}_auth-keys:/run/auth-keys:ro" case-publication-test \
   go test ./internal/integration -run '^TestDevicePushIntegration$' -count=1 -v
+
+# Verify operator signals and staff actions with the delivery worker paused.
+"${compose[@]}" run --rm --no-deps -e ASOS_OPERATOR_RESPONSE=1 case-publication-test \
+  go test ./internal/integration -run '^TestOperatorResponseIntegration$' -count=1 -v
 
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 "${compose[@]}" up --wait --wait-timeout 180 worker api

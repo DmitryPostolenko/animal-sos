@@ -23,16 +23,20 @@ var errLeaseLost = errors.New("notification lease expired")
 
 // Claim only inbox work. Staff reviews and operator handoffs have their own consumers.
 var inboxJobKinds = []string{
-	"evaluate_case_dispatch", "case_assigned", "case_assignment_released", "case_message",
+	"evaluate_case_dispatch", "evaluate_case_response", "case_assigned", "case_assignment_released", "case_message",
 	"case_progress", "case_location_changed", "case_updated", "case_completed", "case_cancelled",
 }
 
 // RunWorker polls the persistent outbox until the process context is cancelled.
 func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) {
+	RunWorkerWithThresholds(ctx, pool, logger, defaultResponseThresholds)
+}
+
+func RunWorkerWithThresholds(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, thresholds ResponseThresholds) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		count, err := ProcessBatch(ctx, pool)
+		count, err := ProcessBatchWithThresholds(ctx, pool, thresholds)
 		if err != nil && ctx.Err() == nil {
 			// A database error can contain a failing row, including private data.
 			logger.Error("notification outbox processing failed")
@@ -60,6 +64,10 @@ func Claim(ctx context.Context, pool *pgxpool.Pool, limit int32) ([]sqlc.ClaimNo
 // ProcessBatch attempts each claimed job independently so one failed delivery
 // cannot roll back notifications for other cases.
 func ProcessBatch(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	return ProcessBatchWithThresholds(ctx, pool, defaultResponseThresholds)
+}
+
+func ProcessBatchWithThresholds(ctx context.Context, pool *pgxpool.Pool, thresholds ResponseThresholds) (int, error) {
 	jobs, err := Claim(ctx, pool, workerBatchSize)
 	if err != nil {
 		return 0, err
@@ -70,7 +78,7 @@ func ProcessBatch(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 		if ctx.Err() != nil {
 			return len(jobs), ctx.Err()
 		}
-		if err := Deliver(ctx, pool, job); err != nil {
+		if err := deliverWithThresholds(ctx, pool, job, thresholds); err != nil {
 			retryErr := q.RetryNotificationJob(ctx, sqlc.RetryNotificationJobParams{
 				ID: job.ID, LeaseToken: job.LeaseToken, MaxAttempts: maxAttempts,
 				DelayMs: retryDelayMillis(job.ID, job.Attempts),
@@ -78,12 +86,16 @@ func ProcessBatch(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 			batchErr = errors.Join(batchErr, err, retryErr)
 		}
 	}
-	return len(jobs), batchErr
+	return len(jobs), errors.Join(batchErr, signalStalledCases(ctx, pool, thresholds))
 }
 
 // Deliver inserts all permitted inbox entries and acknowledges their job in
 // one transaction. Losing the fence discards the entire transaction.
 func Deliver(ctx context.Context, pool *pgxpool.Pool, job sqlc.ClaimNotificationJobsRow) error {
+	return deliverWithThresholds(ctx, pool, job, defaultResponseThresholds)
+}
+
+func deliverWithThresholds(ctx context.Context, pool *pgxpool.Pool, job sqlc.ClaimNotificationJobsRow, thresholds ResponseThresholds) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -99,7 +111,7 @@ func Deliver(ctx context.Context, pool *pgxpool.Pool, job sqlc.ClaimNotification
 			return err
 		}
 
-		current, err := deliverEvent(ctx, q, job.EventID, event)
+		current, err := deliverEvent(ctx, q, job, event, thresholds)
 		if err != nil {
 			return err
 		}
@@ -121,18 +133,25 @@ func Deliver(ctx context.Context, pool *pgxpool.Pool, job sqlc.ClaimNotification
 	return err
 }
 
-func deliverEvent(ctx context.Context, q *sqlc.Queries, id pgtype.UUID, event sqlc.ReadFencedNotificationRow) (bool, error) {
-	if event.Kind == "evaluate_case_dispatch" {
+func deliverEvent(ctx context.Context, q *sqlc.Queries, job sqlc.ClaimNotificationJobsRow, event sqlc.ReadFencedNotificationRow, thresholds ResponseThresholds) (bool, error) {
+	switch event.Kind {
+	case "evaluate_case_dispatch":
 		if !event.CurrentDispatch {
 			return false, nil
 		}
-		noticeType := "eligible_case_opened"
-		if event.EventType == "assignment_released" || event.EventType == "reopened" {
-			noticeType = "eligible_case_reopened"
+		if event.Evaluated {
+			return true, nil
 		}
-		return true, q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{
-			EventID: id, NoticeType: noticeType,
-		})
+		return true, dispatchAndObserve(ctx, q, job.EventID, event, thresholds)
+	case "evaluate_case_response":
+		if !event.CurrentDispatch || !event.DueAt.Valid {
+			return false, nil
+		}
+		// A restored acknowledged job cannot issue a second, different signal if eligibility changed later.
+		if event.ResponseSignaled {
+			return true, nil
+		}
+		return true, evaluateResponse(ctx, q, event)
 	}
 
 	noticeType := "case_status_changed"
@@ -147,7 +166,7 @@ func deliverEvent(ctx context.Context, q *sqlc.Queries, id pgtype.UUID, event sq
 		noticeType = "case_location_changed"
 	}
 	return q.DeliverParticipantNotifications(ctx, sqlc.DeliverParticipantNotificationsParams{
-		EventID: id, Kind: event.Kind, NoticeType: noticeType,
+		JobID: job.ID, NoticeType: noticeType,
 	})
 }
 

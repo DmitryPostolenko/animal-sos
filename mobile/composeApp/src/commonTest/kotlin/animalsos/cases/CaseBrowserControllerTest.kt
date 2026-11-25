@@ -63,6 +63,101 @@ class CaseBrowserControllerTest {
     }
 
     @Test
+    fun reporterContactsUseTheCaseRegionAndCanRetryAndPageWithoutChangingTheDirectory() = runTest {
+        var current = syntheticCase("case").copy(regionId = "case-region", responseState = CaseResponseState.NoCandidates)
+        val first = syntheticContact("first")
+        val second = syntheticContact("second")
+        val requests = mutableListOf<Pair<String, String?>>()
+        var offline = true
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail = current
+
+            override suspend fun contacts(regionId: String, cursor: String?): ContactsPage {
+                requests += regionId to cursor
+                if (regionId == "directory-region") return ContactsPage(emptyList(), null)
+                if (offline) error("Offline")
+                return if (cursor == null) ContactsPage(listOf(first), "next") else ContactsPage(listOf(second), null)
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        controller.onSessionChanged("owner")
+        controller.loadContacts("directory-region")
+        controller.loadOwnerCase("owner", "case")
+        runCurrent()
+        assertTrue(controller.ownerContacts.value.failed)
+        assertFalse(controller.ownerContacts.value.loaded)
+        assertTrue(controller.ownerContacts.value.items.isEmpty())
+        assertEquals(CaseResponseState.NoCandidates, controller.ownerCase.value?.value?.responseState)
+
+        offline = false
+        controller.loadOwnerContacts("owner", "case")
+        runCurrent()
+        assertEquals(listOf(first), controller.ownerContacts.value.items)
+        controller.loadOwnerContacts("owner", "case", append = true)
+        runCurrent()
+        assertEquals(listOf(first, second), controller.ownerContacts.value.items)
+        assertEquals(
+            listOf("directory-region" to null, "case-region" to null, "case-region" to null, "case-region" to "next"),
+            requests,
+        )
+        assertEquals("directory-region", controller.contacts.value.contextId)
+        assertTrue(controller.contacts.value.items.isEmpty())
+
+        current = current.copy(
+            summary = current.summary.copy(status = CaseStatus.Accepted),
+            responseState = CaseResponseState.Assigned,
+        )
+        controller.onForeground()
+        runCurrent()
+        assertTrue(controller.ownerContacts.value.items.isEmpty())
+        assertNull(controller.ownerContacts.value.contextId)
+        assertEquals(4, requests.size)
+    }
+
+    @Test
+    fun reporterContactsIgnorePreviousOwnerRequestsEvenWhenTheDirectoryReadCompletesLate() = runTest {
+        val old = syntheticCase("old-case").copy(regionId = "old-region", responseState = CaseResponseState.NoCandidates)
+        val new = syntheticCase("new-case").copy(
+            regionId = "new-region",
+            responseState = CaseResponseState.WaitingForAcceptance,
+        )
+        val oldResult = CompletableDeferred<ContactsPage>()
+        val currentContact = syntheticContact("current")
+        val requests = mutableListOf<String>()
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail =
+                if (ownerId == "first") old else new
+
+            override suspend fun contacts(regionId: String, cursor: String?): ContactsPage {
+                requests += regionId
+                return if (regionId == "old-region") withContext(NonCancellable) { oldResult.await() }
+                else ContactsPage(listOf(currentContact), null)
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        controller.onSessionChanged("first")
+        controller.loadOwnerCase("first", "old-case")
+        runCurrent()
+        assertTrue(controller.ownerContacts.value.loading)
+
+        controller.onSessionChanged("second")
+        assertNull(controller.ownerContacts.value.contextId)
+        controller.loadOwnerCase("second", "new-case")
+        runCurrent()
+        oldResult.complete(ContactsPage(listOf(syntheticContact("stale")), null))
+        controller.loadOwnerContacts("first", "old-case")
+        controller.loadOwnerContacts("second", "old-case")
+        runCurrent()
+        assertEquals(listOf("old-region", "new-region"), requests)
+        assertEquals("new-case", controller.ownerContacts.value.contextId)
+        assertEquals(listOf(currentContact), controller.ownerContacts.value.items)
+
+        controller.clearOwnerCase("second", "new-case")
+        assertNull(controller.ownerContacts.value.contextId)
+        assertTrue(controller.ownerContacts.value.items.isEmpty())
+    }
+
+    @Test
     fun publicSelectionUsesGuestDetailEvenForSignedInOwner() = runTest {
         val selected = syntheticCase("public-case")
         val api = object : StubCaseApi() {
@@ -176,6 +271,17 @@ class CaseBrowserControllerTest {
         assertEquals(CaseStatus.Accepted, current.value?.summary?.status)
         assertFalse(current.canRetry)
     }
+
+    private fun syntheticContact(id: String): RegionalContact = RegionalContact(
+        id = id,
+        name = "DEMO contact",
+        organizationName = null,
+        phone = null,
+        url = "https://example.invalid",
+        hours = emptyList(),
+        isExpired = false,
+        expiresAt = Instant.parse("2026-11-30T12:00:00Z"),
+    )
 
     private fun syntheticCase(id: String): CaseDetail {
         val observedAt = Instant.parse("2026-01-01T12:00:00Z")
