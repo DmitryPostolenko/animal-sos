@@ -3,8 +3,21 @@ import UIKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
-    let pushRegistration: PushRegistration = IOSPushRegistration()
+    let pushRegistration = IOSPushRegistration()
     let supportBilling: SupportBilling = IOSSupportBilling()
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        pushRegistration.installDelegate()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        pushRegistration.registered(apnsToken: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        pushRegistration.registrationFailed()
+    }
 
     func application(
         _ application: UIApplication,

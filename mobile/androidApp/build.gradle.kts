@@ -25,7 +25,6 @@ android {
         buildConfigField("boolean", "LOCAL_AUTH", "true")
     }
     lint {
-        baseline = file("lint-baseline.xml")
         checkDependencies = true
     }
     compileOptions {

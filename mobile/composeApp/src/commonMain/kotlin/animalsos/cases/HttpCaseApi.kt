@@ -11,7 +11,9 @@ import animalsos.notifications.InboxApi
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxPage
 import animalsos.notifications.NotificationType
+import animalsos.notifications.toInboxEntry
 import animalsos.notifications.toInboxPage
+import animalsos.push.DeviceApi
 import animalsos.responder.AssignmentList
 import animalsos.responder.AssignmentView
 import animalsos.responder.AssignmentsPage
@@ -63,7 +65,35 @@ internal class HttpCaseApi(
     private val client: HttpClient,
     private val baseUrl: String,
     private val sessions: SessionRepository,
-) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi, InboxApi {
+) : CaseApi, ResponderApi, CaseAssignmentApi, CaseChatApi, CaseBlockApi, InboxApi, DeviceApi {
+    override suspend fun registerDevice(owner: String, installation: String, platform: String, token: String, locale: String): String =
+        sessions.authenticatedForOwner(caseUuid(owner)) { access ->
+            request("/devices", method = HttpMethod.Post, token = access, body = buildJsonObject {
+                put("device_id", caseUuid(installation))
+                put("platform", platform)
+                put("provider_token", token)
+                put("locale", locale)
+            }) { json ->
+                require(json.keys == setOf("id", "device_id", "platform", "locale", "state", "updated_at"))
+                require(json.string("device_id") == installation && json.string("platform") == platform &&
+                    json.string("locale") == locale && json.string("state") == "active")
+                caseUuid(json.string("id"))
+            }
+        }
+
+    override suspend fun removeDevice(owner: String, binding: String) {
+        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            requestResponse("/devices/${caseUuid(binding)}", method = HttpMethod.Delete,
+                expectedStatus = HttpStatusCode.NoContent, token = token)
+        }
+    }
+
+    override suspend fun notification(ownerId: String, notificationId: String) =
+        sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
+            val id = caseUuid(notificationId)
+            request("/notifications/$id", token = token) { json -> json.toInboxEntry().also { require(it.id == id) } }
+        }
+
     override suspend fun notifications(ownerId: String, cursor: String?): InboxPage =
         sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
             request("/notifications", query = mapOf("cursor" to cursor), token = token) { it.toInboxPage() }

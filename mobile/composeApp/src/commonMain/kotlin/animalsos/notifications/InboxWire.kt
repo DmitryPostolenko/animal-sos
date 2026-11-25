@@ -13,7 +13,7 @@ internal fun JsonObject.toInboxPage(): InboxPage {
     return InboxPage(items { toInboxEntry() }, nextCursor())
 }
 
-private fun JsonObject.toInboxEntry(): InboxEntry {
+internal fun JsonObject.toInboxEntry(): InboxEntry {
     require(keys == inboxFields)
     val type = NotificationType.entries.single { it.wire == string("type") }
     val caseId = nullableString("case_id")?.let(::caseUuid)

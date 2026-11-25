@@ -4915,6 +4915,34 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /notifications/{id}:
+    get:
+      operationId: getMyNotification
+      summary: Resolve an inbox entry in the current account
+      description: Return only a notification owned by the active recipient. A case-bound notification
+        with an inaccessible case reference returns 404. Resolving a notification does not mark it read.
+      security:
+      - MobileBearer: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Current safe inbox entry.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /notifications/{id}/read:
     post:
       operationId: markMyNotificationRead

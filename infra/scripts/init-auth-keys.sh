@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-for name in otp replay staff case-create; do
+for name in otp replay staff case-create push-device; do
     key_path="/run/auth-keys/$name"
     if [ -s "$key_path" ]; then
         continue

@@ -16,6 +16,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -35,6 +36,7 @@ type Config struct {
 	PrivacyVersion  string
 	UGCRulesVersion string
 	CreateKey       [32]byte
+	DeviceTokens    *notifications.DeviceTokenCodec
 }
 
 type createDigests struct {
@@ -70,7 +72,10 @@ func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cf
 	api.GET("/cases/:id/messages", s.listCaseMessages)
 	api.POST("/cases/:id/messages", s.sendCaseMessage)
 	api.PATCH("/cases/:id", s.update)
+	api.POST("/devices", s.registerDevice)
+	api.DELETE("/devices/:id", s.unregisterDevice)
 	api.GET("/notifications", s.listNotifications)
+	api.GET("/notifications/:id", s.getNotification)
 	api.POST("/notifications/:id/read", s.markNotificationRead)
 	api.POST("/blocks", s.blockUser)
 	api.DELETE("/blocks/:user_id", s.unblockUser)

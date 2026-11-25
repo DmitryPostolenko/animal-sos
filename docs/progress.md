@@ -13,7 +13,7 @@ ASOS-007 provides the local API, worker, PostGIS, Mailpit and admin shell in Doc
 ASOS-008 defines the product API and access and conflict rules.
 ASOS-009 adds local email sign-in and mobile sessions.
 ASOS-010 adds staff MFA, regional grants and audit.
-ASOS-011 adds reproducible checks and CI; all five hosted jobs pass.
+ASOS-011 adds reproducible checks. GitHub Actions runs only on manual dispatch.
 ASOS-012 adds regional coverage, point validation and staff directory management.
 ASOS-013 adds authenticated case publication, retry handling and a dispatch outbox.
 ASOS-014 adds public case list and map queries, protected reads and versioned edits.
@@ -25,6 +25,7 @@ ASOS-019 adds case progress, outcomes, review requests and scoped operator actio
 ASOS-020 adds private chat for participants and scoped, audited reads for staff.
 ASOS-021 adds participant blocking, grant revocation and return to dispatch.
 ASOS-022 adds outbox processing, lease recovery and the in-app inbox.
+ASOS-023 adds encrypted device registration, push delivery and authorized links.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -79,8 +80,8 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-023 adds device registration, push delivery and deep links.
-Configured push and store acceptance still require external setup. The StoreKit
+ASOS-024 adds no-candidate and no-response signals, staff queues and verified contacts.
+Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
 ## Verification and limitations
@@ -102,7 +103,8 @@ probe does not establish production cold-start recovery or backend ledger handli
 [case outcomes](test-evidence/asos-019-case-outcomes.md),
 [private chat](test-evidence/asos-020-private-case-chat.md),
 [participant blocking](test-evidence/asos-021-pair-blocking.md),
-[in-app inbox](test-evidence/asos-022-in-app-notifications.md), [compatibility](compatibility.md).
+[in-app inbox](test-evidence/asos-022-in-app-notifications.md),
+[device push](test-evidence/asos-023-device-push.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

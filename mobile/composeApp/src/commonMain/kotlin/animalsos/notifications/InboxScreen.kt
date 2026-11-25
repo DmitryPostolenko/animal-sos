@@ -17,6 +17,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
 import animalsos.cases.BrowserTitle
+import animalsos.push.DevicePushController
+import animalsos.push.PushStatus
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -27,6 +31,7 @@ internal fun InboxScreen(
     controller: InboxController,
     ownerId: String,
     state: InboxState,
+    devicePush: DevicePushController?,
     onBack: () -> Unit,
 ) {
     val pageIssue = state.issue as? InboxIssue.Page
@@ -40,6 +45,14 @@ internal fun InboxScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton(stringResource(Res.string.case_back), "inbox_back", onBack)
                 BrowserTitle(stringResource(Res.string.inbox_title))
+                if (devicePush != null) DevicePushAction(devicePush, ownerId)
+                val link = state.issue as? InboxIssue.Link
+                if (link != null) {
+                    BrowserText(stringResource(if (link.inaccessible) Res.string.inbox_case_inaccessible else Res.string.inbox_load_failed))
+                    if (!link.inaccessible) ActionButton(stringResource(Res.string.case_retry), "push_link_retry", enabled) {
+                        controller.openNotification(ownerId, link.id)
+                    }
+                }
                 ActionButton(stringResource(Res.string.case_refresh), "inbox_refresh", enabled) { controller.load(ownerId) }
                 if (state.working || state.ownerId != ownerId) BrowserText(stringResource(Res.string.case_loading))
                 if (state.loaded && state.items.isEmpty()) BrowserText(stringResource(Res.string.inbox_empty))
@@ -62,6 +75,27 @@ internal fun InboxScreen(
                 ActionButton(stringResource(Res.string.case_load_more), "inbox_load_more", enabled) {
                     controller.load(ownerId, append = true)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DevicePushAction(push: DevicePushController, owner: String) {
+    val status by push.status.collectAsState()
+    when (status) {
+        PushStatus.Unconfigured -> BrowserText(stringResource(Res.string.push_unconfigured))
+        PushStatus.Busy -> BrowserText(stringResource(Res.string.push_busy))
+        PushStatus.RemovalFailed, PushStatus.On -> {
+            if (status == PushStatus.RemovalFailed) BrowserText(stringResource(Res.string.push_remove_failed))
+            ActionButton(stringResource(Res.string.push_disable), "push_disable") { push.disable(owner) }
+        }
+        PushStatus.Off, PushStatus.Denied, PushStatus.Failed -> {
+            if (status == PushStatus.Denied) BrowserText(stringResource(Res.string.push_denied))
+            if (status == PushStatus.Failed) BrowserText(stringResource(Res.string.push_failed))
+            ActionButton(stringResource(Res.string.push_enable), "push_enable") { push.enable(owner) }
+            if (status == PushStatus.Failed) {
+                ActionButton(stringResource(Res.string.push_disable), "push_disable") { push.disable(owner) }
             }
         }
     }

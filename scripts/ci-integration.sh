@@ -13,7 +13,7 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
-export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false
+export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false ANIMAL_SOS_PUSH_MODE=off
 "${compose[@]}" run --rm migration-check
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
 "${compose[@]}" run --rm --no-deps --build mobile-auth-test
@@ -33,6 +33,11 @@ export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=160
 # Control the clock and leases against PostGIS while the standard worker is idle.
 "${compose[@]}" run --rm --no-deps --build -e ASOS_NOTIFICATIONS=1 case-publication-test \
   go test ./internal/integration -run '^TestNotificationIntegration$' -count=1 -v
+
+"${compose[@]}" run --rm --no-deps -e ASOS_DEVICE_PUSH=1 \
+  -e PUSH_DEVICE_KEY_FILE=/run/auth-keys/push-device \
+  --volume "${project}_auth-keys:/run/auth-keys:ro" case-publication-test \
+  go test ./internal/integration -run '^TestDevicePushIntegration$' -count=1 -v
 
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 "${compose[@]}" up --wait --wait-timeout 180 worker api

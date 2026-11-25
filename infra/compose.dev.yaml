@@ -67,7 +67,14 @@ services:
     environment:
       <<: *backend-environment
       WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
+      PUSH_MODE: "${ANIMAL_SOS_PUSH_MODE:-off}"
+      FCM_PROJECT_ID: "${ANIMAL_SOS_FCM_PROJECT_ID:-}"
+      PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
+    volumes:
+      - auth-keys:/run/auth-keys:ro
     depends_on:
+      auth-keys:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -95,6 +102,7 @@ services:
       AUTH_REPLAY_KEY_FILE: /run/auth-keys/replay
       STAFF_AUTH_KEY_FILE: /run/auth-keys/staff
       CASE_CREATE_KEY_FILE: /run/auth-keys/case-create
+      PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
       CASE_UGC_RULES_VERSION: demo-ugc-v1
       REPORTS_ENABLED: "${ANIMAL_SOS_REPORTS_ENABLED:-false}"
       STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}

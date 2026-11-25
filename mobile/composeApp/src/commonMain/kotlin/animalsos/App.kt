@@ -43,6 +43,9 @@ import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxController
 import animalsos.notifications.InboxScreen
 import animalsos.notifications.InboxState
+import animalsos.push.DevicePushController
+import animalsos.push.PushLinks
+import animalsos.push.PushRegistration
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
@@ -78,8 +81,29 @@ class AppController internal constructor(
     private val chatForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
     internal val blocks: CaseBlockController? = null,
     internal val inbox: InboxController? = null,
+    internal val devicePush: DevicePushController? = null,
+    internal val pushLinks: PushLinks = PushLinks(),
 ) {
+    fun pushTokenChanged() {
+        devicePush?.refresh()
+    }
+
+    fun pushReceived(notificationId: String) {
+        val owner = auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id ?: return
+        if (!chatForeground.value || !pushLinks.shouldRefresh(notificationId)) return
+        inbox?.load(owner)
+        cases?.onForeground()
+        responder?.onForeground()
+        assignments?.onForeground()
+    }
+
+    fun pushTapped(notificationId: String) {
+        val stage = auth?.state?.value?.stage ?: return
+        if (stage in setOf(AuthStage.Starting, AuthStage.RestoreUnavailable, AuthStage.SignedIn)) pushLinks.tapped(notificationId)
+    }
+
     fun onForeground() {
+        devicePush?.refresh()
         draft.onForeground()
         auth?.onForeground()
         cases?.onForeground()
@@ -98,6 +122,8 @@ internal fun createAppController(
     localAuthUrl: String?,
     locale: String,
     installationId: () -> String,
+    platform: String,
+    pushRegistration: PushRegistration,
 ): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val client = localAuthUrl?.let { platformAuthHttpClient() }
@@ -133,6 +159,10 @@ internal fun createAppController(
     val cases = caseApi?.let { CaseBrowserController(it, scope) }
     val followUp = caseApi?.let { CaseFollowUpController(it, draft.state, scope) }
     val currentOwner = { auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id }
+    val pushLinks = PushLinks()
+    val devicePush = caseApi?.let {
+        DevicePushController(it, pushRegistration, scope, installationId, platform, if (locale == "bg") "bg" else "en", currentOwner)
+    }
     val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
     val inbox = caseApi?.let { InboxController(it, scope, currentOwner) }
@@ -154,6 +184,15 @@ internal fun createAppController(
         )
     }
     if (auth != null && sessions != null && cases != null) {
+        scope.launch {
+            auth.state.map { it.stage to it.profile?.id }.distinctUntilChanged().collect { (stage, id) ->
+                if (stage != AuthStage.Starting && stage != AuthStage.RestoreUnavailable) {
+                    val owner = id.takeIf { stage == AuthStage.SignedIn }
+                    devicePush?.sessionChanged(owner)
+                    if (owner == null) pushLinks.clear()
+                }
+            }
+        }
         scope.launch { sessions.invalidatedOwners.collect(auth::onSessionEnded) }
         scope.launch {
             auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
@@ -167,7 +206,7 @@ internal fun createAppController(
                 }
         }
     }
-    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox)
+    return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks)
 }
 
 private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox }
@@ -218,6 +257,17 @@ fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo
             if (tab == AppTab.Inbox) tab = AppTab.Report
             if (responderReturnTab == AppTab.Inbox) responderReturnTab = AppTab.Report
         }
+    }
+    val pendingLink by controller.pushLinks.pending.collectAsState()
+    LaunchedEffect(pendingLink, ownerId) {
+        val id = pendingLink ?: return@LaunchedEffect
+        val owner = ownerId ?: return@LaunchedEffect
+        if (auth.state.value.profile?.id != owner || controller.pushLinks.pending.value != id) return@LaunchedEffect
+        if (tab != AppTab.Inbox) inboxReturnTab = tab
+        inboxOwner = owner
+        tab = AppTab.Inbox
+        controller.inbox?.openNotification(owner, id)
+        controller.pushLinks.consume(id)
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
         Box(Modifier.weight(1f)) {
@@ -325,6 +375,6 @@ private fun InboxTab(controller: AppController, cases: CaseBrowserController, ow
             checkNotNull(controller.assignments), ownerId, openedCase.id, openedCase.allowEligible,
             chat = controller.chat, blocks = controller.blocks, onBack = { inbox.closeCase(ownerId) },
         )
-        null -> InboxScreen(inbox, ownerId, visibleState, onBack)
+        null -> InboxScreen(inbox, ownerId, visibleState, controller.devicePush, onBack)
     }
 }
