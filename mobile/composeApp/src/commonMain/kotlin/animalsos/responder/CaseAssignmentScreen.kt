@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
 import animalsos.cases.BrowserTitle
+import animalsos.cases.BlockParticipantAction
+import animalsos.cases.CaseBlockController
+import animalsos.cases.CaseBlockSource
 import animalsos.cases.CaseCard
 import animalsos.cases.CaseChatAccess
 import animalsos.cases.CaseChatPanel
@@ -39,6 +42,7 @@ internal fun AcceptedCasesScreen(
     controller: CaseAssignmentController,
     ownerId: String,
     chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
     onBack: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
@@ -53,7 +57,7 @@ internal fun AcceptedCasesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ActionButton(stringResource(Res.string.assignment_reported_cases), "case_mine_reported", onBack)
-        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state, chat)
+        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state, chat, blocks)
     }
 }
 
@@ -64,11 +68,12 @@ internal fun AssignmentPanel(
     list: AssignmentList,
     state: AssignmentUiState,
     chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
     onClose: () -> Unit = { controller.close(ownerId, list) },
 ) {
     val detail = state.detail
     if (detail != null) {
-        AssignmentDetail(controller, ownerId, list, detail, chat, onClose)
+        AssignmentDetail(controller, ownerId, list, detail, chat, blocks, onClose)
         return
     }
     val active = list == AssignmentList.Active
@@ -112,6 +117,7 @@ private fun AssignmentDetail(
     list: AssignmentList,
     state: AssignmentDetailState,
     chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
     onClose: () -> Unit,
 ) {
     val timeline by controller.timeline.collectAsState()
@@ -167,4 +173,7 @@ private fun AssignmentDetail(
         participant?.detail?.assignmentId?.let(::CaseChatAccess),
         checking = state.working || state.recovering,
     )
+    if (participant?.reporterId != null && blocks != null) {
+        BlockParticipantAction(blocks, CaseBlockSource(ownerId, state.caseId, reporter = false))
+    }
 }

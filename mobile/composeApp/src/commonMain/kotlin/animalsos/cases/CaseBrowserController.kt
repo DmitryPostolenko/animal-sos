@@ -67,6 +67,7 @@ internal class CaseBrowserController(
     private var ownerWriteRequest: Job? = null
     private var pendingOwnerAction: OwnerAction? = null
     private var ownerWriting = false
+    private var blockChanging = false
 
     fun onSessionChanged(ownerId: String?) {
         if (mutableOwnerId.value == ownerId) return
@@ -77,6 +78,7 @@ internal class CaseBrowserController(
         ownerHistory.clear()
         pendingOwnerAction = null
         ownerWriting = false
+        blockChanging = false
         mutableOwnerCase.value = null
         reportedPages.reset()
         mutableOwnerId.value = ownerId
@@ -91,7 +93,7 @@ internal class CaseBrowserController(
     }
 
     fun loadReported(ownerId: String, append: Boolean = false) {
-        if (ownerId != this.ownerId.value) return
+        if (ownerId != this.ownerId.value || blockChanging) return
         reportedPages.load(append, contextId = ownerId) { cursor ->
             val page = api.reported(ownerId, cursor)
             page.items to page.nextCursor
@@ -151,12 +153,16 @@ internal class CaseBrowserController(
         ownerHistory.clear()
         pendingOwnerAction = null
         ownerWriting = false
-        showOwnerCase(CaseBrowserDetail(detail.summary.id, detail, ownerId = ownerId))
+        showOwnerCase(CaseBrowserDetail(detail.summary.id, detail.takeUnless { blockChanging }, ownerId = ownerId))
     }
 
     fun loadOwnerCase(ownerId: String, id: String, refresh: Boolean = false) {
         if (ownerId != this.ownerId.value || ownerWriting) return
         val current = ownerCase.value
+        if (blockChanging) {
+            mutableOwnerCase.value = CaseBrowserDetail(id, ownerId = ownerId, working = true)
+            return
+        }
         if (current?.id == id) {
             if (!refresh) return
         } else {
@@ -183,6 +189,30 @@ internal class CaseBrowserController(
         val current = ownerCase.value ?: return
         val owner = current.ownerId ?: return
         loadOwnerCase(owner, current.id, refresh = true)
+    }
+
+    fun blockCounterpart(ownerId: String, caseId: String): String? {
+        val current = ownerCase.value ?: return null
+        if (blockChanging || pendingOwnerAction != null || current.working || current.id != caseId ||
+            current.ownerId != ownerId || this.ownerId.value != ownerId
+        ) return null
+        return current.value?.takeIf { it.summary.status.assigned }?.assignedResponderId
+    }
+
+    fun onBlockChanging(ownerId: String, working: Boolean) {
+        if (this.ownerId.value != ownerId) return
+        blockChanging = working
+        ownerCaseRequest?.cancel()
+        ownerWriteRequest?.cancel()
+        ownerWriting = false
+        ownerHistory.clear()
+        reportedPages.reset()
+        val current = ownerCase.value
+        if (current != null) {
+            mutableOwnerCase.value = CaseBrowserDetail(current.id, ownerId = ownerId, working = true)
+            if (!working) refreshOwnerCase(ownerId, current.id, receipt = current.receipt)
+        }
+        if (!working) loadReported(ownerId)
     }
 
     fun loadOwnerTimeline(append: Boolean = false) {

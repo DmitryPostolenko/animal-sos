@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import animalsos.cases.CaseBrowserController
+import animalsos.cases.CaseBlockController
 import animalsos.cases.CaseBrowserPage
 import animalsos.cases.CaseChatSupport
 import animalsos.cases.ServiceRegion
@@ -56,6 +57,7 @@ internal fun ResponderScreen(
     assignments: CaseAssignmentController,
     ownerId: String?,
     chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
     onBack: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
@@ -86,7 +88,7 @@ internal fun ResponderScreen(
         val profile = state.profile
         val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
         if (approved && active?.detail != null) {
-            AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat) {
+            AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat, blocks) {
                 assignments.close(ownerId, AssignmentList.Active)
                 controller.loadCases(ownerId)
             }
@@ -125,7 +127,7 @@ internal fun ResponderScreen(
             }
         }
         if (approved) {
-            if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat)
+            if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat, blocks)
             EligibleCases(state, onLoad = { append -> controller.loadCases(ownerId, append) }) { case ->
                 if (controller.canClaim(ownerId, case)) assignments.claim(ownerId, case)
             }

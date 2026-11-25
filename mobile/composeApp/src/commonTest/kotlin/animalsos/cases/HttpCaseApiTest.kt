@@ -387,10 +387,65 @@ class HttpCaseApiTest {
             val api = caseApi(client)
             assertEquals(caseId, api.assignments(ownerId, AssignmentList.Active, "active_cursor").items.single().id)
             assertEquals("accepted_cursor", api.assignments(ownerId, AssignmentList.Accepted).nextCursor)
-            assertEquals("DEMO report", api.assignment(ownerId, caseId).participant?.detail?.description)
+            val assigned = assertNotNull(api.assignment(ownerId, caseId).participant)
+            assertEquals("DEMO report", assigned.detail.description)
+            assertEquals(otherOwner, assigned.reporterId)
+            assertNull(assigned.detail.assignedResponderId)
             assertFailsWith<CaseResponseError> { api.assignment(ownerId, caseId) }
             assertFailsWith<CaseResponseError> { api.detail(caseId, ownerId) }
             assertFailsWith<CaseResponseError> { api.assignment(ownerId, caseId) }
+            assertEquals(otherOwner, api.detail(caseId, ownerId).assignedResponderId)
+        }
+    }
+
+    @Test
+    fun blockUsesOnlyTheTargetAndOwnerSessionAndUnblockRequiresNoContent() = runTest {
+        var posts = 0
+        var deletes = 0
+        val engine = MockEngine { request ->
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertNull(request.headers[HttpHeaders.IfMatch])
+            assertEquals(emptySet(), request.url.parameters.names())
+            when (request.method) {
+                HttpMethod.Post -> {
+                    assertEquals("/api/v1/blocks", request.url.encodedPath)
+                    assertEquals(draftId, request.headers["Idempotency-Key"])
+                    assertEquals(
+                        parseObject("""{"blocked_user_id":"$otherOwner"}"""),
+                        parseObject(request.body.toByteArray().decodeToString()),
+                    )
+                    when (++posts) {
+                        1 -> respond("""{"blocked":true,"affected_cases":[{"id":"$caseId","status":"open"}]}""")
+                        2 -> respond(
+                            """{"error":{"code":"BLOCK_STATE_CHANGED"}}""",
+                            HttpStatusCode.Conflict,
+                        )
+                        else -> respond("""{"blocked":true,"affected_cases":[{"id":"$caseId","status":"open","description":"DEMO private"}]}""")
+                    }
+                }
+                HttpMethod.Delete -> {
+                    assertEquals("/api/v1/blocks/$otherOwner", request.url.encodedPath)
+                    assertEquals(regionId, request.headers["Idempotency-Key"])
+                    assertEquals("", request.body.toByteArray().decodeToString())
+                    respond("", if (++deletes == 1) HttpStatusCode.OK else HttpStatusCode.NoContent)
+                }
+                else -> error("Unexpected block method")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            assertFailsWith<AuthApiError> { api.block(otherOwner, ownerId, draftId) }
+            assertFailsWith<IllegalArgumentException> { api.block(ownerId, ownerId, draftId) }
+            api.block(ownerId, otherOwner, draftId)
+            val stale = assertFailsWith<AuthApiError> { api.block(ownerId, otherOwner, draftId) }
+            assertEquals(409, stale.status)
+            assertEquals("BLOCK_STATE_CHANGED", stale.code)
+            assertFailsWith<CaseResponseError> { api.block(ownerId, otherOwner, draftId) }
+            assertFailsWith<CaseResponseError> { api.unblock(ownerId, otherOwner, regionId) }
+            api.unblock(ownerId, otherOwner, regionId)
+            assertEquals(3, posts)
+            assertEquals(2, deletes)
         }
     }
 

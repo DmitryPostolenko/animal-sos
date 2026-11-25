@@ -3328,7 +3328,7 @@ paths:
         case ID or case version. Concurrent claims and messages must serialize with the block authorization.
         An existing block does not repeat release effects. A matching replay checks the current account
         and block and filters affected cases by current access. A matching replay after the block was
-        removed returns a conflict without creating the block again.
+        removed returns 409 BLOCK_STATE_CHANGED without creating the block again.
 
         '
       security:

@@ -33,6 +33,49 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class CaseAssignmentControllerTest {
     @Test
+    fun pairChangeClearsAssigneeDetailsThenRefreshesTheGrantAndAssignmentList() = runTest {
+        var granted = true
+        var details = 0
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage =
+                AssignmentsPage(listOf(privateView().entry).filter { granted }, null)
+
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                details++
+                return if (granted) privateView() else safeView()
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        val list = AssignmentList.Active
+        controller.show(owner, list)
+        runCurrent()
+        assertNull(controller.blockCounterpart(owner, caseId))
+        controller.open(owner, list, caseId)
+        runCurrent()
+        assertEquals("reporter", controller.blockCounterpart(owner, caseId))
+        assertNull(controller.blockCounterpart("another-user", caseId))
+        assertNotNull(controller.state.value.detail?.view?.participant?.detail?.exactPoint)
+
+        controller.onBlockChanging(owner, true)
+        assertNull(controller.state.value.detail?.view)
+        assertTrue(controller.timeline.value.items.isEmpty())
+        controller.onForeground()
+        runCurrent()
+        assertEquals(1, details)
+
+        granted = false
+        controller.onBlockChanging(owner, false)
+        runCurrent()
+        assertEquals(CaseStatus.Open, controller.state.value.detail?.view?.entry?.status)
+        assertNull(controller.state.value.detail?.view?.participant)
+        assertNull(controller.blockCounterpart(owner, caseId))
+        controller.close(owner, list)
+        runCurrent()
+        assertTrue(controller.state.value.page.loaded)
+        assertTrue(controller.state.value.page.items.isEmpty())
+    }
+
+    @Test
     fun ambiguousClaimRequiresFreshGrantThenReplaysTheOriginalVersionAndKey() = runTest {
         val calls = mutableListOf<String>()
         var grantAvailable = false
@@ -279,7 +322,7 @@ class CaseAssignmentControllerTest {
             val detail = CaseDetail(
                 requireNotNull(view.entry.summary), "DEMO report", GeoPoint(0.5, 1.5), version = 4,
             )
-            return view.copy(participant = AssignedCase(detail, null))
+            return view.copy(participant = AssignedCase(detail, null, reporterId = "reporter"))
         }
     }
 }

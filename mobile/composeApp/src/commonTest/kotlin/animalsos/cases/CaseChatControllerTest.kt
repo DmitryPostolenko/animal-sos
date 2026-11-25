@@ -4,6 +4,7 @@ import animalsos.auth.AuthApiError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -18,6 +19,30 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CaseChatControllerTest {
+    @Test
+    fun pairChangeImmediatelyDropsMountedChatHistoryAndPendingDraft() = runTest {
+        val api = ChatApi(CaseChatAccess(assignment))
+        api.read = { _, _ -> CaseMessagesPage(listOf(message("a")), null, "current") }
+        val support = CaseChatSupport(api, MutableStateFlow(true)) { reporter.ownerId }
+        val revision = support.revision.value
+        val chat = CaseChatController(api, reporter, backgroundScope, { support.revision.value == revision })
+        support.attach(chat)
+        chat.show(CaseChatAccess(assignment))
+        runCurrent()
+        chat.edit("DEMO pending draft")
+        assertTrue(chat.state.value.messages.isNotEmpty())
+        assertTrue(chat.state.value.draft.isNotEmpty())
+
+        support.invalidate()
+        assertTrue(chat.state.value.messages.isEmpty())
+        assertEquals("", chat.state.value.draft)
+        assertNull(chat.state.value.access)
+        chat.show(CaseChatAccess(assignment))
+        runCurrent()
+        assertEquals(1, api.reads.size)
+        support.detach(chat)
+    }
+
     @Test
     fun reporterCanReadAndPageHistoryWithoutAnActiveAssignment() = runTest {
         val api = ChatApi(CaseChatAccess(null))

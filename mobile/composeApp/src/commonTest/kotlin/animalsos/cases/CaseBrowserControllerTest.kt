@@ -87,6 +87,50 @@ class CaseBrowserControllerTest {
     }
 
     @Test
+    fun pairChangeClearsReporterAssignmentAndReadsCurrentCaseBeforeShowingItAgain() = runTest {
+        val open = syntheticCase("case")
+        val assigned = open.copy(
+            summary = open.summary.copy(status = CaseStatus.Accepted),
+            assignmentId = "assignment",
+            assignedResponderId = "other-user",
+        )
+        var current = assigned
+        var reads = 0
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail {
+                reads++
+                return current
+            }
+
+            override suspend fun reported(ownerId: String, cursor: String?): CasesPage =
+                CasesPage(listOf(current.summary), null)
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        controller.onSessionChanged("owner")
+        controller.loadOwnerCase("owner", open.summary.id)
+        controller.loadReported("owner")
+        runCurrent()
+        assertEquals("other-user", controller.blockCounterpart("owner", open.summary.id))
+        assertNull(controller.blockCounterpart("other-owner", open.summary.id))
+        assertNull(controller.blockCounterpart("owner", "other-case"))
+
+        controller.onBlockChanging("owner", true)
+        assertNull(controller.ownerCase.value?.value)
+        assertTrue(controller.reported.value.items.isEmpty())
+        assertNull(controller.blockCounterpart("owner", open.summary.id))
+        controller.onForeground()
+        runCurrent()
+        assertEquals(1, reads)
+
+        current = open
+        controller.onBlockChanging("owner", false)
+        runCurrent()
+        assertEquals(open, controller.ownerCase.value?.value)
+        assertEquals(CaseStatus.Open, controller.reported.value.items.single().status)
+        assertNull(controller.blockCounterpart("owner", open.summary.id))
+    }
+
+    @Test
     fun assignedReporterCanRequestCancellationButCannotCompleteAndReplaysAfterRefresh() = runTest {
         val initial = syntheticCase("assigned-case")
         val detail = initial.copy(summary = initial.summary.copy(status = CaseStatus.Accepted), version = 7)

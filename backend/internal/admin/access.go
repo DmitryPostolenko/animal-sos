@@ -19,7 +19,7 @@ func currentStaff(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID) ([]role
 	// Account state, grant changes, and protected transactions share the
 	// account lock. Acquire it before locking any staff session rows.
 	var status string
-	err := tx.QueryRow(ctx, "SELECT status FROM public.identity_accounts WHERE id = $1 FOR UPDATE", accountID).Scan(&status)
+	err := tx.QueryRow(ctx, "SELECT status FROM public.identity_accounts WHERE id = $1 FOR NO KEY UPDATE", accountID).Scan(&status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errAuthRequired
 	}

@@ -46,12 +46,14 @@ internal class CaseAssignmentController(
     private var detailJob: Job? = null
     private var writeJob: Job? = null
     private var writing = false
+    private var blockChanging = false
 
     fun onSessionChanged(ownerId: String?) {
         if (actor.id == ownerId) return
         clearReads()
         writeJob?.cancel()
         writing = false
+        blockChanging = false
         pending = null
         actor = Actor(ownerId)
         mutableState.value = AssignmentUiState(ownerId)
@@ -128,6 +130,27 @@ internal class CaseAssignmentController(
         val detail = state.value.detail ?: return
         if (!isVisible(ownerId, list) || writing) return
         checkGrant(ownerId, list, detail.caseId, issue = detail.issue.takeIf { pending != null })
+    }
+
+    fun blockCounterpart(ownerId: String, caseId: String): String? {
+        val list = state.value.list ?: return null
+        val current = state.value.detail ?: return null
+        if (!isVisible(ownerId, list) || pending != null || current.working || current.caseId != caseId) return null
+        return current.view?.participant?.reporterId
+    }
+
+    fun onBlockChanging(ownerId: String, working: Boolean) {
+        if (!owns(ownerId, actor)) return
+        blockChanging = working
+        clearReads()
+        writeJob?.cancel()
+        writing = false
+        val current = state.value
+        mutableState.value = current.copy(
+            page = CaseBrowserPage(),
+            detail = current.detail?.let { AssignmentDetailState(it.caseId, working = true) },
+        )
+        if (!working) onForeground()
     }
 
     fun claim(ownerId: String, case: EligibleCase) {
@@ -239,7 +262,7 @@ internal class CaseAssignmentController(
     }
 
     private fun isVisible(ownerId: String, list: AssignmentList, requestActor: Actor = actor): Boolean =
-        owns(ownerId, requestActor) && state.value.list == list
+        !blockChanging && owns(ownerId, requestActor) && state.value.list == list
 
     private fun owns(ownerId: String, requestActor: Actor): Boolean =
         actor === requestActor && actor.id == ownerId && currentOwner() == ownerId

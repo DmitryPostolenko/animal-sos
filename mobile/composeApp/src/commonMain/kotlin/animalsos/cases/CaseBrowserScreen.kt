@@ -175,6 +175,7 @@ internal fun MyCasesScreen(
     ownerId: String?,
     assignments: CaseAssignmentController?,
     chat: CaseChatSupport?,
+    blocks: CaseBlockController?,
     onOpenCase: (String) -> Unit,
 ) {
     val activeOwner by controller.ownerId.collectAsState()
@@ -182,7 +183,7 @@ internal fun MyCasesScreen(
     val owner = ownerId?.takeIf { it == activeOwner }
     var showAccepted by remember(owner) { mutableStateOf(false) }
     if (showAccepted && owner != null && assignments != null) {
-        AcceptedCasesScreen(assignments, owner, chat) { showAccepted = false }
+        AcceptedCasesScreen(assignments, owner, chat, blocks) { showAccepted = false }
         return
     }
     val visibleCases = cases.takeIf { owner != null && it.contextId == owner } ?: CaseBrowserPage()
@@ -224,6 +225,7 @@ internal fun OwnerCaseScreen(
     onBack: () -> Unit,
     justPublished: Boolean = false,
     chat: CaseChatSupport? = null,
+    blocks: CaseBlockController? = null,
 ) {
     val activeOwner by controller.ownerId.collectAsState()
     val ownerCase by controller.ownerCase.collectAsState()
@@ -289,6 +291,9 @@ internal fun OwnerCaseScreen(
             chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
             checking = request?.working == true,
         )
+        if (detail?.assignedResponderId != null && blocks != null) {
+            BlockParticipantAction(blocks, CaseBlockSource(owner, caseId, reporter = true))
+        }
         if (request?.canRetry == true) {
             ActionButton(stringResource(Res.string.assignment_retry), "case_retry_owner_action") {
                 controller.retryOwnerAction(owner)

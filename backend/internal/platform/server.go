@@ -191,7 +191,7 @@ func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe))
+			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe))
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

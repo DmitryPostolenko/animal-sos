@@ -1,0 +1,18 @@
+<resources>
+    <string name="block_participant">Block participant</string>
+    <string name="block_participant_question">Block this participant?</string>
+    <string name="block_participant_effect">Blocking ends direct communication and returns any active SOS assignments you share to coordination.</string>
+    <string name="block_confirm">Block participant</string>
+    <string name="block_cancel">Cancel</string>
+    <string name="block_pending">Blocking participant…</string>
+    <string name="unblock_pending">Removing block…</string>
+    <string name="block_unknown">Couldn’t confirm the block. Retry to check the result.</string>
+    <string name="unblock_unknown">Couldn’t confirm removal. Retry to check the result.</string>
+    <string name="block_applied">Participant blocked.</string>
+    <string name="block_remove">Remove block</string>
+    <string name="block_removed">Block removed. Future participation requires a new assignment.</string>
+    <string name="block_state_changed">The block state changed before this action could be confirmed.</string>
+    <string name="block_failed">The block request was rejected.</string>
+    <string name="unblock_failed">The remove block request was rejected.</string>
+    <string name="block_dismiss">Dismiss</string>
+</resources>
