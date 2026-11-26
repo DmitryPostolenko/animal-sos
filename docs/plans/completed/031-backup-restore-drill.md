@@ -39,7 +39,8 @@ cannot certify the completeness of later journal records.
 
 The local drill restored an encrypted PostgreSQL/PostGIS backup, verified and
 replayed the independent deletion journal, and restored service readiness with
-delivery off. The final run measured 3 seconds of RPO and 16 seconds of RTO.
+delivery off. The verified runs measured 2–3 seconds of RPO and 12–16 seconds
+of RTO.
 The production topology passed isolated local TLS and database-role checks.
 Independent hosted storage and live provider acceptance remain release gates.
 

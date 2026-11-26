@@ -171,16 +171,21 @@ replay() {
     "$runtime" /worker replay-deletion-journal
 }
 expect_failure() {
-  local name=$1
-  shift
+  local name=$1 message=$2
+  shift 2
   if "$@" > "$work/last-rejection" 2>&1; then
     printf 'Recovery incorrectly accepted %s.\n' "$name" >&2
+    return 1
+  fi
+  if ! grep -Fq -- "$message" "$work/last-rejection"; then
+    printf 'Unexpected failure while checking rejection of %s.\n' "$name" >&2
     return 1
   fi
   printf 'Rejected %s.\n' "$name"
 }
 
-expect_failure 'a source checkpoint with a missing mirrored record' docker run --rm --network "$source_net" \
+expect_failure 'a source checkpoint with a missing mirrored record' 'deletion journal checkpoint failed' \
+  docker run --rm --network "$source_net" \
   -e "DATABASE_URL=$source_url" "${checkpoint_flags[@]}" "${key_mount[@]}" \
   --mount "type=volume,source=$restore_journal,target=/journal" "$runtime" /worker seal-deletion-journal
 docker stop "$source_db" >/dev/null
@@ -190,17 +195,22 @@ start_database "$restore_db" "$restore_net" postgres
 [[ $(docker network inspect --format '{{.Internal}}' "$restore_net") == true ]]
 [[ $(docker inspect --format '{{len .HostConfig.PortBindings}}' "$restore_db") == 0 ]]
 wrong_digest=$(printf '%064d' 0)
-expect_failure 'an unexpected archive digest' restore "$wrong_digest" recovery asos32_wrong_digest
-expect_failure 'an incorrect decryption key' restore "$archive_digest" wrong asos32_wrong_key
+expect_failure 'an unexpected archive digest' 'Archive digest mismatch.' restore "$wrong_digest" recovery asos32_wrong_digest
+expect_failure 'an incorrect decryption key' 'Archive decryption or authentication failed.' \
+  restore "$archive_digest" wrong asos32_wrong_key
 restore "$archive_digest" recovery asos32_restored > "$work/restore"
-expect_failure 'an existing restore database' restore "$archive_digest" recovery asos32_restored
+expect_failure 'an existing restore database' 'Could not create a new recovery database.' \
+  restore "$archive_digest" recovery asos32_restored
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
-expect_failure 'a journal missing a record' replay "$checkpoint_digest"
+expect_failure 'a journal missing a record' 'deletion journal replay failed checkpoint or database validation' \
+  replay "$checkpoint_digest"
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
 copy_journal complete
-expect_failure 'a different checkpoint digest' replay "$wrong_digest"
+expect_failure 'a different checkpoint digest' 'deletion journal replay failed checkpoint or database validation' \
+  replay "$wrong_digest"
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
-expect_failure 'serving during recovery' docker run --rm --network "$restore_net" \
+expect_failure 'serving during recovery' 'serving is disabled during journal recovery' \
+  docker run --rm --network "$restore_net" \
   "${checkpoint_flags[@]}" "$runtime" /api
 replay "$checkpoint_digest"
 fixture "$restore_net" "$restore_url" verify "$restore_journal"
