@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -29,6 +30,7 @@ func TestDevicePushIntegration(t *testing.T) {
 		run  func(caseTestFixture, *testing.T, *notifications.DeviceTokenCodec)
 	}{
 		{"records safe push data from the persisted inbox", caseTestFixture.testRecordedPush},
+		{"retries an accepted push after losing its worker acknowledgement", caseTestFixture.testPushAcknowledgementLoss},
 		{"disables a rejected token without affecting the inbox", caseTestFixture.testRejectedPush},
 		{"rotation fences work queued for the previous token", caseTestFixture.testRotatedPush},
 		{"logout revokes one family and logout all revokes every family", caseTestFixture.testPushLogout},
@@ -310,6 +312,50 @@ func (f caseTestFixture) testRecordedPush(t *testing.T, codec *notifications.Dev
 	if inbox.Items[0].ReadAt != nil {
 		t.Fatal("recorded push marked the inbox entry as read")
 	}
+}
+
+func (f caseTestFixture) testPushAcknowledgementLoss(t *testing.T, codec *notifications.DeviceTokenCodec) {
+	chat, recipient := f.assignedPushChat(t)
+	binding := f.bindPushDevice(t, recipient, "DEMO-acknowledgement-loss-"+newID(t))
+	notice := chat.queueChatPush(t)
+	job := f.pushJob(t, notice, binding)
+	f.exec(t, "UPDATE public.outbound_push_jobs SET available_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = $1", job)
+
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	var sent []notifications.PushMessage
+	provider := pushTestTransport(func(_ context.Context, _ string, message notifications.PushMessage) notifications.PushResult {
+		sent = append(sent, message)
+		if len(sent) == 1 {
+			// Simulate an external acceptance whose result the worker cannot save.
+			cancel()
+		}
+		return notifications.PushResult{Code: "ACCEPTED"}
+	})
+	processed, err := notifications.ProcessPushJob(ctx, f.db, codec, provider)
+	if !processed || !errors.Is(err, context.Canceled) || len(sent) != 1 || sent[0].NotificationID != notice {
+		t.Fatal("the first acceptance did not leave the worker acknowledgement incomplete")
+	}
+	var leased bool
+	err = f.db.QueryRow(f.ctx, `SELECT status='leased' AND attempts=1 AND lease_token IS NOT NULL
+		AND lease_until>clock_timestamp() FROM public.outbound_push_jobs WHERE id=$1`, job).Scan(&leased)
+	if err != nil || !leased {
+		t.Fatal("the first push attempt did not retain its live lease")
+	}
+	assertInbox(t, f.inbox(recipient.access, ""), notice)
+
+	f.exec(t, "UPDATE public.outbound_push_jobs SET lease_until = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = $1", job)
+	f.processPush(t, job, codec, provider)
+	f.assertPushJob(t, job, "done", "")
+	var attempts int
+	if err = f.db.QueryRow(f.ctx, "SELECT attempts FROM public.outbound_push_jobs WHERE id=$1", job).Scan(&attempts); err != nil || attempts != 2 {
+		t.Fatal("the recovered push did not finish on attempt two")
+	}
+	if len(sent) != 2 || sent[1].NotificationID != notice {
+		t.Fatal("external retry did not reuse the original notification ID")
+	}
+	inbox := assertInbox(t, f.inbox(recipient.access, ""), notice)
+	assertInboxCase(t, inbox.Items[0], "case_message_received", chat.item.ID)
 }
 
 func (f caseTestFixture) testRejectedPush(t *testing.T, codec *notifications.DeviceTokenCodec) {
