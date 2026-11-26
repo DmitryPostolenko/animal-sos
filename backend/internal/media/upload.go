@@ -131,8 +131,8 @@ func (s *service) reserve(r *http.Request, caseID pgtype.UUID, key string, cmd c
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until,sweep_until)
-            VALUES($1,$2::timestamptz+interval '1 minute',$2,$2::timestamptz+interval '48 hours')`, u.raw, u.expires)
+		_, err = tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until,sweep_until,owner_id,case_id)
+            VALUES($1,$2::timestamptz+interval '1 minute',$2,$2::timestamptz+interval '48 hours',$3,$4)`, u.raw, u.expires, owner, caseID)
 		return err
 	})
 	return
@@ -164,7 +164,7 @@ func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, erro
 		if err := s.rate(ctx, tx, owner, "complete", 30); err != nil {
 			return err
 		}
-		return stageObject(ctx, tx, b.snapshot)
+		return stageObject(ctx, tx, b.snapshot, owner, b.caseID)
 	})
 	if err != nil || b.state.ID.Valid {
 		return b.state, err
@@ -290,9 +290,9 @@ func (s *service) recordKey(ctx context.Context, tx pgx.Tx, owner, id pgtype.UUI
 	return err
 }
 
-func stageObject(ctx context.Context, tx pgx.Tx, key string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until)
-        VALUES($1,clock_timestamp()+interval '5 minutes',clock_timestamp()+interval '5 minutes')`, key)
+func stageObject(ctx context.Context, tx pgx.Tx, key string, owner, caseID pgtype.UUID) error {
+	_, err := tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until,owner_id,case_id)
+        VALUES($1,clock_timestamp()+interval '5 minutes',clock_timestamp()+interval '5 minutes',$2,$3)`, key, owner, caseID)
 	return err
 }
 

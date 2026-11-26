@@ -16,6 +16,10 @@ const (
 )
 
 func sendLocalCode(ctx context.Context, email, code string) error {
+	return sendLocalActionCode(ctx, email, code, "sign-in")
+}
+
+func sendLocalActionCode(ctx context.Context, email, code, action string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", mailpitAddr)
@@ -42,8 +46,8 @@ func sendLocalCode(ctx context.Context, email, code string) error {
 		return err
 	}
 	message := fmt.Sprintf(
-		"From: Animal SOS <%s>\r\nTo: %s\r\nSubject: Animal SOS sign-in code\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nYour sign-in code is %s. It expires in 10 minutes.\r\n",
-		mailSender, email, code,
+		"From: Animal SOS <%s>\r\nTo: %s\r\nSubject: Animal SOS %s code\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nYour %s code is %s. It expires in 10 minutes.\r\n",
+		mailSender, email, action, action, code,
 	)
 	if _, err := io.WriteString(body, message); err != nil {
 		return err

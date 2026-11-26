@@ -17,10 +17,11 @@ SELECT e.id, e.type, e.created_at, e.sequence,
        coalesce(CASE WHEN $1::boolean THEN e.outcome END, '')::text AS event_outcome,
        o.id AS observation_id, o.observations, o.observed_at, o.private_note
 FROM public.case_events e JOIN public.cases c ON c.id = e.case_id
-LEFT JOIN public.identity_accounts author ON author.id = c.author_id AND e.actor_id = c.author_id
+LEFT JOIN public.identity_accounts author ON author.id = c.author_id AND e.actor_id = c.author_id AND author.status NOT IN ('deletion_pending','deleted')
     AND $1::boolean
 LEFT JOIN public.case_observations o ON o.case_id = c.id AND o.event_id = e.id
     AND e.type = 'observations_added' AND $1::boolean
+    AND NOT EXISTS (SELECT 1 FROM public.identity_accounts w WHERE w.id=o.author_id AND w.status IN ('deletion_pending','deleted'))
 WHERE e.case_id = $2 AND e.sequence > $3::bigint
   AND (
       ($1::boolean AND e.visibility_class IN ('public', 'participant') AND e.type IN (
@@ -101,7 +102,7 @@ JOIN public.service_regions r ON r.id = c.region_id
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND a.responder_id = $1::uuid AND c.status IN ('accepted', 'in_progress')
     AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
-WHERE c.id = $2 AND (
+WHERE c.id = $2 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
     (c.author_id = $1::uuid AND
         (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
     OR a.id IS NOT NULL
@@ -134,14 +135,14 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        coalesce(ro.response_state, 'not_evaluated')::text AS response_state,
        (SELECT linked.id FROM public.cases linked
         JOIN public.service_regions r ON r.id = linked.region_id
-        WHERE linked.id = c.related_case_id AND (
+        WHERE linked.id = c.related_case_id AND linked.deletion_requested_at IS NULL AND (
             (linked.author_id = $1::uuid AND
                 (linked.closed_at IS NULL OR linked.closed_at > statement_timestamp() - interval '90 days'))
             OR (r.enabled AND linked.visibility = 'listed' AND linked.status IN ('open', 'accepted', 'in_progress'))
         ) FOR SHARE OF linked, r)::uuid AS visible_related_case_id,
        (SELECT target.id FROM public.cases target
         JOIN public.service_regions r ON r.id = target.region_id
-        WHERE target.id = c.duplicate_of_case_id AND (
+        WHERE target.id = c.duplicate_of_case_id AND target.deletion_requested_at IS NULL AND (
             (target.author_id = $1::uuid AND
                 (target.closed_at IS NULL OR target.closed_at > statement_timestamp() - interval '90 days'))
             OR (r.enabled AND target.visibility = 'listed' AND target.status IN ('open', 'accepted', 'in_progress'))
@@ -162,7 +163,7 @@ JOIN public.case_private_details d ON d.case_id = c.id
 LEFT JOIN public.case_response_observations ro ON ro.case_id = c.id AND ro.dispatch_generation = c.dispatch_generation
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL AND c.status IN ('accepted', 'in_progress')
 LEFT JOIN public.responder_profiles p ON p.user_id = a.responder_id
-WHERE (
+WHERE c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
     (NOT $2::boolean AND c.author_id = $1::uuid
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
     OR ($2::boolean AND a.responder_id = $1::uuid

@@ -28,10 +28,12 @@ internal class SessionRepository(
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutex = Mutex()
+    private var deletedSessionPendingClear = false
     private val invalidatedOwner = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val invalidatedOwners = invalidatedOwner.asSharedFlow()
 
     suspend fun confirmSignIn(tokens: TokenPair): AccountProfile = mutex.withLock {
+        check(!deletedSessionPendingClear)
         val profile = api.me(tokens.accessToken)
         currentCoroutineContext().ensureActive()
         try {
@@ -48,6 +50,25 @@ internal class SessionRepository(
 
     suspend fun updateDisplayName(name: String): AccountProfile? = authenticated {
         api.updateDisplayName(it, name)
+    }
+
+    suspend fun confirmDeletion(
+        ownerId: String,
+        challengeId: String,
+        code: String,
+        onAccepted: (DeletionReceipt) -> Unit,
+    ) = authenticatedForOwner(ownerId) { token ->
+        val receipt = api.confirmDeletion(token, challengeId, code)
+        // Fence waiting polls before releasing the same lock that issued the command.
+        deletedSessionPendingClear = true
+        onAccepted(receipt)
+    }
+
+    suspend fun clearDeletedSession() = mutex.withLock {
+        if (deletedSessionPendingClear) {
+            clear()
+            deletedSessionPendingClear = false
+        }
     }
 
     suspend fun signOut(all: Boolean): Boolean = mutex.withLock {
@@ -98,6 +119,7 @@ internal class SessionRepository(
         validate: (T, String) -> Boolean = { _, _ -> true },
         request: suspend (String) -> T,
     ): T? = mutex.withLock {
+        if (deletedSessionPendingClear) return@withLock null
         var session = read() ?: return@withLock null
         if (expectedOwnerId != null && session.ownerId != expectedOwnerId) return@withLock null
         if (session.tokens.refreshExpiresAt <= now()) {
@@ -110,7 +132,7 @@ internal class SessionRepository(
             val result = try {
                 request(session.tokens.accessToken)
             } catch (error: AuthApiError) {
-                if (error.status != 401 || needsRefresh) throw error
+                if (error.status != 401 || needsRefresh || error.code == "AUTH_CHALLENGE_INVALID") throw error
                 session = rotate(session)
                 request(session.tokens.accessToken)
             }
@@ -120,7 +142,9 @@ internal class SessionRepository(
             }
             result
         } catch (error: AuthApiError) {
-            if (error.status != 401 && !(clearOnForbidden && error.status == 403)) throw error
+            if (error.code == "AUTH_CHALLENGE_INVALID" ||
+                (error.status != 401 && !(clearOnForbidden && error.status == 403))
+            ) throw error
             endSession(session.ownerId)
             null
         }

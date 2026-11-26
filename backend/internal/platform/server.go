@@ -14,6 +14,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
@@ -42,6 +43,12 @@ func Run(service Service) int {
 	switch {
 	case len(os.Args) == 1:
 		if err := serve(service, logger); err != nil {
+			logger.Error(err.Error())
+			return 1
+		}
+		return 0
+	case service == Worker && len(os.Args) == 2 && os.Args[1] == "replay-deletion-journal":
+		if err := replayDeletionJournal(); err != nil {
 			logger.Error(err.Error())
 			return 1
 		}
@@ -77,6 +84,14 @@ func serve(service Service, logger *slog.Logger) error {
 		return errors.New("failed to initialize database pool")
 	}
 	defer pool.Close()
+	var erasure *deletion.Service
+	if service == API || service == Worker {
+		journal, err := openDeletionJournal()
+		if err != nil {
+			return err
+		}
+		erasure = deletion.New(pool, journal)
+	}
 
 	var workerReady readinessCheck
 	if service == API {
@@ -143,7 +158,8 @@ func serve(service Service, logger *slog.Logger) error {
 		if err != nil {
 			return errors.New("failed to initialize staff identity")
 		}
-		staff.Register(routes, mediaStore)
+		staff.Register(routes, mediaStore, erasure)
+		erasure.Register(routes, auth)
 		geo.New(pool, auth.RequireActiveAccount, staffKey, nil).Register(routes)
 		caseKey, err := readIdentityKey("CASE_CREATE_KEY")
 		if err != nil {
@@ -196,6 +212,7 @@ func serve(service Service, logger *slog.Logger) error {
 		pruneCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go pruneExpiredRequests(pruneCtx, pool, queries, logger)
+		go runDeletionWorker(pruneCtx, erasure, cfg.deletionEnabled, logger)
 		if cfg.deliveryEnabled {
 			go notifications.RunWorkerWithThresholds(pruneCtx, pool, logger, cfg.responseThresholds)
 			if pushProvider != nil {

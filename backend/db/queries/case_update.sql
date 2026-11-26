@@ -1,7 +1,7 @@
 -- name: LockReporterCaseForUpdate :one
 SELECT region_id, status, version, visibility, animal_type, situation, observations, urgency, observed_at
 FROM public.cases
-WHERE id = $1 AND author_id = $2
+WHERE id = $1 AND author_id = $2 AND deletion_requested_at IS NULL AND private_data_erased_at IS NULL
   AND (closed_at IS NULL OR closed_at > statement_timestamp() - interval '90 days')
 FOR UPDATE;
 

@@ -13,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.time.Instant
 
 class HttpAuthApiTest {
     @Test
@@ -51,6 +52,51 @@ class HttpAuthApiTest {
             assertEquals("Demo Reporter", api.updateDisplayName(tokens.accessToken, "Demo Reporter").displayName)
         }
         assertEquals(listOf("/api/v1/auth/refresh", "/api/v1/me"), requestPaths)
+    }
+
+    @Test
+    fun deletionUsesOnlyTheCurrentBearerAndPurposeBoundProof() = runTest {
+        val id = "c9916ed4-a5ae-43cd-a5aa-81725c30c2af"
+        val deadline = "2026-12-07T08:00:00Z"
+        val paths = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("Bearer demo-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            assertEquals(emptySet(), request.url.parameters.names())
+            val path = request.url.encodedPath
+            paths += path
+            val bytes = request.body.toByteArray()
+            when (path) {
+                "/api/v1/me/deletion-request/challenge" -> {
+                    assertEquals(0, bytes.size)
+                    respond(
+                        """{"challenge_id":"$id","expires_at":"2026-11-07T08:10:00Z","resend_after":"2026-11-07T08:01:00Z"}""",
+                        HttpStatusCode.Accepted,
+                    )
+                }
+                "/api/v1/me/deletion-request" -> {
+                    val proof = parseObject(bytes.decodeToString())
+                    assertEquals(setOf("challenge_id", "code", "confirm"), proof.keys)
+                    assertEquals(id, proof.text("challenge_id"))
+                    assertEquals("123456", proof.text("code"))
+                    assertEquals("true", proof.getValue("confirm").toString())
+                    respond(
+                        """{"id":"$id","status":"requested","requested_at":"2026-11-07T08:00:00Z","cleanup_due_at":"$deadline","exception_codes":["lawful_preservation"]}""",
+                        HttpStatusCode.Accepted,
+                    )
+                }
+                else -> error("Unexpected deletion route")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = HttpAuthApi(client, "http://localhost:18080")
+            val challenge = api.deletionChallenge("demo-access")
+            val receipt = api.confirmDeletion("demo-access", challenge.id, "123456")
+            assertEquals(Instant.parse(deadline), receipt.cleanupDueAt)
+            assertEquals(setOf(RetentionException.LawfulPreservation), receipt.exceptions)
+        }
+        assertEquals(listOf("/api/v1/me/deletion-request/challenge", "/api/v1/me/deletion-request"), paths)
     }
 
     @Test

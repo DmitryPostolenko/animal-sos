@@ -63,7 +63,7 @@ func claim(ctx context.Context, db *pgxpool.Pool) (job mediaJob, found bool, err
 	job.processed = "processed/" + job.token.String()
 	job.preview = "preview/" + job.token.String()
 	for _, key := range []string{job.processed, job.preview} {
-		if err = stageObject(ctx, tx, key); err != nil {
+		if err = stageObject(ctx, tx, key, job.owner, job.caseID); err != nil {
 			return job, true, err
 		}
 	}

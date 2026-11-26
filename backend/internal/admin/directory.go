@@ -113,6 +113,10 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 				filters.State = value
 			}
 		case "status":
+			if targetType == "deletion" && slices.Contains([]string{"requested", "processing", "completed", "failed"}, value) {
+				filters.Status = value
+				continue
+			}
 			if targetType != "case" || !slices.Contains([]string{"open", "accepted", "in_progress", "completed", "cancelled"}, value) {
 				return filters, 0, "", errInvalidInput
 			}

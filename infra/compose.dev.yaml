@@ -67,13 +67,17 @@ services:
     environment:
       <<: *backend-environment
       WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
+      DELETION_CLEANUP_ENABLED: "${ANIMAL_SOS_DELETION_CLEANUP_ENABLED:-true}"
       URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
       STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
       PUSH_MODE: "${ANIMAL_SOS_PUSH_MODE:-off}"
       FCM_PROJECT_ID: "${ANIMAL_SOS_FCM_PROJECT_ID:-}"
       PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
+      DELETION_JOURNAL_KEY_FILE: /run/auth-keys/deletion-journal
+      DELETION_JOURNAL_DIR: /var/lib/animal-sos/deletion-journal
     volumes:
       - auth-keys:/run/auth-keys:ro
+      - deletion-journal:/var/lib/animal-sos/deletion-journal
     depends_on:
       auth-keys:
         condition: service_completed_successfully
@@ -94,6 +98,7 @@ services:
       - ./scripts/init-auth-keys.sh:/scripts/init-auth-keys.sh:ro
       - auth-keys:/run/auth-keys
       - media-data:/var/lib/animal-sos/media
+      - deletion-journal:/var/lib/animal-sos/deletion-journal
 
   api:
     <<: *backend-runtime
@@ -106,6 +111,8 @@ services:
       STAFF_AUTH_KEY_FILE: /run/auth-keys/staff
       CASE_CREATE_KEY_FILE: /run/auth-keys/case-create
       PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
+      DELETION_JOURNAL_KEY_FILE: /run/auth-keys/deletion-journal
+      DELETION_JOURNAL_DIR: /var/lib/animal-sos/deletion-journal
       MEDIA_STORAGE_MODE: "${ANIMAL_SOS_MEDIA_STORAGE_MODE:-off}"
       MEDIA_LOCAL_ROOT: /var/lib/animal-sos/media
       MEDIA_UPLOAD_BASE: "${ANIMAL_SOS_MEDIA_UPLOAD_BASE:-https://localhost:18443}"
@@ -121,6 +128,7 @@ services:
     volumes:
       - auth-keys:/run/auth-keys:ro
       - media-data:/var/lib/animal-sos/media
+      - deletion-journal:/var/lib/animal-sos/deletion-journal
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -391,6 +399,7 @@ services:
     command: ["generate"]
 
 volumes:
+  deletion-journal:
   postgres-data:
   auth-keys:
   media-data:

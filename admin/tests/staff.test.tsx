@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StaffConsole } from "../src/auth/StaffConsole";
+import { AccountDeletionPage } from "../src/public/AccountDeletionPage";
 
 const demoEmail = "demo-staff@example.invalid";
 const demoEmailCode = "123456";
@@ -626,6 +627,7 @@ it("opens a scoped operator case and requires fresh proof before job requeue", a
   expect(container.textContent).toContain("no candidates");
   await clickButton(`Open case ${caseID}`);
   expect(container.querySelector('[aria-label="Case detail"]')).not.toBeNull();
+  expect(container.textContent).not.toContain("Request case removal");
 
   await clickButton("Operations");
   await clickButton("Delivery jobs");
@@ -938,4 +940,181 @@ it("lists only photo metadata and requires an audited action for access or a mod
   );
   expect(requests("/auth/step-up", "POST")).toHaveLength(2);
   expect(container.textContent).toContain("Photo blocked.");
+});
+
+const deletionDue = "2026-12-24T04:00:00Z";
+const deletionJobId = "00000000-0000-4000-8000-000000000501";
+const deletionAccountId = "00000000-0000-4000-8000-000000000502";
+const deletionReceipt = {
+  id: deletionJobId,
+  status: "requested",
+  requested_at: "2026-11-24T04:00:00Z",
+  cleanup_due_at: deletionDue,
+  exception_codes: ["lawful_preservation"],
+};
+
+it("requests an independent email challenge and confirms public deletion without any staff credentials", async () => {
+  const challenge = {
+    challenge_id: "00000000-0000-4000-8000-000000000503",
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+    resend_after: new Date(Date.now() + 60_000).toISOString(),
+  };
+  fetchMock
+    .mockResolvedValueOnce(Response.json(challenge, { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ error: { code: "AUTH_CHALLENGE_INVALID", private: demoEmail } }, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(deletionReceipt, { status: 202 }));
+
+  await act(async () => root.render(<AccountDeletionPage />));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("within 30 days");
+  await submit("#deletion-email", demoEmail);
+  expect(container.textContent).toContain("If the address is eligible");
+  expect(container.textContent).not.toContain(demoEmail);
+  await submit("#deletion-code", demoEmailCode);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  find<HTMLInputElement>('input[name="confirm"]').checked = true;
+  await submit("#deletion-code", demoRejectedMfaCode);
+  expect(container.textContent).toContain("The email code could not be verified.");
+  expect(container.textContent).not.toContain(demoEmail);
+  expect(find<HTMLInputElement>("#deletion-code").value).toBe("");
+  expect(find<HTMLInputElement>('input[name="confirm"]').checked).toBe(false);
+
+  find<HTMLInputElement>('input[name="confirm"]').checked = true;
+  await submit("#deletion-code", demoEmailCode);
+  expect(container.textContent).toContain("Account deletion requested");
+  expect(container.textContent).toContain(deletionJobId);
+  expect(container.textContent).toContain("Legal requirements");
+  expect(container.querySelector(`time[datetime="${deletionDue}"]`)).not.toBeNull();
+  expect(container.querySelector("#deletion-code")).toBeNull();
+
+  const exact = [
+    ["email/challenge", { email: demoEmail, locale: "en" }],
+    ["request", { challenge_id: challenge.challenge_id, code: demoRejectedMfaCode, confirm: true }],
+    ["request", { challenge_id: challenge.challenge_id, code: demoEmailCode, confirm: true }],
+  ];
+  expect(fetchMock).toHaveBeenCalledTimes(exact.length);
+  exact.forEach(([path, body], index) => {
+    const [url, options] = fetchMock.mock.calls[index];
+    expect(url).toBe(`/api/v1/account-deletion/${path}`);
+    expect(options).toMatchObject({ method: "POST", cache: "no-store", credentials: "omit", redirect: "error", body: JSON.stringify(body) });
+    const headers = new Headers(options?.headers);
+    expect(headers.get("Authorization")).toBeNull();
+    expect(headers.get("X-CSRF-Token")).toBeNull();
+  });
+});
+
+it("limits the deletion queue to the scoped request and carries filters into the cursor page", async () => {
+  const filters = `/deletion-jobs?region_id=${demoRegionId}&status=failed`;
+  const cursor = "demo-cleanup-cursor";
+  fetchMock.mockImplementation(async (url, options) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit" || url === "/api/v1/admin/operator-tasks" || url === "/api/v1/admin/deletion-jobs") return page([]);
+    if (url === `/api/v1/admin${filters}`) {
+      expect(options).toMatchObject({ cache: "no-store", credentials: "same-origin" });
+      return page([{ ...deletionReceipt, status: "failed", completed_at: null, email: demoEmail }], cursor);
+    }
+    if (url === `/api/v1/admin${filters}&cursor=${cursor}`) return page([]);
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Operations");
+  await clickButton("Deletion jobs");
+  expect(container.querySelector("#deletion-account-id")).toBeNull();
+  const regions = find<HTMLSelectElement>("#deletion-jobs-region");
+  expect(Array.from(regions.options).map((option) => option.value)).toEqual(["", demoRegionId]);
+  regions.value = demoRegionId;
+  find<HTMLSelectElement>("#deletion-jobs-status").value = "failed";
+  await clickButton("Apply deletion filters");
+  expect(container.textContent).toContain("Failed");
+  expect(container.textContent).toContain(deletionJobId);
+  expect(container.textContent).not.toContain(demoEmail);
+  expect(container.querySelector(`time[datetime="${deletionDue}"]`)).not.toBeNull();
+  await clickButton("Next page");
+  expect(requests(`${filters}&cursor=${cursor}`, "GET")).toHaveLength(1);
+  expect(container.textContent).not.toContain(deletionJobId);
+});
+
+it("requires explicit confirmation and fresh MFA before account deletion and retries with the same idempotency key", async () => {
+  const detailPath = `/users/${deletionAccountId}`;
+  const commandPath = `${detailPath}/deletion-request`;
+  let attempts = 0;
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("admin");
+    if (url === "/api/v1/admin/audit" || url === "/api/v1/admin/operator-tasks" || url === "/api/v1/admin/deletion-jobs") return page([]);
+    if (url === `/api/v1/admin${detailPath}`) return Response.json({ id: deletionAccountId, status: "active", display_name: "DEMO account" });
+    if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+    if (url === `/api/v1/admin${commandPath}`) {
+      attempts++;
+      if (attempts === 1) throw new Error("DEMO lost response");
+      return Response.json(deletionReceipt, { status: 202 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Operations");
+  await clickButton("Deletion jobs");
+  await submit("#deletion-account-id", deletionAccountId);
+  expect(container.textContent).toContain("DEMO account");
+  await clickButton("Request account deletion");
+  const reason = "DEMO verified deletion request";
+  find<HTMLTextAreaElement>("#account-deletion-reason").value = reason;
+  await submit("#account-deletion-code", demoMfaCode);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(0);
+  expect(requests(commandPath, "POST")).toHaveLength(0);
+  find<HTMLInputElement>('input[name="confirm"]').checked = true;
+  await submit("#account-deletion-code", demoMfaCode);
+  await clickButton("Retry this change");
+  const [first, retried] = requests(commandPath, "POST");
+  expect(first.body).toBe(JSON.stringify({ reason, confirm: true }));
+  expect(retried.body).toBe(first.body);
+  const headers = new Headers(first.headers);
+  expect(headers.get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(headers.get("If-Match")).toBeNull();
+  expect(headers.get("Idempotency-Key")).toBeTruthy();
+  expect(new Headers(retried.headers).get("Idempotency-Key")).toBe(headers.get("Idempotency-Key"));
+  expect(requests("/auth/step-up", "POST")).toHaveLength(1);
+  expect(container.textContent).toContain("Account deletion requested");
+  expect(container.textContent).not.toContain("DEMO account");
+  expect(container.textContent).toContain(deletionJobId);
+  expect(container.querySelector(`time[datetime="${deletionDue}"]`)).not.toBeNull();
+});
+
+it("removes a case with the displayed version and clears the detail when deletion is accepted", async () => {
+  const detailPath = `/cases/${caseID}`;
+  const commandPath = `${detailPath}/deletion-request`;
+  let removed = false;
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("admin");
+    if (url === "/api/v1/admin/audit" || url === `/api/v1/admin${detailPath}/events`) return page([]);
+    if (url === "/api/v1/admin/cases") return page(removed ? [] : [{ ...caseDetail, assigned: true }]);
+    if (url === `/api/v1/admin${detailPath}`) return Response.json(caseDetail);
+    if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+    if (url === `/api/v1/admin${commandPath}`) {
+      removed = true;
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  await clickButton("Request case removal");
+  expect(requests(commandPath, "POST")).toHaveLength(0);
+  const reason = "DEMO confirmed removal";
+  find<HTMLInputElement>('input[name="confirm"]').checked = true;
+  find<HTMLTextAreaElement>("#case-deletion-reason").value = reason;
+  await submit("#case-deletion-code", demoMfaCode);
+  const [command] = requests(commandPath, "POST");
+  const headers = new Headers(command.headers);
+  expect(command.body).toBe(JSON.stringify({ reason, confirm: true }));
+  expect(headers.get("If-Match")).toBe('"4"');
+  expect(headers.get("X-CSRF-Token")).toBe(demoSessionCsrf);
+  expect(headers.get("Idempotency-Key")).toBeTruthy();
+  expect(requests("/auth/step-up", "POST")).toHaveLength(1);
+  expect(container.querySelector('[aria-label="Case detail"]')).toBeNull();
+  expect(container.textContent).toContain("Case removal requested");
 });

@@ -36,4 +36,18 @@
     <string name="auth_storage_unavailable">Secure session storage is unavailable. Try again.</string>
     <string name="auth_session_ended">Your session ended. Sign in again.</string>
     <string name="auth_sign_out_unconfirmed">Signed out on this device. The server could not confirm revocation.</string>
+    <string name="auth_profile">Profile</string>
+    <string name="auth_delete">Delete account</string>
+    <string name="auth_delete_immediate">Deleting your account signs you out on every device, stops new notifications and releases your active assignment. An operator will be notified and will review your open reports. The app clears your draft and private data from this device.</string>
+    <string name="auth_delete_retention">We remove your profile and clean up personal case data, including messages, photos and exact locations, within 30 days. We keep a minimal case and operator history and a deletion record to prevent your data from being restored. This version has no additional retention exceptions.</string>
+    <string name="auth_delete_purchases">Deleting your account does not cancel store purchases or subscriptions.</string>
+    <string name="auth_send_deletion_code">Send deletion code</string>
+    <string name="auth_delete_code_hint">Enter the deletion code sent to your account email. Confirming below deactivates your account immediately.</string>
+    <string name="auth_confirm_deletion">Confirm account deletion</string>
+    <string name="auth_deletion_requested">Account deletion requested</string>
+    <string name="auth_delete_due">Your account is deactivated. Personal data cleanup is due by %1$s.</string>
+    <string name="auth_delete_no_exceptions">No additional retention exceptions apply to this request.</string>
+    <string name="auth_delete_financial_exception">Mandatory payment records are retained.</string>
+    <string name="auth_delete_legal_exception">Records subject to a legal preservation requirement are retained.</string>
+    <string name="auth_cleanup_incomplete">Your account is deactivated. Retry to finish clearing data on this device.</string>
 </resources>

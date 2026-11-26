@@ -5,6 +5,8 @@
 !tsconfig.json
 !biome.json
 !index.html
+!account-deletion.html
+!vite.config.js
 !src/
 !src/**
 !tests/

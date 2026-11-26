@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { DeletionForm } from "../deletion/DeletionForm";
 import { CommandForm, field, ReasonInput, reason, uuidPattern } from "../regional/CoverageFields";
 import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
@@ -12,12 +13,26 @@ const titles = {
   cancel: "Cancel case",
   reopen: "Reopen case",
   compare: "Compare duplicates",
+  remove: "Request case removal",
 } as const;
 type Action = keyof typeof titles;
 
-export function CaseActions({ detail, refresh, ...session }: CoverageSession & { detail: CaseDetail; refresh: () => void }) {
+export function CaseActions({
+  detail,
+  refresh,
+  canRemoveCase,
+  onRemoved,
+  ...session
+}: CoverageSession & {
+  detail: CaseDetail;
+  refresh: () => void;
+  canRemoveCase: boolean;
+  onRemoved: () => void;
+}) {
   const [action, setAction] = useState<Action | null>(null);
   const terminal = detail.status === "completed" || detail.status === "cancelled";
+  const mayRemove =
+    canRemoveCase && (terminal || ["open", "accepted", "in_progress"].includes(detail.status)) && Number.isSafeInteger(detail.version) && detail.version > 0;
   const actions: Action[] = terminal
     ? ["reopen", "compare"]
     : detail.assignment
@@ -26,13 +41,22 @@ export function CaseActions({ detail, refresh, ...session }: CoverageSession & {
   if (!action)
     return (
       <div className="staff-actions">
-        {actions.map((value) => (
+        {(mayRemove ? [...actions, "remove" as const] : actions).map((value) => (
           <button type="button" className="secondary" key={value} onClick={() => setAction(value)}>
             {value === "assign" && detail.assignment ? "Replace responder" : titles[value]}
           </button>
         ))}
       </div>
     );
+  if (action === "remove")
+    return mayRemove ? (
+      <DeletionForm
+        target={{ kind: "case", id: detail.id, version: detail.version }}
+        {...session}
+        onSaved={onRemoved}
+        onCancel={(needsRefresh) => (needsRefresh ? refresh() : setAction(null))}
+      />
+    ) : null;
   if (action === "compare") return <Compare detail={detail} refresh={refresh} close={() => setAction(null)} {...session} />;
   const title = action === "assign" && detail.assignment ? "Replace responder" : titles[action];
   return (

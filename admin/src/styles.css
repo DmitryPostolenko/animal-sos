@@ -151,11 +151,13 @@ h4 {
     overflow-wrap: anywhere;
 }
 
-.staff-card form {
+.staff-card form,
+.account-deletion-card form {
     margin-block: 1rem;
 }
 
-.staff-card fieldset {
+.staff-card fieldset,
+.account-deletion-card fieldset {
     display: grid;
     justify-items: start;
     gap: 0.5rem;
@@ -165,11 +167,13 @@ h4 {
     border: 0;
 }
 
-.staff-card label {
+.staff-card label,
+.account-deletion-card label {
     font-weight: 600;
 }
 
 .staff-card input,
+.account-deletion-card input,
 .staff-card select,
 .staff-card textarea {
     box-sizing: border-box;
@@ -184,6 +188,7 @@ h4 {
 }
 
 .staff-card input:focus-visible,
+.account-deletion-card input:focus-visible,
 .staff-card select:focus-visible,
 .staff-card textarea:focus-visible {
     outline: 3px solid var(--primary);
@@ -205,6 +210,10 @@ button.secondary:hover:not(:disabled) {
     align-items: center;
     gap: 0.75rem;
     margin-block: 1rem 0;
+}
+
+.account-deletion-card > p:first-child {
+    margin-block-start: 0;
 }
 
 .staff-actions p {

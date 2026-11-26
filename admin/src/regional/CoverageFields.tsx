@@ -84,7 +84,7 @@ export function ReasonInput({ id }: { id: string }) {
   );
 }
 
-export type CommandCallbacks = { onCancel: (needsRefresh: boolean) => void; onSaved: () => void };
+export type CommandCallbacks = { onCancel: (needsRefresh: boolean) => void; onSaved: (response: Response) => void | Promise<void> };
 
 type CommandFormProps = CoverageSession &
   CommandCallbacks & {

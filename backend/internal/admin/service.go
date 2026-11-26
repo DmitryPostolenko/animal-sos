@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/gin-gonic/gin"
@@ -59,7 +60,7 @@ func New(db *pgxpool.Pool, email *identity.Service, origin string, key [32]byte)
 	return s, nil
 }
 
-func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore) {
+func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore, erasure *deletion.Service) {
 	routes := api.Group("/admin", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
@@ -81,6 +82,9 @@ func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore) {
 	s.registerOperations(routes)
 	s.registerReports(routes)
 	s.registerModeration(routes)
+	routes.GET("/deletion-jobs", s.listDeletionJobs)
+	routes.POST("/users/:id/deletion-request", s.requestDeletion(erasure, "user"))
+	routes.POST("/cases/:id/deletion-request", s.requestDeletion(erasure, "case"))
 	if mediaStore != nil {
 		s.registerMedia(routes, mediaStore)
 	}

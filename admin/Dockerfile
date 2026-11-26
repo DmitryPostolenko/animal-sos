@@ -3,7 +3,7 @@ FROM node:24.22.0-bookworm-slim@sha256:91acba91b842bec0bf7ea6f5e09c644c7ccad72c4
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit
-COPY biome.json index.html tsconfig.json ./
+COPY biome.json index.html account-deletion.html tsconfig.json vite.config.js ./
 COPY src ./src
 COPY tests ./tests
 

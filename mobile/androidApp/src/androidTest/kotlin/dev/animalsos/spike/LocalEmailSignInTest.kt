@@ -63,7 +63,7 @@ class LocalEmailSignInTest {
     }
 
     private fun waitForAccountButton() = compose.waitUntil(timeoutMillis = 25_000) {
-        compose.onAllNodes(hasTestTag("auth_account_action") and (hasText("Account") or hasText("Профил")))
+        compose.onAllNodes(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
             .fetchSemanticsNodes().isNotEmpty()
     }
 

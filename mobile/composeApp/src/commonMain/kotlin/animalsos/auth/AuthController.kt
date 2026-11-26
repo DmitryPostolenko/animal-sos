@@ -14,8 +14,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 internal enum class AuthStage {
-    Starting, Guest, Email, Code, ConfirmedCode, SignedIn, RestoreUnavailable, SigningOut, SignOutIncomplete,
+    Starting, Guest, Email, Code, ConfirmedCode, SignedIn, RestoreUnavailable, SigningOut, SignOutIncomplete, DeletionCleanup,
 }
+
+internal enum class AccountPage { Profile, Account, Delete, DeletionCode, SubmittingDeletion }
 
 internal enum class AuthNotice {
     InvalidInput, CodeInvalid, DocumentChanged, DocumentsUnavailable, RateLimited, Unavailable,
@@ -25,6 +27,9 @@ internal enum class AuthNotice {
 internal data class AuthUiState(
     val stage: AuthStage = AuthStage.Starting,
     val panelOpen: Boolean = false,
+    val accountPage: AccountPage = AccountPage.Profile,
+    val deletionChallenge: EmailChallenge? = null,
+    val deletionReceipt: DeletionReceipt? = null,
     val busy: Boolean = false,
     val challenge: EmailChallenge? = null,
     val documents: DocumentVersions? = null,
@@ -66,6 +71,7 @@ internal class AuthController(
     }
 
     fun closePanel() {
+        if (deletionInProgress()) return
         when (state.value.stage) {
             AuthStage.Email, AuthStage.Code, AuthStage.ConfirmedCode -> {
                 cancelOperation()
@@ -74,7 +80,7 @@ internal class AuthController(
             }
             else -> {
                 cancelOperation()
-                update { it.copy(panelOpen = false) }
+                update { it.copy(panelOpen = false, accountPage = AccountPage.Profile, deletionChallenge = null, deletionReceipt = null) }
             }
         }
     }
@@ -87,7 +93,7 @@ internal class AuthController(
     }
 
     fun onForeground() {
-        if (state.value.stage == AuthStage.SignedIn) restore()
+        if (state.value.stage == AuthStage.SignedIn && !deletionInProgress()) restore()
     }
 
     fun restore() = runOperation(onError = { error ->
@@ -96,6 +102,7 @@ internal class AuthController(
         }
         showError(error)
     }) {
+        if (deletionInProgress()) return@runOperation
         val profile = sessions.restore()
         currentCoroutineContext().ensureActive()
         if (profile != null) {
@@ -195,7 +202,75 @@ internal class AuthController(
         }
     }
 
+    fun openAccount() = navigateAccount(AccountPage.Profile, AccountPage.Account)
+
+    fun explainDeletion() = navigateAccount(AccountPage.Account, AccountPage.Delete)
+
+    private fun navigateAccount(from: AccountPage, to: AccountPage) {
+        val current = state.value
+        if (current.stage == AuthStage.SignedIn && current.accountPage == from && !current.busy) {
+            update { it.copy(accountPage = to, notice = null) }
+        }
+    }
+
+    fun requestDeletionCode() {
+        val current = state.value
+        val owner = current.profile?.id ?: return
+        if (current.stage != AuthStage.SignedIn ||
+            current.accountPage !in setOf(AccountPage.Delete, AccountPage.DeletionCode) ||
+            blockedUntil(current.retryAfter) || blockedUntil(current.deletionChallenge?.resendAfter)
+        ) return
+        runOperation {
+            val challenge = sessions.authenticatedForOwner(owner, api::deletionChallenge)
+            currentCoroutineContext().ensureActive()
+            update { it.copy(accountPage = AccountPage.DeletionCode, deletionChallenge = challenge, retryAfter = null) }
+        }
+    }
+
+    fun confirmDeletion(code: String) {
+        val current = state.value
+        val owner = current.profile?.id ?: return
+        val challenge = current.deletionChallenge ?: return
+        if (current.stage != AuthStage.SignedIn || current.accountPage != AccountPage.DeletionCode ||
+            current.busy || blockedUntil(current.retryAfter)
+        ) return
+        if (now() >= challenge.expiresAt || code.length != 6 || code.any { it !in '0'..'9' }) {
+            update { it.copy(notice = AuthNotice.CodeInvalid) }
+            return
+        }
+        update { it.copy(accountPage = AccountPage.SubmittingDeletion) }
+        runOperation(onError = { error ->
+            if (state.value.stage == AuthStage.SignedIn) update { it.copy(accountPage = AccountPage.DeletionCode) }
+            showError(error)
+        }) {
+            sessions.confirmDeletion(owner, challenge.id, code) { receipt ->
+                mutableState.value = AuthUiState(
+                    stage = AuthStage.DeletionCleanup, panelOpen = true, busy = true, deletionReceipt = receipt,
+                )
+                drafts.beginDeletedOwnerCleanup(owner)
+            }
+            finishDeletionCleanup()
+        }
+    }
+
+    fun retryDeletionCleanup() {
+        if (state.value.stage == AuthStage.DeletionCleanup) runOperation { finishDeletionCleanup() }
+    }
+
+    private suspend fun finishDeletionCleanup() {
+        try {
+            sessions.clearDeletedSession()
+        } finally {
+            drafts.finishDeletedOwnerCleanup()
+        }
+        update { it.copy(stage = AuthStage.Guest, notice = null) }
+    }
+
+    private fun deletionInProgress() = state.value.accountPage == AccountPage.SubmittingDeletion ||
+        state.value.stage == AuthStage.DeletionCleanup
+
     fun signOut(all: Boolean) {
+        if (deletionInProgress()) return
         cancelOperation()
         signOutAll = all
         drafts.changeOwner(null)
@@ -254,6 +329,8 @@ internal class AuthController(
             it.copy(
                 stage = AuthStage.SignedIn,
                 profile = profile,
+                accountPage = if (it.profile?.id == profile.id) it.accountPage else AccountPage.Profile,
+                deletionChallenge = it.deletionChallenge.takeIf { _ -> it.profile?.id == profile.id },
                 panelOpen = it.panelOpen && !closePanel,
                 retryAfter = null,
                 notice = null,
