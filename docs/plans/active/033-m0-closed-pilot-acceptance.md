@@ -38,7 +38,7 @@ and hosted acceptance need distinct evidence.
 
 ## Outcomes & Retrospective
 
-Docker integration, admin, outage and
+The local acceptance work is complete. Docker integration, admin, outage and
 restore checks passed. Android and iOS local suites verified the development
 path. The checklist maps every M0 gate to an owner and keeps unverified gates open
 for release mobile changes, approved policies and regional data, signed

@@ -22,7 +22,8 @@ records roles, acceptance steps and owner inputs.
 | Android host and emulator | `make mobile-check` and the documented API 36 instrumentation scenarios | 130 host tests passed with runtime locks, Debug APK and lint. 24 successful native executions covered Room/Keystore, map/draft, push, billing off, photo picker, guest online/offline, Mailpit auth and the lost-response publication retry. |
 | Android unsigned release | `scripts/with-mobile-env.sh mobile/gradlew -p mobile --offline :androidApp:assembleRelease`, APK manifest and signature inspection | Built. Release `LOCAL_AUTH=false`, cleartext and backup disabled, min SDK 28 and target SDK 36. The APK is unsigned, uses the development version label and has no staging HTTPS endpoint. |
 | iOS simulator build and shared tests | `make ios-check` | Debug simulator build and 134 tests passed on iOS 27.2. This includes the Darwin Mailpit sign-in and sign-out path. |
-| iOS hosted and UI tests | Development XCTest on iPhone 18 Pro/iOS 27.2 and the documented publication fixture | All 12 selected cases passed across the two runs. They covered hosted Keychain, photo, push and billing-off adapters, draft persistence, manual location, map gestures and style failure, large-text guest flow and publication recovery. |
+| iOS hosted and UI tests | Development XCTest on iPhone 18 Pro/iOS 27.2 and the documented publication fixture | All 12 selected cases passed across the two runs. They covered hosted Keychain, photo, push and billing-off adapters, draft persistence, manual location, map gestures and style failure, large-text guest flow and publication recovery. A clean-guest offline rerun also passed. |
+| iOS unsigned release | `xcodebuild` Release for `generic/platform=iOS`, with signing disabled and one worker | Built arm64 against the iPhoneOS 27.2 SDK, deployment target iOS 16. The app is unsigned and has no provisioning profile or Firebase plist. |
 | Pilot workload | [ASOS-033 performance run](performance.md) | Reused for the same backend source. The local polling profile passed with 50 clients and 10 successful writes/s. The heavier 40 reads/s profile exceeded both write targets. Hosted capacity remains open. |
 
 The Android and iOS publication retries each left one case, one creation
@@ -36,9 +37,17 @@ The first simulator XCTest command disabled signing. Keychain returned
 other hosted tests passed. All seven affected cases passed on the same clone
 with local ad hoc signing (`CODE_SIGN_IDENTITY=-`) and no developer team.
 That signing applies to the simulator and supplies no release or APNs proof.
-The first additional offline iOS guest rerun failed. The first unsigned iOS
-device Release link exhausted its Kotlin/Native heap. Those checks are under
-investigation and provide no additional passing evidence yet.
+The large-text guest scenario passed on a fresh installation with an empty
+Keychain and the API stopped. A separate cold start with a stored signed-in
+session reached Help and the offline directory retry but did not open the
+draft while the API was down. The current restore path revalidates a saved
+session before choosing a draft owner. Exercise that signed-user recovery
+path separately on the pilot build.
+
+The first unsigned iOS device Release link failed at the default 2 GiB heap.
+The same source built with one Gradle worker and temporary 8 GiB Gradle and
+Kotlin/Native heap settings in an isolated Gradle user directory. Both
+unsigned Release builds are compilation evidence.
 
 The full device push integration suite passed with the additional AC-15
 probe. The narrow probe also passed in a private Compose stack with PostGIS,
