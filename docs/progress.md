@@ -36,7 +36,8 @@ foreground refresh and scoped offline previews.
 ASOS-032 adds production configuration, encrypted backups and isolated recovery.
 ASOS-033 adds reproducible pilot load and fault checks, bounds spatial
 eligibility queries and records operating limits.
-The closed operational pilot is still in development.
+ASOS-034 records M0 local acceptance evidence and the open gates. The closed
+pilot remains unapproved.
 
 ## Completed
 
@@ -93,10 +94,13 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-034 covers the M0 closed pilot acceptance checklist and live evidence.
-ASOS-029 requires physical-device accessibility and permission checks.
-The local ASOS-033 pilot profile passed. The intensive read profile exceeded
-the write latency target. Repeat capacity checks on the intended host.
+The [M0 release checklist](release/m0-checklist.md) lists the pilot owner's
+inputs and the required engineering and staging checks. Mobile release API
+configuration, approved policy consent, real map wiring and stale push status
+need implementation. ASOS-029 physical-device accessibility and permission
+evidence remains open. The local ASOS-033 pilot profile passed, and the
+intensive profile exceeded the write latency target. Repeat capacity checks
+on the intended host.
 Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -128,7 +132,8 @@ probe does not establish production cold-start recovery or backend ledger handli
 [account deletion and retention](test-evidence/asos-028-deletion.md),
 [M0 mobile scenarios](test-evidence/m0-device-scenarios.md),
 [restore drill](test-evidence/restore-drill.md),
-[pilot workload and recovery](test-evidence/performance.md), [compatibility](compatibility.md).
+[pilot workload and recovery](test-evidence/performance.md),
+[M0 acceptance](test-evidence/m0-acceptance.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

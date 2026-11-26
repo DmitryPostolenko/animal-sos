@@ -1,0 +1,105 @@
+# ASOS-034 — M0 closed pilot acceptance
+
+Status: Blocked. Depends on ASOS-033.
+
+## Purpose / Big Picture
+
+Give the pilot owner one acceptance checklist with evidence, an owner and a
+defined way to close each remaining gate. Verify the locally runnable paths
+with the current backend, admin and mobile source.
+
+## Non-Goals / Out of Scope
+
+Use synthetic users, local services and the installed emulator and simulator.
+Live provider traffic, real invitations, production deployment, publication,
+real case data and purchase tests require separate scope or authorization.
+
+## Progress
+
+- [x] 2026-11-26: Anchored the plan to specification §19.1 and the current main.
+- [x] 2026-11-26: Recorded local Docker, native and operational verification and the release source audit.
+- [x] 2026-11-26: Mapped 33 M0 acceptance criteria and all ten release gates, with role owners and required closeout.
+- [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
+
+## Surprises & Discoveries
+
+The mobile release clients lack a staging API path, and their consent
+controllers support only demo policies. The real map/location wiring and the
+current-status fallback for stale eligibility push remain open. Local device
+and hosted acceptance need distinct evidence.
+
+## Decision Log
+
+- 2026-11-26: Keep local, device and hosted evidence at their observed level.
+  Reuse valid behavior evidence when inputs and code match. Rerun the current
+  cross-surface checks and a synthetic restore on the candidate source.
+- 2026-11-26: Keep both support flags off for M0. Apply AC-32 only to disabled
+  checkout and continued free core functionality.
+
+## Outcomes & Retrospective
+
+Docker integration, admin, outage and
+restore checks passed. Android and iOS local suites verified the development
+path. The checklist maps every M0 gate to an owner and keeps unverified gates open
+for release mobile changes, approved policies and regional data, signed
+physical devices, configured providers and hosted recovery. The pilot owner
+records final approval after those gates close.
+
+## Context and Orientation
+
+See specification §1.3, §14.4, §16, §17.2 and §19.1. ASOS-029 contains mobile
+checks and open physical-device evidence. ASOS-032 and ASOS-033 cover a local
+restore and operational drills. This plan maps AC-01–28 and AC-32–36 to the M0
+gate. AC-29–31 and real checkout acceptance belong to M1.
+
+## Architecture
+
+Follow the existing mobile, admin, API and worker boundaries. Use a disposable
+PostgreSQL/PostGIS, Mailpit and private local object-store stack. Keep the
+release checklist separate from the observed results and the approval record.
+
+## Plan of Work
+
+1. Verify the current code, Docker suites, supported local runners and fixtures.
+2. Audit the configured-provider and release-artifact boundary.
+3. Record evidence for each M0 requirement and owner input for open gates.
+4. Keep the pilot approval state blocked until mandatory live checks pass.
+
+## Concrete Steps
+
+Use the documented Docker integration, build, contract, scanner and restore
+commands. Run Android and iOS checks against the installed local runners.
+Record reused evidence with its exact scope and date. Verify checklist links
+and all acceptance-criterion IDs.
+
+## Validation and Acceptance
+
+The checklist addresses all ten §19.1 gates, with no implied approval from
+partial evidence. The evidence report includes measured results, commands,
+environment, missing inputs and any gaps in product wiring or coverage. Assign
+owners by role until the pilot owner names the actual people.
+
+## Risks and Mitigations
+
+Only the signed build and configured environment can establish device and
+provider acceptance. Secure storage holds provider configuration. Keep
+credentials, contacts, location and case data out of the repository and logs.
+Use a dedicated test project for every synthetic service check.
+
+## Idempotence and Recovery
+
+Repeat checks with disposable fixtures and retain the same checklist IDs.
+Keep prior observations with their source revision. Attach fresh evidence before
+changing a gate's status or recording pilot approval.
+
+## Interfaces and Dependencies
+
+Existing repository Make targets, tooling, Docker Compose and local native
+runners. A pilot environment, devices, approved region and team roster are
+external inputs for final acceptance.
+
+## Artifacts and Notes
+
+See [M0 checklist](../../release/m0-checklist.md),
+[local acceptance evidence](../../test-evidence/m0-acceptance.md) and
+[project progress](../../progress.md).
