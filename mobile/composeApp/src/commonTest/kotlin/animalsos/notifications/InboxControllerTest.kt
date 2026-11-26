@@ -1,9 +1,13 @@
 package animalsos.notifications
 
 import animalsos.auth.AuthApiError
+import animalsos.cache.CachedInbox
+import animalsos.cache.InboxCacheTtl
+import animalsos.cache.InboxPreviewCache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -12,6 +16,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,7 +56,7 @@ class InboxControllerTest {
     }
 
     @Test
-    fun paginationRetryRetainsTheExistingPageAndRefreshReplacesIt() = runTest {
+    fun offlinePaginationKeepsSafePreviewsAndRetryRevalidatesTheList() = runTest {
         val calls = mutableListOf<String?>()
         val first = entry("first")
         val next = entry("next")
@@ -73,9 +79,10 @@ class InboxControllerTest {
 
         inbox.load("owner", append = true)
         runCurrent()
-        assertEquals(InboxIssue.Page(append = true), inbox.state.value.issue)
-        assertEquals(listOf(first), inbox.state.value.items)
-        assertEquals("next-page", inbox.state.value.nextCursor)
+        assertEquals(InboxIssue.Page(append = false), inbox.state.value.issue)
+        assertEquals(listOf(first.copy(caseId = null)), inbox.state.value.items)
+        assertTrue(inbox.state.value.cached)
+        assertNull(inbox.state.value.nextCursor)
 
         inbox.load("owner", append = true)
         runCurrent()
@@ -85,7 +92,52 @@ class InboxControllerTest {
         inbox.load("owner")
         runCurrent()
         assertEquals(listOf(latest), inbox.state.value.items)
-        assertEquals(listOf(null, "next-page", "next-page", null), calls)
+        assertEquals(listOf(null, "next-page", null, null), calls)
+    }
+
+    @Test
+    fun restoredOfflinePreviewHasNoRoutesOrMutationsAndExpiresBeforeRevocation() = runTest {
+        val time = Instant.parse("2026-11-25T10:00:00Z")
+        val old = entry("notice").copy(reportId = "report", reportReply = ReportReply.ActionTaken)
+        var disk: CachedInbox? = CachedInbox(listOf(old), time - InboxCacheTtl + 1.seconds)
+        val cache = object : InboxPreviewCache {
+            override suspend fun read(ownerId: String) = disk
+            override suspend fun write(ownerId: String, items: List<InboxEntry>, storedAt: Instant) { disk = CachedInbox(items, storedAt) }
+            override suspend fun clear(ownerId: String) { disk = null }
+        }
+        var denied = false
+        var calls = 0
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?): InboxPage {
+                calls++
+                if (denied) throw AuthApiError(403, null, null)
+                error("Offline")
+            }
+        }
+        val inbox = InboxController(api, backgroundScope, cache, now = { time + testScheduler.currentTime.milliseconds }) { "owner" }
+        inbox.show("owner")
+        runCurrent()
+        val state = inbox.state.value
+        assertTrue(state.cached)
+        assertEquals(old.copy(caseId = null, reportId = null, reportReply = null), state.items.single())
+        inbox.openCase("owner", old.id)
+        inbox.markRead("owner", old.id)
+        runCurrent()
+        assertEquals(state, inbox.state.value)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(inbox.state.value.items.isEmpty())
+        denied = true
+        inbox.load("owner")
+        runCurrent()
+        assertNull(disk)
+        assertEquals(403, (inbox.state.value.issue as InboxIssue.Page).deniedStatus)
+        denied = false
+        inbox.load("owner")
+        runCurrent()
+        assertTrue(inbox.state.value.items.isEmpty())
+        assertFalse(inbox.state.value.cached)
+        assertEquals(3, calls)
     }
 
     @Test

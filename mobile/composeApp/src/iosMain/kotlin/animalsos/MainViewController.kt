@@ -40,6 +40,7 @@ fun MainViewController(
     secureSessionAccess: IosSecureSessionAccess,
     pushRegistration: PushRegistration,
     photoPicker: PhotoPicker,
+    messageDraftAccess: IosSecureSessionAccess,
 ): UIViewController {
     val controller = appController ?: createAppController(
         draftStorage = createDraftStorage(),
@@ -50,6 +51,7 @@ fun MainViewController(
         platform = "ios",
         pushRegistration = pushRegistration,
         photoPicker = photoPicker,
+        messageDraftStorage = if (localAuth) createIosSecureSessionStore(messageDraftAccess) else null,
     ).also { appController = it }
     launchNotification?.let(controller::pushTapped)
     launchNotification = null

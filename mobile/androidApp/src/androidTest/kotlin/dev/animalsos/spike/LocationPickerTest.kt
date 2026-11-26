@@ -58,6 +58,8 @@ class LocationPickerTest {
             activity.intent.putExtra("simulate_map_failure", true)
         }
         compose.activityRule.scenario.recreate()
+        awaitSaved()
+        node("draft_location_tab").performClick()
 
         awaitMapStatus("Map unavailable.", "Картата не е достъпна.")
         edit("latitude_input", "-12")
@@ -104,6 +106,7 @@ class LocationPickerTest {
         awaitSaved()
         compose.activityRule.scenario.recreate()
         awaitSaved()
+        node("draft_location_tab").performClick()
         node("latitude_input").performScrollTo().assertTextEquals("-12.5")
         node("longitude_input").performScrollTo().assertTextEquals("130.25")
         node("location_confirmed").performScrollTo().assertIsDisplayed()
@@ -121,9 +124,10 @@ class LocationPickerTest {
         edit("latitude_input", "-12.5")
         edit("longitude_input", "130.25")
         tapButton("confirm_location")
+        tapButton("draft_observed_hour")
+        val observed = node("draft_observed_at").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         node("draft_details_tab").performClick()
         node("draft_description").performScrollTo().performTextReplacement("DEMO restart draft")
-        tapButton("draft_observed_hour")
         awaitSaved()
         node("draft_location_tab").performClick()
         node("latitude_input").performScrollTo().assertTextEquals("-12.5")
@@ -131,6 +135,8 @@ class LocationPickerTest {
         awaitSaved()
         node("draft_details_tab").performClick()
         node("draft_description").performScrollTo().assertTextEquals("DEMO restart draft")
+        node("draft_location_tab").performClick()
+        node("draft_observed_at").performScrollTo().assertTextEquals(observed)
     }
 
     private fun awaitSaved() {

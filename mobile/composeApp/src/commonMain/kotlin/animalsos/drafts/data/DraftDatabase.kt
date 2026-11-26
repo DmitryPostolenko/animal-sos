@@ -54,10 +54,12 @@ internal interface DraftDao {
     suspend fun delete()
 }
 
-@Database(entities = [DraftEntity::class], version = 2, exportSchema = true)
+@Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 3, exportSchema = true)
 @ConstructedBy(DraftDatabaseConstructor::class)
 internal abstract class DraftDatabase : RoomDatabase() {
     abstract fun drafts(): DraftDao
+    abstract fun publicCases(): PublicCaseDao
+    abstract fun inboxPreview(): InboxPreviewDao
 }
 
 @Suppress("KotlinNoActualForExpect")
@@ -77,8 +79,24 @@ private val draftMigration1To2 = object : Migration(1, 2) {
     }
 }
 
+private val draftMigration2To3 = object : Migration(2, 3) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("""CREATE TABLE IF NOT EXISTS `public_case_snapshot` (
+            `stored_at_epoch_millis` INTEGER NOT NULL,
+            `payload` TEXT NOT NULL,
+            `slot` INTEGER NOT NULL PRIMARY KEY
+        )""".trimIndent())
+        connection.execSQL("""CREATE TABLE IF NOT EXISTS `inbox_preview` (
+            `owner_id` TEXT NOT NULL,
+            `stored_at_epoch_millis` INTEGER NOT NULL,
+            `payload` TEXT NOT NULL,
+            `slot` INTEGER NOT NULL PRIMARY KEY
+        )""".trimIndent())
+    }
+}
+
 internal fun RoomDatabase.Builder<DraftDatabase>.buildDraftDatabase(): DraftDatabase =
     setDriver(BundledSQLiteDriver())
-        .addMigrations(draftMigration1To2)
+        .addMigrations(draftMigration1To2, draftMigration2To3)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

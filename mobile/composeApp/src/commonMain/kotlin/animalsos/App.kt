@@ -3,12 +3,16 @@ package animalsos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -17,9 +21,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import animalsos.auth.AuthAction
 import animalsos.auth.AuthController
@@ -34,11 +42,15 @@ import animalsos.cases.CaseBrowserController
 import animalsos.cases.CaseChatSupport
 import animalsos.cases.CaseFollowUpController
 import animalsos.cases.HttpCaseApi
+import animalsos.cases.MessageDraftStore
 import animalsos.cases.MyCasesScreen
 import animalsos.cases.NearbyCasesScreen
 import animalsos.cases.OwnerCaseScreen
+import animalsos.cases.RegionalContacts
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
+import animalsos.drafts.data.RoomDraftStorage
+import animalsos.help.HelpScreen
 import animalsos.map.MapPreviewMode
 import animalsos.media.HttpPhotoApi
 import animalsos.media.LocalPhotoSupport
@@ -48,6 +60,8 @@ import animalsos.media.platformMediaHttpClient
 import animalsos.moderation.ComplaintController
 import animalsos.moderation.ComplaintDialog
 import animalsos.moderation.LocalComplaints
+import animalsos.navigation.LocalExternalNavigation
+import animalsos.navigation.rememberExternalNavigation
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxController
 import animalsos.notifications.InboxScreen
@@ -58,11 +72,14 @@ import animalsos.push.PushRegistration
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
+import animalsos.report.NavigationButton
 import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
 import animalsos.responder.InboxAssignmentCaseScreen
 import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
+import animalsos.resources.app_nav_help
+import animalsos.resources.app_nav_return
 import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
 import animalsos.resources.case_tab_report
@@ -71,12 +88,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+
+internal val LocalAppForeground = staticCompositionLocalOf<StateFlow<Boolean>> { MutableStateFlow(true) }
 
 // Platform hosts retain one controller per process, shared by all windows.
 class AppController internal constructor(
@@ -117,10 +137,11 @@ class AppController internal constructor(
         devicePush?.refresh()
         draft.onForeground()
         auth?.onForeground()
-        cases?.onForeground()
         responder?.onForeground()
-        assignments?.onForeground()
+        assignments?.onForeground(refreshOpenedDetail = false)
     }
+
+    internal val appForeground: StateFlow<Boolean> get() = chatForeground
 
     fun setChatForeground(active: Boolean) {
         chatForeground.value = active
@@ -137,6 +158,7 @@ internal fun createAppController(
     platform: String,
     pushRegistration: PushRegistration,
     photoPicker: PhotoPicker? = null,
+    messageDraftStorage: SecureSessionStore? = null,
 ): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val client = localAuthUrl?.let { platformAuthHttpClient() }
@@ -169,7 +191,8 @@ internal fun createAppController(
     } else {
         null
     }
-    val cases = caseApi?.let { CaseBrowserController(it, scope) }
+    val localStorage = draftStorage as? RoomDraftStorage
+    val cases = caseApi?.let { CaseBrowserController(it, scope, publicCache = localStorage?.publicCaseCache) }
     val followUp = caseApi?.let { CaseFollowUpController(it, draft.state, scope) }
     val currentOwner = { auth?.state?.value?.takeIf { it.stage == AuthStage.SignedIn }?.profile?.id }
     val pushLinks = PushLinks()
@@ -179,12 +202,14 @@ internal fun createAppController(
     val responder = caseApi?.let { ResponderController(it, scope, currentOwner) }
     val assignments = caseApi?.let { CaseAssignmentController(it, scope, currentOwner) }
     val complaints = caseApi?.let { ComplaintController(it, scope, currentOwner) }
-    val inbox = caseApi?.let { InboxController(it, scope, currentOwner) }
+    val inbox = caseApi?.let { InboxController(it, scope, cache = localStorage?.inboxPreviewCache, currentOwner = currentOwner) }
     val chatForeground = MutableStateFlow(false)
     val photos = if (caseApi != null && sessions != null && localAuthUrl != null) {
         PhotoSupport(HttpPhotoApi(caseApi, platformMediaHttpClient(), localAuthUrl, sessions), photoPicker, currentOwner, chatForeground)
     } else null
-    val chat = caseApi?.let { CaseChatSupport(it, chatForeground, currentOwner) }
+    val chat = caseApi?.let {
+        CaseChatSupport(it, chatForeground, messageDraftStorage?.let { storage -> MessageDraftStore(storage, scope) }, currentOwner)
+    }
     val blocks = caseApi?.let {
         CaseBlockController(
             it, scope, currentOwner,
@@ -207,6 +232,7 @@ internal fun createAppController(
                 if (stage != AuthStage.Starting && stage != AuthStage.RestoreUnavailable) {
                     val owner = id.takeIf { stage == AuthStage.SignedIn }
                     devicePush?.sessionChanged(owner)
+                    chat?.changeDraftOwner(owner)
                     if (owner == null) pushLinks.clear()
                 }
             }
@@ -215,7 +241,7 @@ internal fun createAppController(
         scope.launch {
             auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
                 .distinctUntilChanged().collect { owner ->
-                    chat?.invalidate()
+                    chat?.invalidate(clearDraft = false)
                     photos?.invalidate()
                     cases.onSessionChanged(owner)
                     followUp?.onSessionChanged(owner)
@@ -230,13 +256,18 @@ internal fun createAppController(
     return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks, photos, complaints)
 }
 
-private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox }
+private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox, Help, Contacts }
 
 private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
 
 @Composable
 fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo) {
-    CompositionLocalProvider(LocalPhotoSupport provides controller.photos, LocalComplaints provides controller.complaints) {
+    CompositionLocalProvider(
+        LocalPhotoSupport provides controller.photos,
+        LocalComplaints provides controller.complaints,
+        LocalAppForeground provides controller.appForeground,
+        LocalExternalNavigation provides rememberExternalNavigation(),
+    ) {
         AppContent(controller, mapMode)
     }
 }
@@ -246,8 +277,7 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
     val auth = controller.auth
     val cases = controller.cases
     if (auth == null || cases == null) {
-        val accountAction: (@Composable () -> Unit)? = auth?.let { { AuthAction(it) } }
-        DraftScreen(controller.draft, mapMode, accountAction)
+        LocalDraftApp(controller, mapMode)
         return
     }
 
@@ -255,11 +285,24 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
     val ownerId = account.profile?.id?.takeIf { account.stage == AuthStage.SignedIn }
     if (ownerId != null && controller.complaints != null) ComplaintDialog(controller.complaints, ownerId)
     val draft by controller.draft.state.collectAsState()
+    val screenState = rememberSaveableStateHolder()
     var tab by remember { mutableStateOf(AppTab.Report) }
     var openReport by remember { mutableStateOf<OpenReport?>(null) }
     var responderReturnTab by remember { mutableStateOf(AppTab.Report) }
     var inboxOwner by remember { mutableStateOf<String?>(null) }
     var inboxReturnTab by remember { mutableStateOf(AppTab.Report) }
+    var helpReturnTab by remember { mutableStateOf(AppTab.Report) }
+    var contactsReturnTab by remember { mutableStateOf(AppTab.Report) }
+    val openHelp = {
+        if (tab != AppTab.Help) {
+            helpReturnTab = tab
+            tab = AppTab.Help
+        }
+    }
+    val openContacts = {
+        contactsReturnTab = tab
+        tab = AppTab.Contacts
+    }
     val openResponder: (() -> Unit)? = if (controller.responder != null && tab != AppTab.Responder) {
         {
             responderReturnTab = tab
@@ -285,6 +328,8 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
             inboxOwner = null
             if (tab == AppTab.Inbox) tab = AppTab.Report
             if (responderReturnTab == AppTab.Inbox) responderReturnTab = AppTab.Report
+            if (helpReturnTab == AppTab.Inbox) helpReturnTab = AppTab.Report
+            if (contactsReturnTab == AppTab.Inbox) contactsReturnTab = AppTab.Report
         }
     }
     val pendingLink by controller.pushLinks.pending.collectAsState()
@@ -299,84 +344,121 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
         controller.pushLinks.consume(id)
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
+        AppHeader(openHelp, tab == AppTab.Help) { AuthAction(auth, openResponder) }
         Box(Modifier.weight(1f)) {
-            if (tab == AppTab.Report) {
-                DraftScreen(controller.draft, mapMode, controller.followUp, ownerId) { AuthAction(auth, openResponder) }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        AuthAction(auth, openResponder)
-                    }
-                    Box(Modifier.weight(1f)) {
-                        when (tab) {
-                            AppTab.Nearby -> NearbyCasesScreen(cases, mapMode, controller.followUp, ownerId)
-                            AppTab.MyCases -> {
-                                val opened = openReport
-                                if (opened != null && opened.ownerId == ownerId) {
-                                    OwnerCaseScreen(
-                                        cases, opened.ownerId, opened.id,
-                                        onBack = { openReport = null },
-                                        justPublished = opened.justPublished,
-                                        chat = controller.chat,
-                                        blocks = controller.blocks,
-                                    )
-                                } else {
-                                    MyCasesScreen(cases, ownerId, controller.assignments, controller.chat, controller.blocks) { id ->
-                                        if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
-                                    }
-                                }
-                            }
-                            AppTab.Responder -> {
-                                val responder = checkNotNull(controller.responder)
-                                ResponderScreen(
-                                    responder, cases, checkNotNull(controller.assignments), ownerId, controller.chat,
-                                    controller.blocks,
-                                    onBack = { tab = responderReturnTab },
-                                )
-                            }
-                            AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
-                                InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
-                            }
-                            AppTab.Report -> Unit
+            when (tab) {
+                AppTab.Report -> screenState.SaveableStateProvider(AppTab.Report.name) {
+                    DraftScreen(
+                        controller.draft, mapMode, controller.followUp, ownerId,
+                        accountAction = null, publicationAvailable = true, onContacts = openContacts,
+                    )
+                }
+                AppTab.Nearby -> NearbyCasesScreen(cases, mapMode, controller.followUp, ownerId)
+                AppTab.MyCases -> {
+                    val opened = openReport
+                    if (opened != null && opened.ownerId == ownerId) {
+                        OwnerCaseScreen(
+                            cases, opened.ownerId, opened.id,
+                            onBack = { openReport = null },
+                            justPublished = opened.justPublished,
+                            chat = controller.chat,
+                            blocks = controller.blocks,
+                        )
+                    } else {
+                        MyCasesScreen(cases, ownerId, controller.assignments, controller.chat, controller.blocks) { id ->
+                            if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
                         }
                     }
+                }
+                AppTab.Responder -> ResponderScreen(
+                    checkNotNull(controller.responder), cases, checkNotNull(controller.assignments), ownerId,
+                    controller.chat, controller.blocks, onBack = { tab = responderReturnTab },
+                )
+                AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
+                    InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
+                }
+                AppTab.Help -> HelpScreen(onClose = { tab = helpReturnTab }, onContacts = openContacts, showLocalDemo = true)
+                AppTab.Contacts -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("app_contacts"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ActionButton(stringResource(Res.string.app_nav_return), "app_contacts_back") { tab = contactsReturnTab }
+                    RegionalContacts(cases)
                 }
             }
         }
         if (ownerId != null && controller.blocks != null) CaseBlockNotice(controller.blocks, ownerId)
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.weight(1f)) {
-                ActionButton(stringResource(Res.string.case_tab_nearby), "app_nav_nearby", tab != AppTab.Nearby) {
-                    openReport = null
-                    tab = AppTab.Nearby
-                }
+        val inbox = ownerId != null && controller.inbox != null
+        AppNavigation(tab, inbox) { next ->
+            if (next == tab && openReport == null) return@AppNavigation
+            if (next == AppTab.Inbox) {
+                if (tab != AppTab.Responder || responderReturnTab != AppTab.Inbox) inboxReturnTab = tab
+                inboxOwner = ownerId
+            } else {
+                openReport = null
             }
-            Box(Modifier.weight(1f)) {
-                ActionButton(stringResource(Res.string.case_tab_report), "app_nav_report", tab != AppTab.Report) {
-                    openReport = null
-                    tab = AppTab.Report
-                }
+            tab = next
+        }
+    }
+}
+
+@Composable
+private fun LocalDraftApp(controller: AppController, mapMode: MapPreviewMode) {
+    var showHelp by remember { mutableStateOf(false) }
+    val screenState = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
+        AppHeader(openHelp = { showHelp = true }, showingHelp = showHelp)
+        Box(Modifier.weight(1f)) {
+            if (showHelp) {
+                HelpScreen(onClose = { showHelp = false }, onContacts = null, showLocalDemo = false)
+            } else {
+                screenState.SaveableStateProvider(AppTab.Report.name) { DraftScreen(controller.draft, mapMode) }
             }
-            Box(Modifier.weight(1f)) {
-                ActionButton(
-                    stringResource(Res.string.case_tab_mine),
-                    "app_nav_mine",
-                    tab != AppTab.MyCases || openReport != null,
-                ) {
-                    openReport = null
-                    tab = AppTab.MyCases
-                }
-            }
-            if (ownerId != null && controller.inbox != null) {
-                Box(Modifier.weight(1f)) {
-                    ActionButton(stringResource(Res.string.inbox_title), "app_nav_inbox", tab != AppTab.Inbox) {
-                        if (tab != AppTab.Responder || responderReturnTab != AppTab.Inbox) inboxReturnTab = tab
-                        inboxOwner = ownerId
-                        tab = AppTab.Inbox
+        }
+        NavigationButton(stringResource(Res.string.case_tab_report), "app_nav_report", !showHelp) { showHelp = false }
+    }
+}
+
+@Composable
+private fun AppHeader(openHelp: () -> Unit, showingHelp: Boolean, accountAction: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (accountAction != null) Box(Modifier.weight(1f)) { accountAction() }
+        Box(Modifier.weight(1f)) {
+            NavigationButton(stringResource(Res.string.app_nav_help), "app_nav_help", showingHelp, openHelp)
+        }
+    }
+}
+
+private enum class PrimaryTab(val tab: AppTab, val tag: String) {
+    Nearby(AppTab.Nearby, "app_nav_nearby"),
+    Report(AppTab.Report, "app_nav_report"),
+    MyCases(AppTab.MyCases, "app_nav_mine"),
+    Inbox(AppTab.Inbox, "app_nav_inbox"),
+}
+
+@Composable
+private fun AppNavigation(tab: AppTab, inbox: Boolean, onSelected: (AppTab) -> Unit) {
+    val entries = if (inbox) PrimaryTab.entries else PrimaryTab.entries.take(3)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val columns = if (LocalDensity.current.fontScale >= 1.35f || maxWidth < 340.dp) 2 else entries.size
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            entries.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { item ->
+                        Box(Modifier.weight(1f)) {
+                            val text = when (item) {
+                                PrimaryTab.Nearby -> Res.string.case_tab_nearby
+                                PrimaryTab.Report -> Res.string.case_tab_report
+                                PrimaryTab.MyCases -> Res.string.case_tab_mine
+                                PrimaryTab.Inbox -> Res.string.inbox_title
+                            }
+                            NavigationButton(stringResource(text), item.tag, tab == item.tab) { onSelected(item.tab) }
+                        }
                     }
+                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }

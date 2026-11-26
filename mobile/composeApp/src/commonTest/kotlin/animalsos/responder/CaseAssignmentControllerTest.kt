@@ -19,6 +19,9 @@ import animalsos.location.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -358,6 +361,82 @@ class CaseAssignmentControllerTest {
         assertEquals(0, keys)
     }
 
+    @Test
+    fun directionsRecheckTheSameAssignmentAndRefuseRevokedAccess() = runTest {
+        var grant = privateView()
+        var reads = 0
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                reads++
+                return grant
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        val list = AssignmentList.Accepted
+        controller.show(owner, list)
+        runCurrent()
+        controller.open(owner, list, caseId)
+        runCurrent()
+        assertNotNull(controller.state.value.detail?.directionsPoint)
+        assertNull(controller.checkDirections("different-owner", list, caseId))
+        assertEquals(1, reads)
+
+        val participant = assertNotNull(grant.participant)
+        val updatedPoint = GeoPoint(0.75, 1.75)
+        grant = grant.copy(participant = participant.copy(detail = participant.detail.copy(exactPoint = updatedPoint)))
+        assertEquals(updatedPoint, controller.checkDirections(owner, list, caseId))
+        assertEquals(2, reads)
+
+        grant = safeView().copy(eligible = eligible())
+        assertNull(controller.checkDirections(owner, list, caseId))
+        assertEquals(3, reads)
+        assertNull(controller.state.value.detail?.directionsPoint)
+        assertNull(controller.checkDirections(owner, list, caseId))
+        assertEquals(3, reads)
+    }
+
+    @Test
+    fun visibleDetailPollsWithoutRepeatingTheInitialReadAndClearsAccessInBackground() = runTest {
+        var reads = 0
+        var granted = true
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                reads++
+                if (!granted) throw AuthApiError(403, "FORBIDDEN", null)
+                return privateView()
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        val list = AssignmentList.Accepted
+        val foreground = MutableStateFlow(true)
+        controller.show(owner, list)
+        runCurrent()
+        controller.open(owner, list, caseId)
+        runCurrent()
+        backgroundScope.launch { controller.watchDetail(owner, list, caseId, foreground) }
+        runCurrent()
+        assertEquals(1, reads)
+
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(2, reads)
+        assertNotNull(controller.state.value.detail?.directionsPoint)
+        foreground.value = false
+        runCurrent()
+        assertNull(controller.state.value.detail?.view)
+        assertNull(controller.checkDirections(owner, list, caseId))
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, reads)
+
+        granted = false
+        foreground.value = true
+        runCurrent()
+        assertEquals(3, reads)
+        assertEquals(ResponderIssue.Forbidden, controller.state.value.detail?.issue)
+        assertNull(controller.state.value.detail?.directionsPoint)
+    }
+
     private open class StubAssignmentApi : CaseAssignmentApi {
         override suspend fun assignments(ownerId: String, list: AssignmentList, cursor: String?): AssignmentsPage =
             AssignmentsPage(listOf(privateView().entry), null)
@@ -398,6 +477,7 @@ class CaseAssignmentControllerTest {
             val view = safeView(CaseStatus.Accepted)
             val detail = CaseDetail(
                 requireNotNull(view.entry.summary), "DEMO report", GeoPoint(0.5, 1.5), version = 4,
+                assignmentId = "demo-assignment",
             )
             return view.copy(participant = AssignedCase(detail, null, reporterId = "reporter"))
         }

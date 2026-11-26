@@ -30,6 +30,7 @@ internal class CaseTimeline(
         ownerId: String?,
         privateView: Boolean,
         append: Boolean,
+        onUnavailable: (() -> Unit)? = null,
         onGrantChanged: () -> Unit,
     ) {
         val current = page.value
@@ -50,7 +51,8 @@ internal class CaseTimeline(
                     mutablePage.value = CaseBrowserPage(failed = true)
                     onGrantChanged()
                 } else {
-                    mutablePage.value = prior.copy(failed = true)
+                    mutablePage.value = if (privateView) CaseBrowserPage(failed = true) else prior.copy(failed = true)
+                    onUnavailable?.invoke()
                 }
                 return@launch
             }

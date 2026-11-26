@@ -1,14 +1,23 @@
 package animalsos.notifications
 
 import animalsos.auth.AuthApiError
+import animalsos.cases.CaseResponseError
+import animalsos.cache.CachedInbox
+import animalsos.cache.InboxCacheTtl
+import animalsos.cache.InboxPreviewCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 internal data class InboxState(
     val ownerId: String? = null,
@@ -18,11 +27,12 @@ internal data class InboxState(
     val working: Boolean = false,
     val issue: InboxIssue? = null,
     val openedCase: OpenedInboxCase? = null,
+    val cached: Boolean = false,
 )
 
 internal sealed interface InboxIssue {
     data class Link(val id: String, val inaccessible: Boolean) : InboxIssue
-    data class Page(val append: Boolean) : InboxIssue
+    data class Page(val append: Boolean, val deniedStatus: Int? = null) : InboxIssue
     data class Read(val id: String) : InboxIssue
     data class Case(val id: String, val inaccessible: Boolean) : InboxIssue
 }
@@ -33,16 +43,25 @@ internal data class OpenedInboxCase(val id: String, val route: InboxCaseRoute, v
 internal class InboxController(
     private val api: InboxApi,
     private val scope: CoroutineScope,
+    private val cache: InboxPreviewCache? = null,
+    private val now: () -> Instant = { Clock.System.now() },
     private val currentOwner: () -> String?,
 ) {
     private val mutableState = MutableStateFlow(InboxState())
     val state = mutableState.asStateFlow()
     private var visibleSession: VisibleSession? = null
     private var operation: Job? = null
+    private var expiry: Job? = null
+    private val cacheLock = Mutex()
+    private var sessionOwner: String? = null
 
     fun onSessionChanged(ownerId: String?) {
-        val visibleOwner = visibleSession?.ownerId ?: return
-        if (visibleOwner != ownerId) hide(visibleOwner)
+        val previous = sessionOwner
+        if (previous != null && previous != ownerId) {
+            hide(previous)
+            scope.launch { accessCache { clear(previous) } }
+        }
+        sessionOwner = ownerId
     }
 
     fun show(ownerId: String) {
@@ -56,6 +75,7 @@ internal class InboxController(
     fun hide(ownerId: String) {
         if (visibleSession?.ownerId != ownerId) return
         visibleSession = null
+        expiry?.cancel()
         operation?.cancel()
         operation = null
         mutableState.value = InboxState()
@@ -64,31 +84,82 @@ internal class InboxController(
     fun load(ownerId: String, append: Boolean = false) {
         val session = readySession(ownerId) ?: return
         val current = state.value
-        val cursor = if (append) current.nextCursor ?: return else null
-        if (!append) mutableState.value = InboxState(ownerId)
-        request(session, onFailure = { value, _ -> value.copy(issue = InboxIssue.Page(append)) }) {
-            val page = api.notifications(ownerId, cursor)
-            applyTo(session) { value ->
-                val previous = value.items.takeIf { append }.orEmpty()
-                val entries = (previous + page.items).associateBy { it.id }.values.toList()
-                value.copy(items = entries, nextCursor = page.nextCursor, loaded = true)
+        val nextPage = append && !current.cached
+        val cursor = if (nextPage) current.nextCursor ?: return else null
+        request(session, onFailure = { _, error ->
+            val status = (error as? AuthApiError)?.status
+            when {
+                (status == null && error !is CaseResponseError) || (status != null && status >= 500) -> {
+                    val persisted = if (session.preview == null && session.canReadDiskPreview) accessCache { read(ownerId) } else null
+                    val preview = (session.preview ?: persisted)?.takeIf {
+                        now() >= it.storedAt && now() < it.storedAt + InboxCacheTtl
+                    }
+                    if (preview != null) {
+                        expire(session, preview.storedAt)
+                        InboxState(ownerId, items = preview.items.safePreviews(), loaded = true,
+                            cached = true, issue = InboxIssue.Page(false))
+                    } else InboxState(ownerId, issue = InboxIssue.Page(false))
+                }
+                else -> {
+                    InboxState(ownerId, issue = InboxIssue.Page(false, status.takeIf { it in setOf(401, 403, 404) }))
+                }
             }
+        }) {
+            val page = api.notifications(ownerId, cursor)
+            currentCoroutineContext().ensureActive()
+            if (visibleSession !== session || currentOwner() != ownerId) return@request
+            expiry?.cancel()
+            val previous = current.items.takeIf { nextPage }.orEmpty()
+            val entries = (previous + page.items).associateBy { it.id }.values.toList()
+            if (!nextPage) {
+                val preview = CachedInbox(entries.safePreviews(), now())
+                session.preview = preview
+                session.canReadDiskPreview = true
+                accessCache { write(ownerId, preview.items, preview.storedAt) }
+            }
+            applyTo(session) { it.copy(items = entries, nextCursor = page.nextCursor, loaded = true, cached = false) }
+        }
+    }
+
+    private fun expire(session: VisibleSession, storedAt: Instant) {
+        expiry?.cancel()
+        expiry = scope.launch {
+            delay(storedAt + InboxCacheTtl - now())
+            applyTo(session) {
+                if (it.cached) InboxState(it.ownerId, working = it.working, issue = InboxIssue.Page(false)) else it
+            }
+        }
+    }
+
+    private suspend fun <T> accessCache(block: suspend InboxPreviewCache.() -> T): T? {
+        val storage = cache ?: return null
+        return try {
+            cacheLock.withLock { storage.block() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
     }
 
     fun markRead(ownerId: String, notificationId: String) {
         val session = readySession(ownerId) ?: return
-        if (state.value.items.none { it.id == notificationId && !it.isRead }) return
+        if (state.value.cached || state.value.items.none { it.id == notificationId && !it.isRead }) return
         request(session, onFailure = { value, _ -> value.copy(issue = InboxIssue.Read(notificationId)) }) {
             api.markNotificationRead(ownerId, notificationId)
             applyTo(session) { value ->
                 value.copy(items = value.items.map { if (it.id == notificationId) it.copy(isRead = true) else it })
             }
+            val preview = session.preview ?: return@request
+            val updated = preview.copy(items = preview.items.map { if (it.id == notificationId) it.copy(isRead = true) else it })
+            session.preview = updated
+            accessCache { write(ownerId, updated.items, updated.storedAt) }
         }
     }
 
     fun openCase(ownerId: String, notificationId: String) {
         val session = readySession(ownerId) ?: return
+        if (state.value.cached) return
         val entry = state.value.items.firstOrNull { it.id == notificationId } ?: return
         val caseId = entry.caseId ?: return
         request(session, onFailure = { value, error ->
@@ -105,6 +176,8 @@ internal class InboxController(
 
     fun openNotification(ownerId: String, id: String) {
         if (currentOwner() != ownerId) return
+        onSessionChanged(ownerId)
+        expiry?.cancel()
         operation?.cancel()
         val session = VisibleSession(ownerId)
         visibleSession = session
@@ -134,7 +207,7 @@ internal class InboxController(
 
     private fun request(
         session: VisibleSession,
-        onFailure: (InboxState, Exception) -> InboxState,
+        onFailure: suspend (InboxState, Exception) -> InboxState,
         action: suspend () -> Unit,
     ) {
         mutableState.value = state.value.copy(working = true, issue = null)
@@ -144,7 +217,19 @@ internal class InboxController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                applyTo(session) { onFailure(it, error) }
+                currentCoroutineContext().ensureActive()
+                if (visibleSession !== session || currentOwner() != session.ownerId) return@launch
+                val status = (error as? AuthApiError)?.status
+                // Any denied inbox operation invalidates the owner's offline projection.
+                if (status in setOf(401, 403, 404)) {
+                    session.canReadDiskPreview = false
+                    session.preview = null
+                    accessCache { clear(session.ownerId) }
+                }
+                val failure = onFailure(state.value, error)
+                applyTo(session) {
+                    if (status == 401 || status == 403) InboxState(session.ownerId, issue = failure.issue) else failure
+                }
             }
             applyTo(session) { it.copy(working = false) }
         }
@@ -157,5 +242,12 @@ internal class InboxController(
         }
     }
 
-    private class VisibleSession(val ownerId: String)
+    private class VisibleSession(val ownerId: String) {
+        var canReadDiskPreview = true
+        var preview: CachedInbox? = null
+    }
 }
+
+private fun List<InboxEntry>.safePreviews(): List<InboxEntry> = filterNot {
+    it.type == NotificationType.ReportReply || it.type == NotificationType.AccountWarning
+}.map { it.copy(caseId = null, reportId = null, reportReply = null, warning = null) }

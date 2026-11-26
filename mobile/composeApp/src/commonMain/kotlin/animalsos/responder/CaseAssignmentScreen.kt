@@ -9,14 +9,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import animalsos.LocalAppForeground
 import animalsos.cases.BrowserText
 import animalsos.cases.BrowserTitle
 import animalsos.cases.BlockParticipantAction
@@ -34,9 +37,11 @@ import animalsos.cases.caseActionLabel
 import animalsos.cases.label as caseLabel
 import animalsos.moderation.ComplaintAction
 import animalsos.moderation.ComplaintTarget
+import animalsos.navigation.LocalExternalNavigation
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -94,9 +99,13 @@ internal fun InboxAssignmentCaseScreen(
             )
         } else {
             ActionButton(stringResource(Res.string.case_back), "assignment_detail_back", onBack)
-            BrowserText(stringResource(Res.string.inbox_case_failed))
-            ActionButton(stringResource(Res.string.case_retry), "inbox_assignment_retry") {
-                controller.openFromInbox(ownerId, caseId, allowEligible)
+            if (state.ownerId != ownerId || state.list != list) {
+                BrowserText(stringResource(Res.string.case_loading))
+            } else {
+                BrowserText(stringResource(Res.string.inbox_case_failed))
+                ActionButton(stringResource(Res.string.case_retry), "inbox_assignment_retry") {
+                    controller.openFromInbox(ownerId, caseId, allowEligible)
+                }
             }
         }
     }
@@ -163,13 +172,21 @@ private fun AssignmentDetail(
     onClaimEligible: ((EligibleCase) -> Unit)? = null,
 ) {
     val timeline by controller.timeline.collectAsState()
+    val foreground = LocalAppForeground.current
+    val active by foreground.collectAsState()
+    val navigation = LocalExternalNavigation.current
+    val scope = rememberCoroutineScope()
+    var navigationFailed by remember(ownerId, state.caseId) { mutableStateOf(false) }
+    LaunchedEffect(controller, ownerId, list, state.caseId, foreground) {
+        controller.watchDetail(ownerId, list, state.caseId, foreground)
+    }
     ActionButton(
         stringResource(Res.string.case_back), "assignment_detail_back", !state.working && !state.recovering, onClose,
     )
     if (state.working) BrowserText(stringResource(Res.string.case_loading))
     state.issue?.let { issue -> BrowserText(stringResource(issue.caseActionLabel)) }
     if (state.released) BrowserTitle(stringResource(Res.string.assignment_released))
-    val view = state.view
+    val view = state.view.takeIf { active }
     val participant = view?.participant
     val summary = view?.entry?.summary
     val eligible = view?.eligible
@@ -193,6 +210,21 @@ private fun AssignmentDetail(
         detail.privateLandmark?.let { BrowserText(stringResource(Res.string.case_private_landmark, it)) }
         detail.exactPoint?.let { point ->
             BrowserText(stringResource(Res.string.case_private_location, point.lat.toString(), point.lon.toString()))
+        }
+        if (state.directionsPoint != null) {
+            ActionButton(stringResource(Res.string.assignment_open_directions), "assignment_open_directions") {
+                navigationFailed = false
+                scope.launch {
+                    val destination = controller.checkDirections(ownerId, list, state.caseId) ?: return@launch
+                    if (foreground.value) navigationFailed = !navigation.openDirections(destination)
+                }
+            }
+            if (navigationFailed) {
+                BrowserText(
+                    stringResource(Res.string.assignment_navigation_unavailable),
+                    Modifier.testTag("assignment_navigation_unavailable"),
+                )
+            }
         }
         participant.reporterPhone?.let { BrowserText(stringResource(Res.string.assignment_reporter_phone, it)) }
         if (!state.recovering) {
@@ -220,7 +252,8 @@ private fun AssignmentDetail(
     CaseChatPanel(
         chat, CaseChatTarget(ownerId, state.caseId, reporter = false),
         participant?.detail?.assignmentId?.let(::CaseChatAccess),
-        checking = state.working || state.recovering,
+        checking = !active || (!state.released && (state.working || state.recovering ||
+            (state.view == null && (state.checkingAccess || state.issue == ResponderIssue.Unavailable)))),
     )
     controller.blockCounterpart(ownerId, state.caseId)?.let { ComplaintAction(ownerId, ComplaintTarget.User, it) }
     if (participant?.reporterId != null && blocks != null) {

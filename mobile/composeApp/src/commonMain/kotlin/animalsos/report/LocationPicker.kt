@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,11 +31,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import animalsos.location.GeoPoint
@@ -60,6 +64,8 @@ fun LocationPicker(
     onSelectPoint: (GeoPoint) -> Unit,
     onConfirmPoint: () -> Unit,
     locationProvider: LocationProvider = ManualOnlyLocationProvider,
+    onContacts: (() -> Unit)? = null,
+    details: @Composable () -> Unit = {},
 ) {
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
     var locationUnavailable by remember { mutableStateOf(false) }
@@ -75,20 +81,23 @@ fun LocationPicker(
     ) {
         BasicText(
             stringResource(Res.string.location_title),
+            modifier = Modifier.semantics { heading() },
             style = TextStyle(color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold),
         )
         BasicText(
             stringResource(Res.string.map_demo_notice),
             style = TextStyle(color = Body, fontSize = 14.sp),
         )
-        AnimalMap(
-            point = selection.point,
-            recenterPoint = selection.confirmedPoint,
-            mode = mapMode,
-            onPointSelected = onSelectPoint,
-            onStatusChanged = { mapStatus = it },
-            modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
-        )
+        if (mapStatus != MapStatus.Unavailable) {
+            AnimalMap(
+                point = selection.point,
+                recenterPoint = selection.confirmedPoint,
+                mode = mapMode,
+                onPointSelected = onSelectPoint,
+                onStatusChanged = { mapStatus = it },
+                modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
+            )
+        }
         val mapMessage = when (mapStatus) {
             MapStatus.Loading -> Res.string.map_loading
             MapStatus.Ready -> Res.string.map_ready
@@ -114,6 +123,9 @@ fun LocationPicker(
                 modifier = Modifier.testTag("location_unavailable"),
                 style = TextStyle(color = Body, fontSize = 14.sp),
             )
+        }
+        if (onContacts != null && (mapStatus == MapStatus.Unavailable || locationUnavailable)) {
+            ActionButton(stringResource(Res.string.help_contacts), "draft_location_contacts", onContacts)
         }
         CoordinateField(
             label = stringResource(Res.string.latitude),
@@ -149,6 +161,7 @@ fun LocationPicker(
             stringResource(Res.string.foundation_message),
             style = TextStyle(color = Body, fontSize = 14.sp),
         )
+        details()
     }
 }
 
@@ -181,13 +194,47 @@ internal fun ActionButton(text: String, tag: String, onClick: () -> Unit) {
 
 @Composable
 internal fun ActionButton(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    AccessibleButton(text, tag, enabled, onClick = onClick)
+}
+
+@Composable
+internal fun NavigationButton(text: String, tag: String, isSelected: Boolean, onClick: () -> Unit) {
+    AccessibleButton(text, tag, enabled = true, isSelected = isSelected, onClick = onClick)
+}
+
+@Composable
+private fun AccessibleButton(
+    text: String,
+    tag: String,
+    enabled: Boolean,
+    isSelected: Boolean? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val outlined = isSelected == false
+    val fill = when {
+        !enabled -> Color(0xFF5A6D73)
+        outlined -> Color.White
+        else -> Ink
+    }
+    val selection = if (isSelected == null) Modifier else Modifier.semantics { selected = isSelected }
     Box(
-        modifier = Modifier.fillMaxWidth().height(48.dp)
-            .background(if (enabled) Ink else Color(0xFF5A6D73), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .testTag(tag),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .background(fill, shape)
+            .then(if (outlined) Modifier.border(1.dp, Ink, shape) else Modifier)
+            .clickable(enabled = enabled, role = if (isSelected == null) Role.Button else Role.Tab, onClick = onClick)
+            .then(selection)
+            .testTag(tag)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+        BasicText(
+            text,
+            style = TextStyle(
+                color = if (outlined) Ink else Color.White, fontSize = 16.sp,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

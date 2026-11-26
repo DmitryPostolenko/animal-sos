@@ -1,11 +1,18 @@
 package animalsos.cases
 
+import animalsos.auth.AuthApiError
+import animalsos.cache.CachedNearby
+import animalsos.cache.PublicCaseCache
+import animalsos.cache.PublicCaseCacheTtl
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -15,6 +22,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -270,6 +279,130 @@ class CaseBrowserControllerTest {
         assertEquals(receipt, current.receipt)
         assertEquals(CaseStatus.Accepted, current.value?.summary?.status)
         assertFalse(current.canRetry)
+    }
+
+    @Test
+    fun listAndDetailPollOnlyWhileVisibleAndRecoverWithoutClosingSelection() = runTest {
+        val item = syntheticCase("public")
+        val foreground = MutableStateFlow(false)
+        var listReads = 0
+        var detailReads = 0
+        var offline = false
+        val api = object : StubCaseApi() {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+                listReads++
+                if (offline) error("Offline")
+                return CasesPage(listOf(item.summary), null)
+            }
+
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail {
+                detailReads++
+                if (offline) error("Offline")
+                return item
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope, listInterval = 3.seconds, detailInterval = 1.seconds)
+        val list = backgroundScope.launch { controller.watchNearby(foreground) }
+        runCurrent()
+        assertEquals(0, listReads)
+        foreground.value = true
+        runCurrent()
+        controller.selectPublicCase("public")
+        val detail = backgroundScope.launch { controller.watchPublicCase("public", foreground) }
+        runCurrent()
+        offline = true
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(3, detailReads)
+        assertEquals(2, listReads)
+        assertTrue(controller.nearby.value.cached)
+        assertTrue(assertNotNull(controller.publicCase.value).cached)
+        foreground.value = false
+        runCurrent()
+        advanceTimeBy(30_000)
+        assertEquals(3, detailReads)
+        assertEquals(2, listReads)
+        offline = false
+        foreground.value = true
+        runCurrent()
+        assertEquals(4, detailReads)
+        assertEquals(3, listReads)
+        assertEquals("public", controller.publicCase.value?.id)
+        assertFalse(assertNotNull(controller.publicCase.value).cached)
+        list.cancel()
+        detail.cancel()
+        runCurrent()
+        advanceTimeBy(30_000)
+        assertEquals(4, detailReads)
+        assertEquals(3, listReads)
+    }
+
+    @Test
+    fun diskPreviewExpiresOnScreenAndAuthorizationDenialErasesIt() = runTest {
+        val item = syntheticCase("public").summary
+        val time = Instant.parse("2026-11-25T01:00:00Z")
+        var disk: CachedNearby? = CachedNearby(listOf(item), time - PublicCaseCacheTtl + 1.seconds)
+        val cache = object : PublicCaseCache {
+            override suspend fun readNearby() = disk
+            override suspend fun writeNearby(items: List<CaseSummary>, storedAt: Instant) { disk = CachedNearby(items, storedAt) }
+            override suspend fun clearNearby() { disk = null }
+        }
+        var denied = false
+        val api = object : StubCaseApi() {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+                if (denied) throw AuthApiError(403, null, null)
+                error("Offline")
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope, cache, now = { time + testScheduler.currentTime.milliseconds })
+        controller.loadNearby()
+        runCurrent()
+        assertTrue(controller.nearby.value.cached)
+        assertEquals(listOf(item), controller.nearby.value.items)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(controller.nearby.value.items.isEmpty())
+        denied = true
+        controller.loadNearby()
+        runCurrent()
+        assertFalse(controller.nearby.value.cached)
+        assertNull(disk)
+    }
+
+    @Test
+    fun privateDetailLeavesNoLocationOrMutationOnNetworkFailureOrAccessLoss() = runTest {
+        val item = syntheticCase("private").copy(version = 3)
+        var reads = 0
+        var writes = 0
+        val note = assertNotNull(CaseActionNote.create("DEMO"))
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?): CaseDetail = when (++reads) {
+                1 -> item
+                2 -> error("Offline")
+                else -> throw AuthApiError(403, null, null)
+            }
+
+            override suspend fun mutate(
+                ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
+            ): CaseActionResult {
+                writes++
+                error("Unexpected write")
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope, detailInterval = 1.seconds)
+        controller.onSessionChanged("owner")
+        backgroundScope.launch { controller.watchOwnerCase("owner", "private", MutableStateFlow(true)) }
+        runCurrent()
+        assertNotNull(controller.ownerCase.value?.value?.exactPoint)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertNull(controller.ownerCase.value?.value)
+        controller.actOnOwnerCase("owner", CaseAction.Cancel(CaseCancelReason.Mistake, note))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(animalsos.responder.ResponderIssue.Forbidden, controller.ownerCase.value?.issue)
+        assertNull(controller.ownerCase.value?.value)
+        assertEquals(0, writes)
     }
 
     private fun syntheticContact(id: String): RegionalContact = RegionalContact(

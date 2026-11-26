@@ -59,19 +59,25 @@ internal fun InboxScreen(
                 }
                 ActionButton(stringResource(Res.string.case_refresh), "inbox_refresh", enabled) { controller.load(ownerId) }
                 if (state.working || state.ownerId != ownerId) BrowserText(stringResource(Res.string.case_loading))
+                if (state.cached) BrowserText(stringResource(Res.string.case_cached_notice), Modifier.testTag("inbox_cached"))
                 if (state.loaded && state.items.isEmpty()) BrowserText(stringResource(Res.string.inbox_empty))
             }
         }
         items(state.items, key = { it.id }) { entry ->
             InboxCard(
-                entry, state.issue, enabled, ownerId, cases,
+                entry, state.issue, enabled, ownerId, cases, cached = state.cached,
                 onRead = { controller.markRead(ownerId, entry.id) },
                 onOpen = { controller.openCase(ownerId, entry.id) },
             )
         }
         item {
             if (pageIssue != null) {
-                BrowserText(stringResource(Res.string.inbox_load_failed))
+                val error = when (pageIssue.deniedStatus) {
+                    401 -> Res.string.case_sign_in_required
+                    403, 404 -> Res.string.lifecycle_access_restricted
+                    else -> Res.string.inbox_load_failed
+                }
+                BrowserText(stringResource(error))
                 ActionButton(stringResource(Res.string.case_retry), "inbox_retry", enabled) {
                     controller.load(ownerId, append = pageIssue.append)
                 }
@@ -112,6 +118,7 @@ private fun InboxCard(
     enabled: Boolean,
     ownerId: String,
     cases: CaseBrowserController,
+    cached: Boolean,
     onRead: () -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -128,6 +135,7 @@ private fun InboxCard(
         BrowserText(stringResource(if (entry.isRead) Res.string.inbox_read else Res.string.inbox_unread))
         BrowserText(entry.createdAt.toString().take(16).replace('T', ' ') + " UTC")
 
+        if (cached) return@Column
         when (issue) {
             is InboxIssue.Read -> if (issue.id == entry.id) BrowserText(stringResource(Res.string.inbox_read_failed))
             is InboxIssue.Case -> if (issue.id == entry.id) {
