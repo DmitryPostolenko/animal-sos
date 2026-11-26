@@ -339,7 +339,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-033 — Load, failures and operational limits
 
 - Requirements: §16.3–6, §17. Depends on: ASOS-032, ASOS-029.
-- Files: backend/tests/load/, docs/test-evidence/performance.md, docs/runbooks/provider-failure.md, docs/runbooks/key-rotation.md.
+- Files: backend/tests/load/, backend/db/migrations/0022_bound_notification_eligibility.sql, scripts/pilot-load.sh, scripts/pilot-failures.sh, docs/test-evidence/performance.md, docs/runbooks/provider-failure.md, docs/runbooks/key-rotation.md.
 - Verification: profile with 10k/1k cases, 500 responders, 50 active clients and 10 write RPS; reads p95 <700 ms, create/claim <1 s, internal lag p95 <10 s. Check the actual environment, polling, external provider failures, budget flags and database/worker recovery.
 - Done when: measurements and limits are reproducible and privacy and claim correctness hold under load. Do not guarantee cost in advance.
 

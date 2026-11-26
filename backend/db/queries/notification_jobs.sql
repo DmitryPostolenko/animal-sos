@@ -49,7 +49,7 @@ WITH candidates AS MATERIALIZED (
     SELECT e.id, e.case_id, m.responder_id
     FROM public.case_events e
     JOIN public.responder_case_matches m ON m.case_id = e.case_id AND m.available
-    WHERE e.id = sqlc.arg(event_id)::uuid
+    WHERE e.id = sqlc.arg(event_id)::uuid AND m.case_id = sqlc.arg(case_id)::uuid
 ), delivered AS (
     INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id)
     SELECT id, responder_id, sqlc.arg(notice_type)::text, case_id FROM candidates

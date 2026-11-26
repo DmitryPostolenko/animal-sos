@@ -20,7 +20,7 @@ A missing check does not establish product success.
 | Map, push, photo and auth adapters | Android and iOS platform or device scenarios |
 | Purchases | Lifecycle tests and real store sandbox scenarios |
 | Admin | Typecheck, build, access and CSRF flows, and relevant UI checks |
-| Infrastructure | Configuration, provider failures and a backup/restore drill |
+| Infrastructure | Configuration, synthetic load, provider failures and a backup/restore drill |
 
 Critical gates: 20 concurrent claims → one success; a lost response → one case or
 message; private replay after revocation exposes no data; a worker crash does
@@ -47,6 +47,8 @@ PostgreSQL and the servers run in containers.
 | `make dependency-check` | Scan locked Go, npm, Python, Android and Swift dependencies, including dev dependencies; HIGH/CRITICAL findings fail |
 | `make workflow-check` | Validate Actions workflow syntax and embedded shell commands in Docker |
 | `make test-restore` | Encrypt, restore and reconcile a synthetic PostgreSQL/PostGIS snapshot in separate Docker networks. Measure RPO and RTO through restored API readiness. |
+| `make test-pilot-load` | Measure the synthetic pilot workload and validate concurrent claims and private access on isolated PostGIS |
+| `make test-pilot-failures` | Stop and recover local mail, worker and database services in a fresh project and verify feature-flag behavior |
 | `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
@@ -67,6 +69,14 @@ and Mailpit stay up for a local device check until the project is stopped.
 make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
+
+### Pilot operations
+
+Run the load and failure checks separately. Both use disposable Docker projects.
+The load command uses Python 3 on the host to sample Docker resources.
+Avoid overlapping benchmarks with builds or other workloads on the same host.
+See [pilot performance evidence](../test-evidence/performance.md) for the
+workload mix, measures and required hosted follow-up.
 
 ### Private media
 

@@ -11,7 +11,10 @@ SELECT (c.author_id = sqlc.arg(actor_id)::uuid
 FROM public.cases c
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND c.status IN ('accepted', 'in_progress')
-    AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
+    -- Match eligibility only for the assignment on this conversation.
+    AND EXISTS (SELECT 1 FROM public.responder_case_matches m
+        WHERE m.case_id = sqlc.arg(case_id)::uuid AND m.responder_id = a.responder_id
+        OFFSET 0)
 WHERE c.id = sqlc.arg(case_id)::uuid AND c.visibility <> 'hidden';
 
 -- name: ReadCaseMessagesBefore :many

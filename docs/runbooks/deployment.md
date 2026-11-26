@@ -63,5 +63,7 @@ Track the backup age, disk capacity and provider costs with operator-only
 monitoring. Alert when the independent backup is more than 24 hours old.
 
 Review [backup and isolated recovery](backup-restore.md) before reattaching
-traffic after an outage. ASOS-033 covers production-sized capacity evidence,
-operational alert thresholds and provider outage drills.
+traffic after an outage. Use the [service incident runbook](provider-failure.md)
+for degradation and alert thresholds and [credential rotation](key-rotation.md)
+for planned changes or exposure. Repeat the local pilot profile on the intended
+host before using its measurements for capacity decisions.
