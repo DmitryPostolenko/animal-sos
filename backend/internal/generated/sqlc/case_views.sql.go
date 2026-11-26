@@ -101,7 +101,8 @@ FROM public.cases c
 JOIN public.service_regions r ON r.id = c.region_id
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND a.responder_id = $1::uuid AND c.status IN ('accepted', 'in_progress')
-    AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
+    AND EXISTS (SELECT 1 FROM public.responder_case_matches m
+        WHERE m.case_id = $2::uuid AND m.responder_id = $1::uuid)
 WHERE c.id = $2 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
     (c.author_id = $1::uuid AND
         (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
@@ -168,8 +169,10 @@ WHERE c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
     OR ($2::boolean AND a.responder_id = $1::uuid
         AND ($3::uuid IS NULL OR a.id = $3::uuid)
+        -- Bind the actor and any requested case before the spatial match.
         AND EXISTS (SELECT 1 FROM public.responder_case_matches m
-            WHERE m.case_id = c.id AND m.responder_id = a.responder_id))
+            WHERE m.case_id = coalesce($4::uuid, c.id)
+              AND m.responder_id = $1::uuid))
   )
   AND ($4::uuid IS NULL OR c.id = $4::uuid)
   AND ($5::timestamptz IS NULL

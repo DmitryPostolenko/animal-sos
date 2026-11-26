@@ -86,10 +86,10 @@ WITH candidates AS MATERIALIZED (
     SELECT e.id, e.case_id, m.responder_id
     FROM public.case_events e
     JOIN public.responder_case_matches m ON m.case_id = e.case_id AND m.available
-    WHERE e.id = $1::uuid
+    WHERE e.id = $1::uuid AND m.case_id = $2::uuid
 ), delivered AS (
     INSERT INTO public.in_app_notifications (event_id, recipient_id, type, case_id)
-    SELECT id, responder_id, $2::text, case_id FROM candidates
+    SELECT id, responder_id, $3::text, case_id FROM candidates
     ON CONFLICT (event_id, recipient_id, channel) DO NOTHING
 )
 SELECT EXISTS (SELECT 1 FROM candidates)::boolean AS has_candidates
@@ -97,11 +97,12 @@ SELECT EXISTS (SELECT 1 FROM candidates)::boolean AS has_candidates
 
 type DeliverDispatchNotificationsParams struct {
 	EventID    pgtype.UUID
+	CaseID     pgtype.UUID
 	NoticeType string
 }
 
 func (q *Queries) DeliverDispatchNotifications(ctx context.Context, arg DeliverDispatchNotificationsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deliverDispatchNotifications, arg.EventID, arg.NoticeType)
+	row := q.db.QueryRow(ctx, deliverDispatchNotifications, arg.EventID, arg.CaseID, arg.NoticeType)
 	var has_candidates bool
 	err := row.Scan(&has_candidates)
 	return has_candidates, err

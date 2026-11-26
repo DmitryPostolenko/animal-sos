@@ -6,7 +6,8 @@ FROM public.cases c
 JOIN public.service_regions r ON r.id = c.region_id
 LEFT JOIN public.case_assignments a ON a.case_id = c.id AND a.ended_at IS NULL
     AND a.responder_id = sqlc.narg(actor_id)::uuid AND c.status IN ('accepted', 'in_progress')
-    AND EXISTS (SELECT 1 FROM public.responder_case_matches m WHERE m.case_id = c.id AND m.responder_id = a.responder_id)
+    AND EXISTS (SELECT 1 FROM public.responder_case_matches m
+        WHERE m.case_id = sqlc.arg(case_id)::uuid AND m.responder_id = sqlc.narg(actor_id)::uuid)
 WHERE c.id = sqlc.arg(case_id) AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
     (c.author_id = sqlc.narg(actor_id)::uuid AND
         (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
@@ -66,8 +67,10 @@ WHERE c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL AND (
         AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '90 days'))
     OR (sqlc.arg(assignee)::boolean AND a.responder_id = sqlc.arg(author_id)::uuid
         AND (sqlc.narg(assignment_id)::uuid IS NULL OR a.id = sqlc.narg(assignment_id)::uuid)
+        -- Bind the actor and any requested case before the spatial match.
         AND EXISTS (SELECT 1 FROM public.responder_case_matches m
-            WHERE m.case_id = c.id AND m.responder_id = a.responder_id))
+            WHERE m.case_id = coalesce(sqlc.narg(case_id)::uuid, c.id)
+              AND m.responder_id = sqlc.arg(author_id)::uuid))
   )
   AND (sqlc.narg(case_id)::uuid IS NULL OR c.id = sqlc.narg(case_id)::uuid)
   AND (sqlc.narg(before_time)::timestamptz IS NULL

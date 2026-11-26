@@ -198,3 +198,12 @@ SELECT NOT EXISTS (
     \ir versions/0021_deletion_retention.sql
     INSERT INTO public.schema_migrations (version) VALUES (21);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 22
+) AS apply_0022 \gset
+
+\if :apply_0022
+    \ir versions/0022_bound_notification_eligibility.sql
+    INSERT INTO public.schema_migrations (version) VALUES (22);
+\endif

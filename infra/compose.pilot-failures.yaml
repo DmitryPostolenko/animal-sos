@@ -1,0 +1,60 @@
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: asos_failures
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "animalsos", "-d", "asos_failures"]
+
+  migrate:
+    environment:
+      PGDATABASE: asos_failures
+
+  api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/asos_failures?sslmode=disable
+      SMTP_MODE: mailpit
+      MEDIA_STORAGE_MODE: off
+      STAFF_ADMIN_ORIGIN: http://localhost:13000
+
+  worker:
+    environment:
+      DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/asos_failures?sslmode=disable
+      WORKER_DELIVERY_ENABLED: "true"
+      DELETION_CLEANUP_ENABLED: "false"
+      PUSH_MODE: off
+      FCM_PROJECT_ID: ""
+      URGENT_NO_RESPONSE_MINUTES: "15"
+      STANDARD_NO_RESPONSE_MINUTES: "60"
+
+  mailpit:
+    ports: !reset []
+
+  failure-probe:
+    build:
+      context: ../backend
+      target: tooling
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/asos_failures?sslmode=disable
+      GOPROXY: off
+      GOSUMDB: off
+      ASOS_PILOT_FAILURE_DRILL: "1"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /run/pilot-probe:rw,noexec,nosuid,nodev,mode=0700,size=1m
+    command:
+      - /bin/sh
+      - -ec
+      - go test -c -o /tmp/pilot-failures ./internal/integration && touch /tmp/probe-ready && exec sleep infinity
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/probe-ready"]
+      interval: 1s
+      timeout: 2s
+      retries: 60
+      start_period: 90s
+
+networks:
+  default:
+    internal: true

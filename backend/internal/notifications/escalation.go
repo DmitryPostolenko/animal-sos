@@ -34,7 +34,10 @@ func dispatchAndObserve(ctx context.Context, q *sqlc.Queries, eventID pgtype.UUI
 	if event.EventType == "assignment_released" || event.EventType == "reopened" {
 		notice = "eligible_case_reopened"
 	}
-	candidates, err := q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{EventID: eventID, NoticeType: notice})
+	// Bound candidate matching to the case from the locked, fenced event.
+	candidates, err := q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{
+		EventID: eventID, CaseID: event.CaseID, NoticeType: notice,
+	})
 	if err != nil {
 		return err
 	}
