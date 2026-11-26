@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+
+# All Docker names and PostgreSQL fixtures are disposable and specific to this run.
+work=$(mktemp -d)
+project="animal-sos-restore-$(date -u +%s)-$$"
+source_net="$project-source"
+restore_net="$project-recovery"
+source_db="$project-source-db"
+restore_db="$project-recovery-db"
+tooling="$project-tooling"
+runtime="$project-runtime"
+archive_tool="$project-archive"
+archives="$project-archives"
+keys="$project-keys"
+recipients="$project-recipients"
+identities="$project-identities"
+pgpass="$project-pgpass"
+source_journal="$project-journal"
+restore_journal="$project-journal-copy"
+checkpoint_volume="$project-checkpoint"
+fixture_tools="$project-fixture-tools"
+label=dev.animalsos.restore-drill
+postgres_image='postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef'
+
+cleanup() {
+  result=$?
+  trap - EXIT
+  for container in "$source_db" "$restore_db" "$project-api" "$project-worker"; do
+    if [[ $(docker container inspect --format "{{index .Config.Labels \"$label\"}}" "$container" 2>/dev/null) == "$project" ]]; then
+      docker rm -fv "$container" >/dev/null || result=1
+    fi
+  done
+  for volume in "$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal" "$checkpoint_volume" "$fixture_tools"; do
+    if [[ $(docker volume inspect --format "{{index .Labels \"$label\"}}" "$volume" 2>/dev/null) == "$project" ]]; then
+      docker volume rm "$volume" >/dev/null || result=1
+    fi
+  done
+  for network in "$source_net" "$restore_net"; do
+    if [[ $(docker network inspect --format "{{index .Labels \"$label\"}}" "$network" 2>/dev/null) == "$project" ]]; then
+      docker network rm "$network" >/dev/null || result=1
+    fi
+  done
+  docker image rm "$tooling" "$runtime" "$archive_tool" >/dev/null 2>&1 || true
+  rm -r -- "$work" || result=1
+  exit "$result"
+}
+trap cleanup EXIT
+
+for network in "$source_net" "$restore_net"; do docker network create --internal --label "$label=$project" "$network" >/dev/null; done
+for volume in "$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal" "$checkpoint_volume" "$fixture_tools"; do
+  docker volume create --label "$label=$project" "$volume" >/dev/null
+done
+docker build --quiet --target tooling --tag "$tooling" backend >/dev/null
+docker build --quiet --target runtime --tag "$runtime" backend >/dev/null
+docker build --platform linux/amd64 --quiet --file infra/backup/Dockerfile --tag "$archive_tool" . >/dev/null
+docker run --rm --network none --mount "type=volume,source=$fixture_tools,target=/tools" \
+  "$tooling" go test -c -o /tools/restore-fixture ./internal/deletion
+
+platform=(--platform linux/amd64)
+secret_mount=(--mount "type=volume,source=$pgpass,target=/database-secret,readonly")
+fixture_password=$(docker run --rm "${platform[@]}" --network none "$postgres_image" sh -eu -c 'od -An -N24 -tx1 /dev/urandom | tr -d "[:space:]"')
+[[ $fixture_password =~ ^[0-9a-f]{48}$ ]]
+# Pass generated test secrets by environment/stdin without printing them.
+printf '%s\n' "$fixture_password" | docker run --rm -i "${platform[@]}" --network none \
+  --mount "type=volume,source=$pgpass,target=/database-secret" "$postgres_image" sh -eu -c '
+    umask 077
+    read -r password
+    printf "postgres:5432:*:animalsos:%s\n" "$password" > /database-secret/pgpass
+  '
+
+docker run --rm "${platform[@]}" --network none \
+  --mount "type=volume,source=$recipients,target=/recipients" \
+  --mount "type=volume,source=$identities,target=/identities" "$archive_tool" sh -eu -c '
+    umask 077
+    age-keygen -o /identities/recovery 2>/dev/null
+    age-keygen -o /identities/wrong 2>/dev/null
+    age-keygen -y /identities/recovery > /recipients/backup
+  '
+
+docker run --rm "${platform[@]}" --network none \
+  --mount "type=volume,source=$keys,target=/run/auth-keys" \
+  --mount "type=volume,source=$source_journal,target=/var/lib/animal-sos/deletion-journal" \
+  --mount "type=bind,source=$PWD/infra/scripts/init-auth-keys.sh,target=/scripts/init-auth-keys.sh,readonly" \
+  "$postgres_image" sh /scripts/init-auth-keys.sh
+
+start_database() {
+  local container=$1 network=$2 database=$3
+  docker run -d "${platform[@]}" --name "$container" --label "$label=$project" --network "$network" --network-alias postgres \
+    -e POSTGRES_USER=animalsos -e "POSTGRES_PASSWORD=$fixture_password" -e "POSTGRES_DB=$database" \
+    "$postgres_image" >/dev/null
+  for _ in {1..60}; do
+    if docker exec "$container" pg_isready -q -h 127.0.0.1 -U animalsos -d "$database"; then return 0; fi
+    sleep 1
+  done
+  printf '%s\n' 'Disposable PostgreSQL did not become ready.' >&2
+  return 1
+}
+url() { printf 'postgres://animalsos:%s@postgres:5432/%s?sslmode=disable' "$fixture_password" "$1"; }
+
+source_url=$(url asos32_source)
+restore_url=$(url asos32_restored)
+key_mount=(--mount "type=volume,source=$keys,target=/run/auth-keys,readonly" -e DELETION_JOURNAL_KEY_FILE=/run/auth-keys/deletion-journal -e DELETION_JOURNAL_DIR=/journal)
+fixture() {
+  local network=$1 database_url=$2 phase=$3 journal=$4
+  docker run --rm --network "$network" \
+    -e "DATABASE_URL=$database_url" -e "ASOS_RESTORE_DRILL_PHASE=$phase" \
+    "${key_mount[@]}" --mount "type=volume,source=$journal,target=/journal" \
+    --mount "type=volume,source=$fixture_tools,target=/tools,readonly" \
+    "$runtime" /tools/restore-fixture -test.run='^TestRestoreDrillFixture$' -test.count=1
+}
+archive_read=(--mount "type=volume,source=$archives,target=/archives,readonly")
+archive_write=(--mount "type=volume,source=$archives,target=/archives")
+backup_client=(-e PGHOST=postgres -e PGUSER=animalsos -e PGPASSFILE=/database-secret/pgpass "${secret_mount[@]}")
+checkpoint_flags=(-e APP_ENV=dev -e DELETION_RECOVERY_MODE=true -e SMTP_MODE=off -e PUSH_MODE=off -e WORKER_DELIVERY_ENABLED=false)
+
+start_database "$source_db" "$source_net" asos32_source
+docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -e PGDATABASE=asos32_source \
+  --mount "type=bind,source=$PWD/infra/scripts/migrate.sql,target=/migrations/run.sql,readonly" \
+  --mount "type=bind,source=$PWD/backend/db/migrations,target=/migrations/versions,readonly" \
+  "$postgres_image" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -f /migrations/run.sql >/dev/null
+fixture "$source_net" "$source_url" seed "$source_journal"
+docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -e PGDATABASE=asos32_source \
+  "${archive_write[@]}" -e AGE_RECIPIENTS_FILE=/recipients/backup \
+  --mount "type=volume,source=$recipients,target=/recipients,readonly" "$archive_tool" backup drill > "$work/backup"
+backup_at=$(awk -F= '$1=="backup_started_epoch" {print $2}' "$work/backup")
+archive_digest=$(awk -F= '$1=="backup_archive_sha256" {print $2}' "$work/backup")
+[[ $backup_at =~ ^[0-9]+$ && $archive_digest =~ ^[0-9a-f]{64}$ ]]
+fixture "$source_net" "$source_url" cutoff "$source_journal"
+docker run --rm --network "$source_net" -e "DATABASE_URL=$source_url" \
+  "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$source_journal,target=/journal" \
+  "$runtime" /worker seal-deletion-journal > "$work/journal-checkpoint.json"
+checkpoint_digest=$(docker run --rm -i "${platform[@]}" --network none "$postgres_image" \
+  sha256sum < "$work/journal-checkpoint.json" | awk '{print $1}')
+[[ $checkpoint_digest =~ ^[0-9a-f]{64}$ ]]
+docker run --rm -i "${platform[@]}" --network none \
+  --mount "type=volume,source=$checkpoint_volume,target=/checkpoint" "$postgres_image" sh -eu -c '
+    cat > /checkpoint/journal.json
+    chmod 0444 /checkpoint/journal.json
+  ' < "$work/journal-checkpoint.json"
+
+copy_journal() {
+  local mode=$1
+  docker run --rm "${platform[@]}" --network none \
+    --mount "type=volume,source=$source_journal,target=/source,readonly" \
+    --mount "type=volume,source=$restore_journal,target=/target" "$postgres_image" sh -eu -c '
+      chmod 0700 /target
+      chown 65532:65532 /target
+      cp -p /source/*.record /target/
+      if [ "$1" = incomplete ]; then
+        for record in /target/*.record; do rm "$record"; break; done
+      fi
+    ' copy "$mode"
+}
+copy_journal incomplete
+
+restore() {
+  local digest=$1 identity=$2 database=$3 snapshot=${4:-drill}
+  docker run --rm "${platform[@]}" --network "$restore_net" "${backup_client[@]}" -e PGDATABASE=postgres \
+    "${archive_read[@]}" -e "BACKUP_EXPECTED_SHA256=$digest" -e "AGE_IDENTITY_FILE=/identities/$identity" \
+    --mount "type=volume,source=$identities,target=/identities,readonly" \
+    --tmpfs /restore-scratch:rw,noexec,nosuid,nodev,mode=0700,size=128m "$archive_tool" restore "$snapshot" "$database"
+}
+replay() {
+  docker run --rm --network "$restore_net" -e "DATABASE_URL=$restore_url" \
+    "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$restore_journal,target=/journal,readonly" \
+    --mount "type=volume,source=$checkpoint_volume,target=/checkpoint,readonly" \
+    -e DELETION_JOURNAL_CHECKPOINT_FILE=/checkpoint/journal.json -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$1" \
+    "$runtime" /worker replay-deletion-journal
+}
+expect_failure() {
+  local name=$1
+  shift
+  if "$@" > "$work/last-rejection" 2>&1; then
+    printf 'Recovery incorrectly accepted %s.\n' "$name" >&2
+    return 1
+  fi
+  printf 'Rejected %s.\n' "$name"
+}
+
+expect_failure 'a source checkpoint with a missing mirrored record' docker run --rm --network "$source_net" \
+  -e "DATABASE_URL=$source_url" "${checkpoint_flags[@]}" "${key_mount[@]}" \
+  --mount "type=volume,source=$restore_journal,target=/journal" "$runtime" /worker seal-deletion-journal
+docker stop "$source_db" >/dev/null
+outage_at=$(date -u +%s)
+
+start_database "$restore_db" "$restore_net" postgres
+[[ $(docker network inspect --format '{{.Internal}}' "$restore_net") == true ]]
+[[ $(docker inspect --format '{{len .HostConfig.PortBindings}}' "$restore_db") == 0 ]]
+wrong_digest=$(printf '%064d' 0)
+expect_failure 'an unexpected archive digest' restore "$wrong_digest" recovery asos32_wrong_digest
+expect_failure 'an incorrect decryption key' restore "$archive_digest" wrong asos32_wrong_key
+restore "$archive_digest" recovery asos32_restored > "$work/restore"
+expect_failure 'an existing restore database' restore "$archive_digest" recovery asos32_restored
+fixture "$restore_net" "$restore_url" baseline "$restore_journal"
+expect_failure 'a journal missing a record' replay "$checkpoint_digest"
+fixture "$restore_net" "$restore_url" baseline "$restore_journal"
+copy_journal complete
+expect_failure 'a different checkpoint digest' replay "$wrong_digest"
+fixture "$restore_net" "$restore_url" baseline "$restore_journal"
+expect_failure 'serving during recovery' docker run --rm --network "$restore_net" \
+  "${checkpoint_flags[@]}" "$runtime" /api
+replay "$checkpoint_digest"
+fixture "$restore_net" "$restore_url" verify "$restore_journal"
+replay "$checkpoint_digest"
+fixture "$restore_net" "$restore_url" cleanup "$restore_journal"
+replay "$checkpoint_digest"
+fixture "$restore_net" "$restore_url" verify "$restore_journal"
+
+wait_for_service() {
+  local container=$1 binary=$2
+  for _ in {1..30}; do
+    if docker exec "$container" "$binary" healthcheck >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  printf '%s\n' 'Restored service readiness failed.' >&2
+  return 1
+}
+# Readiness is measured after reconciliation with all outbound delivery disabled.
+# The verified internal network remains detached from public ingress.
+service_flags=(-e APP_ENV=dev -e "DATABASE_URL=$restore_url" -e SMTP_MODE=off -e PUSH_MODE=off -e WORKER_DELIVERY_ENABLED=false)
+service_mounts=("${key_mount[@]}" --mount "type=volume,source=$restore_journal,target=/journal")
+docker run -d --name "$project-worker" --label "$label=$project" --network "$restore_net" --network-alias worker \
+  "${service_flags[@]}" "${service_mounts[@]}" "$runtime" /worker >/dev/null
+wait_for_service "$project-worker" /worker
+docker run -d --name "$project-api" --label "$label=$project" --network "$restore_net" \
+  "${service_flags[@]}" "${service_mounts[@]}" \
+  -e AUTH_OTP_KEY_FILE=/run/auth-keys/otp -e AUTH_REPLAY_KEY_FILE=/run/auth-keys/replay \
+  -e STAFF_AUTH_KEY_FILE=/run/auth-keys/staff -e CASE_CREATE_KEY_FILE=/run/auth-keys/case-create \
+  -e PUSH_DEVICE_KEY_FILE=/run/auth-keys/push-device -e AUTH_TERMS_VERSION=demo-terms-v1 \
+  -e AUTH_PRIVACY_VERSION=demo-privacy-v1 -e CASE_UGC_RULES_VERSION=demo-ugc-v1 \
+  -e STAFF_ADMIN_ORIGIN=http://localhost:13000 -e WORKER_READY_URL=http://worker:8080/readyz \
+  "$runtime" /api >/dev/null
+wait_for_service "$project-api" /api
+[[ $(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-api") == 0 ]]
+
+rpo=$((outage_at - backup_at))
+rto=$(($(date -u +%s) - outage_at))
+printf 'rpo_seconds=%d\nrto_seconds=%d\n' "$rpo" "$rto"
+if ((rpo < 0 || rpo > 24 * 60 * 60 || rto < 0 || rto > 4 * 60 * 60)); then
+  printf '%s\n' 'Observed recovery fell outside the pilot timing bounds.' >&2
+  exit 1
+fi
+printf '%s\n' 'The isolated database passed restore, journal replay, deletion cleanup and API readiness.'

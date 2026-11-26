@@ -3,7 +3,6 @@ package moderation
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -230,9 +230,5 @@ func fail(c *gin.Context, err error) {
 		after = &retry
 		c.Header("Retry-After", strconv.Itoa(retry))
 	}
-	id := pgtype.UUID{Valid: true}
-	rand.Read(id.Bytes[:])
-	id.Bytes[6] = id.Bytes[6]&0x0f | 0x40
-	id.Bytes[8] = id.Bytes[8]&0x3f | 0x80
-	c.JSON(status, gin.H{"error": gin.H{"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": id.String(), "field_errors": []any{}, "retry_after_seconds": after}})
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": after}})
 }

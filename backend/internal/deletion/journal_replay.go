@@ -18,6 +18,10 @@ func (s *Service) ReplayJournal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return s.replayRecords(ctx, records)
+}
+
+func (s *Service) replayRecords(ctx context.Context, records []JournalRecord) error {
 	return pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx pgx.Tx) error {
 		if err := prepareJournalReplay(ctx, tx, records); err != nil {
 			return err

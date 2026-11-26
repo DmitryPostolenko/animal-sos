@@ -41,6 +41,9 @@ func (s *Service) startChallenge(ctx context.Context, email, locale, ip string, 
 }
 
 func (s *Service) startEmailChallenge(ctx context.Context, email, locale, ip string, device pgtype.UUID, purpose string) (EmailChallenge, error) {
+	if s.cfg.Mailer.address == "" {
+		return EmailChallenge{}, errUnavailable
+	}
 	codeNumber, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
 		return EmailChallenge{}, err
@@ -81,7 +84,7 @@ func (s *Service) startEmailChallenge(ctx context.Context, email, locale, ip str
 		return EmailChallenge{}, err
 	}
 	// Count the send even if SMTP loses its reply after accepting the message.
-	if err := sendLocalCode(ctx, email, code); err != nil {
+	if err := s.cfg.Mailer.send(ctx, email, code, "sign-in"); err != nil {
 		return EmailChallenge{}, err
 	}
 	return result, nil

@@ -185,7 +185,7 @@ func (f fixture) testDeletionProofLimits(t *testing.T) {
 }
 
 func (f fixture) testDeletionProofRollback(t *testing.T) {
-	auth, err := identity.New(f.db, identity.Config{IPSendsPerHour: 10, IPVerificationsPerHour: 10})
+	auth, err := identity.New(f.db, identity.Config{Mailer: identity.MailpitCodeMailer(), IPSendsPerHour: 10, IPVerificationsPerHour: 10})
 	if err != nil {
 		t.Fatal("could not initialize fixture identity service")
 	}

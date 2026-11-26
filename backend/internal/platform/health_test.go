@@ -1,15 +1,18 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
 )
 
@@ -107,5 +110,61 @@ func TestHTTPReadiness(t *testing.T) {
 				t.Fatalf("httpReady = %t, want %t", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSafeRequestMetrics(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var log bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&log, nil))
+	router := healthRouter(logger, nil, nil)
+	router.POST("/cases/:id", geo.WriteUnavailable)
+	request := httptest.NewRequest(http.MethodPost, "/cases/DEMO-private?token=DEMO-query", strings.NewReader("DEMO-body"))
+	request.Header.Set("Authorization", "DEMO-bearer")
+	request.Header.Set("X-Request-ID", "DEMO-header")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if strings.Contains(log.String(), "DEMO") {
+		t.Fatal("HTTP logs contain user input")
+	}
+	var record struct {
+		ID       string `json:"request_id"`
+		Route    string
+		Status   int
+		Duration int64 `json:"duration_us"`
+	}
+	var body struct {
+		Error struct {
+			ID string `json:"request_id"`
+		}
+	}
+	if json.Unmarshal(log.Bytes(), &record) != nil || json.Unmarshal(response.Body.Bytes(), &body) != nil {
+		t.Fatal("invalid structured output")
+	}
+	if record.ID == "" || record.ID != response.Header().Get("X-Request-ID") || record.ID != body.Error.ID || record.Status != 503 || record.Route != "/cases/:id" || record.Duration < 0 {
+		t.Fatal("HTTP metrics and wire error do not correlate")
+	}
+}
+
+func TestIPRateLimitsTrustOnlyConfiguredProxy(t *testing.T) {
+	router := healthRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)), nil, nil)
+	if err := router.SetTrustedProxies([]string{"192.0.2.10", "192.0.2.11"}); err != nil {
+		t.Fatal(err)
+	}
+	router.GET("/peer", func(c *gin.Context) { c.String(200, c.ClientIP()) })
+	for _, tt := range []struct{ peer, forwarded, want string }{
+		{"192.0.2.1:42", "203.0.113.1", "192.0.2.1"},
+		{"192.0.2.10:42", "", "192.0.2.10"},
+		{"192.0.2.11:42", "203.0.113.1, 192.0.2.10", "203.0.113.1"},
+	} {
+		request := httptest.NewRequest("GET", "/peer", nil)
+		request.RemoteAddr = tt.peer
+		request.Header.Set("X-Forwarded-For", tt.forwarded)
+		request.Header.Set("X-Real-IP", "198.51.100.99")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Body.String() != tt.want {
+			t.Fatalf("peer=%s, got %s", tt.peer, response.Body.String())
+		}
 	}
 }

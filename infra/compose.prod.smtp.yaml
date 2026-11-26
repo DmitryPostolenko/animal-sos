@@ -1,0 +1,19 @@
+services:
+  api:
+    environment:
+      SMTP_MODE: tls
+      SMTP_ADDR: "${ANIMAL_SOS_SMTP_ADDR:?set the SMTP host and implicit TLS port}"
+      SMTP_FROM: "${ANIMAL_SOS_SMTP_FROM:?set the authorized mail sender}"
+      SMTP_USERNAME: "${ANIMAL_SOS_SMTP_USERNAME:?set the SMTP username}"
+      SMTP_PASSWORD_FILE: /run/secrets/smtp-password
+    secrets: [smtp-password]
+    networks:
+      provider:
+        gw_priority: 1
+
+networks:
+  provider: {}
+
+secrets:
+  smtp-password:
+    file: "${ANIMAL_SOS_SECRETS_DIR:?set the dedicated absolute secrets directory}/smtp-password"

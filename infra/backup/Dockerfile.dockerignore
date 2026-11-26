@@ -1,0 +1,9 @@
+**
+!infra/
+!infra/backup/
+!infra/backup/common.sh
+!infra/scripts/
+!infra/scripts/backup/
+!infra/scripts/backup/*.sh
+!infra/scripts/restore/
+!infra/scripts/restore/*.sh

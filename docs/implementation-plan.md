@@ -331,7 +331,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-032 — Environment, backup and real restore drill
 
 - Requirements: §16; AC-28/35. Depends on: ASOS-028, ASOS-024, ASOS-011.
-- Files: infra/compose.prod.yaml, infra/Caddyfile, infra/scripts/{backup,restore,migrate}/, docs/runbooks/, docs/test-evidence/restore-drill.md.
+- Files: infra/compose.prod.yaml, infra/compose.recovery.yaml, infra/Caddyfile, infra/scripts/{backup,restore,migrate}/, scripts/restore-drill.sh, docs/runbooks/, docs/test-evidence/restore-drill.md.
 - Result: TLS, configuration and secrets, readiness and resource limits, safe logs and metrics, an encrypted independent backup, an R2 object strategy and a deletion and revocation journal outside the old snapshot being restored.
 - Verification: restore a real test backup into an isolated environment, apply the journal, keep outbound email and push off until verification, and measure RPO/RTO.
 - Done when: deleted data and revoked permissions do not reappear. Confirm RPO ≤24 h and RTO ≤4 h in the test environment or explicitly record the deviation. Production deployment requires separate authorization.

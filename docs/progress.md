@@ -33,6 +33,7 @@ ASOS-027 adds reports, appeals, scoped moderation and safe private inbox replies
 ASOS-028 adds account deletion, retention and replay of deletion and revocation records.
 ASOS-029 adds the three-step SOS form, help and contacts, larger-text controls,
 foreground refresh and scoped offline previews.
+ASOS-032 adds production configuration, encrypted backups and isolated recovery.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -85,10 +86,14 @@ The closed operational pilot is still in development.
 - Verified current lifecycle grants, reassignment, closing, reopening and duplicate
   merge in Docker. The Android and iOS tests cover timeline and action handling.
 
+- Restored a synthetic PostGIS backup in Docker. Verified deletion and revocation
+  replay with delivery disabled and measured 3 seconds of RPO and 16 seconds of RTO.
+
 ## Next steps
 
 ASOS-029 requires physical-device accessibility and permission checks.
-ASOS-032 covers the independent backup and restore drill.
+ASOS-033 covers reproducible load and provider-failure checks. Its mobile
+acceptance still depends on ASOS-029 physical-device evidence.
 Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -118,13 +123,15 @@ probe does not establish production cold-start recovery or backend ledger handli
 [authorized photo viewing](test-evidence/asos-026-media-access.md),
 [reports and moderation](test-evidence/asos-027-moderation.md),
 [account deletion and retention](test-evidence/asos-028-deletion.md),
-[M0 mobile scenarios](test-evidence/m0-device-scenarios.md), [compatibility](compatibility.md).
+[M0 mobile scenarios](test-evidence/m0-device-scenarios.md),
+[restore drill](test-evidence/restore-drill.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
 The local stack verifies in-app delivery, push retries with test adapters, and
 private photo processing with local storage. Hosted R2 and signed-device push
-remain open.
+remain open. The local restore drill used disposable volumes. Independent
+hosted backup storage and recovery at representative data size remain open.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
 Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.

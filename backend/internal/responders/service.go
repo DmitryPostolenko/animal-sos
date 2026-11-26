@@ -14,6 +14,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -238,6 +239,6 @@ func writeProblem(c *gin.Context, err error) {
 	}
 	c.JSON(p.status, gin.H{"error": gin.H{
 		"code": p.code, "message_key": "errors." + strings.ToLower(p.code),
-		"request_id": newRequestID(), "field_errors": []any{}, "retry_after_seconds": retryAfter,
+		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retryAfter,
 	}})
 }

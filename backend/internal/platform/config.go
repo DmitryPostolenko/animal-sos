@@ -2,16 +2,21 @@ package platform
 
 import (
 	"errors"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 )
 
 type config struct {
+	environment        string
+	trustedProxyIPs    []string
+	mailer             identity.CodeMailer
 	databaseURL        string
 	workerReadyURL     string
 	reportsEnabled     bool
@@ -24,21 +29,22 @@ type config struct {
 }
 
 func loadConfig(service Service) (config, error) {
-	if os.Getenv("APP_ENV") != "dev" {
-		return config{}, errors.New("APP_ENV must be dev")
+	databaseURL, err := DatabaseURLFromEnv()
+	if err != nil {
+		return config{}, err
 	}
-
-	cfg := config{databaseURL: os.Getenv("DATABASE_URL")}
-	if strings.TrimSpace(cfg.databaseURL) == "" {
-		return config{}, errors.New("DATABASE_URL is required")
-	}
+	cfg := config{environment: os.Getenv("APP_ENV"), databaseURL: databaseURL}
 
 	if service == API || service == MediaWorker {
 		cfg.mediaMode = os.Getenv("MEDIA_STORAGE_MODE")
 		switch cfg.mediaMode {
 		case "", "off":
 			cfg.mediaMode = "off"
-		case "local", "r2":
+		case "local":
+			if cfg.environment != "dev" {
+				return config{}, errors.New("local media storage requires APP_ENV=dev")
+			}
+		case "r2":
 		default:
 			return config{}, errors.New("MEDIA_STORAGE_MODE must be off, local or r2")
 		}
@@ -58,6 +64,9 @@ func loadConfig(service Service) (config, error) {
 		case "", "off":
 			cfg.pushMode = "off"
 		case "recording":
+			if cfg.environment != "dev" {
+				return config{}, errors.New("recording push requires APP_ENV=dev")
+			}
 		case "fcm":
 			cfg.fcmProject = os.Getenv("FCM_PROJECT_ID")
 		default:
@@ -79,6 +88,19 @@ func loadConfig(service Service) (config, error) {
 		}
 	}
 	if service == API {
+		cfg.mailer, err = loadCodeMailer(cfg.environment)
+		if err != nil {
+			return config{}, err
+		}
+		if raw := os.Getenv("TRUSTED_PROXY_IPS"); raw != "" {
+			for address := range strings.SplitSeq(raw, ",") {
+				ip, err := netip.ParseAddr(strings.TrimSpace(address))
+				if err != nil || ip.Zone() != "" || ip.IsUnspecified() {
+					return config{}, errors.New("TRUSTED_PROXY_IPS requires exact proxy IP addresses")
+				}
+				cfg.trustedProxyIPs = append(cfg.trustedProxyIPs, ip.String())
+			}
+		}
 		switch os.Getenv("REPORTS_ENABLED") {
 		case "true":
 			cfg.reportsEnabled = true
@@ -95,6 +117,36 @@ func loadConfig(service Service) (config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// DatabaseURLFromEnv loads the connection secret for a selected deployment environment.
+func DatabaseURLFromEnv() (string, error) {
+	switch os.Getenv("APP_ENV") {
+	case "dev", "staging", "prod":
+		return readRequiredSetting("DATABASE_URL")
+	default:
+		return "", errors.New("APP_ENV must be dev, staging or prod")
+	}
+}
+
+func readRequiredSetting(name string) (string, error) {
+	raw := os.Getenv(name)
+	path := os.Getenv(name + "_FILE")
+	if raw != "" && path != "" {
+		return "", errors.New(name + " must use one source")
+	}
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", errors.New(name + " file could not be read")
+		}
+		raw = string(data)
+	}
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", errors.New(name + " is required")
+	}
+	return value, nil
 }
 
 func loadResponseThresholds() (notifications.ResponseThresholds, error) {

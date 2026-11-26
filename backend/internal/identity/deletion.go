@@ -27,7 +27,7 @@ type deletionRecipient struct {
 }
 
 // RequestDeletionChallenge delivers only to the current verified address on mobile.
-// On the public surface even unbound requests receive the same local email and receipt.
+// On the public surface even unbound requests receive the same email and receipt.
 func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailChallenge, error) {
 	ctx := c.Request.Context()
 	device, ok := optionalUUIDHeader(c.Request.Header.Values("X-Device-ID"))
@@ -59,6 +59,9 @@ func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailCh
 		if err := s.resolveDeletionRecipient(c.Request, q, &target); err != nil {
 			return err
 		}
+		if s.cfg.Mailer.address == "" {
+			return errUnavailable
+		}
 		var err error
 		result, err = s.issueDeletionProof(ctx, q, target, code, c.ClientIP())
 		return err
@@ -66,7 +69,7 @@ func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailCh
 	if err != nil {
 		return EmailChallenge{}, err
 	}
-	if err := sendLocalActionCode(ctx, target.email, code, "account deletion"); err != nil {
+	if err := s.cfg.Mailer.send(ctx, target.email, code, "account deletion"); err != nil {
 		return EmailChallenge{}, err
 	}
 	return result, nil

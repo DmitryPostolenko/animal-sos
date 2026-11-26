@@ -28,6 +28,7 @@ const (
 )
 
 type Config struct {
+	Mailer                     CodeMailer
 	OTPKey                     [32]byte
 	ReplayKey                  [32]byte
 	TermsVersion               string

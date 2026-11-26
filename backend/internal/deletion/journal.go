@@ -29,8 +29,9 @@ type JournalRecord struct {
 }
 
 type Journal struct {
-	root   string
-	cipher cipher.AEAD
+	root          string
+	cipher        cipher.AEAD
+	checkpointKey [32]byte
 }
 
 func OpenJournal(root string, key [32]byte) (*Journal, error) {
@@ -49,7 +50,7 @@ func OpenJournal(root string, key [32]byte) (*Journal, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Journal{root: root, cipher: sealed}, nil
+	return &Journal{root: root, cipher: sealed, checkpointKey: deriveCheckpointKey(key)}, nil
 }
 
 func (r JournalRecord) valid() bool {

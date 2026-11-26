@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,13 +26,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Usage: admin-bootstrap --email <owner-address>")
 		return 1
 	}
-	if os.Getenv("APP_ENV") != "dev" {
-		fmt.Fprintln(stderr, "APP_ENV must be dev.")
-		return 1
-	}
-	databaseURL := os.Getenv("DATABASE_URL")
-	if strings.TrimSpace(databaseURL) == "" {
-		fmt.Fprintln(stderr, "DATABASE_URL is required.")
+	databaseURL, err := platform.DatabaseURLFromEnv()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 
