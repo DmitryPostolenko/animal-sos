@@ -51,7 +51,9 @@ Shared tests check offline and revoked state, polling, private chat suppression
 and same-account cache isolation. The Room tests exercise upgrade and reopen
 with the public case and inbox projections. The secure chat-draft checks cover
 expiry, assignment and account changes, and refusal to send when the local
-draft cannot be removed.
+draft cannot be removed. The chat foreground-transition test verifies that
+an ambiguous send survives a missing projection while the app backgrounds
+and revalidates access, and that explicit retry reuses the original IDs.
 
 The Android UI probe is `MobileReadinessTest` with `readinessLocalProbe=true`
 and `readinessOfflineProbe=true` for the stopped-API run. On iOS run the

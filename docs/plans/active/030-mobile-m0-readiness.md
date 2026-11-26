@@ -1,6 +1,6 @@
 # ASOS-029 — Mobile flows and accessibility
 
-Status: Blocked on physical-device acceptance. Depends on ASOS-015, ASOS-016 and ASOS-028.
+Status: Blocked. Depends on ASOS-015, ASOS-016 and ASOS-028.
 
 ## Purpose / Big Picture
 
@@ -40,7 +40,9 @@ receipt. Policy versions in the current stack identify local demonstration text.
   moderation replies, warning detail, private case data and received chat.
 - 2026-11-26: Store one unsent chat draft in device-only secure storage with a
   30-minute lifetime. Restore it only after matching current server access and
-  remove it before the first send attempt.
+  remove it before the first send attempt. Keep an ambiguous send in memory
+  when the app backgrounds, and allow an explicit retry with the same IDs
+  after validating the same assignment.
 - 2026-11-26: Recheck the active assignment before sharing the currently
   authorized destination with the chosen external maps app.
 

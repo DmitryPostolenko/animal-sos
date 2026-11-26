@@ -46,6 +46,7 @@ import animalsos.report.ActionButton
 import animalsos.resources.*
 import animalsos.responder.AcceptedCasesScreen
 import animalsos.responder.CaseAssignmentController
+import animalsos.responder.ResponderIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -263,7 +264,8 @@ internal fun OwnerCaseScreen(
             BrowserText(stringResource(Res.string.case_sign_in_required))
             return@Column
         }
-        val request = ownerCase?.takeIf { active && it.id == caseId && it.ownerId == owner }
+        val currentRequest = ownerCase?.takeIf { it.id == caseId && it.ownerId == owner }
+        val request = currentRequest.takeIf { active }
         val detail = request?.value
         request?.issue?.let { BrowserText(stringResource(it.caseActionLabel)) }
         request?.receipt?.let { BrowserText(stringResource(it.type.label), Modifier.testTag("case_review_queued")) }
@@ -313,7 +315,8 @@ internal fun OwnerCaseScreen(
         }
         CaseChatPanel(
             chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
-            checking = request?.working == true,
+            checking = !active || currentRequest == null || currentRequest.working ||
+                (currentRequest.value == null && currentRequest.issue == ResponderIssue.Unavailable),
         )
         if (detail != null) controller.blockCounterpart(owner, caseId)?.let { ComplaintAction(owner, ComplaintTarget.User, it) }
         if (detail?.assignedResponderId != null && blocks != null) {

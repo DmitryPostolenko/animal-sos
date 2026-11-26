@@ -71,13 +71,7 @@ internal fun CaseChatPanel(
         onDispose { support.detach(chat) }
     }
     LaunchedEffect(chat, projection, checking) {
-        when {
-            checking -> chat.pause()
-            projection == null -> chat.clear()
-            else -> support.foreground.collect { active ->
-                if (active) chat.show(projection) else chat.pause()
-            }
-        }
+        support.foreground.collect { active -> chat.updateAvailability(active, checking, projection) }
     }
     if (projection == null || checking || !foreground || support.currentOwner() != target.ownerId) return
     key(chat) { CaseChatContent(chat, target.ownerId) }

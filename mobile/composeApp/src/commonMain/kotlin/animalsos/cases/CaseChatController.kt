@@ -61,6 +61,17 @@ internal class CaseChatController(
     private var historyJob: Job? = null
     private var writeJob: Job? = null
 
+    fun updateAvailability(foreground: Boolean, checking: Boolean, grant: CaseChatAccess?) {
+        when {
+            !foreground || checking -> pause()
+            grant == null -> {
+                drafts?.discard(target)
+                clear()
+            }
+            else -> show(grant)
+        }
+    }
+
     fun show(value: CaseChatAccess) {
         if (!isCurrent()) return
         if (projection != value) {

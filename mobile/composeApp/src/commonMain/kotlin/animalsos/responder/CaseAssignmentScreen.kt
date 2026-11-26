@@ -252,7 +252,8 @@ private fun AssignmentDetail(
     CaseChatPanel(
         chat, CaseChatTarget(ownerId, state.caseId, reporter = false),
         participant?.detail?.assignmentId?.let(::CaseChatAccess),
-        checking = state.working || state.recovering,
+        checking = !active || (!state.released && (state.working || state.recovering ||
+            (state.view == null && (state.checkingAccess || state.issue == ResponderIssue.Unavailable)))),
     )
     controller.blockCounterpart(ownerId, state.caseId)?.let { ComplaintAction(ownerId, ComplaintTarget.User, it) }
     if (participant?.reporterId != null && blocks != null) {

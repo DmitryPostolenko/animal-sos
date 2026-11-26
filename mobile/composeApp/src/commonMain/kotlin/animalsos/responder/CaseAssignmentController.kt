@@ -210,7 +210,7 @@ internal class CaseAssignmentController(
         val current = currentDetail(ownerId, list, caseId) ?: return
         detailJob?.cancel()
         detailJob = null
-        showDetail(current.copy(view = null, working = writing, checkingAccess = false))
+        showDetail(current.copy(view = null, working = writing, checkingAccess = !current.released))
     }
 
     private fun currentDetail(ownerId: String, list: AssignmentList, caseId: String): AssignmentDetailState? =
@@ -336,7 +336,7 @@ internal class CaseAssignmentController(
         val command = pending?.takeIf { it.caseId == caseId }
         detailJob?.cancel()
         if (detailForeground?.value == false) {
-            showDetail(AssignmentDetailState(caseId, issue = issue, recovering = command != null))
+            showDetail(AssignmentDetailState(caseId, issue = issue, recovering = command != null, checkingAccess = true))
             return null
         }
         val displayed = currentDetail(ownerId, list, caseId)
