@@ -2,16 +2,25 @@ package animalsos.drafts.data
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import animalsos.cache.CachedInbox
+import animalsos.cache.CachedNearby
+import animalsos.cases.CaseStatus
+import animalsos.cases.CaseSummary
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
+import animalsos.location.GeoPoint
+import animalsos.notifications.InboxEntry
+import animalsos.notifications.NotificationType
+import animalsos.notifications.ReportReply
 import animalsos.report.LocationSelection
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.time.Instant
 
 internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatabase) {
     val saved = Draft(
@@ -62,6 +71,44 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
     withDraftStorage(openDatabase) { storage ->
         assertNull(storage.read())
     }
+    verifyPublicCacheRoundTrip(openDatabase)
+}
+
+private suspend fun verifyPublicCacheRoundTrip(openDatabase: () -> DraftDatabase) {
+    val checkedAt = Instant.parse("2026-11-26T00:00:00Z")
+    val summary = CaseSummary(
+        id = "00000000-0000-4000-8000-000000000002",
+        animalType = DraftAnimal.Dog,
+        situation = DraftSituation.Injured,
+        status = CaseStatus.Open,
+        observedAt = checkedAt,
+        updatedAt = checkedAt,
+        approximatePoint = GeoPoint(0.1, -0.25),
+        district = "DEMO public district",
+    )
+    val entry = InboxEntry(
+        id = "demo-notice", type = NotificationType.CaseStatusChanged, caseId = summary.id,
+        reportId = null, createdAt = checkedAt, isRead = false, reportReply = null,
+    )
+    val reply = entry.copy(id = "demo-reply", type = NotificationType.ReportReply, reportReply = ReportReply.ActionTaken)
+    withDraftStorage(openDatabase) { storage ->
+        assertNull(storage.publicCaseCache.readNearby())
+        storage.publicCaseCache.writeNearby(listOf(summary), checkedAt)
+        storage.inboxPreviewCache.write("demo-owner", listOf(entry, reply), checkedAt)
+    }
+    withDraftStorage(openDatabase) { storage ->
+        assertEquals(CachedNearby(listOf(summary), checkedAt), storage.publicCaseCache.readNearby())
+        assertNull(storage.inboxPreviewCache.read("demo-other"))
+        storage.inboxPreviewCache.clear("demo-other")
+        assertEquals(CachedInbox(listOf(entry.copy(caseId = null)), checkedAt), storage.inboxPreviewCache.read("demo-owner"))
+        storage.inboxPreviewCache.clear("demo-owner")
+        storage.publicCaseCache.clearNearby()
+    }
+    withDraftStorage(openDatabase) { storage ->
+        assertNull(storage.publicCaseCache.readNearby())
+        assertNull(storage.inboxPreviewCache.read("demo-owner"))
+        assertNull(storage.read())
+    }
 }
 
 internal suspend fun verifyDraftDatabaseMigration(path: String, openDatabase: () -> DraftDatabase) {
@@ -104,6 +151,7 @@ internal suspend fun verifyDraftDatabaseMigration(path: String, openDatabase: ()
             ),
             storage.read(),
         )
+        assertNull(storage.publicCaseCache.readNearby())
     }
 }
 

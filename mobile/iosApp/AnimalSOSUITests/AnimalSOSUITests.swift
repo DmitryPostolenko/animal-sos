@@ -78,23 +78,23 @@ final class AnimalSOSUITests: XCTestCase {
         element("draft_details_tab").tap()
         let description = element("draft_description")
         enterReportDescription("DEMO restart draft")
-        element("draft_location_tab").tap()
-        element("draft_details_tab").tap()
+        tap("draft_location_tab")
         tap("draft_observed_hour")
         waitForSaved()
         let observed = element("draft_observed_at").label
         app.terminate()
         app.launch()
         waitForSaved()
+        tap("draft_location_tab")
         reveal(element("latitude_input"))
         XCTAssertEqual(fieldValue(element("latitude_input")), "-12.5")
         reveal(element("longitude_input"))
         XCTAssertEqual(fieldValue(element("longitude_input")), "130.25")
-        element("draft_details_tab").tap()
-        reveal(description)
-        XCTAssertEqual(fieldValue(description), "DEMO restart draft")
         reveal(element("draft_observed_at"))
         XCTAssertEqual(element("draft_observed_at").label, observed)
+        tap("draft_details_tab")
+        reveal(description)
+        XCTAssertEqual(fieldValue(description), "DEMO restart draft")
         reveal(element("draft_review_required"))
         XCTAssertTrue(element("draft_review_required").exists)
         attach("draft-restored")
@@ -120,12 +120,12 @@ final class AnimalSOSUITests: XCTestCase {
         let description = "DEMO mobile publication iOS"
         let descriptionField = element("draft_description")
         enterReportDescription(description)
-        tap("draft_location_tab")
-        tap("draft_details_tab")
+        tap("draft_what_tab")
         tap("draft_animal_type")
         tap("draft_animal_type_dog")
         tap("draft_situation")
         tap("draft_situation_injured")
+        tap("draft_details_tab")
         waitForSaved()
 
         let email = "demo-publication-ios-\(UUID().uuidString)@example.invalid"
@@ -175,9 +175,108 @@ final class AnimalSOSUITests: XCTestCase {
         reveal(element("case_regional_contacts"))
     }
 
+    @MainActor
+    func testGuestCanUseHelpDirectoryAndReportingAtLargeText() async throws {
+        let apiOnline = (try? await localResponse(port: 18080, path: "/healthz")) != nil
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            "-AnimalSOSMapFailure",
+        ]
+        app.launch()
+
+        func show(_ id: String, inside screen: String) {
+            let target = element(id)
+            let viewport = element(screen)
+            XCTAssertTrue(viewport.waitForExistence(timeout: 15))
+            for (startY, endY) in [(0.85, 0.25), (0.25, 0.85)] {
+                for _ in 0..<8 {
+                    if target.exists && target.isHittable && viewport.frame.contains(target.frame) { return }
+                    let scrollX = screen == "location_picker" ? 0.98 : 0.85
+                    let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: scrollX, dy: startY))
+                    let end = viewport.coordinate(withNormalizedOffset: CGVector(dx: scrollX, dy: endY))
+                    start.press(forDuration: 0.1, thenDragTo: end)
+                }
+            }
+            XCTAssertTrue(target.exists && target.isHittable && viewport.frame.contains(target.frame), id)
+        }
+
+        func accessibleAction(_ id: String, inside screen: String?) -> XCUIElement {
+            let button = element(id)
+            if let screen {
+                show(id, inside: screen)
+            } else {
+                reveal(button)
+            }
+            XCTAssertEqual(button.elementType, .button)
+            XCTAssertFalse(button.label.isEmpty)
+            XCTAssertTrue(app.frame.contains(button.frame), "Clipped action: \(id)")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 48)
+            return button
+        }
+
+        func action(_ id: String, inside screen: String? = nil) {
+            accessibleAction(id, inside: screen)
+                .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        let accountAction = element("auth_account_action")
+        XCTAssertTrue(accountAction.waitForExistence(timeout: 15))
+        if accountAction.label.contains("Profile") {
+            action("auth_account_action")
+            action("auth_sign_out", inside: "auth_panel")
+            waitForLabel("auth_account_action", containing: "Sign in", timeout: 15)
+        }
+        let myCases = element("app_nav_mine")
+        XCTAssertTrue(myCases.waitForExistence(timeout: 15))
+        XCTAssertGreaterThan(app.frame.width, 365)
+        XCTAssertGreaterThan(myCases.frame.minY, element("app_nav_report").frame.maxY)
+
+        action("app_nav_help")
+        waitForLabel("help_title", containing: "Help", timeout: 15)
+        show("help_demo_notice", inside: "help_screen")
+        action("help_terms", inside: "help_screen")
+        waitForLabel("help_terms_title", containing: "Terms of use", timeout: 15)
+        show("help_policy_unavailable", inside: "help_screen")
+        action("help_back", inside: "help_screen")
+        action("help_privacy", inside: "help_screen")
+        waitForLabel("help_privacy_title", containing: "Privacy policy", timeout: 15)
+        show("help_policy_unavailable", inside: "help_screen")
+        action("help_back", inside: "help_screen")
+        action("help_onboarding", inside: "help_screen")
+        waitForLabel("help_onboarding_title", containing: "Getting started", timeout: 15)
+        action("help_onboarding_done", inside: "help_screen")
+        waitForLabel("help_title", containing: "Help", timeout: 10)
+
+        action("help_contacts", inside: "help_screen")
+        XCTAssertTrue(element("case_regional_contacts").waitForExistence(timeout: 15))
+        let directoryAction = apiOnline ? "case_regions_refresh" : "case_regions_retry"
+        if !apiOnline { show("case_regions_error", inside: "app_contacts") }
+        action(directoryAction, inside: "app_contacts")
+        show(directoryAction, inside: "app_contacts")
+
+        action("app_nav_mine")
+        XCTAssertTrue(element("case_mine_list").waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Sign in to view your reports."].exists)
+        XCTAssertFalse(element("app_nav_inbox").exists)
+
+        action("app_nav_report")
+        waitForSaved()
+        action("draft_location_tab")
+        show("map_status", inside: "location_picker")
+        waitForLabel("map_status", containing: "Map unavailable", timeout: 10)
+        _ = accessibleAction("use_location", inside: "location_picker")
+        show("latitude_input", inside: "location_picker")
+        _ = accessibleAction("confirm_location", inside: "location_picker")
+        XCTAssertFalse(app.buttons["Checkout"].exists)
+    }
+
     private func setPublicationPoint(latitude: String) {
-        enter(latitude, in: "latitude_input")
-        enter("0.005", in: "longitude_input")
+        let latitudeField = element("latitude_input")
+        reveal(latitudeField)
+        if fieldValue(latitudeField) != latitude { enter(latitude, in: "latitude_input") }
+        let longitudeField = element("longitude_input")
+        reveal(longitudeField)
+        if fieldValue(longitudeField) != "0.005" { enter("0.005", in: "longitude_input") }
         XCTAssertEqual(Double(fieldValue(element("latitude_input"))), Double(latitude))
         XCTAssertEqual(Double(fieldValue(element("longitude_input"))), 0.005)
         tap("confirm_location")
@@ -257,7 +356,7 @@ final class AnimalSOSUITests: XCTestCase {
         element("draft_details_tab").tap()
         let delete = element("draft_delete")
         reveal(delete, inside: element("draft_details"))
-        delete.tap()
+        delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(element("draft_delete_confirm").waitForExistence(timeout: 8))
         element("draft_delete_confirm").tap()
         waitForSaved()
@@ -287,7 +386,7 @@ final class AnimalSOSUITests: XCTestCase {
         let target = element(id)
         let predicate = NSPredicate(format: "label CONTAINS %@", value)
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: target)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: timeout), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: timeout), .completed, "Expected \(id) to contain \(value)")
     }
 
     private func reveal(_ target: XCUIElement, inside viewport: XCUIElement? = nil) {
@@ -302,7 +401,7 @@ final class AnimalSOSUITests: XCTestCase {
             for _ in 0..<8 {
                 if visible() { return }
                 let panel = element("auth_panel")
-                let scrolling = ["draft_details", "location_picker", "case_nearby_list"]
+                let scrolling = ["draft_details", "draft_what", "location_picker", "case_nearby_list", "app_contacts", "help_screen"]
                     .lazy.map { self.element($0) }.first { $0.exists }
                 let surface: XCUIElement = panel.exists ? panel : (scrolling ?? app)
                 let x = panel.exists ? 0.5 : 0.96
@@ -335,9 +434,14 @@ final class AnimalSOSUITests: XCTestCase {
 
     private func enter(_ text: String, in id: String) {
         let field = element(id)
-        reveal(field)
+        let locationPicker = element("location_picker")
+        reveal(field, inside: locationPicker.exists ? locationPicker : nil)
         field.tap()
         dismissKeyboardIntroduction()
+        if !app.keyboards.firstMatch.exists {
+            field.tap()
+            dismissKeyboardIntroduction()
+        }
         let existing = fieldValue(field)
         if !existing.isEmpty {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))

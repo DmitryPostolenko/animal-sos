@@ -1,15 +1,25 @@
 package animalsos.cases
 
+import animalsos.cache.PublicCaseCache
+import animalsos.cache.PublicCaseCacheTtl
 import animalsos.responder.ResponderIssue
 import animalsos.responder.readResponder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal data class CaseBrowserPage<T>(
@@ -19,6 +29,10 @@ internal data class CaseBrowserPage<T>(
     val failed: Boolean = false,
     val loaded: Boolean = false,
     val contextId: String? = null,
+    val cached: Boolean = false,
+    val storedAt: Instant? = null,
+    val retryAppend: Boolean = false,
+    val issue: ResponderIssue? = null,
 )
 
 internal data class CaseBrowserDetail<T>(
@@ -31,21 +45,32 @@ internal data class CaseBrowserDetail<T>(
     val recovering: Boolean = false,
     val canRetry: Boolean = false,
     val receipt: CaseReviewReceipt? = null,
+    val cached: Boolean = false,
+    val storedAt: Instant? = null,
 )
 
-// Call actions on the same UI dispatcher as scope. The case collections live in memory.
+// Call actions on the same UI dispatcher as scope. Only the public first page may be stored on disk.
 internal class CaseBrowserController(
     private val api: CaseApi,
     private val scope: CoroutineScope,
+    private val publicCache: PublicCaseCache? = null,
+    private val listInterval: Duration = 30.seconds,
+    private val detailInterval: Duration = 15.seconds,
+    private val now: () -> Instant = { Clock.System.now() },
     private val newKey: () -> String = { Uuid.random().toString() },
 ) {
-    private val nearbyPages = PageLoader<CaseSummary>(scope)
+    private val nearbyPage = MutableStateFlow(CaseBrowserPage<CaseSummary>())
+    private var nearbyRequest: Job? = null
+    private var nearbyExpiry: Job? = null
+    private var publicExpiry: Job? = null
+    private var nearbyDepth = 1
+    private var nearbyVisible = false
     private val reportedPages = PageLoader<CaseSummary>(scope)
     private val regionPages = PageLoader<ServiceRegion>(scope)
     private val contactPages = PageLoader<RegionalContact>(scope)
     private val ownerContactPages = PageLoader<RegionalContact>(scope)
 
-    val nearby = nearbyPages.state
+    val nearby = nearbyPage.asStateFlow()
     val reported = reportedPages.state
     val regions = regionPages.state
     val contacts = contactPages.state
@@ -87,10 +112,140 @@ internal class CaseBrowserController(
     }
 
     fun loadNearby(append: Boolean = false) {
-        if (!append) clearPublicCase()
-        nearbyPages.load(append) { cursor ->
-            val page = api.nearby(cursor = cursor)
-            page.items to page.nextCursor
+        val previous = nearby.value
+        if (nearbyRequest?.isActive == true) return
+        val nextPage = append && !previous.cached
+        val start = if (nextPage) previous.nextCursor ?: return else null
+        nearbyPage.value = previous.copy(loading = true, failed = false)
+        nearbyRequest = scope.launch {
+            // Revalidate already displayed pages through the server's current cursor chain.
+            val pages = mutableListOf<CasesPage>()
+            var cursor = start
+            val result = readResponder {
+                do {
+                    val page = api.nearby(cursor = cursor)
+                    pages += page
+                    cursor = page.nextCursor
+                } while (!nextPage && pages.size < nearbyDepth && cursor != null)
+            }
+            if (result.issue == null) {
+                val items = ((if (nextPage) previous.items else emptyList()) + pages.flatMap { it.items }).distinctBy { it.id }
+                nearbyDepth = if (nextPage) nearbyDepth + 1 else pages.size
+                val storedAt = if (nextPage) previous.storedAt ?: now() else now()
+                nearbyPage.value = CaseBrowserPage(items, cursor, loaded = true, storedAt = storedAt)
+                if (!nextPage) caseRead { publicCache?.writeNearby(pages.first().items, storedAt) }
+            } else if (result.retryable) {
+                val persisted = if (!previous.loaded) caseRead { publicCache?.readNearby() } else null
+                val storedAt = previous.storedAt ?: persisted?.storedAt
+                if (storedAt != null && now() < storedAt + PublicCaseCacheTtl && now() >= storedAt) {
+                    nearbyPage.value = previous.copy(
+                        items = persisted?.items ?: previous.items, loading = false, failed = true, loaded = true,
+                        cached = true, storedAt = storedAt, issue = result.issue, retryAppend = false,
+                    )
+                    expireNearby(storedAt)
+                } else {
+                    nearbyPage.value = CaseBrowserPage(failed = true, issue = result.issue)
+                }
+            } else {
+                clearPublicCase()
+                nearbyDepth = 1
+                nearbyPage.value = CaseBrowserPage(failed = true, issue = result.issue)
+                caseRead { publicCache?.clearNearby() }
+            }
+        }
+    }
+
+    private fun expireNearby(storedAt: Instant) {
+        nearbyExpiry?.cancel()
+        nearbyExpiry = scope.launch {
+            delay(storedAt + PublicCaseCacheTtl - now())
+            val current = nearby.value
+            if (current.cached && current.storedAt == storedAt) {
+                nearbyPage.value = CaseBrowserPage(failed = true, issue = ResponderIssue.Unavailable)
+            }
+        }
+    }
+
+    private fun cachePublicCase(detail: CaseBrowserDetail<CaseSummary>) {
+        publicExpiry?.cancel()
+        val storedAt = detail.storedAt
+        if (detail.value == null || storedAt == null || (now() < storedAt || now() >= storedAt + PublicCaseCacheTtl)) {
+            mutablePublicCase.value = detail.copy(value = null, cached = false)
+            return
+        }
+        mutablePublicCase.value = detail.copy(cached = true)
+        publicExpiry = scope.launch {
+            delay(storedAt + PublicCaseCacheTtl - now())
+            val current = publicCase.value ?: return@launch
+            if (current.id == detail.id && current.cached && current.storedAt == storedAt) {
+                mutablePublicCase.value = current.copy(value = null, cached = false, failed = true)
+            }
+        }
+    }
+
+    suspend fun watchNearby(foreground: StateFlow<Boolean>) {
+        foreground.collectLatest { active ->
+            if (!active) return@collectLatest
+            nearbyVisible = true
+            try {
+                pollWhileVisible(listInterval) {
+                    loadNearby()
+                    nearbyRequest?.join()
+                    !nearby.value.failed
+                }
+            } finally {
+                nearbyVisible = false
+                nearbyRequest?.cancel()
+                nearbyRequest = null
+                val current = nearby.value
+                nearbyPage.value = current.copy(loading = false, cached = current.loaded)
+                current.storedAt?.let(::expireNearby)
+            }
+        }
+    }
+
+    suspend fun watchPublicCase(id: String, foreground: StateFlow<Boolean>) {
+        foreground.collectLatest { active ->
+            if (!active) return@collectLatest
+            try {
+                pollWhileVisible(detailInterval) {
+                    if (publicCase.value?.id == id) refreshPublicCase(id)
+                    publicCaseRequest?.join()
+                    publicCase.value?.failed != true
+                }
+            } finally {
+                if (publicCase.value?.id == id) {
+                    publicCaseRequest?.cancel()
+                    publicCaseRequest = null
+                    publicHistory.clear()
+                    publicCase.value?.let(::cachePublicCase)
+                }
+            }
+        }
+    }
+
+    suspend fun watchOwnerCase(owner: String, id: String, foreground: StateFlow<Boolean>) {
+        foreground.collectLatest { active ->
+            if (!active) return@collectLatest
+            try {
+                pollWhileVisible(detailInterval) {
+                    if (ownerCaseRequest?.isActive != true && !ownerWriting && !blockChanging) {
+                        loadOwnerCase(owner, id, refresh = true, polling = true)
+                    }
+                    ownerCaseRequest?.join()
+                    ownerCase.value?.failed != true
+                }
+            } finally {
+                if (ownerId.value == owner && ownerCase.value?.id == id) {
+                    ownerCaseRequest?.cancel()
+                    ownerCaseRequest = null
+                    ownerWriteRequest?.cancel()
+                    ownerWriteRequest = null
+                    ownerWriting = false
+                    ownerHistory.clear()
+                    showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true))
+                }
+            }
         }
     }
 
@@ -130,26 +285,55 @@ internal class CaseBrowserController(
         }
     }
 
-    fun loadPublicCase(id: String) {
-        if (nearby.value.items.none { it.id == id }) return
-        publicCaseRequest?.cancel()
-        publicHistory.clear()
+    fun selectPublicCase(id: String) {
+        if (nearby.value.items.none { it.id == id } || publicCase.value?.id == id) return
+        clearPublicCase()
         mutablePublicCase.value = CaseBrowserDetail(id)
+    }
+
+    fun loadPublicCase(id: String) {
+        selectPublicCase(id)
+        if (publicCase.value?.id == id) refreshPublicCase(id)
+    }
+
+    private fun refreshPublicCase(id: String) {
+        if (publicCaseRequest?.isActive == true) return
         publicCaseRequest = scope.launch {
-            val result = caseRead { api.detail(id).summary }
-            mutablePublicCase.value = CaseBrowserDetail(id, result, failed = result == null)
-            if (result != null) loadPublicTimeline()
+            val result = readResponder { api.detail(id).summary }
+            val previous = publicCase.value?.takeIf { it.id == id } ?: return@launch
+            if (result.value != null) {
+                mutablePublicCase.value = CaseBrowserDetail(id, result.value, storedAt = now())
+                if (previous.value != result.value || !publicTimeline.value.loaded) loadPublicTimeline()
+            } else {
+                publicHistory.clear()
+                val cached = if (result.retryable) previous.value ?: nearby.value.items.firstOrNull { it.id == id } else null
+                cachePublicCase(CaseBrowserDetail(id, cached, failed = true, issue = result.issue,
+                    storedAt = previous.storedAt ?: nearby.value.storedAt))
+                if (result.issue == ResponderIssue.Forbidden || result.issue == ResponderIssue.Unauthorized) {
+                    removePublicPreview(id)
+                }
+            }
         }
     }
 
+    private fun removePublicPreview(id: String) {
+        nearbyRequest?.cancel()
+        nearbyRequest = null
+        nearbyPage.value = nearby.value.copy(items = nearby.value.items.filterNot { it.id == id }, loading = false)
+        scope.launch { caseRead { publicCache?.clearNearby() } }
+    }
+
     fun loadPublicTimeline(append: Boolean = false) {
-        val detail = publicCase.value?.value ?: return
+        val detail = publicCase.value?.takeUnless { it.cached }?.value ?: return
         publicHistory.load(detail.id, null, privateView = false, append = append) {
-            mutablePublicCase.value = CaseBrowserDetail(detail.id, failed = true)
+            publicCaseRequest?.cancel()
+            mutablePublicCase.value = CaseBrowserDetail(detail.id, failed = true, issue = ResponderIssue.Forbidden)
+            removePublicPreview(detail.id)
         }
     }
 
     fun clearPublicCase() {
+        publicExpiry?.cancel()
         publicCaseRequest?.cancel()
         publicCaseRequest = null
         publicHistory.clear()
@@ -168,7 +352,7 @@ internal class CaseBrowserController(
         showOwnerCase(CaseBrowserDetail(detail.summary.id, detail.takeUnless { blockChanging }, ownerId = ownerId))
     }
 
-    fun loadOwnerCase(ownerId: String, id: String, refresh: Boolean = false) {
+    fun loadOwnerCase(ownerId: String, id: String, refresh: Boolean = false, polling: Boolean = false) {
         if (ownerId != this.ownerId.value || ownerWriting) return
         val current = ownerCase.value
         if (blockChanging) {
@@ -176,13 +360,13 @@ internal class CaseBrowserController(
             return
         }
         if (current?.id == id) {
-            if (!refresh) return
+            if (!refresh || ownerCaseRequest?.isActive == true) return
         } else {
             pendingOwnerAction = null
         }
         refreshOwnerCase(ownerId, id, current?.issue.takeIf { pendingOwnerAction != null }, current?.receipt.takeIf {
             current?.id == id
-        })
+        }, polling = polling)
     }
 
     fun clearOwnerCase(ownerId: String, id: String) {
@@ -198,6 +382,10 @@ internal class CaseBrowserController(
     }
 
     fun onForeground() {
+        if (nearbyVisible) {
+            loadNearby()
+            publicCase.value?.id?.let(::refreshPublicCase)
+        }
         val current = ownerCase.value ?: return
         val owner = current.ownerId ?: return
         loadOwnerCase(owner, current.id, refresh = true)
@@ -231,9 +419,15 @@ internal class CaseBrowserController(
         val current = ownerCase.value ?: return
         val owner = current.ownerId ?: return
         if (current.value == null || owner != ownerId.value) return
-        ownerHistory.load(current.id, owner, privateView = true, append = append) {
+        fun hidePrivate(issue: ResponderIssue) {
+            ownerCaseRequest?.cancel()
+            showOwnerCase(CaseBrowserDetail(current.id, failed = true, ownerId = owner, issue = issue))
+        }
+        ownerHistory.load(current.id, owner, privateView = true, append = append,
+            onUnavailable = { hidePrivate(ResponderIssue.Unavailable) },
+        ) {
             pendingOwnerAction = null
-            showOwnerCase(CaseBrowserDetail(current.id, failed = true, ownerId = owner))
+            hidePrivate(ResponderIssue.Forbidden)
         }
     }
 
@@ -281,11 +475,16 @@ internal class CaseBrowserController(
 
     private fun refreshOwnerCase(
         owner: String, id: String, issue: ResponderIssue? = null, receipt: CaseReviewReceipt? = null,
+        polling: Boolean = false,
     ) {
         ownerCaseRequest?.cancel()
-        ownerHistory.clear()
+        val previous = ownerCase.value
+        val quiet = polling && previous?.id == id && previous.value != null
         val pending = pendingOwnerAction
-        showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true, recovering = pending != null))
+        if (!quiet) {
+            ownerHistory.clear()
+            showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true, recovering = pending != null))
+        }
         ownerCaseRequest = scope.launch {
             val result = readResponder { api.detail(id, owner) }
             if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
@@ -298,15 +497,19 @@ internal class CaseBrowserController(
                     CaseReviewType.Reopening -> value.summary.status.terminal
                 }
             }
-            showOwnerCase(
-                CaseBrowserDetail(
-                    id, value, failed = value == null, ownerId = owner,
-                    issue = if (denied) result.issue else issue ?: result.issue,
-                    recovering = pendingOwnerAction != null,
-                    canRetry = pending != null && value != null,
-                    receipt = currentReceipt,
-                ),
+            if (value == null) ownerHistory.clear()
+            val next = CaseBrowserDetail(
+                id, value, failed = value == null, ownerId = owner,
+                issue = if (denied) result.issue else issue ?: result.issue,
+                recovering = pendingOwnerAction != null,
+                canRetry = pending != null && value != null,
+                receipt = currentReceipt,
             )
+            if (quiet && previous?.value == value && value != null) {
+                mutableOwnerCase.value = next
+            } else {
+                showOwnerCase(next)
+            }
         }
     }
 
@@ -341,9 +544,11 @@ private class PageLoader<T>(private val scope: CoroutineScope) {
         val previous = if (append) current else CaseBrowserPage(contextId = contextId)
         mutableState.value = previous.copy(loading = true, failed = false)
         request = scope.launch {
-            val page = caseRead { fetch(cursor) }
+            val result = readResponder { fetch(cursor) }
+            val page = result.value
             mutableState.value = if (page == null) {
-                previous.copy(failed = true)
+                val safe = if (result.retryable) previous else CaseBrowserPage<T>(contextId = contextId)
+                safe.copy(failed = true, retryAppend = append && result.retryable, issue = result.issue)
             } else {
                 CaseBrowserPage(
                     items = previous.items + page.first,
@@ -366,4 +571,13 @@ private suspend fun <T> caseRead(load: suspend () -> T): T? {
     }
     currentCoroutineContext().ensureActive()
     return result
+}
+
+internal suspend fun pollWhileVisible(interval: Duration, refresh: suspend () -> Boolean) {
+    require(interval.isPositive() && interval.isFinite())
+    var wait = interval
+    while (currentCoroutineContext().isActive) {
+        wait = if (refresh()) interval else minOf(wait * 2, maxOf(interval, 120.seconds))
+        delay(wait)
+    }
 }

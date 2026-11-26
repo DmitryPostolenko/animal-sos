@@ -3,9 +3,11 @@ package animalsos.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -26,12 +28,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import animalsos.help.HelpDestination
+import animalsos.help.HelpScreen
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import kotlinx.coroutines.delay
@@ -85,14 +90,17 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
             .verticalScroll(rememberScrollState()).padding(20.dp).testTag("auth_panel"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val heading = when {
+        val panelTitle = when {
             state.deletionReceipt != null -> Res.string.auth_deletion_requested
             state.stage != AuthStage.SignedIn -> Res.string.auth_sign_in
             state.accountPage == AccountPage.Profile -> Res.string.auth_profile
             state.accountPage == AccountPage.Account -> Res.string.auth_account
             else -> Res.string.auth_delete
         }
-        BasicText(stringResource(heading), style = TextStyle(color = AuthInk, fontSize = 20.sp))
+        BasicText(
+            stringResource(panelTitle), Modifier.semantics { heading() },
+            style = TextStyle(color = AuthInk, fontSize = 20.sp),
+        )
         state.notice?.let {
             val message = if (state.stage == AuthStage.DeletionCleanup) stringResource(Res.string.auth_cleanup_incomplete) else noticeText(it)
             AuthText(message, error = true)
@@ -236,11 +244,26 @@ private fun DeletionCodePanel(state: AuthUiState, controller: AuthController, no
 
 @Composable
 private fun DemoDocuments(versions: DocumentVersions, accepted: Boolean, onAccept: (Boolean) -> Unit) {
+    var openDocument by remember(versions) { mutableStateOf<HelpDestination?>(null) }
     AuthText(stringResource(Res.string.auth_demo_terms, versions.terms))
     AuthText(stringResource(Res.string.auth_demo_privacy, versions.privacy))
+    ActionButton(stringResource(Res.string.help_terms), "auth_terms_link") { openDocument = HelpDestination.Terms }
+    ActionButton(stringResource(Res.string.help_privacy), "auth_privacy_link") { openDocument = HelpDestination.Privacy }
+    openDocument?.let { document ->
+        Dialog(onDismissRequest = { openDocument = null }) {
+            Box(Modifier.heightIn(max = 520.dp).background(Color.White, RoundedCornerShape(16.dp))) {
+                HelpScreen(
+                    onClose = { openDocument = null },
+                    onContacts = null,
+                    showLocalDemo = versions.isLocalDemo,
+                    initialDestination = document,
+                )
+            }
+        }
+    }
     BasicText(
         stringResource(if (accepted) Res.string.auth_accepted else Res.string.auth_accept),
-        Modifier.fillMaxWidth().border(1.dp, AuthInk, RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, AuthInk, RoundedCornerShape(8.dp))
             .toggleable(value = accepted, role = Role.Checkbox, onValueChange = onAccept)
             .padding(12.dp).testTag("auth_accept_documents"),
         style = TextStyle(color = AuthInk, fontSize = 16.sp),

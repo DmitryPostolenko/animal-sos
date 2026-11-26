@@ -38,7 +38,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             localAuth: localAuth,
             secureSessionAccess: IOSSecureSessionAccess(),
             pushRegistration: app.pushRegistration,
-            photoPicker: app.photoPicker
+            photoPicker: app.photoPicker,
+            messageDraftAccess: IOSSecureSessionAccess(name: "chat-draft-v1")
         )
         app.photoPicker.presenter = window.rootViewController
         self.window = window

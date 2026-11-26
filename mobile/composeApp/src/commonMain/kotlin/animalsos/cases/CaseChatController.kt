@@ -43,6 +43,7 @@ internal class CaseChatController(
     private val isCurrent: () -> Boolean,
     private val pollInterval: Duration = 5.seconds,
     private val newId: () -> String = { Uuid.random().toString() },
+    private val drafts: MessageDraftStore? = null,
 ) {
     init {
         require(pollInterval.isPositive() && pollInterval.isFinite())
@@ -55,6 +56,7 @@ internal class CaseChatController(
     private var historyCursor: String? = null
     private var afterCursor: String? = null
     private var pending: CaseMessageCommand? = null
+    private var restoredAssignment: String? = null
     private var pollJob: Job? = null
     private var historyJob: Job? = null
     private var writeJob: Job? = null
@@ -65,6 +67,7 @@ internal class CaseChatController(
             projection = value
             if (state.value.denied || (access != null && access != value)) {
                 pollJob?.cancel()
+                drafts?.discard(target)
                 resetScope()
             }
         }
@@ -77,9 +80,12 @@ internal class CaseChatController(
         pollJob?.cancel()
         historyJob?.cancel()
         writeJob?.cancel()
+        afterCursor = null
+        historyCursor = null
         update {
             it.copy(
-                access = null, loaded = false, loadingOlder = false, sending = false,
+                messages = emptyList(), access = null, loaded = false, hasOlder = false,
+                loadingOlder = false, sending = false,
                 sendIssue = if (pending != null) ChatSendIssue.Retry else it.sendIssue,
             )
         }
@@ -92,7 +98,10 @@ internal class CaseChatController(
     }
 
     fun edit(text: String) {
-        if (!isCurrent() || !state.value.canWrite || pending != null || messageLength(text) > CaseMessageLimit) return
+        val current = state.value
+        if (!isCurrent() || !current.canWrite || pending != null || messageLength(text) > CaseMessageLimit) return
+        val assignmentId = current.access?.assignmentId ?: return
+        drafts?.save(target, assignmentId, text)
         update { it.copy(draft = text, sendIssue = null) }
     }
 
@@ -116,7 +125,7 @@ internal class CaseChatController(
 
     fun loadOlder() {
         val cursor = historyCursor ?: return
-        if (!isCurrent() || !state.value.loaded || state.value.loadingOlder) return
+        if (!isCurrent() || !state.value.loaded || state.value.loadFailed || state.value.loadingOlder) return
         update { it.copy(loadingOlder = true, historyFailed = false) }
         historyJob = scope.launch {
             try {
@@ -160,12 +169,20 @@ internal class CaseChatController(
                     resetScope()
                     untilGrantCheck = Duration.ZERO
                 } else {
+                    val assignmentId = access?.assignmentId
+                    val restoredDraft = if (assignmentId != null && restoredAssignment != assignmentId && pending == null) {
+                        val stored = drafts?.restore(target, assignmentId)
+                        if (!canApply() || access?.assignmentId != assignmentId) return
+                        restoredAssignment = assignmentId
+                        stored
+                    } else null
                     afterCursor = page.afterCursor
                     if (watermark == null) historyCursor = page.nextCursor
                     update {
                         it.copy(
                             messages = merge(it.messages, page.items), access = access, loaded = true,
                             loadFailed = false, hasOlder = historyCursor != null,
+                            draft = if (it.draft.isEmpty()) restoredDraft.orEmpty() else it.draft,
                         )
                     }
                 }
@@ -183,7 +200,14 @@ internal class CaseChatController(
                     resetScope()
                     continue
                 }
-                update { it.copy(loadFailed = true) }
+                // Received messages require a current grant. Start from a fresh page on recovery.
+                historyJob?.cancel()
+                historyCursor = null
+                afterCursor = null
+                update {
+                    it.copy(messages = emptyList(), loaded = false, access = null, loadFailed = true,
+                        hasOlder = false, loadingOlder = false)
+                }
                 val retryAfter = (error as? AuthApiError)?.retryAfterSeconds?.seconds ?: Duration.ZERO
                 wait = maxOf(minOf(wait * 2, maxOf(pollInterval, 60.seconds)), retryAfter)
             }
@@ -196,6 +220,12 @@ internal class CaseChatController(
         update { it.copy(sending = true, sendIssue = null) }
         writeJob = scope.launch {
             try {
+                val draftRemoved = drafts?.removeBeforeSend(target, command.assignmentId) ?: true
+                if (!canApply()) return@launch
+                if (!draftRemoved) {
+                    update { it.copy(sending = false, sendIssue = ChatSendIssue.Retry) }
+                    return@launch
+                }
                 val grant = api.chatAccess(target)
                 if (!canApply()) return@launch
                 if (grant == null) {
@@ -237,7 +267,12 @@ internal class CaseChatController(
             revoke()
             return false
         }
-        if (access != null && access != grant) resetScope()
+        if (access != null && access != grant) {
+            drafts?.discard(target)
+            resetScope()
+        } else if (access == null && grant.assignmentId == null) {
+            drafts?.discard(target)
+        }
         access = grant
         return true
     }
@@ -253,6 +288,7 @@ internal class CaseChatController(
 
     private fun revoke() {
         pollJob?.cancel()
+        drafts?.discard(target)
         resetScope()
         update { it.copy(denied = true) }
     }
@@ -264,6 +300,7 @@ internal class CaseChatController(
         historyCursor = null
         afterCursor = null
         pending = null
+        restoredAssignment = null
         mutableState.value = CaseChatState(sendIssue = issue)
     }
 

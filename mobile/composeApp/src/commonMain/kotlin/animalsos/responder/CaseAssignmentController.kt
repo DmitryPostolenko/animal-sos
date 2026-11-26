@@ -5,12 +5,19 @@ import animalsos.cases.CaseAction
 import animalsos.cases.CaseActionResult
 import animalsos.cases.CaseBrowserPage
 import animalsos.cases.CaseTimeline
+import animalsos.cases.assigned
 import animalsos.cases.available
+import animalsos.cases.pollWhileVisible
+import animalsos.location.GeoPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 internal data class AssignmentUiState(
@@ -28,13 +35,22 @@ internal data class AssignmentDetailState(
     val recovering: Boolean = false,
     val canRetry: Boolean = false,
     val released: Boolean = false,
-)
+    val checkingAccess: Boolean = false,
+) {
+    val directionsPoint: GeoPoint?
+        get() {
+            if (working || recovering || released || checkingAccess || issue != null) return null
+            val detail = view?.participant?.detail ?: return null
+            return detail.exactPoint.takeIf { detail.assignmentId != null && detail.summary.status.assigned }
+        }
+}
 
 // Only the selected, freshly authorized detail contains participant fields.
 internal class CaseAssignmentController(
     private val api: CaseAssignmentApi,
     private val scope: CoroutineScope,
     private val currentOwner: () -> String?,
+    private val detailInterval: Duration = 15.seconds,
     private val newKey: () -> String = { Uuid.random().toString() },
 ) {
     private val mutableState = MutableStateFlow(AssignmentUiState())
@@ -49,6 +65,7 @@ internal class CaseAssignmentController(
     private var writing = false
     private var blockChanging = false
     private var inboxAllowsEligible: Boolean? = null
+    private var detailForeground: StateFlow<Boolean>? = null
 
     fun onSessionChanged(ownerId: String?) {
         if (actor.id == ownerId) return
@@ -93,12 +110,12 @@ internal class CaseAssignmentController(
         refreshDetail(ownerId, list)
     }
 
-    fun onForeground() {
+    fun onForeground(refreshOpenedDetail: Boolean = true) {
         val ownerId = state.value.ownerId ?: return
         val list = state.value.list ?: return
         val detail = state.value.detail
         if (detail != null) {
-            refreshDetail(ownerId, list)
+            if (refreshOpenedDetail) refreshDetail(ownerId, list)
         } else {
             pageJob?.cancel()
             mutableState.value = state.value.copy(page = CaseBrowserPage())
@@ -147,9 +164,57 @@ internal class CaseAssignmentController(
 
     fun refreshDetail(ownerId: String, list: AssignmentList) {
         val detail = state.value.detail ?: return
-        if (!isVisible(ownerId, list) || writing) return
+        if (!isVisible(ownerId, list) || writing || detailJob?.isActive == true) return
         checkGrant(ownerId, list, detail.caseId, issue = detail.issue.takeIf { pending != null })
     }
+
+    suspend fun watchDetail(ownerId: String, list: AssignmentList, caseId: String, foreground: StateFlow<Boolean>) {
+        detailForeground = foreground
+        var firstRefresh = true
+        foreground.collectLatest { active ->
+            if (!active) {
+                if (firstRefresh) pauseDetail(ownerId, list, caseId)
+                firstRefresh = false
+                return@collectLatest
+            }
+            try {
+                pollWhileVisible(detailInterval) {
+                    val current = currentDetail(ownerId, list, caseId) ?: return@pollWhileVisible true
+                    val checkedOnOpen = firstRefresh && (detailJob != null || current.view != null)
+                    firstRefresh = false
+                    if (!checkedOnOpen && !current.released && !writing && detailJob?.isActive != true) {
+                        checkGrant(ownerId, list, caseId, issue = current.issue.takeIf { pending != null }, quiet = true)
+                    }
+                    detailJob?.join()
+                    currentDetail(ownerId, list, caseId)?.issue == null
+                }
+            } finally {
+                pauseDetail(ownerId, list, caseId)
+            }
+        }
+    }
+
+    suspend fun checkDirections(ownerId: String, list: AssignmentList, caseId: String): GeoPoint? {
+        val displayed = currentDetail(ownerId, list, caseId) ?: return null
+        if (displayed.directionsPoint == null || writing || detailJob?.isActive == true) return null
+        val assignmentId = displayed.view?.participant?.detail?.assignmentId ?: return null
+        val request = checkGrant(ownerId, list, caseId, issue = null, quiet = true) ?: return null
+        request.join()
+        if (request.isCancelled || detailForeground?.value == false) return null
+        val refreshed = currentDetail(ownerId, list, caseId) ?: return null
+        if (refreshed.view?.participant?.detail?.assignmentId != assignmentId) return null
+        return refreshed.directionsPoint
+    }
+
+    private fun pauseDetail(ownerId: String, list: AssignmentList, caseId: String) {
+        val current = currentDetail(ownerId, list, caseId) ?: return
+        detailJob?.cancel()
+        detailJob = null
+        showDetail(current.copy(view = null, working = writing, checkingAccess = false))
+    }
+
+    private fun currentDetail(ownerId: String, list: AssignmentList, caseId: String): AssignmentDetailState? =
+        state.value.detail?.takeIf { it.caseId == caseId && isVisible(ownerId, list) }
 
     fun blockCounterpart(ownerId: String, caseId: String): String? {
         val list = state.value.list ?: return null
@@ -210,7 +275,11 @@ internal class CaseAssignmentController(
         val view = detail.view ?: return
         if (!isVisible(ownerId, list)) return
         caseHistory.load(detail.caseId, ownerId, privateView = view.participant != null, append = append) {
-            showDetail(detail.copy(view = null, canRetry = false, issue = ResponderIssue.Forbidden))
+            val current = currentDetail(ownerId, list, detail.caseId) ?: return@load
+            if (current.view == view) {
+                detailJob?.cancel()
+                showDetail(current.copy(view = null, canRetry = false, issue = ResponderIssue.Forbidden, checkingAccess = false))
+            }
         }
     }
 
@@ -256,12 +325,28 @@ internal class CaseAssignmentController(
         }
     }
 
-    private fun checkGrant(ownerId: String, list: AssignmentList, caseId: String, issue: ResponderIssue?) {
+    private fun checkGrant(
+        ownerId: String,
+        list: AssignmentList,
+        caseId: String,
+        issue: ResponderIssue?,
+        quiet: Boolean = false,
+    ): Job? {
         val requestActor = actor
         val command = pending?.takeIf { it.caseId == caseId }
         detailJob?.cancel()
-        showDetail(AssignmentDetailState(caseId, working = true, issue = issue, recovering = command != null))
-        detailJob = scope.launch {
+        if (detailForeground?.value == false) {
+            showDetail(AssignmentDetailState(caseId, issue = issue, recovering = command != null))
+            return null
+        }
+        val displayed = currentDetail(ownerId, list, caseId)
+            ?.takeIf { quiet && command == null && it.view != null }
+        if (displayed != null) {
+            mutableState.value = state.value.copy(detail = displayed.copy(checkingAccess = true))
+        } else {
+            showDetail(AssignmentDetailState(caseId, working = true, issue = issue, recovering = command != null))
+        }
+        val request = scope.launch {
             val result = readResponder {
                 val view = api.assignment(ownerId, caseId)
                 check(view.entry.id == caseId)
@@ -276,16 +361,21 @@ internal class CaseAssignmentController(
             val value = result.value?.takeUnless { losingGrant && it.participant != null }
             val denied = result.status == 401 || result.status == 403
             if (denied) pending = null
-            showDetail(
-                AssignmentDetailState(
-                    caseId,
-                    view = value,
-                    issue = if (denied) result.issue else issue ?: result.issue,
-                    recovering = pending != null,
-                    canRetry = command != null && currentGrantKnown,
-                ),
+            val refreshed = AssignmentDetailState(
+                caseId,
+                view = value,
+                issue = if (denied) result.issue else issue ?: result.issue,
+                recovering = pending != null,
+                canRetry = command != null && currentGrantKnown,
             )
+            if (displayed != null && value == displayed.view && detailForeground?.value != false) {
+                mutableState.value = state.value.copy(detail = refreshed)
+            } else {
+                showDetail(refreshed)
+            }
         }
+        detailJob = request
+        return request
     }
 
     private fun clearReads() {
@@ -302,10 +392,11 @@ internal class CaseAssignmentController(
 
     private fun showDetail(detail: AssignmentDetailState) {
         caseHistory.clear()
-        mutableState.value = state.value.copy(detail = detail)
+        val visible = if (detailForeground?.value == false) detail.copy(view = null) else detail
+        mutableState.value = state.value.copy(detail = visible)
         val ownerId = state.value.ownerId ?: return
         val list = state.value.list ?: return
-        if (detail.view != null) loadTimeline(ownerId, list)
+        if (visible.view != null) loadTimeline(ownerId, list)
     }
 
     private class Actor(val id: String?)

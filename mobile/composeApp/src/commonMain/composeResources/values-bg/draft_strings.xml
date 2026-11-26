@@ -7,7 +7,8 @@
     <string name="draft_delete_error">Черновата не можа да бъде изтрита. Не е изпратен сигнал.</string>
     <string name="draft_retry_delete">Повторно изтриване</string>
     <string name="draft_retry">Опитайте отново</string>
-    <string name="draft_location_tab">Местоположение</string>
+    <string name="draft_what_tab">Какво се случи</string>
+    <string name="draft_location_tab">Къде и кога</string>
     <string name="draft_details_tab">Подробности</string>
     <string name="draft_description">Описание (по избор)</string>
     <string name="draft_observed_at">Последно наблюдение</string>
@@ -20,4 +21,5 @@
     <string name="draft_delete">Изтриване на черновата</string>
     <string name="draft_delete_confirmation">Да се изтрие ли тази локална чернова? Действието не може да бъде отменено.</string>
     <string name="draft_cancel">Отказ</string>
+    <string name="draft_add_photos_after_publication">Ако качването на снимки е достъпно, можете да добавите снимки към сигнала след изпращането му.</string>
 </resources>

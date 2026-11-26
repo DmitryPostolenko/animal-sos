@@ -1,10 +1,12 @@
 package animalsos.cases
 
 import animalsos.auth.AuthApiError
+import animalsos.auth.SecureSessionStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -15,6 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -102,6 +105,75 @@ class CaseChatControllerTest {
         assertEquals("DEMO message", api.sends[1].text)
         assertEquals(listOf("a"), chat.state.value.ids)
         assertEquals("", chat.state.value.draft)
+    }
+
+    @Test
+    fun storedDraftRestoresAfterFreshAccessAndIsRemovedBeforeTransport() = runTest {
+        val api = ChatApi(CaseChatAccess(assignment))
+        val storage = ChatDraftTestStorage()
+        val io = StandardTestDispatcher(testScheduler)
+        val initialStore = MessageDraftStore(storage, backgroundScope, io = io)
+        val first = CaseChatController(api, reporter, backgroundScope, { true }, drafts = initialStore)
+        first.show(CaseChatAccess(assignment))
+        runCurrent()
+        first.edit("DEMO unsent message")
+        first.clear()
+        runCurrent()
+
+        val reopenedStore = MessageDraftStore(storage, backgroundScope, io = io)
+        val restored = CaseChatController(api, reporter, backgroundScope, { true }, drafts = reopenedStore)
+        restored.show(CaseChatAccess(assignment))
+        runCurrent()
+        assertEquals("DEMO unsent message", restored.state.value.draft)
+        assertTrue(api.sends.isEmpty())
+
+        storage.failOnClear = true
+        restored.send()
+        runCurrent()
+        assertEquals(ChatSendIssue.Retry, restored.state.value.sendIssue)
+        assertTrue(api.sends.isEmpty())
+
+        storage.failOnClear = false
+        api.write = {
+            assertNull(storage.value)
+            throw AuthApiError(503, "UNAVAILABLE", null)
+        }
+        restored.retry()
+        runCurrent()
+        assertEquals(ChatSendIssue.Retry, restored.state.value.sendIssue)
+        assertEquals(1, api.sends.size)
+        restored.clear()
+
+        val reopened = CaseChatController(api, reporter, backgroundScope, { true }, drafts = reopenedStore)
+        reopened.show(CaseChatAccess(assignment))
+        runCurrent()
+        assertEquals("", reopened.state.value.draft)
+        assertEquals(1, api.sends.size)
+    }
+
+    @Test
+    fun messageDraftCannotCrossScopesAndExpires() = runTest {
+        var now = Instant.parse("2026-11-26T09:00:00Z")
+        val storage = ChatDraftTestStorage()
+        val drafts = MessageDraftStore(storage, backgroundScope, { now }, StandardTestDispatcher(testScheduler))
+        drafts.save(reporter, assignment, "DEMO unsent")
+        assertNull(drafts.restore(reporter.copy(ownerId = "another owner"), assignment))
+        assertNull(drafts.restore(reporter.copy(caseId = "another case"), assignment))
+        assertNull(drafts.restore(reporter.copy(reporter = false), assignment))
+        assertEquals("DEMO unsent", drafts.restore(reporter, assignment))
+        assertNull(drafts.restore(reporter, replacement))
+        assertNull(storage.value)
+
+        drafts.save(reporter, assignment, "DEMO expiring")
+        runCurrent()
+        now += 30.minutes
+        assertNull(drafts.restore(reporter, assignment))
+        assertNull(storage.value)
+
+        drafts.save(reporter, assignment, "DEMO sign out")
+        drafts.retainOwner(null)
+        runCurrent()
+        assertNull(storage.value)
     }
 
     @Test
@@ -234,6 +306,34 @@ class CaseChatControllerTest {
     }
 
     @Test
+    fun failedPollRemovesReceivedMessagesAndChecksFreshHistoryBeforeAnotherSend() = runTest {
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        var offline = false
+        api.read = { _, _ ->
+            if (offline) error("Offline")
+            CaseMessagesPage(listOf(message("permitted")), null, "cursor")
+        }
+        val chat = CaseChatController(api, reporter, backgroundScope, { true })
+        chat.show(grant)
+        runCurrent()
+        chat.edit("DEMO draft")
+        offline = true
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue(chat.state.value.messages.isEmpty())
+        assertFalse(chat.state.value.canWrite)
+        chat.send()
+        assertTrue(api.sends.isEmpty())
+        offline = false
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(null to null, api.reads.last())
+        assertEquals("DEMO draft", chat.state.value.draft)
+        assertTrue(chat.state.value.canWrite)
+    }
+
+    @Test
     fun pollingBacksOffAndDiscardsLateReadAfterScreenExit() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         val latePage = CompletableDeferred<CaseMessagesPage>()
@@ -266,6 +366,22 @@ private val CaseChatState.ids: List<String> get() = messages.map(CaseMessage::id
 
 private fun message(id: String, assignmentId: String = assignment) =
     CaseMessage(id, "owner", assignmentId, "DEMO message", Instant.parse("2026-11-25T10:00:00Z"))
+
+private class ChatDraftTestStorage : SecureSessionStore {
+    var value: String? = null
+    var failOnClear = false
+
+    override fun read(): String? = value
+
+    override fun write(value: String) {
+        this.value = value
+    }
+
+    override fun clear() {
+        check(!failOnClear)
+        value = null
+    }
+}
 
 private class ChatApi(var access: CaseChatAccess?) : CaseChatApi {
     val reads = mutableListOf<Pair<String?, String?>>()

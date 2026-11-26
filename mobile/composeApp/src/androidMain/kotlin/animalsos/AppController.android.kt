@@ -1,6 +1,7 @@
 package animalsos
 
 import android.content.Context
+import animalsos.auth.AndroidSecureSessionStore
 import animalsos.auth.createSecureSessionStore
 import animalsos.auth.installationId
 import animalsos.drafts.DraftStorage
@@ -18,4 +19,5 @@ fun createAndroidAppController(context: Context, draftStorage: DraftStorage, loc
         photoPicker = photoPicker,
         locale = Locale.getDefault().language,
         installationId = { installationId(context) },
+        messageDraftStorage = if (localAuth) AndroidSecureSessionStore(context, "chat-draft-v1") else null,
     )

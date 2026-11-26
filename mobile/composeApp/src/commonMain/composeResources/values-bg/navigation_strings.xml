@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assignment_open_directions">Отворете маршрут в приложение за карти</string>
+    <string name="assignment_navigation_unavailable">Приложение за карти не можа да се отвори.</string>
+</resources>

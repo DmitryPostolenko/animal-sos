@@ -1,0 +1,110 @@
+package animalsos.help
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import animalsos.cases.BrowserText
+import animalsos.cases.BrowserTitle
+import animalsos.report.ActionButton
+import animalsos.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+internal enum class HelpDestination(val title: StringResource, val titleTag: String) {
+    Overview(Res.string.help_title, "help_title"),
+    Onboarding(Res.string.help_onboarding, "help_onboarding_title"),
+    Terms(Res.string.help_terms, "help_terms_title"),
+    Privacy(Res.string.help_privacy, "help_privacy_title"),
+}
+
+@Composable
+internal fun HelpScreen(
+    onClose: () -> Unit,
+    onContacts: (() -> Unit)?,
+    showLocalDemo: Boolean,
+    initialDestination: HelpDestination = HelpDestination.Overview,
+) {
+    var destinationName by rememberSaveable(initialDestination.name) { mutableStateOf(initialDestination.name) }
+    val destination = HelpDestination.valueOf(destinationName)
+    val back = {
+        if (destination == initialDestination) onClose()
+        else destinationName = initialDestination.name
+    }
+
+    key(destination) {
+        Column(
+            Modifier.fillMaxSize().testTag("help_screen").padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BrowserTitle(
+                    stringResource(destination.title),
+                    Modifier.testTag(destination.titleTag).semantics { heading() },
+                )
+                ActionButton(stringResource(Res.string.case_back), "help_back", back)
+                if (showLocalDemo) {
+                    BrowserText(stringResource(Res.string.help_demo_notice), Modifier.testTag("help_demo_notice"))
+                }
+                when (destination) {
+                    HelpDestination.Overview -> {
+                        ActionButton(stringResource(Res.string.help_onboarding), "help_onboarding") {
+                            destinationName = HelpDestination.Onboarding.name
+                        }
+                        ActionButton(stringResource(Res.string.help_terms), "help_terms") {
+                            destinationName = HelpDestination.Terms.name
+                        }
+                        ActionButton(stringResource(Res.string.help_privacy), "help_privacy") {
+                            destinationName = HelpDestination.Privacy.name
+                        }
+                        BrowserTitle(stringResource(Res.string.help_contact_support), Modifier.semantics { heading() })
+                        if (onContacts != null) {
+                            ActionButton(stringResource(Res.string.help_contacts), "help_contacts", onContacts)
+                        } else {
+                            BrowserText(
+                                stringResource(Res.string.help_contacts_unavailable),
+                                Modifier.testTag("help_contacts_unavailable"),
+                            )
+                        }
+                        BrowserText(stringResource(Res.string.help_support_unavailable))
+                    }
+                    HelpDestination.Onboarding -> {
+                        BrowserText(stringResource(Res.string.help_onboarding_browse))
+                        BrowserText(stringResource(Res.string.help_onboarding_report))
+                        BrowserText(stringResource(Res.string.help_onboarding_safety))
+                    }
+                    HelpDestination.Terms -> HelpPolicy(showLocalDemo, Res.string.auth_demo_terms, "demo-terms-v1")
+                    HelpDestination.Privacy -> HelpPolicy(showLocalDemo, Res.string.auth_demo_privacy, "demo-privacy-v1")
+                }
+            }
+            if (destination == HelpDestination.Onboarding) {
+                ActionButton(stringResource(Res.string.help_onboarding_done), "help_onboarding_done", back)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelpPolicy(showLocalDemo: Boolean, demoBody: StringResource, demoVersion: String) {
+    BrowserText(stringResource(Res.string.help_policy_unavailable), Modifier.testTag("help_policy_unavailable"))
+    if (showLocalDemo) {
+        BrowserTitle(stringResource(Res.string.help_demo_sign_in_documents), Modifier.semantics { heading() })
+        BrowserText(stringResource(demoBody, demoVersion), Modifier.testTag("help_demo_policy"))
+    }
+}

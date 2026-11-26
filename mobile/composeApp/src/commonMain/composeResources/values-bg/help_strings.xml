@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_title">Помощ</string>
+    <string name="help_onboarding">Първи стъпки</string>
+    <string name="help_terms">Условия за ползване</string>
+    <string name="help_privacy">Политика за поверителност</string>
+    <string name="help_contact_support">Контакти и поддръжка</string>
+    <string name="help_contacts">Местни контакти</string>
+    <string name="help_contacts_unavailable">Справочникът с местни контакти не е достъпен в тази версия.</string>
+    <string name="help_support_unavailable">В тази версия няма потвърдена връзка към поддръжката на Animal SOS.</string>
+    <string name="help_onboarding_browse">При връзка с Animal SOS можете да разглеждате сигнали в района и да намирате местни контакти, без да влизате в профила си.</string>
+    <string name="help_onboarding_report">Използвайте SOS, за да опишете какво сте видели и да потвърдите местоположението. Можете да запазите чернова, преди да влезете. За да изпратите сигнала, влезте в профила си.</string>
+    <string name="help_onboarding_safety">Пазете се. Приложението не може да гарантира, че някой ще дойде да помогне.</string>
+    <string name="help_onboarding_done">Готово</string>
+    <string name="help_demo_notice">Локална демонстрация. Използвайте тестови данни.</string>
+    <string name="help_policy_unavailable">Официалният документ не е достъпен в тази версия.</string>
+    <string name="help_demo_sign_in_documents">Тестов документ за вход</string>
+</resources>

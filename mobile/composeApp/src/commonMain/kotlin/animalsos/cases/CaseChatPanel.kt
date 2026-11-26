@@ -25,6 +25,7 @@ import org.jetbrains.compose.resources.stringResource
 internal class CaseChatSupport(
     val api: CaseChatApi,
     val foreground: StateFlow<Boolean>,
+    val drafts: MessageDraftStore? = null,
     val currentOwner: () -> String?,
 ) {
     private val mounted = mutableSetOf<CaseChatController>()
@@ -38,7 +39,10 @@ internal class CaseChatSupport(
         chat.clear()
     }
 
-    fun invalidate() {
+    fun changeDraftOwner(ownerId: String?) { drafts?.retainOwner(ownerId) }
+
+    fun invalidate(clearDraft: Boolean = true) {
+        if (clearDraft) drafts?.discardAll()
         accessRevision.value++
         mounted.forEach(CaseChatController::clear)
     }
@@ -56,10 +60,10 @@ internal fun CaseChatPanel(
     val revision by support.revision.collectAsState()
     val grantRevision = revision
     val chat = remember(support, target, grantRevision) {
-        CaseChatController(support.api, target, scope, {
+        CaseChatController(support.api, target, scope, isCurrent = {
             support.foreground.value && support.currentOwner() == target.ownerId &&
                 support.revision.value == grantRevision
-        })
+        }, drafts = support.drafts)
     }
     val foreground by support.foreground.collectAsState()
     DisposableEffect(chat) {

@@ -31,6 +31,8 @@ ASOS-025 adds private upload, recovery and metadata-free immutable photo derivat
 ASOS-026 adds authorized photo viewing and optional mobile uploads.
 ASOS-027 adds reports, appeals, scoped moderation and safe private inbox replies.
 ASOS-028 adds account deletion, retention and replay of deletion and revocation records.
+ASOS-029 adds the three-step SOS form, help and contacts, larger-text controls,
+foreground refresh and scoped offline previews.
 The closed operational pilot is still in development.
 
 ## Completed
@@ -85,7 +87,8 @@ The closed operational pilot is still in development.
 
 ## Next steps
 
-ASOS-029 completes the M0 mobile screens and verifies accessibility and device scenarios.
+ASOS-029 requires physical-device accessibility and permission checks.
+ASOS-032 covers the independent backup and restore drill.
 Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
 probe does not establish production cold-start recovery or backend ledger handling.
 
@@ -114,7 +117,8 @@ probe does not establish production cold-start recovery or backend ledger handli
 [private photo upload](test-evidence/asos-025-private-upload.md),
 [authorized photo viewing](test-evidence/asos-026-media-access.md),
 [reports and moderation](test-evidence/asos-027-moderation.md),
-[account deletion and retention](test-evidence/asos-028-deletion.md), [compatibility](compatibility.md).
+[account deletion and retention](test-evidence/asos-028-deletion.md),
+[M0 mobile scenarios](test-evidence/m0-device-scenarios.md), [compatibility](compatibility.md).
 
 The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.

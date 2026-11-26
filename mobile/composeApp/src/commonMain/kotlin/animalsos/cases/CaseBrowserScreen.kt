@@ -35,6 +35,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import animalsos.LocalAppForeground
 import animalsos.map.AnimalMap
 import animalsos.map.MapPreviewMode
 import animalsos.map.MapStatus
@@ -84,7 +85,11 @@ internal fun NearbyCasesScreen(
         pins.firstOrNull { it.caseId == selectedId }?.approximatePoint
     }
 
-    LaunchedEffect(controller) { controller.loadNearby() }
+    val foreground = LocalAppForeground.current
+    LaunchedEffect(controller, foreground) { controller.watchNearby(foreground) }
+    LaunchedEffect(controller, selectedId, foreground) {
+        if (selectedId != null) controller.watchPublicCase(selectedId, foreground)
+    }
     LaunchedEffect(selectedId) {
         if (selectedId != null) listState.animateScrollToItem(2)
     }
@@ -116,7 +121,7 @@ internal fun NearbyCasesScreen(
                     modifier = Modifier.fillMaxWidth().height(206.dp).testTag("case_nearby_map"),
                     recenterPoint = mapCenter,
                     publicPins = pins,
-                    onPublicPinSelected = controller::loadPublicCase,
+                    onPublicPinSelected = controller::selectPublicCase,
                     recenterRequest = recenterRequest,
                 )
                 val mapLabel = when (mapStatus) {
@@ -135,15 +140,17 @@ internal fun NearbyCasesScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val summary = case.value
+                    if (summary != null) CaseCard(summary)
                     when {
-                        summary != null -> CaseCard(summary)
                         case.failed -> {
-                            BrowserText(stringResource(Res.string.case_load_error))
+                            val message = if (case.cached) Res.string.case_cached_notice
+                                else case.issue?.caseActionLabel ?: Res.string.case_load_error
+                            BrowserText(stringResource(message))
                             ActionButton(stringResource(Res.string.case_retry), "case_retry_public_detail") {
                                 controller.loadPublicCase(case.id)
                             }
                         }
-                        else -> BrowserText(stringResource(Res.string.case_loading))
+                        summary == null -> BrowserText(stringResource(Res.string.case_loading))
                     }
                     if (summary?.approximatePoint != null && mapStatus == MapStatus.Ready) {
                         ActionButton(stringResource(Res.string.case_center_map), "case_center_map") {
@@ -151,11 +158,11 @@ internal fun NearbyCasesScreen(
                             scope.launch { listState.animateScrollToItem(1) }
                         }
                     }
-                    if (summary != null && ownerId != null) ComplaintAction(ownerId, ComplaintTarget.Case, summary.id)
-                    if (summary != null && followUp != null) {
+                    if (summary != null && !case.cached && !nearby.cached && ownerId != null) ComplaintAction(ownerId, ComplaintTarget.Case, summary.id)
+                    if (summary != null && !case.cached && !nearby.cached && followUp != null) {
                         CaseFollowUpActions(followUp, ownerId, summary)
                     }
-                    if (summary != null) CaseTimelinePanel(timeline, controller::loadPublicTimeline)
+                    if (summary != null && !case.cached) CaseTimelinePanel(timeline, controller::loadPublicTimeline)
                     ActionButton(stringResource(Res.string.case_close_detail), "case_close_public_detail") {
                         controller.clearPublicCase()
                     }
@@ -164,7 +171,7 @@ internal fun NearbyCasesScreen(
         }
         item { BrowserTitle(stringResource(Res.string.case_public_list_title)) }
         items(nearby.items, key = { it.id }) { entry ->
-            CaseCard(entry, onOpen = { controller.loadPublicCase(entry.id) })
+            CaseCard(entry, onOpen = { controller.selectPublicCase(entry.id) })
         }
         item {
             BrowserPageActions(
@@ -237,8 +244,12 @@ internal fun OwnerCaseScreen(
     val ownerCase by controller.ownerCase.collectAsState()
     val timeline by controller.ownerTimeline.collectAsState()
     val owner = ownerId?.takeIf { it == activeOwner }
+    val foreground = LocalAppForeground.current
+    val active by foreground.collectAsState()
+    LaunchedEffect(controller, owner, caseId, foreground) {
+        if (owner != null) controller.watchOwnerCase(owner, caseId, foreground)
+    }
     DisposableEffect(controller, owner, caseId) {
-        if (owner != null) controller.loadOwnerCase(owner, caseId)
         onDispose { if (owner != null) controller.clearOwnerCase(owner, caseId) }
     }
 
@@ -252,7 +263,7 @@ internal fun OwnerCaseScreen(
             BrowserText(stringResource(Res.string.case_sign_in_required))
             return@Column
         }
-        val request = ownerCase?.takeIf { it.id == caseId && it.ownerId == owner }
+        val request = ownerCase?.takeIf { active && it.id == caseId && it.ownerId == owner }
         val detail = request?.value
         request?.issue?.let { BrowserText(stringResource(it.caseActionLabel)) }
         request?.receipt?.let { BrowserText(stringResource(it.type.label), Modifier.testTag("case_review_queued")) }
@@ -304,7 +315,7 @@ internal fun OwnerCaseScreen(
             chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
             checking = request?.working == true,
         )
-        controller.blockCounterpart(owner, caseId)?.let { ComplaintAction(owner, ComplaintTarget.User, it) }
+        if (detail != null) controller.blockCounterpart(owner, caseId)?.let { ComplaintAction(owner, ComplaintTarget.User, it) }
         if (detail?.assignedResponderId != null && blocks != null) {
             BlockParticipantAction(blocks, CaseBlockSource(owner, caseId, reporter = true))
         }
@@ -382,7 +393,7 @@ internal fun OperatorContactAction(controller: CaseBrowserController) {
 }
 
 @Composable
-private fun RegionalContacts(controller: CaseBrowserController, operatorsOnly: Boolean = false) {
+internal fun RegionalContacts(controller: CaseBrowserController, operatorsOnly: Boolean = false) {
     val regions by controller.regions.collectAsState()
     val contacts by controller.contacts.collectAsState()
     val regionId by controller.contactRegionId.collectAsState()
@@ -458,8 +469,9 @@ private fun <T> BrowserPageActions(
         when {
             page.loading || (!page.loaded && !page.failed) -> BrowserText(stringResource(Res.string.case_loading))
             page.failed -> {
-                BrowserText(stringResource(Res.string.case_load_error), Modifier.testTag("${tag}_error"))
-                ActionButton(stringResource(Res.string.case_retry), "${tag}_retry") { load(page.loaded) }
+                BrowserText(stringResource(page.issue?.caseActionLabel ?: Res.string.case_load_error), Modifier.testTag("${tag}_error"))
+                if (page.cached) BrowserText(stringResource(Res.string.case_cached_notice), Modifier.testTag("${tag}_cached"))
+                ActionButton(stringResource(Res.string.case_retry), "${tag}_retry") { load(page.retryAppend) }
             }
             else -> {
                 if (page.items.isEmpty()) BrowserText(stringResource(emptyText))
