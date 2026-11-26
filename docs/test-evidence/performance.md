@@ -13,9 +13,9 @@ The initial run with the intensive read mix exposed PostgreSQL statement
 cancellations, including 31 failed claim requests. The private case projection
 built roughly 500,000 intermediate rows for a single case. Per-query
 `EXPLAIN ANALYZE` on the synthetic database also found the expanded responder
-match in dispatch delivery, participant delivery and inbox projection. Case
-and chat queries and dispatch now bind the known IDs. Migration 0022 keeps
-inbox and participant eligibility checks correlated to their current row.
+match in dispatch delivery, participant delivery and inbox projection.
+Case, chat and dispatch queries now bind the known IDs. Migration 0022
+keeps inbox and participant eligibility checks correlated to their current row.
 These changes preserve the original authorization predicates.
 
 ### Intensive read stress
@@ -72,10 +72,10 @@ All five signals passed. The probe observed all 300 outbox completions at
 
 A separate post-load race sent 20 eligible claims to one case. One succeeded,
 19 returned `CASE_ALREADY_ASSIGNED`, and PostgreSQL recorded one active
-assignment and one assignment event. Before assignment and after release,
-the former assignee saw the public projection. While assigned, the assignee
-could read the exact point and private landmark, and a different responder
-still saw the approximate point.
+assignment and one assignment event. A guest saw the public projection
+before the race. While assigned, the winner could read the exact point and
+private landmark, and a different responder still saw the approximate point.
+After release, the former assignee saw only the eligible responder projection.
 
 Resources are sampled maxima across 18 Docker snapshots and network deltas
 during the load interval. CPU is expressed as a percentage of one core. The
