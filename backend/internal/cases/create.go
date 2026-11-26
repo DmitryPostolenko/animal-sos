@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -345,11 +345,6 @@ func writeCaseProblem(c *gin.Context, err error) {
 			problem = unavailable
 		}
 	}
-	var requestID pgtype.UUID
-	rand.Read(requestID.Bytes[:])
-	requestID.Bytes[6] = requestID.Bytes[6]&0x0f | 0x40
-	requestID.Bytes[8] = requestID.Bytes[8]&0x3f | 0x80
-	requestID.Valid = true
 	var retry *int
 	if problem.retryAfter > 0 {
 		retry = &problem.retryAfter
@@ -357,6 +352,6 @@ func writeCaseProblem(c *gin.Context, err error) {
 	}
 	c.JSON(problem.status, gin.H{"error": gin.H{
 		"code": problem.code, "message_key": "errors." + strings.ToLower(problem.code),
-		"request_id": requestID.String(), "field_errors": []any{}, "retry_after_seconds": retry,
+		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retry,
 	}})
 }

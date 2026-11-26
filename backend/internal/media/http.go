@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -100,7 +101,7 @@ func fail(c *gin.Context, err error) {
 		retry = &p.retry
 		c.Header("Retry-After", strconv.Itoa(p.retry))
 	}
-	c.JSON(p.status, gin.H{"error": gin.H{"code": p.code, "message_key": "errors." + strings.ToLower(p.code), "field_errors": []any{}, "retry_after_seconds": retry, "request_id": newID().String()}})
+	c.JSON(p.status, gin.H{"error": gin.H{"code": p.code, "message_key": "errors." + strings.ToLower(p.code), "field_errors": []any{}, "retry_after_seconds": retry, "request_id": requestmeta.ID(c)}})
 }
 
 var validKey = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)

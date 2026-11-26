@@ -1,0 +1,18 @@
+services:
+  worker:
+    environment:
+      PUSH_MODE: fcm
+      FCM_PROJECT_ID: "${ANIMAL_SOS_FCM_PROJECT_ID:?set the environment Firebase project ID}"
+      PUSH_DEVICE_KEY_FILE: /run/secrets/push-device
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/fcm-credentials
+    secrets: [push-device, fcm-credentials]
+    networks:
+      push-provider:
+        gw_priority: 1
+
+networks:
+  push-provider: {}
+
+secrets:
+  fcm-credentials:
+    file: "${ANIMAL_SOS_SECRETS_DIR:?set the dedicated absolute secrets directory}/fcm-credentials.json"

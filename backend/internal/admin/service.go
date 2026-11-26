@@ -18,6 +18,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -144,7 +145,7 @@ func writeStaffError(c *gin.Context, err error) {
 	c.JSON(problem.status, gin.H{"error": gin.H{
 		"code":                problem.code,
 		"message_key":         "errors." + strings.ToLower(problem.code),
-		"request_id":          newUUID().String(),
+		"request_id":          requestmeta.ID(c),
 		"field_errors":        []any{},
 		"retry_after_seconds": retry,
 	}})

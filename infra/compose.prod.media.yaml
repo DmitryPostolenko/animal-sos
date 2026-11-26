@@ -1,0 +1,66 @@
+x-r2: &r2
+  MEDIA_STORAGE_MODE: r2
+  MEDIA_R2_ENDPOINT: "${ANIMAL_SOS_R2_ENDPOINT:?set the HTTPS R2 account endpoint}"
+  MEDIA_R2_BUCKET: "${ANIMAL_SOS_R2_BUCKET:?set the private environment R2 bucket}"
+  MEDIA_R2_ACCESS_KEY_ID_FILE: /run/secrets/r2-access-key-id
+  MEDIA_R2_SECRET_ACCESS_KEY_FILE: /run/secrets/r2-secret-access-key
+
+services:
+  api:
+    environment:
+      <<: *r2
+      MEDIA_REQUEST_KEY_FILE: /run/secrets/media-request
+    secrets: [media-request, r2-access-key-id, r2-secret-access-key]
+    networks:
+      provider:
+        gw_priority: 1
+
+  media-worker:
+    build:
+      context: ../backend
+      target: media-runtime
+    command: ["/media-worker"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 64
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      <<: *r2
+      APP_ENV: "${ANIMAL_SOS_APP_ENV:?set the deployment environment}"
+      DATABASE_URL_FILE: /run/secrets/database-url
+    secrets: [database-url, r2-access-key-id, r2-secret-access-key]
+    tmpfs:
+      - /tmp:size=100m,mode=1777,noexec,nosuid,nodev
+    networks:
+      database: {}
+      provider:
+        gw_priority: 1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/media-worker", "healthcheck"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+
+networks:
+  provider: {}
+
+secrets:
+  media-request:
+    file: "${ANIMAL_SOS_SECRETS_DIR:?set the dedicated absolute secrets directory}/media-request"
+  r2-access-key-id:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/r2-access-key-id"
+  r2-secret-access-key:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/r2-secret-access-key"

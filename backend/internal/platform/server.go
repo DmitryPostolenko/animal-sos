@@ -3,12 +3,15 @@ package platform
 import (
 	"context"
 	"errors"
+	"io"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,8 +50,8 @@ func Run(service Service) int {
 			return 1
 		}
 		return 0
-	case service == Worker && len(os.Args) == 2 && os.Args[1] == "replay-deletion-journal":
-		if err := replayDeletionJournal(); err != nil {
+	case service == Worker && len(os.Args) == 2 && (os.Args[1] == "replay-deletion-journal" || os.Args[1] == "seal-deletion-journal"):
+		if err := runJournalRecovery(os.Args[1]); err != nil {
 			logger.Error(err.Error())
 			return 1
 		}
@@ -67,6 +70,9 @@ func Run(service Service) int {
 }
 
 func serve(service Service, logger *slog.Logger) error {
+	if os.Getenv("DELETION_RECOVERY_MODE") == "true" {
+		return errors.New("serving is disabled during journal recovery")
+	}
 	cfg, err := loadConfig(service)
 	if err != nil {
 		return err
@@ -104,6 +110,9 @@ func serve(service Service, logger *slog.Logger) error {
 	gin.SetMode(gin.ReleaseMode)
 	queries := sqlc.New(pool)
 	router := healthRouter(logger, databaseCheck(queries), workerReady)
+	if err := router.SetTrustedProxies(cfg.trustedProxyIPs); err != nil {
+		return errors.New("failed to configure trusted proxy addresses")
+	}
 	var mediaStore media.ObjectStore
 	if service == API || service == MediaWorker {
 		mediaStore, err = loadMediaStorage(cfg.mediaMode)
@@ -137,6 +146,7 @@ func serve(service Service, logger *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		identityCfg.Mailer = cfg.mailer
 		auth, err := identity.New(pool, identityCfg)
 		if err != nil {
 			return errors.New("failed to initialize mobile identity")
@@ -151,7 +161,7 @@ func serve(service Service, logger *slog.Logger) error {
 			return errors.New("staff auth key must be distinct")
 		}
 		origin := os.Getenv("STAFF_ADMIN_ORIGIN")
-		if !validStaffOrigin(origin) {
+		if !validStaffOrigin(origin) || (cfg.environment != "dev" && !strings.HasPrefix(origin, "https://")) {
 			return errors.New("STAFF_ADMIN_ORIGIN must be a valid admin origin")
 		}
 		staff, err := admin.New(pool, auth, origin, staffKey)
@@ -196,6 +206,8 @@ func serve(service Service, logger *slog.Logger) error {
 		publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, mediaStore != nil)
 	}
 	server := &http.Server{
+		// The default transport logger includes remote addresses and raw panic values.
+		ErrorLog:          log.New(io.Discard, "", 0),
 		Handler:           router,
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
@@ -207,7 +219,8 @@ func serve(service Service, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("failed to listen for HTTP")
 	}
-	logger.Info("HTTP server started", "address", listenAddress)
+	logger.Info("HTTP server started", "address", listenAddress, "environment", cfg.environment)
+	go reportMetrics(ctx, service, pool, logger)
 	if service == Worker {
 		pruneCtx, cancel := context.WithCancel(ctx)
 		defer cancel()

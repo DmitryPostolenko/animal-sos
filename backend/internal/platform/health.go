@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 )
 
@@ -26,9 +27,18 @@ type readinessResponse struct {
 
 func healthRouter(logger *slog.Logger, databaseReady, workerReady readinessCheck) *gin.Engine {
 	router := gin.New()
+	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	_ = router.SetTrustedProxies(nil)
+	router.Use(func(c *gin.Context) {
+		start := time.Now()
+		id := requestmeta.ID(c)
+		c.Next()
+		// FullPath contains the registered pattern; unmatched input has no pattern.
+		// Unrecognized methods, arbitrary headers and raw targets are user input.
+		logger.Info("http_request", "request_id", id, "route", c.FullPath(), "status", c.Writer.Status(), "duration_us", time.Since(start).Microseconds())
+	})
 	router.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
-		logger.Error("request handler panicked")
+		logger.Error("request handler panicked", "request_id", requestmeta.ID(c))
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"status": unavailable})
 	}))
 

@@ -82,5 +82,36 @@ func readIdentityVersion(name string) (string, error) {
 	if !utf8.ValidString(value) || strings.TrimSpace(value) != value || value == "" || utf8.RuneCountInString(value) > 80 {
 		return "", errors.New(name + " requires a document version of 1 to 80 characters")
 	}
+	if os.Getenv("APP_ENV") != "dev" && strings.HasPrefix(strings.ToLower(value), "demo") {
+		return "", errors.New(name + " must identify a deployment policy")
+	}
 	return value, nil
+}
+
+func loadCodeMailer(environment string) (identity.CodeMailer, error) {
+	mode := os.Getenv("SMTP_MODE")
+	switch {
+	case mode == "off":
+		return identity.CodeMailer{}, nil
+	case environment == "dev" && (mode == "" || mode == "mailpit"):
+		return identity.MailpitCodeMailer(), nil
+	case mode == "":
+		return identity.CodeMailer{}, nil
+	case mode == "tls":
+		var password string
+		path := os.Getenv("SMTP_PASSWORD_FILE")
+		if path != "" {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return identity.CodeMailer{}, errors.New("SMTP_PASSWORD_FILE cannot be read")
+			}
+			password = strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+			if password == "" {
+				return identity.CodeMailer{}, errors.New("SMTP_PASSWORD_FILE is empty")
+			}
+		}
+		return identity.TLSCodeMailer(os.Getenv("SMTP_ADDR"), os.Getenv("SMTP_FROM"), os.Getenv("SMTP_USERNAME"), password)
+	default:
+		return identity.CodeMailer{}, errors.New("SMTP_MODE must be off, tls or development-only mailpit")
+	}
 }

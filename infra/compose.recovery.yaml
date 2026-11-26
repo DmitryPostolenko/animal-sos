@@ -1,0 +1,110 @@
+name: animal-sos-recovery
+
+services:
+  postgres:
+    image: postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: animalsos_admin
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    volumes:
+      - recovery-data:/var/lib/postgresql
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_SECRETS_DIR:?Set the recovery-only secrets directory}/postgres-password
+        target: /run/secrets/postgres-password
+        read_only: true
+        bind: {create_host_path: false}
+    command: ["postgres", "-c", "log_statement=none", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "animalsos_admin", "-d", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [recovery]
+
+  archive:
+    profiles: [tools]
+    build:
+      context: ..
+      dockerfile: infra/backup/Dockerfile
+    platform: linux/amd64
+    user: "70:70"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PGHOST: postgres
+      PGUSER: animalsos_admin
+      PGDATABASE: postgres
+      PGPASSFILE: /run/secrets/recovery-pgpass
+      AGE_IDENTITY_FILE: /run/secrets/backup-identity
+    volumes:
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_ARCHIVE_DIR:?Set the independent backup directory}
+        target: /archives
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_SECRETS_DIR:?Set the recovery-only secrets directory}/pgpass
+        target: /run/secrets/recovery-pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_SECRETS_DIR:?Set the recovery-only secrets directory}/backup-identity
+        target: /run/secrets/backup-identity
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs:
+      - /restore-scratch:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0700,size=${ANIMAL_SOS_RESTORE_TMPFS_BYTES:-536870912}
+    command: ["restore"]
+    networks: [recovery]
+
+  journal:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: runtime
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      APP_ENV: staging
+      DATABASE_URL_FILE: /run/secrets/recovery-database-url
+      DELETION_RECOVERY_MODE: "true"
+      WORKER_DELIVERY_ENABLED: "false"
+      PUSH_MODE: "off"
+      SMTP_MODE: "off"
+      DELETION_JOURNAL_DIR: /journal
+      DELETION_JOURNAL_KEY_FILE: /run/secrets/deletion-journal
+      DELETION_JOURNAL_CHECKPOINT_FILE: /checkpoint/journal.json
+    volumes:
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_JOURNAL_DIR:?Set the independent journal copy directory}
+        target: /journal
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_CHECKPOINT_FILE:?Set the authenticated journal checkpoint file}
+        target: /checkpoint/journal.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_SECRETS_DIR:?Set the recovery-only secrets directory}/database-url
+        target: /run/secrets/recovery-database-url
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ANIMAL_SOS_RESTORE_SECRETS_DIR:?Set the recovery-only secrets directory}/deletion-journal
+        target: /run/secrets/deletion-journal
+        read_only: true
+        bind: {create_host_path: false}
+    command: ["/worker", "replay-deletion-journal"]
+    networks: [recovery]
+
+networks:
+  recovery:
+    internal: true
+
+volumes:
+  recovery-data:

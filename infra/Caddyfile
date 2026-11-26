@@ -1,0 +1,54 @@
+{
+	admin off
+	persist_config off
+	email {$ACME_EMAIL}
+	skip_install_trust
+	grace_period 8s
+	log {
+		format json
+		# Caddy request errors may carry full URLs and HTTP headers.
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
+# Caddy replaces incoming X-Forwarded-For because it trusts no upstream proxies.
+(forward_client) {
+	header_up -X-Real-IP
+	header_up -Forwarded
+	transport http {
+		dial_timeout 2s
+		response_header_timeout 10s
+	}
+}
+
+{$API_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
+
+	handle /api/v1/admin {
+		respond 404
+	}
+	handle /api/v1/admin/* {
+		respond 404
+	}
+	handle /api/v1/* {
+		reverse_proxy api:8080 {
+			import forward_client
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+{$ADMIN_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy admin:8080 {
+		import forward_client
+	}
+}
+
+http://127.0.0.1:2018 {
+	bind 127.0.0.1
+	respond /healthz 200
+}

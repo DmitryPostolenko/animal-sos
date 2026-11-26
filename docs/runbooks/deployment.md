@@ -1,0 +1,67 @@
+# Staging and production configuration
+
+Use Docker Compose 2.33.1 or later for per-network gateway priorities. Give
+staging and production different project names, private ingress subnets,
+DNS names, databases, key files, provider accounts and storage. Keep the
+environment file outside Git and use `infra/production.env.example` as its
+schema. [Docker Compose provider and network settings](https://docs.docker.com/reference/compose-file/services/#gw_priority)
+
+Provision dedicated `/data` and deletion-journal directories as UID 65532
+with mode 0700. Keep the journal on independently durable storage and escrow
+its key separately. Place the files named under `secrets` in the configured
+secrets directory and grant the corresponding service user access. API and
+worker run as UID 65532. PostgreSQL and its migration client use UID 70 once
+PostgreSQL has initialized. Keep each key and each database password separate.
+Use a URL-safe, randomly generated lowercase hexadecimal runtime password to
+match the migration client requirement and the password in `database-url`.
+
+Use a PostgreSQL database URL with `animalsos_runtime`, database `animalsos`
+and host `postgres`. The database network stays private. PostgreSQL accepts
+client authentication using SCRAM. Caddy is the only service that publishes
+ports. Configure the actual DNS records and inbound IPv4 ports 80 and 443
+before authorizing public ACME. Publish IPv6 DNS only after testing IPv6 ingress.
+The admin hostname is the staff API origin. Keep the trusted private proxy
+addresses tied to the dedicated ingress subnet.
+
+## Controlled release
+
+Once deployment is authorized, review the recovery readiness and provider
+checklist with the operator. The base manifest keeps reporting, SMTP, push
+and private media off. Built-in inbox and worker processing use the local
+PostgreSQL outbox. Optional SMTP TLS, FCM and R2 overlays are independent.
+Attach only authorized overlays and give each service the provider file mounts
+listed in its Compose file. Start with real approved public policy versions.
+Confirm the public config and operational scope before enabling reporting.
+
+```sh
+stack=(docker compose --project-name "$deployment_project" \
+  --env-file "$deployment_environment" --file infra/compose.prod.yaml)
+"${stack[@]}" up -d --wait postgres
+"${stack[@]}" run --rm migrate
+"${stack[@]}" up -d --build --wait
+```
+
+The migration job runs separately from serving processes and provisions the
+runtime role with application-table permissions. The database administrator
+owns migrations and schema changes. A repeat migration preserves the already
+configured runtime-role password. Coordinate actual database role rotation
+with the mounted credentials and service restarts. Grant the initial staff
+role once to the authorized existing account with the `admin-bootstrap`
+tools service. Verify readiness and public read-only state after recovery or
+release. Preserve the independent journal and archive on rollback.
+
+## Operation and telemetry
+
+Use the backend JSON records for latency and error rate by route template,
+request ID correlation, database pool usage, outbox lag and unfinished work.
+The worker reports aggregates for failed or retrying outbox jobs, retained push
+attempts, media failures and the oldest unassigned dispatch. These are internal
+logs. Limit access and preserve the data-retention policy in any log collector.
+Correlate outages using technical IDs and status codes. Keep request bodies,
+query strings, credentials, signed URLs and raw provider errors out of logs.
+Track the backup age, disk capacity and provider costs with operator-only
+monitoring. Alert when the independent backup is more than 24 hours old.
+
+Review [backup and isolated recovery](backup-restore.md) before reattaching
+traffic after an outage. ASOS-033 covers production-sized capacity evidence,
+operational alert thresholds and provider outage drills.

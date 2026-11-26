@@ -2,7 +2,6 @@ package geo
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -263,18 +263,13 @@ func WriteUnavailable(c *gin.Context) {
 }
 
 func writeProblem(c *gin.Context, status int, code string, retry int) {
-	var id pgtype.UUID
-	rand.Read(id.Bytes[:])
-	id.Bytes[6] = id.Bytes[6]&0x0f | 0x40
-	id.Bytes[8] = id.Bytes[8]&0x3f | 0x80
-	id.Valid = true
 	var retryAfter *int
 	if retry > 0 {
 		retryAfter = &retry
 		c.Header("Retry-After", strconv.Itoa(retry))
 	}
 	c.JSON(status, gin.H{"error": gin.H{
-		"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": id.String(),
+		"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": requestmeta.ID(c),
 		"field_errors": []any{}, "retry_after_seconds": retryAfter,
 	}})
 }

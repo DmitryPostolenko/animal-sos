@@ -60,13 +60,16 @@ workflow-check:
 
 ci-server: lint test-backend contract-check sqlc-check admin-check test-integration
 
-.PHONY: shell-check mobile-check ios-check
+.PHONY: shell-check mobile-check ios-check test-restore
 
 shell-check:
-	. infra/ci-tools.env; docker run --rm --network none --read-only --entrypoint shellcheck --volume "$(CURDIR):/repo:ro" --workdir /repo "$$ACTIONLINT_IMAGE" -x scripts/*.sh infra/scripts/*.sh
+	. infra/ci-tools.env; docker run --rm --network none --read-only --entrypoint shellcheck --volume "$(CURDIR):/repo:ro" --workdir /repo "$$ACTIONLINT_IMAGE" -x scripts/*.sh infra/scripts/*.sh infra/scripts/backup/*.sh infra/scripts/restore/*.sh infra/scripts/migrate/*.sh infra/backup/*.sh
 
 mobile-check:
 	scripts/ci-mobile.sh
 
 ios-check:
 	scripts/ci-ios.sh
+
+test-restore:
+	scripts/restore-drill.sh

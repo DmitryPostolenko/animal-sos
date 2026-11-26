@@ -46,6 +46,7 @@ PostgreSQL and the servers run in containers.
 | `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |
 | `make dependency-check` | Scan locked Go, npm, Python, Android and Swift dependencies, including dev dependencies; HIGH/CRITICAL findings fail |
 | `make workflow-check` | Validate Actions workflow syntax and embedded shell commands in Docker |
+| `make test-restore` | Encrypt, restore and reconcile a synthetic PostgreSQL/PostGIS snapshot in separate Docker networks. Measure RPO and RTO through restored API readiness. |
 | `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |

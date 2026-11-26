@@ -1,0 +1,264 @@
+x-postgis: &postgis
+  image: postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef
+  platform: linux/amd64
+
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-container: &container
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *log
+
+x-backend: &backend
+  <<: *container
+  build:
+    context: ../backend
+    target: runtime
+  user: "65532:65532"
+  restart: unless-stopped
+  cpus: 1
+  mem_limit: 256m
+  pids_limit: 64
+  networks: [database]
+  environment: &backend-env
+    APP_ENV: "${ANIMAL_SOS_APP_ENV:?set the deployment environment}"
+    DATABASE_URL_FILE: /run/secrets/database-url
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-journal: &journal
+  type: bind
+  source: "${ANIMAL_SOS_JOURNAL_DIR:?set the dedicated absolute journal directory}"
+  target: /var/lib/animal-sos/deletion-journal
+  bind:
+    create_host_path: false
+
+x-ready: &ready
+  interval: 10s
+  timeout: 4s
+  retries: 6
+  start_period: 10s
+
+services:
+  proxy:
+    <<: *container
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    user: "65532:65532"
+    restart: unless-stopped
+    cpus: 1
+    mem_limit: 192m
+    pids_limit: 64
+    # Permit the non-root process to bind 80 and 443 in its own network namespace.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    ports:
+      - "${ANIMAL_SOS_LISTEN_HOST:-0.0.0.0}:80:80"
+      - "${ANIMAL_SOS_LISTEN_HOST:-0.0.0.0}:443:443"
+    networks:
+      edge:
+        gw_priority: 1
+      ingress:
+        ipv4_address: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.2"
+    environment:
+      API_HOST: "${ANIMAL_SOS_API_HOST:?set the public API hostname}"
+      ADMIN_HOST: "${ANIMAL_SOS_ADMIN_HOST:?set the admin hostname}"
+      ACME_EMAIL: "${ANIMAL_SOS_ACME_EMAIL:?set the ACME operator email}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: "${ANIMAL_SOS_CADDY_DATA_DIR:?set the dedicated absolute Caddy state directory}"
+        target: /data
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /config:size=8m,mode=0700,uid=65532,gid=65532,noexec,nosuid,nodev
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2018/healthz"]
+
+  api:
+    <<: *backend
+    command: ["/api"]
+    environment:
+      <<: *backend-env
+      WORKER_READY_URL: http://worker:8080/readyz
+      TRUSTED_PROXY_IPS: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.2,${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.3"
+      STAFF_ADMIN_ORIGIN: "https://${ANIMAL_SOS_ADMIN_HOST:?set the admin hostname}"
+      AUTH_TERMS_VERSION: "${ANIMAL_SOS_TERMS_VERSION:?set the approved terms version}"
+      AUTH_PRIVACY_VERSION: "${ANIMAL_SOS_PRIVACY_VERSION:?set the approved privacy version}"
+      CASE_UGC_RULES_VERSION: "${ANIMAL_SOS_UGC_VERSION:?set the approved UGC rules version}"
+      AUTH_OTP_KEY_FILE: /run/secrets/otp
+      AUTH_REPLAY_KEY_FILE: /run/secrets/replay
+      STAFF_AUTH_KEY_FILE: /run/secrets/staff
+      CASE_CREATE_KEY_FILE: /run/secrets/case-create
+      PUSH_DEVICE_KEY_FILE: /run/secrets/push-device
+      DELETION_JOURNAL_KEY_FILE: /run/secrets/deletion-journal
+      DELETION_JOURNAL_DIR: /var/lib/animal-sos/deletion-journal
+      AUTH_IP_SENDS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_SENDS_PER_HOUR:-30}"
+      AUTH_DEVICE_SENDS_PER_HOUR: "${ANIMAL_SOS_AUTH_DEVICE_SENDS_PER_HOUR:-10}"
+      AUTH_IP_VERIFICATIONS_PER_HOUR: "${ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR:-100}"
+      AUTH_DEVICE_VERIFICATIONS_PER_HOUR: "${ANIMAL_SOS_AUTH_DEVICE_VERIFICATIONS_PER_HOUR:-30}"
+      REPORTS_ENABLED: "${ANIMAL_SOS_REPORTS_ENABLED:-false}"
+      MEDIA_STORAGE_MODE: "off"
+      SMTP_MODE: "off"
+    secrets: [database-url, otp, replay, staff, case-create, push-device, deletion-journal]
+    volumes: [*journal]
+    networks: [database, ingress]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "/api", "healthcheck"]
+
+  worker:
+    <<: *backend
+    command: ["/worker"]
+    environment:
+      <<: *backend-env
+      WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
+      DELETION_CLEANUP_ENABLED: "${ANIMAL_SOS_DELETION_CLEANUP_ENABLED:-true}"
+      URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
+      STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
+      PUSH_MODE: "off"
+      DELETION_JOURNAL_KEY_FILE: /run/secrets/deletion-journal
+      DELETION_JOURNAL_DIR: /var/lib/animal-sos/deletion-journal
+    secrets: [database-url, deletion-journal]
+    volumes: [*journal]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "/worker", "healthcheck"]
+
+  admin:
+    <<: *container
+    build:
+      context: ../admin
+      target: runtime
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 48
+    # The upstream image can log raw URLs and client headers on error.
+    logging:
+      driver: none
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
+    networks:
+      ingress:
+        ipv4_address: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.3"
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+  postgres:
+    <<: [*postgis, *container]
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 768m
+    pids_limit: 128
+    shm_size: 128m
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_DB: animalsos
+      POSTGRES_USER: animalsos_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin-password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command:
+      - postgres
+      - -c
+      - max_connections=60
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+    secrets: [postgres-admin-password]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    tmpfs:
+      - /var/run/postgresql:size=8m,noexec,nosuid,nodev
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    networks: [database]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "animalsos_admin", "-d", "animalsos"]
+
+  migrate:
+    <<: [*postgis, *container]
+    profiles: [tools]
+    user: postgres
+    cpus: 1
+    mem_limit: 192m
+    pids_limit: 32
+    entrypoint: ["/bin/sh", "/deployment-migrate/run.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: animalsos
+      PGUSER: animalsos_admin
+      PGCONNECT_TIMEOUT: "5"
+    secrets: [postgres-admin-password, database-runtime-password]
+    volumes:
+      - ./scripts/migrate:/deployment-migrate:ro
+      - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ../backend/db/migrations:/migrations/versions:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  admin-bootstrap:
+    <<: *backend
+    profiles: [tools]
+    restart: "no"
+    entrypoint: ["/admin-bootstrap"]
+    command: []
+    secrets: [database-url]
+
+networks:
+  edge: {}
+  ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.0/29"
+          # Keep the trusted proxy addresses out of the dynamic allocation pool.
+          ip_range: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.4/30"
+  database:
+    internal: true
+
+volumes:
+  postgres-data: {}
+
+secrets:
+  postgres-admin-password:
+    file: "${ANIMAL_SOS_SECRETS_DIR:?set the dedicated absolute secrets directory}/postgres-admin-password"
+  database-runtime-password:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/database-runtime-password"
+  database-url:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/database-url"
+  otp:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/otp"
+  replay:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/replay"
+  staff:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/staff"
+  case-create:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/case-create"
+  push-device:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/push-device"
+  deletion-journal:
+    file: "${ANIMAL_SOS_SECRETS_DIR}/deletion-journal"
