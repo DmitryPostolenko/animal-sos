@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { words } from "../cases/Cases";
+import { DeletionJobs } from "../deletion/DeletionJobs";
 import { CommandForm, field, PageStatus, ReasonInput, reason, uuidPattern } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
@@ -34,8 +35,9 @@ const taskKinds = ["no_candidates", "no_response", "stalled", "assignment_handof
 const jobKinds = ["dispatch", "notification_delivery", "media_processing", "case_escalation", "deletion", "retention"];
 const retryableFailures = ["ATTEMPTS_EXHAUSTED", "TRANSIENT", "THROTTLED", "PROVIDER_AUTH", "TOKEN_UNAVAILABLE"];
 
-export function Operations(props: CoverageSession & { onCase: (id: string) => void }) {
-  const [tab, setTab] = useState<"tasks" | "jobs">("tasks");
+export function Operations(props: CoverageSession & { onCase: (id: string) => void; isAdmin: boolean; scopedRegions: string[] }) {
+  const [tab, setTab] = useState<"tasks" | "jobs" | "deletion">("tasks");
+  const canViewDeletion = props.isAdmin || props.scopedRegions.length > 0;
   return (
     <section aria-label="Operations">
       <h2>Operations</h2>
@@ -46,8 +48,15 @@ export function Operations(props: CoverageSession & { onCase: (id: string) => vo
         <button type="button" aria-pressed={tab === "jobs"} className={tab === "jobs" ? undefined : "secondary"} onClick={() => setTab("jobs")}>
           Delivery jobs
         </button>
+        {canViewDeletion && (
+          <button type="button" aria-pressed={tab === "deletion"} className={tab === "deletion" ? undefined : "secondary"} onClick={() => setTab("deletion")}>
+            Deletion jobs
+          </button>
+        )}
       </nav>
-      {tab === "tasks" ? <OperatorTasks {...props} /> : <JobQueue csrf={props.csrf} onSessionExpired={props.onSessionExpired} />}
+      {tab === "tasks" && <OperatorTasks {...props} />}
+      {tab === "jobs" && <JobQueue csrf={props.csrf} onSessionExpired={props.onSessionExpired} />}
+      {tab === "deletion" && canViewDeletion && <DeletionJobs {...props} />}
     </section>
   );
 }

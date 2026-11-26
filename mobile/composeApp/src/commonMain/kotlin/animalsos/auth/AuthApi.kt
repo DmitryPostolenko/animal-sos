@@ -22,6 +22,10 @@ internal data class EmailChallenge(
     val resendAfter: Instant,
 )
 
+internal enum class RetentionException { MandatoryPaymentRecords, LawfulPreservation }
+
+internal data class DeletionReceipt(val cleanupDueAt: Instant, val exceptions: Set<RetentionException>)
+
 internal class TokenPair(
     val accessToken: String,
     val accessExpiresAt: Instant,
@@ -48,5 +52,7 @@ internal interface AuthApi {
     suspend fun refresh(refreshToken: String, key: String): TokenPair
     suspend fun me(accessToken: String): AccountProfile
     suspend fun updateDisplayName(accessToken: String, displayName: String): AccountProfile
+    suspend fun deletionChallenge(accessToken: String): EmailChallenge
+    suspend fun confirmDeletion(accessToken: String, challengeId: String, code: String): DeletionReceipt
     suspend fun logout(accessToken: String, all: Boolean)
 }

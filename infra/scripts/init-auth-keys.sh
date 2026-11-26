@@ -6,7 +6,11 @@ mkdir -p /var/lib/animal-sos/media
 chown 65532:65532 /var/lib/animal-sos/media
 chmod 0700 /var/lib/animal-sos/media
 
-for name in otp replay staff case-create push-device media-request media-upload; do
+mkdir -p /var/lib/animal-sos/deletion-journal
+chown 65532:65532 /var/lib/animal-sos/deletion-journal
+chmod 0700 /var/lib/animal-sos/deletion-journal
+
+for name in otp replay staff case-create push-device media-request media-upload deletion-journal; do
     key_path="/run/auth-keys/$name"
     if [ -s "$key_path" ]; then
         continue

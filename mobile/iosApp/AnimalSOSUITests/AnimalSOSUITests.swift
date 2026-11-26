@@ -107,7 +107,7 @@ final class AnimalSOSUITests: XCTestCase {
         app.launchArguments.append("-AnimalSOSMapFailure")
         app.launch()
         waitForSaved()
-        if element("auth_account_action").label == "Account" {
+        if element("auth_account_action").label == "Profile" {
             tap("auth_account_action")
             tap("auth_sign_out")
             waitForLabel("auth_account_action", containing: "Sign in", timeout: 15)

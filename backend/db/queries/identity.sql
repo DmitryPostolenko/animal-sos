@@ -24,8 +24,8 @@ SET invalidated_at = $2
 WHERE email_key = $1 AND consumed_at IS NULL AND invalidated_at IS NULL;
 
 -- name: CreateIdentityChallenge :exec
-INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after, purpose)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after, purpose, deletion_account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: LockIdentityChallenge :one
 SELECT id, email, locale, code_digest, expires_at, attempts, invalidated_at, consumed_at
@@ -175,3 +175,31 @@ DELETE FROM public.identity_families AS family
 WHERE NOT EXISTS (
     SELECT 1 FROM public.identity_sessions AS session WHERE session.family_id = family.id
 );
+
+-- name: ReadDeletionAddress :one
+SELECT email, locale FROM public.identity_accounts WHERE id = $1;
+
+-- name: LockWebDeletionRecipient :one
+SELECT id FROM public.identity_accounts
+WHERE email = $1 AND status IN ('active', 'suspended')
+FOR NO KEY UPDATE;
+
+-- name: LockDeletionProofOwner :one
+SELECT a.id FROM public.identity_accounts a
+JOIN public.identity_challenges c ON c.deletion_account_id = a.id AND c.email = a.email
+WHERE c.id = sqlc.arg(challenge_id) AND c.purpose = sqlc.arg(purpose) AND a.status IN ('active', 'suspended')
+  AND (sqlc.narg(expected_account)::uuid IS NULL OR a.id = sqlc.narg(expected_account)::uuid)
+FOR NO KEY UPDATE OF a;
+
+-- name: ReadDeletionRateDevice :one
+SELECT family.device_id
+FROM public.identity_sessions session
+JOIN public.identity_families family ON family.id = session.family_id
+WHERE session.access_digest = $1 AND session.access_expires_at > statement_timestamp()
+  AND family.revoked_at IS NULL;
+
+-- name: InvalidatePriorDeletionProof :exec
+UPDATE public.identity_challenges
+SET invalidated_at = sqlc.arg(invalidated_at)
+WHERE email_key = sqlc.arg(email_key) AND purpose = sqlc.arg(purpose)
+  AND consumed_at IS NULL AND invalidated_at IS NULL;

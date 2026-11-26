@@ -86,20 +86,21 @@ func (q *Queries) CountIdentityChallengeAttempt(ctx context.Context, id pgtype.U
 }
 
 const createIdentityChallenge = `-- name: CreateIdentityChallenge :exec
-INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after, purpose)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO public.identity_challenges (id, email, email_key, locale, code_digest, created_at, expires_at, resend_after, purpose, deletion_account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type CreateIdentityChallengeParams struct {
-	ID          pgtype.UUID
-	Email       string
-	EmailKey    []byte
-	Locale      string
-	CodeDigest  []byte
-	CreatedAt   pgtype.Timestamptz
-	ExpiresAt   pgtype.Timestamptz
-	ResendAfter pgtype.Timestamptz
-	Purpose     string
+	ID                pgtype.UUID
+	Email             string
+	EmailKey          []byte
+	Locale            string
+	CodeDigest        []byte
+	CreatedAt         pgtype.Timestamptz
+	ExpiresAt         pgtype.Timestamptz
+	ResendAfter       pgtype.Timestamptz
+	Purpose           string
+	DeletionAccountID pgtype.UUID
 }
 
 func (q *Queries) CreateIdentityChallenge(ctx context.Context, arg CreateIdentityChallengeParams) error {
@@ -113,6 +114,7 @@ func (q *Queries) CreateIdentityChallenge(ctx context.Context, arg CreateIdentit
 		arg.ExpiresAt,
 		arg.ResendAfter,
 		arg.Purpose,
+		arg.DeletionAccountID,
 	)
 	return err
 }
@@ -397,6 +399,24 @@ func (q *Queries) InvalidateIdentityChallenges(ctx context.Context, arg Invalida
 	return err
 }
 
+const invalidatePriorDeletionProof = `-- name: InvalidatePriorDeletionProof :exec
+UPDATE public.identity_challenges
+SET invalidated_at = $1
+WHERE email_key = $2 AND purpose = $3
+  AND consumed_at IS NULL AND invalidated_at IS NULL
+`
+
+type InvalidatePriorDeletionProofParams struct {
+	InvalidatedAt pgtype.Timestamptz
+	EmailKey      []byte
+	Purpose       string
+}
+
+func (q *Queries) InvalidatePriorDeletionProof(ctx context.Context, arg InvalidatePriorDeletionProofParams) error {
+	_, err := q.db.Exec(ctx, invalidatePriorDeletionProof, arg.InvalidatedAt, arg.EmailKey, arg.Purpose)
+	return err
+}
+
 const latestIdentityChallengeResend = `-- name: LatestIdentityChallengeResend :one
 SELECT resend_after FROM public.identity_challenges
 WHERE email_key = $1
@@ -408,6 +428,27 @@ func (q *Queries) LatestIdentityChallengeResend(ctx context.Context, emailKey []
 	var resend_after pgtype.Timestamptz
 	err := row.Scan(&resend_after)
 	return resend_after, err
+}
+
+const lockDeletionProofOwner = `-- name: LockDeletionProofOwner :one
+SELECT a.id FROM public.identity_accounts a
+JOIN public.identity_challenges c ON c.deletion_account_id = a.id AND c.email = a.email
+WHERE c.id = $1 AND c.purpose = $2 AND a.status IN ('active', 'suspended')
+  AND ($3::uuid IS NULL OR a.id = $3::uuid)
+FOR NO KEY UPDATE OF a
+`
+
+type LockDeletionProofOwnerParams struct {
+	ChallengeID     pgtype.UUID
+	Purpose         string
+	ExpectedAccount pgtype.UUID
+}
+
+func (q *Queries) LockDeletionProofOwner(ctx context.Context, arg LockDeletionProofOwnerParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockDeletionProofOwner, arg.ChallengeID, arg.Purpose, arg.ExpectedAccount)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockIdentityAccount = `-- name: LockIdentityAccount :one
@@ -517,6 +558,50 @@ func (q *Queries) LockIdentityRefresh(ctx context.Context, refreshDigest []byte)
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const lockWebDeletionRecipient = `-- name: LockWebDeletionRecipient :one
+SELECT id FROM public.identity_accounts
+WHERE email = $1 AND status IN ('active', 'suspended')
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockWebDeletionRecipient(ctx context.Context, email string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockWebDeletionRecipient, email)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const readDeletionAddress = `-- name: ReadDeletionAddress :one
+SELECT email, locale FROM public.identity_accounts WHERE id = $1
+`
+
+type ReadDeletionAddressRow struct {
+	Email  string
+	Locale string
+}
+
+func (q *Queries) ReadDeletionAddress(ctx context.Context, id pgtype.UUID) (ReadDeletionAddressRow, error) {
+	row := q.db.QueryRow(ctx, readDeletionAddress, id)
+	var i ReadDeletionAddressRow
+	err := row.Scan(&i.Email, &i.Locale)
+	return i, err
+}
+
+const readDeletionRateDevice = `-- name: ReadDeletionRateDevice :one
+SELECT family.device_id
+FROM public.identity_sessions session
+JOIN public.identity_families family ON family.id = session.family_id
+WHERE session.access_digest = $1 AND session.access_expires_at > statement_timestamp()
+  AND family.revoked_at IS NULL
+`
+
+func (q *Queries) ReadDeletionRateDevice(ctx context.Context, accessDigest []byte) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, readDeletionRateDevice, accessDigest)
+	var device_id pgtype.UUID
+	err := row.Scan(&device_id)
+	return device_id, err
 }
 
 const readIdentityProfile = `-- name: ReadIdentityProfile :one

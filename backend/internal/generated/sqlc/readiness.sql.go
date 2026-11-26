@@ -105,7 +105,13 @@ FROM (
     JOIN public.moderation_notices n ON n.report_id = r.id
     JOIN public.case_messages m ON m.case_id = r.case_id
     LIMIT 0
-) AS moderation_schema
+) AS moderation_schema,
+(
+    SELECT id, account_id, case_id, cleanup_due_at, data_erased_at FROM public.deletion_jobs LIMIT 0
+) AS deletion_schema,
+(
+    SELECT id, kind, target_id, mirrored_at FROM public.privacy_journal_entries LIMIT 0
+) AS privacy_journal_schema
 `
 
 type CheckReadinessRow struct {

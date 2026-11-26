@@ -48,10 +48,12 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
       <div hidden={panel !== "audit"}>
         <AuditLog roles={roles} onSessionExpired={onSessionExpired} />
       </div>
-      {panel === "cases" && <Cases initialCaseId={caseToOpen} csrf={csrf} onSessionExpired={onSessionExpired} />}
+      {panel === "cases" && <Cases initialCaseId={caseToOpen} canRemoveCase={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />}
       {panel === "moderation" && <Moderation csrf={csrf} onSessionExpired={onSessionExpired} />}
       {panel === "operations" && (
         <Operations
+          isAdmin={isAdmin}
+          scopedRegions={scopedRegions}
           csrf={csrf}
           onSessionExpired={onSessionExpired}
           onCase={(id) => {

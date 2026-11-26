@@ -237,6 +237,106 @@ class AuthSessionTest {
         assertNull(store.value)
     }
 
+    @Test
+    fun acceptedDeletionFencesLateWritesAndClearsTheSessionBeforeShowingTheReceipt() = runTest {
+        sessions().confirmSignIn(original)
+        val (auth, draft) = controller()
+        val release = CompletableDeferred<Unit>()
+        draftStorage.beforeWrite = { if (it.description == "DEMO private draft") release.await() }
+        draft.editDescription("DEMO private draft")
+        runCurrent()
+
+        openDeletion(auth)
+        auth.requestDeletionCode()
+        assertEquals(1, api.deletionChallenges)
+        val accepted = DeletionReceipt(now + 30.days, emptySet())
+        api.onDeletion = { access, challenge, code ->
+            assertEquals(original.accessToken, access)
+            assertEquals("demo-deletion-challenge", challenge)
+            assertEquals("123456", code)
+            accepted
+        }
+        auth.confirmDeletion("123456")
+        auth.closePanel()
+        auth.onForeground()
+        auth.signOut(false)
+        runCurrent()
+        assertNull(store.value)
+        assertNull(auth.state.value.profile)
+        assertNull(draft.state.value.draft)
+        assertEquals(AuthStage.DeletionCleanup, auth.state.value.stage)
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(AuthStage.Guest, auth.state.value.stage)
+        assertEquals(accepted, auth.state.value.deletionReceipt)
+        val guest = assertNotNull(draftStorage.draft)
+        assertNull(guest.ownerId)
+        assertEquals("", guest.description)
+        assertEquals(guest, draft.state.value.draft)
+    }
+
+    @Test
+    fun challengeDenialKeepsSessionAndCleanupRetryNeverRepeatsDeletion() = runTest {
+        sessions().confirmSignIn(original)
+        val (auth, draft) = controller()
+        openDeletion(auth)
+        api.onDeletion = { _, _, _ -> throw AuthApiError(401, "AUTH_CHALLENGE_INVALID", null) }
+        auth.confirmDeletion("111111")
+        runCurrent()
+        assertEquals(AuthNotice.CodeInvalid, auth.state.value.notice)
+        assertEquals(AccountPage.DeletionCode, auth.state.value.accountPage)
+        assertTrue(api.refreshCalls.isEmpty())
+        assertNotNull(store.value)
+        assertEquals(profile.id, draft.state.value.draft?.ownerId)
+
+        var confirmations = 0
+        api.onDeletion = { _, _, _ -> confirmations++; DeletionReceipt(now + 30.days, emptySet()) }
+        draftStorage.beforeDelete = { error("DEMO storage unavailable") }
+        auth.confirmDeletion("123456")
+        runCurrent()
+        assertEquals(AuthStage.DeletionCleanup, auth.state.value.stage)
+        assertNull(store.value)
+        assertNull(draft.state.value.draft)
+        draftStorage.beforeDelete = {}
+        auth.retryDeletionCleanup()
+        runCurrent()
+        assertEquals(AuthStage.Guest, auth.state.value.stage)
+        assertNull(draftStorage.draft?.ownerId)
+        assertEquals(1, confirmations)
+    }
+
+    @Test
+    fun pollQueuedBehindDeletionNeverReceivesTheRevokedToken() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        val release = CompletableDeferred<Unit>()
+        api.onDeletion = { _, _, _ ->
+            release.await()
+            DeletionReceipt(now + 30.days, emptySet())
+        }
+        val request = async { sessions.confirmDeletion(profile.id, "demo-deletion", "123456") {} }
+        runCurrent()
+        val poll = async {
+            assertFailsWith<AuthApiError> {
+                sessions.authenticatedForOwner(profile.id) { error("Poll received a deleted account token") }
+            }
+        }
+        release.complete(Unit)
+        request.await()
+        assertEquals(401, poll.await().status)
+        sessions.clearDeletedSession()
+        assertNull(store.value)
+    }
+
+    private fun TestScope.openDeletion(auth: AuthController) {
+        auth.openPanel()
+        auth.openAccount()
+        auth.explainDeletion()
+        auth.requestDeletionCode()
+        runCurrent()
+        assertEquals(AccountPage.DeletionCode, auth.state.value.accountPage)
+    }
+
     private fun TestScope.sessions() = SessionRepository(
         api,
         store,
@@ -286,6 +386,18 @@ class AuthSessionTest {
         var onRefresh: suspend () -> TokenPair = { error("Unexpected rotation") }
         var onMe: suspend () -> AccountProfile = { profile }
         var onLogout: suspend (String, Boolean) -> Unit = { _, _ -> }
+        var deletionChallenges = 0
+        var onDeletion: suspend (String, String, String) -> DeletionReceipt = { _, _, _ -> error("Unexpected deletion") }
+
+        override suspend fun deletionChallenge(accessToken: String): EmailChallenge {
+            assertEquals(original.accessToken, accessToken)
+            deletionChallenges++
+            return EmailChallenge("demo-deletion-challenge", now + 10.minutes, now + 60.seconds)
+        }
+
+        override suspend fun confirmDeletion(accessToken: String, challengeId: String, code: String): DeletionReceipt =
+            onDeletion(accessToken, challengeId, code)
+
         var onVerify: suspend () -> TokenPair = { original }
 
         override suspend fun documents() = versions

@@ -74,7 +74,7 @@ export type Command = {
   version?: number;
 };
 
-export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, requiresProof: boolean, onSaved: () => void) {
+export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, requiresProof: boolean, onSaved: (response: Response) => void | Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(false);
@@ -108,8 +108,8 @@ export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, req
       }
       writing = true;
       const { path, method, body, version } = pending.command;
-      await staffRequest(path, { method, body, version, csrf, idempotencyKey: pending.key });
-      onSaved();
+      const response = await staffRequest(path, { method, body, version, csrf, idempotencyKey: pending.key });
+      await onSaved(response);
     } catch (requestError) {
       if (requestError instanceof StaffRequestError && requestError.status === 401 && requestError.code !== "STAFF_MFA_INVALID") {
         onSessionExpired();

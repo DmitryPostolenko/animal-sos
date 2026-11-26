@@ -16,6 +16,7 @@ type config struct {
 	workerReadyURL     string
 	reportsEnabled     bool
 	deliveryEnabled    bool
+	deletionEnabled    bool
 	pushMode           string
 	fcmProject         string
 	responseThresholds notifications.ResponseThresholds
@@ -61,6 +62,13 @@ func loadConfig(service Service) (config, error) {
 			cfg.fcmProject = os.Getenv("FCM_PROJECT_ID")
 		default:
 			return config{}, errors.New("PUSH_MODE must be off, recording or fcm")
+		}
+		switch os.Getenv("DELETION_CLEANUP_ENABLED") {
+		case "", "true":
+			cfg.deletionEnabled = true
+		case "false":
+		default:
+			return config{}, errors.New("DELETION_CLEANUP_ENABLED must be true or false")
 		}
 		switch os.Getenv("WORKER_DELIVERY_ENABLED") {
 		case "", "true":

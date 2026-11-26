@@ -14,9 +14,11 @@ import animalsos.drafts.DraftUrgency
 import animalsos.drafts.withoutLocationError
 import animalsos.location.GeoPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,6 +118,30 @@ class DraftController internal constructor(
 
     internal fun changeOwner(nextOwnerId: String?) {
         if (ownerVersion != 0L && ownerId == nextOwnerId) return
+        val nextVersion = resetOwner(nextOwnerId)
+        operations.trySend { loadDraft(nextVersion) }
+    }
+
+    internal fun beginDeletedOwnerCleanup(owner: String) {
+        check(ownerId == owner)
+        resetOwner(null)
+        pendingDeletion = true
+    }
+
+    internal suspend fun finishDeletedOwnerCleanup() {
+        val completed = CompletableDeferred<Unit>()
+        val expectedOwner = ownerVersion
+        operations.send {
+            val result = operationResult {
+                if (pendingDeletion) finishDeletion()
+                loadDraft(expectedOwner)
+            }
+            completed.completeWith(result)
+        }
+        completed.await()
+    }
+
+    private fun resetOwner(nextOwnerId: String?): Long {
         publicationJob?.cancel()
         configurationJob?.cancel()
         val current = state.value
@@ -128,7 +154,7 @@ class DraftController internal constructor(
         val nextVersion = ++ownerVersion
         version++
         mutableState.value = DraftUiState()
-        operations.trySend { loadDraft(nextVersion) }
+        return nextVersion
     }
 
     fun editDescription(text: String) = edit { it.copy(description = text) }

@@ -1,0 +1,107 @@
+package integration
+
+import (
+	"net/http"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestStaffDeletionIntegration(t *testing.T) {
+	if os.Getenv("ASOS_STAFF_DELETION") != "1" {
+		t.Skip("requires disposable PostGIS, Mailpit and the staff API")
+	}
+	f := newCaseTestFixture(t, true)
+	staff := staffAuthFixture{fixture: f.fixture, origin: os.Getenv("STAFF_ADMIN_ORIGIN")}
+	email, id := staff.staffAccount(t)
+	f.exec(t, "INSERT INTO public.staff_grants (account_id,role) VALUES ($1,'admin')", id)
+	administrator, factor, _ := staff.enrollStaff(t, email, id)
+	f.exec(t, "UPDATE public.staff_sessions SET step_up_until=NULL WHERE account_id=$1", id)
+	regional, moderator := f.moderationStaff(t)
+
+	chat := f.assignedChat(t)
+	path := chat.path + "/deletion-request"
+	body := map[string]any{"confirm": true, "reason": "DEMO confirmed case removal"}
+	key := newID(t)
+	wantError(t, regional.staffLifecycleCommand(path, body, moderator, key, 2), 403, "ACCESS_DENIED")
+	wantError(t, staff.staffLifecycleCommand(path, body, administrator, key, 2), 403, "STAFF_STEP_UP_REQUIRED")
+	staff.regionalStepUp(t, administrator, factor)
+	wantError(t, staff.staff(http.MethodPost, path, body, administrator, key), 428, "VERSION_REQUIRED")
+	wantError(t, staff.staffLifecycleCommand(path, body, administrator, key, 1), 409, "VERSION_CONFLICT")
+	staff.staffLifecycleCommand(path, body, administrator, key, 2).want(t, 204)
+	staff.staffLifecycleCommand(path, body, administrator, key, 2).want(t, 204)
+	wantError(t, f.api(http.MethodGet, chat.path, nil, chat.reporter.access, ""), 404, "NOT_FOUND")
+	wantError(t, chat.list(chat.assignee, ""), 404, "NOT_FOUND")
+	if f.operatorTaskCount(t, chat.item.ID, "assignment_handoff") != 1 ||
+		f.operatorTaskCount(t, chat.item.ID, "account_deletion_review") != 1 {
+		t.Fatal("case deletion failed to record the operator handoff")
+	}
+
+	active := f.assignedChat(t)
+	path = "/users/" + active.assignee.id + "/deletion-request"
+	key = newID(t)
+	body["reason"] = "DEMO confirmed account removal"
+	wantError(t, regional.staff(http.MethodPost, path, body, moderator, key), 403, "ACCESS_DENIED")
+	first := staff.staff(http.MethodPost, path, body, administrator, key)
+	assertDeletionReceipt(t, first)
+	second := staff.staff(http.MethodPost, path, body, administrator, key)
+	assertDeletionReceipt(t, second)
+	if string(first.body) != string(second.body) {
+		t.Fatal("account deletion replay changed the receipt")
+	}
+	body["reason"] = "DEMO changed request"
+	wantError(t, staff.staff(http.MethodPost, path, body, administrator, key), 409, "IDEMPOTENCY_KEY_REUSED")
+	wantError(t, f.api(http.MethodGet, "/me", nil, active.assignee.access, ""), 401, "AUTH_REQUIRED")
+	f.api(http.MethodGet, active.path, nil, "", "").want(t, 200)
+	if f.operatorTaskCount(t, active.item.ID, "assignment_handoff") != 1 {
+		t.Fatal("deleting an active assignee must leave the open case and an operator handoff")
+	}
+
+	var audited int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM public.staff_audit_events
+		WHERE actor_id=$1 AND action='request_deletion' AND target_id IN ($2,$3)`, id, chat.item.ID, active.assignee.id).
+		Scan(&audited); err != nil || audited != 2 {
+		t.Fatal("confirmed deletions must keep one audit record each")
+	}
+}
+
+func TestDeletionWorkerCompose(t *testing.T) {
+	if os.Getenv("ASOS_DELETION_WORKER") != "1" {
+		t.Skip("requires a disposable Compose stack with the cleanup worker enabled")
+	}
+	f := newCaseTestFixture(t, true)
+	email := demoEmail(t)
+	owner := f.signIn(t, email, "")
+	ch, code := f.deletionMail(t, email, myChallengePath, owner.Access)
+	receipt := f.confirmAccount(myConfirmationPath, owner.Access, ch.ID, code)
+	assertDeletionReceipt(t, receipt)
+	job := decode[struct {
+		ID string `json:"id"`
+	}](t, receipt, http.StatusAccepted)
+
+	deadline := time.NewTimer(20 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(150 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var state, accountState string
+		var originalAddressPresent bool
+		err := f.db.QueryRow(f.ctx, `SELECT j.status,a.status,a.email=$2 FROM public.deletion_jobs j
+			JOIN public.identity_accounts a ON a.id=j.account_id WHERE j.id=$1`, job.ID, email).
+			Scan(&state, &accountState, &originalAddressPresent)
+		if err != nil {
+			t.Fatal("could not load the synthetic job status")
+		}
+		if state == "completed" {
+			if accountState != "deleted" || originalAddressPresent {
+				t.Fatal("worker completed without anonymizing the synthetic account")
+			}
+			return
+		}
+		select {
+		case <-deadline.C:
+			t.Fatal("cleanup worker did not complete the synthetic erasure")
+		case <-ticker.C:
+		}
+	}
+}

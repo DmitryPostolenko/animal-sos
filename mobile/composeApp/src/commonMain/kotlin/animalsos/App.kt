@@ -215,6 +215,7 @@ internal fun createAppController(
         scope.launch {
             auth.state.map { it.profile?.id?.takeIf { _ -> it.stage == AuthStage.SignedIn } }
                 .distinctUntilChanged().collect { owner ->
+                    chat?.invalidate()
                     photos?.invalidate()
                     cases.onSessionChanged(owner)
                     followUp?.onSessionChanged(owner)

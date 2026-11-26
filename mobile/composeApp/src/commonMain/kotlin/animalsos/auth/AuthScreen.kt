@@ -37,6 +37,7 @@ import animalsos.resources.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 private val AuthInk = Color(0xFF1D5D6F)
 private val AuthBody = Color(0xFF37474F)
@@ -47,7 +48,8 @@ internal fun AuthAction(controller: AuthController, onOpenResponder: (() -> Unit
     val title = when (state.stage) {
         AuthStage.Starting -> Res.string.auth_restoring
         AuthStage.SigningOut -> Res.string.auth_signing_out
-        AuthStage.SignedIn -> Res.string.auth_account
+        AuthStage.SignedIn -> Res.string.auth_profile
+        AuthStage.DeletionCleanup -> Res.string.auth_deletion_requested
         AuthStage.RestoreUnavailable, AuthStage.SignOutIncomplete -> Res.string.auth_session_help
         else -> Res.string.auth_sign_in
     }
@@ -83,9 +85,18 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
             .verticalScroll(rememberScrollState()).padding(20.dp).testTag("auth_panel"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val heading = if (state.stage == AuthStage.SignedIn) Res.string.auth_account else Res.string.auth_sign_in
+        val heading = when {
+            state.deletionReceipt != null -> Res.string.auth_deletion_requested
+            state.stage != AuthStage.SignedIn -> Res.string.auth_sign_in
+            state.accountPage == AccountPage.Profile -> Res.string.auth_profile
+            state.accountPage == AccountPage.Account -> Res.string.auth_account
+            else -> Res.string.auth_delete
+        }
         BasicText(stringResource(heading), style = TextStyle(color = AuthInk, fontSize = 20.sp))
-        state.notice?.let { AuthText(noticeText(it), error = true) }
+        state.notice?.let {
+            val message = if (state.stage == AuthStage.DeletionCleanup) stringResource(Res.string.auth_cleanup_incomplete) else noticeText(it)
+            AuthText(message, error = true)
+        }
         if (state.busy) AuthText(stringResource(Res.string.auth_working))
         val rateLimited = state.retryAfter?.let { now < it } == true
         when (state.stage) {
@@ -132,21 +143,37 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
                 )
             }
             AuthStage.SignedIn -> {
-                val profile = state.profile ?: return
-                var name by remember(profile.id, profile.displayName) { mutableStateOf(profile.displayName.orEmpty()) }
-                AuthField(Res.string.auth_display_name, name, "auth_display_name") { name = it }
-                ActionButton(
-                    stringResource(Res.string.auth_save_profile),
-                    "auth_save_profile",
-                    !state.busy && name.isNotBlank() && name.trim() != profile.displayName,
-                ) { controller.updateDisplayName(name) }
-                if (onOpenResponder != null) {
-                    ActionButton(stringResource(Res.string.responder_entry), "responder_entry") {
-                        controller.closePanel()
-                        onOpenResponder()
+                when (state.accountPage) {
+                    AccountPage.Profile -> ProfilePanel(state, controller, onOpenResponder)
+                    AccountPage.Account ->
+                        ActionButton(stringResource(Res.string.auth_delete), "auth_delete", !state.busy, controller::explainDeletion)
+                    AccountPage.Delete -> {
+                        AuthText(stringResource(Res.string.auth_delete_immediate))
+                        AuthText(stringResource(Res.string.auth_delete_retention))
+                        AuthText(stringResource(Res.string.auth_delete_purchases))
+                        ActionButton(
+                            stringResource(Res.string.auth_send_deletion_code), "auth_send_deletion_code",
+                            !state.busy && !rateLimited, controller::requestDeletionCode,
+                        )
+                    }
+                    AccountPage.DeletionCode -> DeletionCodePanel(state, controller, now, rateLimited)
+                    AccountPage.SubmittingDeletion -> Unit
+                }
+            }
+            AuthStage.Guest, AuthStage.DeletionCleanup -> {
+                state.deletionReceipt?.let { receipt ->
+                    AuthText(stringResource(Res.string.auth_delete_due, receipt.cleanupDueAt.toString()))
+                    if (receipt.exceptions.isEmpty()) AuthText(stringResource(Res.string.auth_delete_no_exceptions))
+                    if (RetentionException.MandatoryPaymentRecords in receipt.exceptions) {
+                        AuthText(stringResource(Res.string.auth_delete_financial_exception))
+                    }
+                    if (RetentionException.LawfulPreservation in receipt.exceptions) {
+                        AuthText(stringResource(Res.string.auth_delete_legal_exception))
+                    }
+                    if (state.stage == AuthStage.DeletionCleanup && !state.busy) {
+                        ActionButton(stringResource(Res.string.auth_retry), "auth_retry_cleanup", controller::retryDeletionCleanup)
                     }
                 }
-                SignOutActions(controller)
             }
             AuthStage.RestoreUnavailable -> {
                 ActionButton(stringResource(Res.string.auth_retry), "auth_restore_retry", !state.busy, controller::restore)
@@ -162,8 +189,49 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
             }
             else -> Unit
         }
-        ActionButton(stringResource(Res.string.auth_close), "auth_close", controller::closePanel)
+        if (state.accountPage != AccountPage.SubmittingDeletion && state.stage != AuthStage.DeletionCleanup) {
+            ActionButton(stringResource(Res.string.auth_close), "auth_close", controller::closePanel)
+        }
     }
+}
+
+@Composable
+private fun ProfilePanel(state: AuthUiState, controller: AuthController, onOpenResponder: (() -> Unit)?) {
+    val profile = state.profile ?: return
+    var name by remember(profile.id, profile.displayName) { mutableStateOf(profile.displayName.orEmpty()) }
+    AuthField(Res.string.auth_display_name, name, "auth_display_name") { name = it }
+    ActionButton(
+        stringResource(Res.string.auth_save_profile),
+        "auth_save_profile",
+        !state.busy && name.isNotBlank() && name.trim() != profile.displayName,
+    ) { controller.updateDisplayName(name) }
+    if (onOpenResponder != null) {
+        ActionButton(stringResource(Res.string.responder_entry), "responder_entry") {
+            controller.closePanel()
+            onOpenResponder()
+        }
+    }
+    ActionButton(stringResource(Res.string.auth_account), "auth_account_settings", !state.busy, controller::openAccount)
+    SignOutActions(controller)
+}
+
+@Composable
+private fun DeletionCodePanel(state: AuthUiState, controller: AuthController, now: Instant, rateLimited: Boolean) {
+    val challenge = state.deletionChallenge ?: return
+    var code by remember(challenge.id) { mutableStateOf("") }
+    AuthText(stringResource(Res.string.auth_delete_code_hint))
+    AuthField(Res.string.auth_code, code, "auth_deletion_code", KeyboardType.Number) {
+        code = it.filter { character -> character in '0'..'9' }.take(6)
+    }
+    if (now >= challenge.expiresAt) AuthText(stringResource(Res.string.auth_code_expired), error = true)
+    ActionButton(
+        stringResource(Res.string.auth_confirm_deletion), "auth_confirm_deletion",
+        !state.busy && !rateLimited && code.length == 6 && now < challenge.expiresAt,
+    ) { controller.confirmDeletion(code) }
+    ActionButton(
+        stringResource(Res.string.auth_resend), "auth_resend_deletion_code",
+        !state.busy && !rateLimited && now >= challenge.resendAfter, controller::requestDeletionCode,
+    )
 }
 
 @Composable

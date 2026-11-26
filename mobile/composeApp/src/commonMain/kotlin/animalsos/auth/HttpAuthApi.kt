@@ -17,6 +17,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -53,13 +54,7 @@ internal class HttpAuthApi(
                 put("locale", locale)
             },
             extraHeader = "X-Device-ID" to deviceId,
-        ).let {
-            EmailChallenge(
-                id = Uuid.parse(it.text("challenge_id")).toString(),
-                expiresAt = Instant.parse(it.text("expires_at")),
-                resendAfter = Instant.parse(it.text("resend_after")),
-            )
-        }
+        ).toChallenge()
 
     override suspend fun verify(
         challengeId: String,
@@ -95,6 +90,32 @@ internal class HttpAuthApi(
             buildJsonObject { put("display_name", displayName) },
             accessToken = accessToken,
         ).toAccount()
+
+    override suspend fun deletionChallenge(accessToken: String): EmailChallenge =
+        request(HttpMethod.Post, "/me/deletion-request/challenge", accessToken = accessToken).toChallenge()
+
+    override suspend fun confirmDeletion(accessToken: String, challengeId: String, code: String): DeletionReceipt {
+        val receipt = request(
+            HttpMethod.Post, "/me/deletion-request",
+            buildJsonObject {
+                put("challenge_id", challengeId)
+                put("code", code)
+                put("confirm", true)
+            },
+            accessToken = accessToken,
+        )
+        require(receipt.text("status") == "requested")
+        return DeletionReceipt(
+            Instant.parse(receipt.text("cleanup_due_at")),
+            receipt.getValue("exception_codes").jsonArray.map { value ->
+                when (value.jsonPrimitive.content) {
+                    "mandatory_payment_records" -> RetentionException.MandatoryPaymentRecords
+                    "lawful_preservation" -> RetentionException.LawfulPreservation
+                    else -> error("Unknown retention exception")
+                }
+            }.toSet(),
+        )
+    }
 
     override suspend fun logout(accessToken: String, all: Boolean) {
         request(HttpMethod.Post, if (all) "/auth/logout-all" else "/auth/logout", accessToken = accessToken)
@@ -142,6 +163,12 @@ internal fun JsonObject.toTokenPair() = TokenPair(
     accessExpiresAt = Instant.parse(text("access_expires_at")),
     refreshToken = text("refresh_token"),
     refreshExpiresAt = Instant.parse(text("refresh_expires_at")),
+)
+
+private fun JsonObject.toChallenge() = EmailChallenge(
+    Uuid.parse(text("challenge_id")).toString(),
+    Instant.parse(text("expires_at")),
+    Instant.parse(text("resend_after")),
 )
 
 private fun JsonObject.toAccount(): AccountProfile {

@@ -180,3 +180,21 @@ SELECT NOT EXISTS (
     \ir versions/0019_moderation.sql
     INSERT INTO public.schema_migrations (version) VALUES (19);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 20
+) AS apply_0020 \gset
+
+\if :apply_0020
+    \ir versions/0020_deletion_auth.sql
+    INSERT INTO public.schema_migrations (version) VALUES (20);
+\endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 21
+) AS apply_0021 \gset
+
+\if :apply_0021
+    \ir versions/0021_deletion_retention.sql
+    INSERT INTO public.schema_migrations (version) VALUES (21);
+\endif

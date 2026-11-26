@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auth_sign_in">Вход</string>
-    <string name="auth_account">Профил</string>
+    <string name="auth_account">Акаунт</string>
     <string name="auth_session_help">Помощ за сесията</string>
     <string name="auth_restoring">Проверка на сесията…</string>
     <string name="auth_signing_out">Излизане…</string>
@@ -36,4 +36,18 @@
     <string name="auth_storage_unavailable">Защитеното хранилище за сесията е недостъпно. Опитайте отново.</string>
     <string name="auth_session_ended">Сесията приключи. Влезте отново.</string>
     <string name="auth_sign_out_unconfirmed">Излязохте от профила на това устройство. Сървърът не потвърди прекратяването на сесията.</string>
+    <string name="auth_profile">Профил</string>
+    <string name="auth_delete">Изтриване на акаунта</string>
+    <string name="auth_delete_immediate">При изтриване на акаунта всички сесии се прекратяват, новите известия спират и активният ви ангажимент се освобождава. Оператор ще бъде уведомен и ще прегледа отворените ви сигнали. Приложението изчиства черновата и личните ви данни от това устройство.</string>
+    <string name="auth_delete_retention">Премахваме профила ви и изчистваме личните данни по сигналите, включително съобщения, снимки и точно местоположение, до 30 дни. Запазваме минимална история на сигналите и действията на операторите, както и запис за изтриването, за да предотвратим възстановяването на изтрити данни. В тази версия няма допълнителни изключения.</string>
+    <string name="auth_delete_purchases">Изтриването на акаунта не отменя покупки или абонаменти в магазина.</string>
+    <string name="auth_send_deletion_code">Изпращане на код за изтриване</string>
+    <string name="auth_delete_code_hint">Въведете кода за изтриване, изпратен на имейла на акаунта ви. При потвърждение акаунтът ви се деактивира веднага.</string>
+    <string name="auth_confirm_deletion">Потвърждавам изтриването на акаунта</string>
+    <string name="auth_deletion_requested">Заявката за изтриване е приета</string>
+    <string name="auth_delete_due">Акаунтът ви е деактивиран. Срокът за изчистване на личните данни е %1$s.</string>
+    <string name="auth_delete_no_exceptions">За тази заявка няма допълнителни изключения при изтриването.</string>
+    <string name="auth_delete_financial_exception">Задължителните платежни записи се запазват.</string>
+    <string name="auth_delete_legal_exception">Записи, за които има законово изискване за съхранение, се запазват.</string>
+    <string name="auth_cleanup_incomplete">Акаунтът ви е деактивиран. Опитайте отново, за да завършите изчистването на данните от устройството.</string>
 </resources>

@@ -19,7 +19,7 @@ type CaseItem = {
 };
 export type CaseDetail = Pick<CaseItem, "id" | "region_id" | "animal_type" | "situation" | "status" | "urgency"> & {
   version: number;
-  reporter_id: string;
+  reporter_id: string | null;
   description: string | null;
   private_landmark: string | null;
   observed_at: string;
@@ -49,10 +49,11 @@ function date(value: string) {
   return new Date(value).toLocaleString();
 }
 
-export function Cases({ initialCaseId, ...session }: CoverageSession & { initialCaseId?: string }) {
+export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSession & { initialCaseId?: string; canRemoveCase: boolean }) {
   const queue = useStaffPages<CaseItem>("/cases", session.onSessionExpired);
   const [id, setID] = useState(initialCaseId ?? "");
   const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState("");
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -71,9 +72,15 @@ export function Cases({ initialCaseId, ...session }: CoverageSession & { initial
     setRevision((n) => n + 1);
     queue.load(queue.query.filters, queue.query.cursor);
   }
+  function removed() {
+    setID("");
+    setNotice("Case removal requested.");
+    queue.load();
+  }
   return (
     <section aria-label="Case coordination">
       <h2>Case coordination</h2>
+      {notice && <p role="status">{notice}</p>}
       <form onSubmit={applyFilters} className="coverage-editor">
         <label>
           Region ID <input name="region_id" pattern={uuidPattern} />
@@ -126,12 +133,23 @@ export function Cases({ initialCaseId, ...session }: CoverageSession & { initial
         </ul>
       )}
       <PageStatus list={queue} label="cases" />
-      {id && <CaseView key={id + revision} id={id} refresh={refresh} {...session} />}
+      {id && <CaseView key={id + revision} id={id} refresh={refresh} canRemoveCase={canRemoveCase} onRemoved={removed} {...session} />}
     </section>
   );
 }
 
-function CaseView({ id, refresh, ...session }: CoverageSession & { id: string; refresh: () => void }) {
+function CaseView({
+  id,
+  refresh,
+  canRemoveCase,
+  onRemoved,
+  ...session
+}: CoverageSession & {
+  id: string;
+  refresh: () => void;
+  canRemoveCase: boolean;
+  onRemoved: () => void;
+}) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState("");
   const { onSessionExpired } = session;
@@ -183,9 +201,9 @@ function CaseView({ id, refresh, ...session }: CoverageSession & { id: string; r
           </ul>
         </section>
       )}
-      <CaseActions detail={detail} refresh={refresh} {...session} />
+      <CaseActions detail={detail} refresh={refresh} canRemoveCase={canRemoveCase} onRemoved={onRemoved} {...session} />
       <StaffCasePhotos photos={detail.media ?? []} {...session} />
-      <CaseChat id={id} reporterID={detail.reporter_id} {...session} />
+      {detail.reporter_id && <CaseChat id={id} reporterID={detail.reporter_id} {...session} />}
       <History id={id} onSessionExpired={onSessionExpired} />
     </article>
   );

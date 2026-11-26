@@ -147,7 +147,7 @@ func (q *Queries) InsertCaseAssignment(ctx context.Context, arg InsertCaseAssign
 const lockCaseForAssignment = `-- name: LockCaseForAssignment :one
 SELECT c.author_id, c.status, c.visibility, c.version, r.enabled AS region_enabled
 FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
-WHERE c.id = $1
+WHERE c.id = $1 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
 FOR UPDATE OF c FOR SHARE OF r
 `
 
