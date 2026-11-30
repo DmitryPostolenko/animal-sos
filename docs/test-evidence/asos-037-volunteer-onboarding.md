@@ -23,8 +23,9 @@ emulator. Cases, regions and identities are synthetic.
   assembly and lint. The Android test APK also built with
   `:androidApp:assembleDebugAndroidTest`.
 - The opt-in `LocalEmailSignInTest` volunteer scenario verified Mailpit
-  sign-in, the Both choice, incomplete form validation, a valid service area
-  and immediate claim from the case list. PostGIS returned one active
+  sign-in, incomplete form validation, an ordinary claim from the case list
+  and visible service area values after switching from Both to Request help
+  and back. PostGIS returned one active
   assignment at version 2 for an ordinary volunteer with specialist status
   `not_applied`.
 - The original Mailpit Android scenario passed with Request help, local draft

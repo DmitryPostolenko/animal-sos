@@ -70,6 +70,13 @@ class LocalEmailSignInTest {
         node("responder_latitude").performScrollTo().performTextReplacement("0.002")
         node("responder_longitude").performScrollTo().performTextReplacement("0.007")
         node("responder_radius").performScrollTo().performTextReplacement("2")
+
+        node("auth_pilot_request_help").performScrollTo().performClick()
+        node("responder_latitude").assertDoesNotExist()
+        node("auth_pilot_both").performScrollTo().performClick()
+        node("responder_latitude").performScrollTo().assertTextEquals("0.002")
+        node("responder_longitude").performScrollTo().assertTextEquals("0.007")
+        node("responder_radius").performScrollTo().assertTextEquals("2")
         node("auth_pilot_save").performScrollTo().performClick()
 
         waitFor("responder_screen")

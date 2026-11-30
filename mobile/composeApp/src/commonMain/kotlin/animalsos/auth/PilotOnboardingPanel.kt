@@ -49,7 +49,7 @@ internal fun PilotOnboardingPanel(
             regions, regions.items.firstOrNull { it.id == regionId && it.enabled }, !state.busy,
             caseBrowser::loadRegions, onSelect = { regionId = it.id },
         )
-        AreaFields(initial = null, editable = !state.busy, onChange = { area = it })
+        AreaFields(initial = area, editable = !state.busy, onChange = { area = it })
     }
 
     val setAvailability = needsArea || (offersHelp && profile.usageIntent == UsageIntent.RequestHelp)
