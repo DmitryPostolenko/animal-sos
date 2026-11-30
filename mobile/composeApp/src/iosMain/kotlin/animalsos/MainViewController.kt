@@ -45,7 +45,7 @@ fun MainViewController(
     val controller = appController ?: createAppController(
         draftStorage = createDraftStorage(),
         secureSessionStore = createIosSecureSessionStore(secureSessionAccess),
-        localAuthUrl = "http://localhost:18080".takeIf { localAuth },
+        backendOrigin = "http://localhost:18080".takeIf { localAuth },
         locale = NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-').orEmpty(),
         installationId = ::installationId,
         platform = "ios",

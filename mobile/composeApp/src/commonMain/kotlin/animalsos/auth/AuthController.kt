@@ -1,5 +1,6 @@
 package animalsos.auth
 
+import animalsos.policy.PolicyCatalog
 import animalsos.report.DraftController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -18,11 +19,11 @@ internal enum class AuthStage {
     Starting, Guest, Email, Code, ConfirmedCode, SignedIn, RestoreUnavailable, SigningOut, SignOutIncomplete, DeletionCleanup,
 }
 
-internal enum class AccountPage { Profile, PilotOnboarding, Account, Delete, DeletionCode, SubmittingDeletion }
+internal enum class AccountPage { Profile, Policies, PilotOnboarding, Account, Delete, DeletionCode, SubmittingDeletion }
 
 internal enum class AuthNotice {
     InvalidInput, CodeInvalid, DocumentChanged, DocumentsUnavailable, RateLimited, Unavailable,
-    StorageUnavailable, SessionEnded, SignOutUnconfirmed,
+    StorageUnavailable, SessionEnded, SignOutUnconfirmed, DocumentsAccepted,
 }
 
 internal data class AuthUiState(
@@ -47,6 +48,7 @@ internal class AuthController(
     private val scope: CoroutineScope,
     private val locale: String,
     installationId: () -> String,
+    internal val policies: PolicyCatalog = PolicyCatalog.Development,
     private val now: () -> Instant = { Clock.System.now() },
 ) {
     private val mutableState = MutableStateFlow(AuthUiState())
@@ -129,7 +131,7 @@ internal class AuthController(
         }
         runOperation {
             val documents = api.documents()
-            if (!documents.isLocalDemo) {
+            if (documents != policies.versions) {
                 update { it.copy(notice = AuthNotice.DocumentsUnavailable) }
                 return@runOperation
             }
@@ -152,7 +154,7 @@ internal class AuthController(
         val current = state.value
         val challenge = current.challenge ?: return
         val documents = current.documents ?: return
-        if (current.stage != AuthStage.Code || !accepted || !documents.isLocalDemo ||
+        if (current.stage != AuthStage.Code || !accepted || documents != policies.versions ||
             blockedUntil(current.retryAfter)
         ) return
         if (now() >= challenge.expiresAt) {
@@ -201,6 +203,45 @@ internal class AuthController(
                 drafts.changeOwner(null)
                 mutableState.value = AuthUiState(stage = AuthStage.Guest, notice = AuthNotice.SessionEnded)
             }
+        }
+    }
+
+    fun openPolicies() {
+        navigateAccount(AccountPage.Profile, AccountPage.Policies)
+        reloadPolicies()
+    }
+
+    fun reloadPolicies() {
+        val current = state.value
+        if (current.stage != AuthStage.SignedIn || current.accountPage != AccountPage.Policies || current.busy) return
+        update { it.copy(documents = null, consentRevision = it.consentRevision + 1) }
+        runOperation {
+            val published = api.documents()
+            currentCoroutineContext().ensureActive()
+            if (published == policies.versions) update { it.copy(documents = published) }
+            else update { it.copy(notice = AuthNotice.DocumentsUnavailable) }
+        }
+    }
+
+    fun acceptCurrentPolicies(accepted: Boolean) {
+        val current = state.value
+        val owner = current.profile?.id ?: return
+        val documents = current.documents ?: return
+        if (!accepted || documents != policies.versions || current.accountPage != AccountPage.Policies ||
+            current.stage != AuthStage.SignedIn || current.busy
+        ) return
+        runOperation {
+            try {
+                sessions.authenticatedForOwner(owner) { token -> api.acceptDocuments(token, documents) }
+            } catch (error: AuthApiError) {
+                if (error.code != "DOCUMENT_VERSION_CONFLICT") throw error
+                currentCoroutineContext().ensureActive()
+                update { it.copy(documents = null, consentRevision = it.consentRevision + 1, notice = AuthNotice.DocumentsUnavailable) }
+                return@runOperation
+            }
+            currentCoroutineContext().ensureActive()
+            update { it.copy(accountPage = AccountPage.Profile, documents = null, notice = AuthNotice.DocumentsAccepted) }
+            drafts.onDocumentsAccepted()
         }
     }
 
@@ -323,7 +364,7 @@ internal class AuthController(
         val documents = api.documents()
         currentCoroutineContext().ensureActive()
         update {
-            if (documents.isLocalDemo) {
+            if (documents == policies.versions) {
                 it.copy(documents = documents, notice = AuthNotice.DocumentChanged)
             } else {
                 it.copy(documents = null, notice = AuthNotice.DocumentsUnavailable)

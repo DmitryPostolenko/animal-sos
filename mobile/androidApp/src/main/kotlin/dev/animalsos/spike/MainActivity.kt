@@ -9,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import animalsos.App
-import animalsos.map.MapPreviewMode
 import animalsos.push.pushNotificationId
 
 internal fun consumePushId(intent: Intent): String? {
@@ -85,11 +84,7 @@ class MainActivity : ComponentActivity() {
         app.pushRegistration.askPermission = askPermission
         openNotification(intent)
         enableEdgeToEdge()
-        val mode = if (intent.getBooleanExtra("simulate_map_failure", false)) {
-            MapPreviewMode.StyleFailure
-        } else {
-            MapPreviewMode.Demo
-        }
+        val mode = deploymentMapMode(intent)
         val controller = (application as AnimalSosApplication).appController
         setContent { App(controller = controller, mapMode = mode) }
     }

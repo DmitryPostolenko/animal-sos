@@ -66,6 +66,7 @@ internal class AuthApiError(
 
 internal interface AuthApi {
     suspend fun documents(): DocumentVersions
+    suspend fun acceptDocuments(accessToken: String, versions: DocumentVersions)
     suspend fun requestCode(email: String, locale: String, deviceId: String): EmailChallenge
     suspend fun verify(challengeId: String, code: String, versions: DocumentVersions, deviceId: String): TokenPair
     suspend fun refresh(refreshToken: String, key: String): TokenPair

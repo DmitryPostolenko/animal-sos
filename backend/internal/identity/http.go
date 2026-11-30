@@ -45,6 +45,7 @@ func (s *Service) Register(parent *gin.RouterGroup) {
 	routes.POST("/auth/logout-all", s.handleLogout(true))
 	routes.GET("/me", s.handleProfile)
 	routes.PATCH("/me", s.handlePatch)
+	routes.POST("/me/policy-acceptance", s.handlePolicyAcceptance)
 }
 
 func (s *Service) handleChallenge(c *gin.Context) {
@@ -150,6 +151,33 @@ func (s *Service) handlePatch(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+func (s *Service) handlePolicyAcceptance(c *gin.Context) {
+	body, ok := ReadStringObject(c, "terms_version", "privacy_version")
+	terms, privacy := body["terms_version"], body["privacy_version"]
+	if !ok || !validVersion(terms) || !validVersion(privacy) {
+		writeError(c, errInvalidInput)
+		return
+	}
+	ctx := c.Request.Context()
+	err := s.transact(ctx, func(q *sqlc.Queries) error {
+		account, err := s.ActiveAccountInTx(c.Request, q)
+		if err != nil {
+			return err
+		}
+		if terms != s.cfg.TermsVersion || privacy != s.cfg.PrivacyVersion {
+			return errDocumentsStale
+		}
+		return q.RecordIdentityDocuments(ctx, sqlc.RecordIdentityDocumentsParams{
+			AccountID: account, TermsVersion: terms, PrivacyVersion: privacy, AcceptedAt: now(),
+		})
+	})
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func writeError(c *gin.Context, err error) {

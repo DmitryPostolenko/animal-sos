@@ -84,11 +84,48 @@ func TestMobileAuthIntegration(t *testing.T) {
 		t.Fatal("public config did not return the current development policy")
 	}
 	t.Run("Mailpit sign-in, neutral challenge, policy and profile", f.testSignIn)
+	t.Run("a signed-in user renews current policy versions without changing sessions", f.testPolicyRenewal)
 	t.Run("resend invalidates the prior code and stops at the address limit", f.testResend)
 	t.Run("expiry, attempt limit and one-time consumption", f.testInvalidChallenges)
 	t.Run("access and refresh expiration", f.testSessionExpiry)
 	t.Run("concurrent refresh, safe replay and family reuse", f.testRefresh)
 	t.Run("logout and suspension revoke sessions and device bindings", f.testRevocation)
+}
+
+func (f fixture) testPolicyRenewal(t *testing.T) {
+	session := f.signIn(t, demoEmail(t), "")
+	account := decode[profile](t, f.api(http.MethodGet, "/me", nil, session.Access, ""), 200)
+	// Retain the signed-in session while making the synthetic account require new approval.
+	if _, err := f.db.Exec(f.ctx, "DELETE FROM identity_document_acceptances WHERE account_id = $1", account.ID); err != nil {
+		t.Fatal("could not prepare the policy renewal fixture")
+	}
+	const path = "/me/policy-acceptance"
+	submit := func(access string, body map[string]string) response {
+		return f.api(http.MethodPost, path, body, access, "")
+	}
+	current := map[string]string{"terms_version": f.terms, "privacy_version": f.privacy}
+	stale := map[string]string{"terms_version": "old-terms", "privacy_version": f.privacy}
+	unknown := map[string]string{"terms_version": f.terms, "privacy_version": f.privacy, "account_id": account.ID}
+	wantError(t, submit("", current), 401, "AUTH_REQUIRED")
+	wantError(t, submit(session.Access, stale), 409, "DOCUMENT_VERSION_CONFLICT")
+	wantError(t, submit(session.Access, unknown), 400, "VALIDATION_FAILED")
+	var count int
+	checkCount := func(want int) {
+		t.Helper()
+		if err := f.db.QueryRow(f.ctx, "SELECT count(*) FROM identity_document_acceptances WHERE account_id = $1", account.ID).Scan(&count); err != nil || count != want {
+			t.Fatalf("expected %d policy acceptance records for the current account", want)
+		}
+	}
+	checkCount(0)
+	for range 2 {
+		result := submit(session.Access, current)
+		result.want(t, 204)
+		if result.header.Get("Cache-Control") != "private, no-store" {
+			t.Fatal("acceptance response can be cached")
+		}
+	}
+	checkCount(1)
+	f.api(http.MethodGet, "/me", nil, session.Access, "").want(t, 200)
 }
 
 func (f fixture) testSignIn(t *testing.T) {

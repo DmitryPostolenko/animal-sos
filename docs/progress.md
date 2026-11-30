@@ -41,6 +41,10 @@ pilot remains unapproved.
 ASOS-037 adds volunteer onboarding after email sign-in and immediate ordinary
 claims. [Local checks](test-evidence/asos-037-volunteer-onboarding.md) cover
 specialist review, private access and an Android emulator claim.
+ASOS-038 adds Android release HTTPS configuration and versioned policies.
+[Local checks](test-evidence/asos-038-android-pilot-configuration.md) cover TLS,
+authentication, policy renewal and case publication. The intended pilot
+build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Completed
 
@@ -98,9 +102,8 @@ specialist review, private access and an Android emulator claim.
 ## Next steps
 
 The [M0 release checklist](release/m0-checklist.md) lists the pilot owner's
-inputs and the required engineering and staging checks. Mobile release API
-configuration, approved policy consent, real map wiring and stale push status
-need implementation. ASOS-029 physical-device accessibility and permission
+inputs and the required engineering and staging checks. Approved policy inputs,
+signed device evidence, real map wiring and stale push status remain open. ASOS-029 physical-device accessibility and permission
 evidence remains open. The local ASOS-033 pilot profile passed, and the
 intensive profile exceeded the write latency target. Repeat capacity checks
 on the intended host.

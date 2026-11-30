@@ -11,4 +11,5 @@
     <string name="invalid_coordinates">Въведете валидни координати в посочените граници.</string>
     <string name="confirm_location">Потвърдете местоположението</string>
     <string name="location_confirmed">Местоположението е потвърдено. Не е изпратен сигнал.</string>
+    <string name="map_manual_notice">Въведете координатите на животното и потвърдете местоположението му.</string>
 </resources>

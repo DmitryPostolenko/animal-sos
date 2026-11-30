@@ -84,37 +84,41 @@ fun LocationPicker(
             modifier = Modifier.semantics { heading() },
             style = TextStyle(color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold),
         )
-        BasicText(
-            stringResource(Res.string.map_demo_notice),
-            style = TextStyle(color = Body, fontSize = 14.sp),
-        )
-        if (mapStatus != MapStatus.Unavailable) {
-            AnimalMap(
-                point = selection.point,
-                recenterPoint = selection.confirmedPoint,
-                mode = mapMode,
-                onPointSelected = onSelectPoint,
-                onStatusChanged = { mapStatus = it },
-                modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
+        if (mapMode == MapPreviewMode.Manual) {
+            BasicText(stringResource(Res.string.map_manual_notice), style = TextStyle(color = Body, fontSize = 14.sp))
+        } else {
+            BasicText(
+                stringResource(Res.string.map_demo_notice),
+                style = TextStyle(color = Body, fontSize = 14.sp),
             )
-        }
-        val mapMessage = when (mapStatus) {
-            MapStatus.Loading -> Res.string.map_loading
-            MapStatus.Ready -> Res.string.map_ready
-            MapStatus.Unavailable -> Res.string.map_unavailable
-        }
-        BasicText(
-            stringResource(mapMessage),
-            modifier = Modifier.testTag("map_status"),
-            style = TextStyle(color = if (mapStatus == MapStatus.Unavailable) Error else Body, fontSize = 14.sp),
-        )
-        ActionButton(stringResource(Res.string.use_current_location), "use_location") {
-            when (val result = locationProvider.currentLocation()) {
-                is LocationResult.Found -> {
-                    locationUnavailable = false
-                    onSelectPoint(result.point)
+            if (mapStatus != MapStatus.Unavailable) {
+                AnimalMap(
+                    point = selection.point,
+                    recenterPoint = selection.confirmedPoint,
+                    mode = mapMode,
+                    onPointSelected = onSelectPoint,
+                    onStatusChanged = { mapStatus = it },
+                    modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
+                )
+            }
+            val mapMessage = when (mapStatus) {
+                MapStatus.Loading -> Res.string.map_loading
+                MapStatus.Ready -> Res.string.map_ready
+                MapStatus.Unavailable -> Res.string.map_unavailable
+            }
+            BasicText(
+                stringResource(mapMessage),
+                modifier = Modifier.testTag("map_status"),
+                style = TextStyle(color = if (mapStatus == MapStatus.Unavailable) Error else Body, fontSize = 14.sp),
+            )
+            ActionButton(stringResource(Res.string.use_current_location), "use_location") {
+                when (val result = locationProvider.currentLocation()) {
+                    is LocationResult.Found -> {
+                        locationUnavailable = false
+                        onSelectPoint(result.point)
+                    }
+                    LocationResult.Unavailable -> locationUnavailable = true
                 }
-                LocationResult.Unavailable -> locationUnavailable = true
             }
         }
         if (locationUnavailable) {

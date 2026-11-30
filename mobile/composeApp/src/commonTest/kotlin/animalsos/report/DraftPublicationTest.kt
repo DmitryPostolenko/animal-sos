@@ -1,6 +1,7 @@
 package animalsos.report
 
 import animalsos.auth.AuthApiError
+import animalsos.auth.DocumentVersions
 import animalsos.cases.CaseConfiguration
 import animalsos.cases.CaseDetail
 import animalsos.cases.CaseResponseError
@@ -16,6 +17,8 @@ import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.TestDraftStorage
 import animalsos.location.GeoPoint
+import animalsos.policy.PolicyCatalog
+import animalsos.policy.PolicyDocument
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -254,9 +257,48 @@ class DraftPublicationTest {
         assertTrue(controller.state.value.canPublish)
     }
 
-    private fun TestScope.controller(scope: CoroutineScope = backgroundScope): DraftController {
+    @Test
+    fun pilotRequiresAllPackagedRevisionsAndKeepsTheDraftWhenVersionsChange() = runTest {
+        val versions = DocumentVersions("pilot-terms", "pilot-privacy")
+        val policies = PolicyCatalog(
+            versions, "pilot-rules", mapOf("en" to PolicyDocument.entries.associateWith { "DEMO fixture" }), "en",
+        )
+        val current = CaseConfiguration(true, policies.rulesVersion, documents = versions)
+        api.config = current.copy(documents = versions.copy(privacy = "new-privacy"))
+        val draft = controller(policies = policies)
+        prepare(draft)
+        assertFalse(draft.state.value.publication.canAcceptRules)
+        assertFalse(draft.state.value.canPublish)
+        val saved = assertNotNull(storage.draft)
+        assertNull(saved.ugcRulesVersion)
+        assertEquals("DEMO description", saved.description)
+        assertTrue(saved.location.isConfirmed)
+
+        api.config = current
+        draft.loadPublicationConfiguration()
+        runCurrent()
+        assertTrue(draft.state.value.publication.canAcceptRules)
+        draft.acceptRules(true)
+        runCurrent()
+        assertTrue(draft.state.value.canPublish)
+
+        api.config = current.copy(ugcRulesVersion = "other-rules")
+        draft.loadPublicationConfiguration()
+        runCurrent()
+        assertFalse(draft.state.value.canPublish)
+        draft.publishDraft()
+        runCurrent()
+        assertTrue(api.commands.isEmpty())
+        assertEquals(saved.clientRequestId, storage.draft?.clientRequestId)
+        assertEquals(saved.description, storage.draft?.description)
+    }
+
+    private fun TestScope.controller(
+        scope: CoroutineScope = backgroundScope,
+        policies: PolicyCatalog = PolicyCatalog.Development,
+    ): DraftController {
         val repository = DraftRepository(storage, { now }, { "demo-request-${++nextRequestId}" })
-        val controller = DraftController(repository, scope, caseApi = api, openOnStart = false)
+        val controller = DraftController(repository, scope, caseApi = api, openOnStart = false, policies = policies)
         controller.changeOwner("demo-account")
         runCurrent()
         return controller

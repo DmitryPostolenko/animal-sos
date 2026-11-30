@@ -3,7 +3,6 @@ package animalsos.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -37,7 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import animalsos.cases.CaseBrowserController
 import animalsos.help.HelpDestination
-import animalsos.help.HelpScreen
+import animalsos.help.PolicyDialog
+import animalsos.policy.PolicyCatalog
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import kotlinx.coroutines.delay
@@ -99,6 +99,7 @@ private fun AuthPanel(
         val panelTitle = when {
             state.deletionReceipt != null -> Res.string.auth_deletion_requested
             state.stage != AuthStage.SignedIn -> Res.string.auth_sign_in
+            state.accountPage == AccountPage.Policies -> Res.string.auth_review_policies
             state.accountPage == AccountPage.PilotOnboarding -> Res.string.auth_pilot_question
             state.accountPage == AccountPage.Profile -> Res.string.auth_profile
             state.accountPage == AccountPage.Account -> Res.string.auth_account
@@ -117,7 +118,7 @@ private fun AuthPanel(
         when (state.stage) {
             AuthStage.Email -> {
                 var email by remember { mutableStateOf("") }
-                AuthText(stringResource(Res.string.auth_demo_label))
+                if (controller.policies.isDevelopment) AuthText(stringResource(Res.string.auth_demo_label))
                 AuthField(Res.string.auth_email, email, "auth_email", KeyboardType.Email) { email = it }
                 ActionButton(
                     stringResource(Res.string.auth_send_code), "auth_send_code", !state.busy && !rateLimited,
@@ -131,7 +132,7 @@ private fun AuthPanel(
                 AuthField(Res.string.auth_code, code, "auth_code", KeyboardType.Number) { code = it.take(6) }
                 val documents = state.documents
                 if (documents != null) {
-                    DemoDocuments(documents, accepted) { accepted = it }
+                    ConsentDocuments(controller.policies, accepted) { accepted = it }
                 } else {
                     ActionButton(stringResource(Res.string.auth_reload_documents), "auth_reload_documents", !state.busy) {
                         controller.reloadDocuments()
@@ -160,6 +161,19 @@ private fun AuthPanel(
             AuthStage.SignedIn -> {
                 when (state.accountPage) {
                     AccountPage.Profile -> ProfilePanel(state, controller, onOpenResponder)
+                    AccountPage.Policies -> {
+                        if (state.documents == null) {
+                            ActionButton(stringResource(Res.string.auth_reload_documents), "auth_reload_policies", !state.busy) {
+                                controller.reloadPolicies()
+                            }
+                        } else {
+                            var accepted by remember(state.consentRevision, state.documents) { mutableStateOf(false) }
+                            ConsentDocuments(controller.policies, accepted) { accepted = it }
+                            ActionButton(
+                                stringResource(Res.string.auth_save_policies), "auth_save_policies", accepted && !state.busy,
+                            ) { controller.acceptCurrentPolicies(accepted) }
+                        }
+                    }
                     AccountPage.PilotOnboarding -> PilotOnboardingPanel(state, caseBrowser) { onboarding ->
                         controller.savePilotOnboarding(onboarding) {
                             if (onboarding.intent != UsageIntent.RequestHelp) onOpenResponder?.invoke()
@@ -169,7 +183,10 @@ private fun AuthPanel(
                         ActionButton(stringResource(Res.string.auth_delete), "auth_delete", !state.busy, controller::explainDeletion)
                     AccountPage.Delete -> {
                         AuthText(stringResource(Res.string.auth_delete_immediate))
-                        AuthText(stringResource(Res.string.auth_delete_retention))
+                        AuthText(stringResource(
+                            if (controller.policies.isDevelopment) Res.string.auth_delete_retention
+                            else Res.string.auth_pilot_delete_retention,
+                        ))
                         AuthText(stringResource(Res.string.auth_delete_purchases))
                         ActionButton(
                             stringResource(Res.string.auth_send_deletion_code), "auth_send_deletion_code",
@@ -237,6 +254,9 @@ private fun ProfilePanel(state: AuthUiState, controller: AuthController, onOpenR
             onOpenResponder()
         }
     }
+    if (!controller.policies.isDevelopment) {
+        ActionButton(stringResource(Res.string.auth_review_policies), "auth_review_policies", !state.busy, controller::openPolicies)
+    }
     ActionButton(stringResource(Res.string.auth_account), "auth_account_settings", !state.busy, controller::openAccount)
     SignOutActions(controller)
 }
@@ -261,26 +281,22 @@ private fun DeletionCodePanel(state: AuthUiState, controller: AuthController, no
 }
 
 @Composable
-private fun DemoDocuments(versions: DocumentVersions, accepted: Boolean, onAccept: (Boolean) -> Unit) {
-    var openDocument by remember(versions) { mutableStateOf<HelpDestination?>(null) }
-    AuthText(stringResource(Res.string.auth_demo_terms, versions.terms))
-    AuthText(stringResource(Res.string.auth_demo_privacy, versions.privacy))
+private fun ConsentDocuments(policies: PolicyCatalog, accepted: Boolean, onAccept: (Boolean) -> Unit) {
+    var openDocument by remember(policies) { mutableStateOf<HelpDestination?>(null) }
+    if (policies.isDevelopment) {
+        AuthText(stringResource(Res.string.auth_demo_terms, policies.versions.terms))
+        AuthText(stringResource(Res.string.auth_demo_privacy, policies.versions.privacy))
+    }
     ActionButton(stringResource(Res.string.help_terms), "auth_terms_link") { openDocument = HelpDestination.Terms }
     ActionButton(stringResource(Res.string.help_privacy), "auth_privacy_link") { openDocument = HelpDestination.Privacy }
-    openDocument?.let { document ->
-        Dialog(onDismissRequest = { openDocument = null }) {
-            Box(Modifier.heightIn(max = 520.dp).background(Color.White, RoundedCornerShape(16.dp))) {
-                HelpScreen(
-                    onClose = { openDocument = null },
-                    onContacts = null,
-                    showLocalDemo = versions.isLocalDemo,
-                    initialDestination = document,
-                )
-            }
-        }
+    openDocument?.let { PolicyDialog(policies, it) { openDocument = null } }
+    val label = if (policies.isDevelopment) {
+        if (accepted) Res.string.auth_accepted else Res.string.auth_accept
+    } else {
+        Res.string.auth_pilot_accept
     }
     BasicText(
-        stringResource(if (accepted) Res.string.auth_accepted else Res.string.auth_accept),
+        stringResource(label),
         Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, AuthInk, RoundedCornerShape(8.dp))
             .toggleable(value = accepted, role = Role.Checkbox, onValueChange = onAccept)
             .padding(12.dp).testTag("auth_accept_documents"),
@@ -322,6 +338,7 @@ private fun AuthText(text: String, error: Boolean = false) {
 
 @Composable
 private fun noticeText(notice: AuthNotice): String = stringResource(when (notice) {
+    AuthNotice.DocumentsAccepted -> Res.string.auth_policies_saved
     AuthNotice.InvalidInput -> Res.string.auth_invalid_input
     AuthNotice.CodeInvalid -> Res.string.auth_code_invalid
     AuthNotice.DocumentChanged -> Res.string.auth_document_changed

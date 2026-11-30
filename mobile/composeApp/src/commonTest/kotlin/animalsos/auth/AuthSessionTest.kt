@@ -402,6 +402,10 @@ class AuthSessionTest {
 
         override suspend fun documents() = versions
 
+        override suspend fun acceptDocuments(accessToken: String, versions: DocumentVersions) {
+            error("Unexpected policy acceptance")
+        }
+
         override suspend fun requestCode(email: String, locale: String, deviceId: String) =
             EmailChallenge("demo-challenge", now + 10.minutes, now + 60.seconds)
 

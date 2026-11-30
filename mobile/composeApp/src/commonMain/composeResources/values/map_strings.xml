@@ -11,4 +11,5 @@
     <string name="invalid_coordinates">Enter valid latitude and longitude within the stated ranges.</string>
     <string name="confirm_location">Confirm location</string>
     <string name="location_confirmed">Location confirmed. No report has been sent.</string>
+    <string name="map_manual_notice">Enter the animal’s coordinates and confirm its location.</string>
 </resources>

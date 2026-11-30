@@ -4638,6 +4638,45 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /me/policy-acceptance:
+    post:
+      operationId: recordCurrentPolicyAcceptance
+      summary: Accept the current Terms and acknowledge the Privacy Notice
+      description: Authenticated renewal preserves the active session. Repeating the same accepted
+        pair succeeds without creating a second acceptance. The versions must match current configuration.
+      security:
+      - MobileBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [terms_version, privacy_version]
+              properties:
+                terms_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                privacy_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '204':
+          description: Acceptance recorded.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /me/pilot-onboarding:
     post:
       operationId: savePilotOnboarding

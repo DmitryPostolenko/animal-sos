@@ -34,6 +34,16 @@ AnimalMap. If this matrix fails, investigate before downgrading; SDK36 + CMP1.10
 and MapLibre0.13.1 is a documented fallback requiring native iOS6.25.1 linkage,
 not an unreviewed automatic switch.
 
+## Android pilot configuration
+
+Android release packaging requires a normalized HTTPS API origin and a
+complete versioned policy catalog. The application uses the platform trust
+store and rejects cleartext. The debug source set owns the emulator URL and
+map probe. The release shows manual location and the nearby list. A change
+of origin selects a separate scope for secure sessions, installations,
+chat drafts, report drafts and cached cases. See the
+[build runbook](../runbooks/android-pilot.md).
+
 ## Primary sources checked
 
 - https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html

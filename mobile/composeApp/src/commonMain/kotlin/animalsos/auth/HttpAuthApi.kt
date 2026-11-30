@@ -46,6 +46,17 @@ internal class HttpAuthApi(
             DocumentVersions(it.text("terms_version"), it.text("privacy_version"))
         }
 
+    override suspend fun acceptDocuments(accessToken: String, versions: DocumentVersions) {
+        request(
+            HttpMethod.Post, "/me/policy-acceptance",
+            buildJsonObject {
+                put("terms_version", versions.terms)
+                put("privacy_version", versions.privacy)
+            },
+            accessToken = accessToken,
+        )
+    }
+
     override suspend fun requestCode(email: String, locale: String, deviceId: String): EmailChallenge =
         request(
             HttpMethod.Post,

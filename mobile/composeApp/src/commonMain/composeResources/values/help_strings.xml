@@ -15,4 +15,6 @@
     <string name="help_demo_notice">Local demo. Use test data.</string>
     <string name="help_policy_unavailable">The official document is unavailable in this build.</string>
     <string name="help_demo_sign_in_documents">Local demo sign-in document</string>
+    <string name="help_community_rules">Community Rules</string>
+    <string name="help_policy_revision">Version %1$s</string>
 </resources>

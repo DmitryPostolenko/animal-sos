@@ -13,6 +13,7 @@ import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.withoutLocationError
 import animalsos.location.GeoPoint
+import animalsos.policy.PolicyCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -54,10 +55,11 @@ internal data class DraftPublication(
     val configuration: CaseConfiguration? = null,
     val loadingConfiguration: Boolean = false,
     val error: DraftPublicationError? = null,
+    val versionsMatch: Boolean = false,
 ) {
     val canAcceptRules: Boolean
         get() = configuration?.reportsEnabled == true &&
-            configuration.ugcRulesVersion == "demo-ugc-v1" && !loadingConfiguration
+            versionsMatch && !loadingConfiguration
 }
 
 internal data class DraftUiState(
@@ -88,6 +90,7 @@ class DraftController internal constructor(
     private val scope: CoroutineScope,
     private val caseApi: CaseApi?,
     openOnStart: Boolean = true,
+    internal val policies: PolicyCatalog = PolicyCatalog.Development,
 ) {
     constructor(
         repository: DraftRepository,
@@ -227,6 +230,14 @@ class DraftController internal constructor(
         edit { it.copy(ugcRulesVersion = acceptedVersion) }
     }
 
+    internal fun onDocumentsAccepted() {
+        val current = state.value
+        if (current.publication.error == DraftPublicationError.PolicyChanged) {
+            mutableState.value = current.copy(publication = current.publication.copy(error = null))
+        }
+        loadPublicationConfiguration()
+    }
+
     internal fun loadPublicationConfiguration() {
         val api = caseApi ?: return
         val current = state.value
@@ -241,6 +252,8 @@ class DraftController internal constructor(
             mutableState.value = latest.copy(
                 publication = latest.publication.copy(
                     configuration = config,
+                    versionsMatch = config != null && config.ugcRulesVersion == policies.rulesVersion &&
+                        (policies.isDevelopment || config.documents == policies.versions),
                     loadingConfiguration = false,
                     error = latest.publication.error.takeUnless { error ->
                         config != null && latest.draft?.state == DraftState.Draft && (

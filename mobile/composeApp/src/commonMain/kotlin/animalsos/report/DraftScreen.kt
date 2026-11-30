@@ -55,6 +55,8 @@ import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
+import animalsos.help.HelpDestination
+import animalsos.help.PolicyDialog
 import animalsos.map.MapPreviewMode
 import animalsos.resources.*
 import kotlin.time.Clock
@@ -145,7 +147,7 @@ internal fun DraftScreen(
         }
         if (!published && state.publication.error != null) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                DraftPublicationNotice(state.publication.error)
+                DraftPublicationNotice(state.publication.error, controller.policies.isDevelopment)
             }
         }
         if (!published && state.saveStatus == DraftSaveStatus.Error) {
@@ -420,8 +422,15 @@ private fun DraftPublicationControls(draft: Draft, publication: DraftPublication
             }
         }
         publication.canAcceptRules && config != null -> {
-            DraftHeading(stringResource(Res.string.draft_rules_title, config.ugcRulesVersion))
-            DraftText(stringResource(Res.string.draft_rules_body))
+            val policies = controller.policies
+            if (policies.isDevelopment) {
+                DraftHeading(stringResource(Res.string.draft_rules_title, config.ugcRulesVersion))
+                DraftText(stringResource(Res.string.draft_rules_body))
+            } else {
+                var openRules by remember { mutableStateOf(false) }
+                ActionButton(stringResource(Res.string.help_community_rules), "draft_community_rules") { openRules = true }
+                if (openRules) PolicyDialog(policies, HelpDestination.Rules) { openRules = false }
+            }
             DraftToggle(
                 stringResource(Res.string.draft_rules_accept),
                 "draft_ugc_consent",
@@ -439,13 +448,14 @@ private fun DraftPublicationControls(draft: Draft, publication: DraftPublication
 }
 
 @Composable
-private fun DraftPublicationNotice(error: DraftPublicationError?) {
+private fun DraftPublicationNotice(error: DraftPublicationError?, development: Boolean) {
     val label = when (error) {
         DraftPublicationError.Unavailable -> Res.string.draft_publish_unavailable
         DraftPublicationError.OutsideCoverage -> Res.string.draft_outside_coverage
         DraftPublicationError.Validation -> Res.string.draft_publish_validation
         DraftPublicationError.ReadOnly -> Res.string.draft_service_read_only
-        DraftPublicationError.PolicyChanged -> Res.string.draft_publish_policy_changed
+        DraftPublicationError.PolicyChanged -> if (development) Res.string.draft_publish_policy_changed
+            else Res.string.draft_pilot_policy_changed
         DraftPublicationError.RateLimited -> Res.string.draft_publish_rate_limited
         DraftPublicationError.SessionEnded -> Res.string.draft_publish_session_ended
         DraftPublicationError.Conflict -> Res.string.draft_publish_conflict

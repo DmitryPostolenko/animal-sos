@@ -1,5 +1,7 @@
 package animalsos.cases
 
+import animalsos.auth.DocumentVersions
+
 import animalsos.moderation.ComplaintApi
 import animalsos.moderation.ComplaintSubject
 import animalsos.moderation.ComplaintReason
@@ -52,6 +54,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -192,10 +195,13 @@ internal class HttpCaseApi(
     }
 
     override suspend fun configuration(): CaseConfiguration = request("/config") { json ->
+        val terms = json["terms_version"]?.jsonPrimitive?.contentOrNull
+        val privacy = json["privacy_version"]?.jsonPrimitive?.contentOrNull
         CaseConfiguration(
             reportsEnabled = json.getValue("flags").jsonObject.primitive("reports_enabled").boolean,
             mediaUploadEnabled = json.getValue("flags").jsonObject["media_upload_enabled"]?.jsonPrimitive?.boolean == true,
             ugcRulesVersion = json.string("ugc_rules_version").also { require(it.isNotBlank()) },
+            documents = if (terms != null && privacy != null) DocumentVersions(terms, privacy) else null,
         )
     }
 

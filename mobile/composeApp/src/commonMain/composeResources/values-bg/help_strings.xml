@@ -15,4 +15,6 @@
     <string name="help_demo_notice">Локална демонстрация. Използвайте тестови данни.</string>
     <string name="help_policy_unavailable">Официалният документ не е достъпен в тази версия.</string>
     <string name="help_demo_sign_in_documents">Тестов документ за вход</string>
+    <string name="help_community_rules">Правила на общността</string>
+    <string name="help_policy_revision">Версия %1$s</string>
 </resources>
