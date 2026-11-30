@@ -19,14 +19,16 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-11-26: Anchored the plan to specification §19.1 and the current main.
 - [x] 2026-11-26: Recorded local Docker, native and operational verification and the release source audit.
 - [x] 2026-11-26: Mapped 33 M0 acceptance criteria and all ten release gates, with role owners and required closeout.
+- [x] 2026-11-30: Verified local Android AAB installation, signing, offline
+  updates and HTTPS routing. Recorded the [local evidence](../../test-evidence/android-pilot-local-readiness.md).
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
 
-The mobile release clients lack a staging API path, and their consent
-controllers support only demo policies. The real map/location wiring and the
-current-status fallback for stale eligibility push remain open. Local device
-and hosted acceptance need distinct evidence.
+The initial mobile release clients lacked a staging API path and supported
+only demo policies. ASOS-038 added the versioned policy and HTTPS configuration
+for Android. Map/location wiring and the current-status fallback for stale
+eligibility push remain open. Local and hosted acceptance need distinct evidence.
 
 ## Decision Log
 

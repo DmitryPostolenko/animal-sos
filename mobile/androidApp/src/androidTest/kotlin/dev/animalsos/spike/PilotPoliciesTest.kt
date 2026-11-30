@@ -23,6 +23,7 @@ import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -119,6 +120,41 @@ class PilotPoliciesTest {
         }
         node("draft_publish").performScrollTo().performClick()
         waitFor("owner_case_confirmation")
+    }
+
+    @Test
+    fun offlineReleaseReadsPoliciesAndKeepsDraftAcrossUpdates() {
+        val stage = args.getString("pilotOfflineStage")
+        assumeTrue(stage in setOf("write", "restore", "isolated"))
+        compose.activityRule.scenario.onActivity {
+            assertEquals(2f, it.resources.configuration.fontScale, 0.01f)
+        }
+
+        waitFor("draft_saved")
+        node("app_nav_help").performClick()
+        node("help_community_rules").performScrollTo().performClick()
+        val expectedRules = if (stage == "write") {
+            "Synthetic Community Rules validation fixture (ru).\n"
+        } else {
+            "Synthetic updated Community Rules validation fixture (ru).\n"
+        }
+        node("policy_language_ru").performScrollTo().performClick()
+        node("help_policy_text").performScrollTo().assertTextContains(expectedRules)
+        node("help_back").performScrollTo().performClick()
+        node("help_back").performScrollTo().performClick()
+
+        node("draft_details_tab").performClick()
+        val description = node("draft_description").performScrollTo()
+        val draftMarker = "Synthetic offline draft retained"
+        when (stage) {
+            "write" -> {
+                description.performTextReplacement(draftMarker)
+                description.assertTextContains(draftMarker)
+                waitFor("draft_saved")
+            }
+            "restore" -> description.assertTextContains(draftMarker)
+            "isolated" -> description.assertTextContains("")
+        }
     }
 
     private fun requestCode(email: String) {
