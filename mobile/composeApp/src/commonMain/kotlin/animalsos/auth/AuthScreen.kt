@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
@@ -22,10 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -111,7 +114,7 @@ private fun AuthPanel(
         )
         state.notice?.let {
             val message = if (state.stage == AuthStage.DeletionCleanup) stringResource(Res.string.auth_cleanup_incomplete) else noticeText(it)
-            AuthText(message, error = true)
+            AuthText(message, error = it != AuthNotice.DocumentsAccepted)
         }
         if (state.busy) AuthText(stringResource(Res.string.auth_working))
         val rateLimited = state.retryAfter?.let { now < it } == true
@@ -295,13 +298,17 @@ private fun ConsentDocuments(policies: PolicyCatalog, accepted: Boolean, onAccep
     } else {
         Res.string.auth_pilot_accept
     }
-    BasicText(
-        stringResource(label),
+    Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, AuthInk, RoundedCornerShape(8.dp))
             .toggleable(value = accepted, role = Role.Checkbox, onValueChange = onAccept)
             .padding(12.dp).testTag("auth_accept_documents"),
-        style = TextStyle(color = AuthInk, fontSize = 16.sp),
-    )
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = TextStyle(color = AuthInk, fontSize = 16.sp)
+        BasicText(if (accepted) "☑" else "☐", Modifier.clearAndSetSemantics {}, style = style)
+        BasicText(stringResource(label), Modifier.weight(1f), style = style)
+    }
 }
 
 @Composable

@@ -6,6 +6,11 @@ devices can reach and a certificate they trust. The setting is the origin
 only, for example `https://api.example.org`. Android adds `/api/v1`.
 A private HTTPS hostname works when the testers' devices can reach it.
 
+When using the repository's deployment stack, set `ANIMAL_SOS_API_HOST` to
+the hostname in the app origin. Caddy serves TLS and forwards `/api/v1` to
+the API on the private network. Follow the [deployment runbook](deployment.md)
+for DNS, certificates and staging prerequisites.
+
 ## Policy input
 
 Place UTF-8 plain text in an owner-approved directory outside tracked source.

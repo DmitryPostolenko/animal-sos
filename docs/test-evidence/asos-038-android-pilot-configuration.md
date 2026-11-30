@@ -21,6 +21,8 @@ Android API 36 emulator.
   The signed test APK passed `apksigner verify`. The APK contains the 12
   expected texts and an HTTPS origin, and its manifest forbids cleartext.
   `:androidApp:bundleRelease` also produced an AAB with all 12 texts.
+- The production Compose config resolved the expected example hostname,
+  exposed TLS through the proxy and kept the API service on private networks.
 
 ## HTTPS verification
 
@@ -35,12 +37,14 @@ name resolution override and trust restricted to the local certificate
 authority and test hostname. It opened the four language editions, verified
 email via Mailpit, completed onboarding, recorded current identity documents
 through the signed-in endpoint and published a case after Community Rules
-acceptance. The API returned `204` for renewal and `201` for case creation.
-The artifact inspected above uses the default Android trust store.
+acceptance. The consent checkbox was checked for both the initial sign-in
+and signed-in renewal. The API returned `204` for renewal and `201` for case creation.
+The inspected APK uses the default Android trust store.
+Its SHA-256 is `202909222b9db19e0a6f3db49c339bde20685aa18d47dc9bff67bcd9cf22a81c`.
 
 ## Pilot acceptance
 
-The local artifact uses synthetic documents, a test hostname and a temporary
+The local artifact uses synthetic documents, a test hostname and a local test
 signer. Use the [Android pilot runbook](../runbooks/android-pilot.md) to build
 the distribution artifact. Evidence from the intended endpoint, authorized
 signer and physical pilot devices remains open in the

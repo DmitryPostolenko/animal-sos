@@ -1,6 +1,8 @@
 package dev.animalsos.spike
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
@@ -76,7 +78,7 @@ class PilotPoliciesTest {
         node("help_policy_text").performScrollTo().assertTextContains("Synthetic Privacy validation fixture (bg).\n")
         node("help_back").performScrollTo().performClick()
         node("auth_code").performScrollTo().performTextReplacement(mailpitCode(origin, address))
-        node("auth_accept_documents").performScrollTo().performClick()
+        node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
         node("auth_verify").performScrollTo().performClick()
         waitFor("auth_pilot_request_help")
         node("auth_pilot_request_help").performScrollTo().performClick()
@@ -90,7 +92,7 @@ class PilotPoliciesTest {
         node("auth_review_policies").performScrollTo().performClick()
         waitFor("auth_save_policies")
         node("auth_save_policies").performScrollTo().assertIsNotEnabled()
-        node("auth_accept_documents").performScrollTo().performClick()
+        node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
         node("auth_save_policies").performScrollTo().performClick()
         waitFor("auth_review_policies")
         node("auth_close").performScrollTo().performClick()
