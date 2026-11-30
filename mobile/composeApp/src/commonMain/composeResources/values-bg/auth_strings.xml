@@ -30,7 +30,7 @@
     <string name="auth_invalid_input">Проверете въведените данни и опитайте отново.</string>
     <string name="auth_code_invalid">Кодът не може да бъде потвърден. Проверете го или поискайте нов.</string>
     <string name="auth_document_changed">Тестовите документи се промениха. Прочетете ги и потвърдете отново.</string>
-    <string name="auth_documents_unavailable">Версиите на документите на сървъра не са достъпни за тази тестова версия.</string>
+    <string name="auth_documents_unavailable">Тази версия на приложението не може да покаже актуалните документи.</string>
     <string name="auth_rate_limited">Твърде много заявки. Изчакайте и опитайте отново.</string>
     <string name="auth_unavailable">Услугата за вход е недостъпна. Опитайте отново.</string>
     <string name="auth_storage_unavailable">Защитеното хранилище за сесията е недостъпно. Опитайте отново.</string>
@@ -56,4 +56,9 @@
     <string name="auth_pilot_both">И двете</string>
     <string name="auth_pilot_save">Продължи</string>
     <string name="auth_edit_pilot_choice">Как използвам Animal SOS</string>
+    <string name="auth_review_policies">Условия за ползване и уведомление за поверителност</string>
+    <string name="auth_save_policies">Потвърди и се върни</string>
+    <string name="auth_pilot_accept">Приемам условията за ползване и се запознах с уведомлението за поверителност</string>
+    <string name="auth_policies_saved">Потвърждението бе запазено.</string>
+    <string name="auth_pilot_delete_retention">Вижте уведомлението за поверителност за сроковете за изтриване и приложимите изключения.</string>
 </resources>

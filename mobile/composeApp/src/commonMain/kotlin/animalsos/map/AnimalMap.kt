@@ -32,7 +32,7 @@ import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.wrapped
 
-enum class MapPreviewMode { Demo, StyleFailure }
+enum class MapPreviewMode { Demo, StyleFailure, Manual }
 
 enum class MapStatus { Loading, Ready, Unavailable }
 
@@ -55,6 +55,7 @@ fun AnimalMap(
         val style = when (mode) {
             MapPreviewMode.Demo -> demoStyle
             MapPreviewMode.StyleFailure -> failedStyle
+            MapPreviewMode.Manual -> return@CompositionLocalProvider
         }
         val pins = remember(publicPins) {
             FeatureCollection(publicPins.map { pin ->

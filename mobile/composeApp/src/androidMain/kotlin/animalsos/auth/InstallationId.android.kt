@@ -6,8 +6,8 @@ import java.io.File
 import java.io.FileNotFoundException
 import kotlin.uuid.Uuid
 
-internal fun installationId(context: Context): String {
-    val file = AtomicFile(File(context.noBackupFilesDir, "local-auth-installation"))
+internal fun installationId(context: Context, name: String = "local-auth-installation"): String {
+    val file = AtomicFile(File(context.noBackupFilesDir, name))
     val existing = try {
         file.readFully().decodeToString()
     } catch (missing: FileNotFoundException) {

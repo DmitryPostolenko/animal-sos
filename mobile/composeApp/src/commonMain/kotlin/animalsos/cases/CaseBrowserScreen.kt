@@ -92,7 +92,7 @@ internal fun NearbyCasesScreen(
         if (selectedId != null) controller.watchPublicCase(selectedId, foreground)
     }
     LaunchedEffect(selectedId) {
-        if (selectedId != null) listState.animateScrollToItem(2)
+        if (selectedId != null) listState.animateScrollToItem(if (mapMode == MapPreviewMode.Manual) 1 else 2)
     }
 
     LazyColumn(
@@ -111,7 +111,7 @@ internal fun NearbyCasesScreen(
                 OperatorContactAction(controller)
             }
         }
-        item {
+        if (mapMode != MapPreviewMode.Manual) item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BrowserText(stringResource(Res.string.case_map_notice))
                 AnimalMap(

@@ -126,4 +126,5 @@
     <string name="case_observation_note">What did you observe?</string>
     <string name="case_observation_send">Send private observation</string>
     <string name="case_observation_saved">Your private observation was saved.</string>
+    <string name="draft_pilot_policy_changed">Your draft is kept. Review current Terms and Privacy in your profile, then check the Community Rules.</string>
 </resources>

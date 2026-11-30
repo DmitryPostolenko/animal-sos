@@ -30,7 +30,7 @@
     <string name="auth_invalid_input">Check the value and try again.</string>
     <string name="auth_code_invalid">This code could not be verified. Check it or request a new one.</string>
     <string name="auth_document_changed">The demo documents changed. Review and confirm them again.</string>
-    <string name="auth_documents_unavailable">The server document versions are unavailable for this test build.</string>
+    <string name="auth_documents_unavailable">This app version cannot display the current documents.</string>
     <string name="auth_rate_limited">Too many requests. Wait before trying again.</string>
     <string name="auth_unavailable">The sign-in service is unavailable. Try again.</string>
     <string name="auth_storage_unavailable">Secure session storage is unavailable. Try again.</string>
@@ -56,4 +56,9 @@
     <string name="auth_pilot_both">Both</string>
     <string name="auth_pilot_save">Continue</string>
     <string name="auth_edit_pilot_choice">How I use Animal SOS</string>
+    <string name="auth_review_policies">Review Terms and Privacy Notice</string>
+    <string name="auth_save_policies">Confirm and return</string>
+    <string name="auth_pilot_accept">I accept the Terms of Use and acknowledge the Privacy Notice</string>
+    <string name="auth_policies_saved">Your policy choices were saved.</string>
+    <string name="auth_pilot_delete_retention">See the Privacy Notice for deletion timing and any applicable exceptions.</string>
 </resources>

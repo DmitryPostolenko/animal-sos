@@ -1,5 +1,7 @@
 package animalsos.cases
 
+import animalsos.auth.DocumentVersions
+
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
@@ -20,7 +22,12 @@ internal interface CaseApi : CaseLifecycleApi {
     suspend fun contacts(regionId: String, cursor: String? = null): ContactsPage
 }
 
-internal data class CaseConfiguration(val reportsEnabled: Boolean, val ugcRulesVersion: String, val mediaUploadEnabled: Boolean = false)
+internal data class CaseConfiguration(
+    val reportsEnabled: Boolean,
+    val ugcRulesVersion: String,
+    val mediaUploadEnabled: Boolean = false,
+    val documents: DocumentVersions? = null,
+)
 
 internal data class CaseViewport(val west: Double, val south: Double, val east: Double, val north: Double) {
     init {

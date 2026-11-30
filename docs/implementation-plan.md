@@ -375,6 +375,15 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify with the onboarding API, PostGIS/Mailpit integration and Android
   emulator using synthetic data. [Execution plan](plans/completed/034-volunteer-onboarding.md)
 
+### ASOS-038 — Android pilot HTTPS and policies
+
+- Depends on ASOS-009, ASOS-028, ASOS-034 and ASOS-037.
+- Result: release assembly requires one HTTPS origin and packaged revisions
+  for Terms, Privacy and Community Rules. Existing sessions can record current
+  policy acceptance while retaining their draft.
+- Verify the signed local artifact, TLS trust, current revision guards,
+  publication and the development build. [Execution plan](plans/completed/035-android-pilot-configuration.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

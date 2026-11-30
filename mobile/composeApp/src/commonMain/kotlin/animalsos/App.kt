@@ -52,6 +52,7 @@ import animalsos.drafts.DraftStorage
 import animalsos.drafts.data.RoomDraftStorage
 import animalsos.help.HelpScreen
 import animalsos.map.MapPreviewMode
+import animalsos.policy.PolicyCatalog
 import animalsos.media.HttpPhotoApi
 import animalsos.media.LocalPhotoSupport
 import animalsos.media.PhotoPicker
@@ -152,20 +153,21 @@ class AppController internal constructor(
 internal fun createAppController(
     draftStorage: DraftStorage,
     secureSessionStore: SecureSessionStore,
-    localAuthUrl: String?,
+    backendOrigin: String?,
     locale: String,
     installationId: () -> String,
     platform: String,
     pushRegistration: PushRegistration,
     photoPicker: PhotoPicker? = null,
     messageDraftStorage: SecureSessionStore? = null,
+    policies: PolicyCatalog = PolicyCatalog.Development,
 ): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val client = localAuthUrl?.let { platformAuthHttpClient() }
-    val authApi = if (client != null) HttpAuthApi(client, localAuthUrl) else null
+    val client = backendOrigin?.let { platformAuthHttpClient() }
+    val authApi = if (client != null) HttpAuthApi(client, backendOrigin) else null
     val sessions = authApi?.let { SessionRepository(it, secureSessionStore, { Uuid.random().toString() }) }
     val caseApi = if (client != null && sessions != null) {
-        HttpCaseApi(client, localAuthUrl, sessions)
+        HttpCaseApi(client, backendOrigin, sessions)
     } else {
         null
     }
@@ -176,8 +178,9 @@ internal fun createAppController(
             newRequestId = { Uuid.random().toString() },
         ),
         scope = scope,
-        openOnStart = localAuthUrl == null,
+        openOnStart = backendOrigin == null,
         caseApi = caseApi,
+        policies = policies,
     )
     val auth = if (authApi != null && sessions != null) {
         AuthController(
@@ -187,6 +190,7 @@ internal fun createAppController(
             scope = scope,
             locale = if (locale == "bg") "bg" else "en",
             installationId = installationId,
+            policies = policies,
         )
     } else {
         null
@@ -204,8 +208,8 @@ internal fun createAppController(
     val complaints = caseApi?.let { ComplaintController(it, scope, currentOwner) }
     val inbox = caseApi?.let { InboxController(it, scope, cache = localStorage?.inboxPreviewCache, currentOwner = currentOwner) }
     val chatForeground = MutableStateFlow(false)
-    val photos = if (caseApi != null && sessions != null && localAuthUrl != null) {
-        PhotoSupport(HttpPhotoApi(caseApi, platformMediaHttpClient(), localAuthUrl, sessions), photoPicker, currentOwner, chatForeground)
+    val photos = if (caseApi != null && sessions != null && backendOrigin != null) {
+        PhotoSupport(HttpPhotoApi(caseApi, platformMediaHttpClient(), backendOrigin, sessions), photoPicker, currentOwner, chatForeground)
     } else null
     val chat = caseApi?.let {
         CaseChatSupport(it, chatForeground, messageDraftStorage?.let { storage -> MessageDraftStore(storage, scope) }, currentOwner)
@@ -377,7 +381,10 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
                 AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
                     InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
                 }
-                AppTab.Help -> HelpScreen(onClose = { tab = helpReturnTab }, onContacts = openContacts, showLocalDemo = true)
+                AppTab.Help -> HelpScreen(
+                    onClose = { tab = helpReturnTab }, onContacts = openContacts,
+                    showLocalDemo = auth.policies.isDevelopment, policies = auth.policies,
+                )
                 AppTab.Contacts -> Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("app_contacts"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

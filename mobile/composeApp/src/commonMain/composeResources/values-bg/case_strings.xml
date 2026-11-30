@@ -126,4 +126,5 @@
     <string name="case_observation_note">Какво наблюдавахте?</string>
     <string name="case_observation_send">Изпращане на поверително наблюдение</string>
     <string name="case_observation_saved">Поверителното ви наблюдение е запазено.</string>
+    <string name="draft_pilot_policy_changed">Черновата е запазена. Прегледайте актуалните условия и уведомлението за поверителност в профила си, след което проверете правилата на общността.</string>
 </resources>
