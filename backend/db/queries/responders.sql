@@ -1,5 +1,5 @@
 -- name: ReadResponderProfile :one
-SELECT user_id, region_id, verification_status, display_name, organization_name,
+SELECT user_id, region_id, verification_status, ordinary_access, display_name, organization_name,
        verification_contact_type, verification_contact_value,
        coalesce(ST_X(area_center::geometry), 0)::double precision AS area_lon,
        coalesce(ST_Y(area_center::geometry), 0)::double precision AS area_lat,
@@ -12,7 +12,7 @@ FROM public.responder_profiles
 WHERE user_id = $1;
 
 -- name: LockResponderProfileStatus :one
-SELECT region_id, verification_status
+SELECT region_id, verification_status, ordinary_access
 FROM public.responder_profiles
 WHERE user_id = $1
 FOR UPDATE;
@@ -44,8 +44,8 @@ ON CONFLICT (user_id) DO UPDATE SET
     organization_name = EXCLUDED.organization_name,
     verification_contact_type = EXCLUDED.verification_contact_type,
     verification_contact_value = EXCLUDED.verification_contact_value,
-    area_center = NULL,
-    radius_m = NULL,
+    area_center = CASE WHEN responder_profiles.ordinary_access THEN responder_profiles.area_center END,
+    radius_m = CASE WHEN responder_profiles.ordinary_access THEN responder_profiles.radius_m END,
     animal_types = EXCLUDED.animal_types,
     requested_capabilities = EXCLUDED.requested_capabilities,
     approved_capabilities = '{}',
@@ -54,7 +54,7 @@ ON CONFLICT (user_id) DO UPDATE SET
     requested_area_center = EXCLUDED.requested_area_center,
     requested_radius_m = EXCLUDED.requested_radius_m,
     updated_at = EXCLUDED.updated_at
-WHERE responder_profiles.verification_status = 'rejected';
+WHERE responder_profiles.verification_status IN ('not_applied', 'rejected');
 
 -- name: UpdateResponderPreferences :exec
 UPDATE public.responder_profiles
@@ -80,3 +80,18 @@ WHERE responder_request_keys.expires_at <= statement_timestamp();
 
 -- name: PruneResponderRequestKeys :exec
 DELETE FROM public.responder_request_keys WHERE expires_at <= statement_timestamp();
+
+-- name: EnrollOrdinaryResponder :exec
+INSERT INTO public.responder_profiles (
+    user_id, region_id, verification_status, ordinary_access, area_center, radius_m,
+    animal_types, requested_capabilities, availability, created_at, updated_at
+) VALUES (
+    sqlc.arg(user_id), sqlc.arg(region_id), 'not_applied', true,
+    ST_SetSRID(ST_MakePoint(sqlc.arg(lon)::double precision, sqlc.arg(lat)::double precision), 4326)::geography,
+    sqlc.arg(radius_m), ARRAY['dog', 'cat'], '{}', sqlc.arg(availability),
+    statement_timestamp(), statement_timestamp()
+);
+
+-- name: RecordPilotUsageIntent :exec
+UPDATE public.identity_accounts SET usage_intent = sqlc.arg(usage_intent)::text
+WHERE id = sqlc.arg(account_id);

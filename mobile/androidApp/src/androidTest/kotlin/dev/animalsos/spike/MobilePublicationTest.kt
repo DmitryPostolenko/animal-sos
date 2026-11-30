@@ -102,6 +102,9 @@ class MobilePublicationTest {
         node("auth_code").performScrollTo().performTextReplacement(localMailpitCode(address, port))
         node("auth_accept_documents").performScrollTo().performClick()
         node("auth_verify").performScrollTo().performClick()
+        waitFor("auth_pilot_request_help")
+        node("auth_pilot_request_help").performScrollTo().performClick()
+        node("auth_pilot_save").performScrollTo().performClick()
         waitFor("draft_ugc_consent")
         waitFor("draft_saved")
     }

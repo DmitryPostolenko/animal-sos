@@ -101,7 +101,7 @@ const responderDetailColumns = responderSummaryColumns + `,
 const scopedResponder = `
 	FROM public.responder_profiles p
 	JOIN public.identity_accounts a ON a.id = p.user_id AND a.status = 'active'
-	WHERE p.user_id = $1 AND ($2::boolean OR p.region_id = ANY($3::uuid[]))`
+	WHERE p.verification_status <> 'not_applied' AND p.user_id = $1 AND ($2::boolean OR p.region_id = ANY($3::uuid[]))`
 
 func (s *Service) listResponders(c *gin.Context) {
 	listDirectory(s, c, "responder", readStaffResponderPage, func(item staffResponderItem) pgtype.UUID { return item.ID })
@@ -114,7 +114,7 @@ func readStaffResponderPage(
 		SELECT `+responderSummaryColumns+`, p.requested_area_id IS NOT NULL
 		FROM public.responder_profiles p
 		JOIN public.identity_accounts a ON a.id = p.user_id AND a.status = 'active'
-		WHERE ($1::boolean OR p.region_id = ANY($2::uuid[]))
+		WHERE p.verification_status <> 'not_applied' AND ($1::boolean OR p.region_id = ANY($2::uuid[]))
 			AND ($3::uuid IS NULL OR p.region_id = $3)
 			AND ($4::text = '' OR p.verification_status = $4)
 			AND ($5::boolean IS NULL OR (p.requested_area_id IS NOT NULL) = $5)

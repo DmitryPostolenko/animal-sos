@@ -33,14 +33,8 @@ class LocalEmailSignInTest {
         node("draft_description").performScrollTo().performTextReplacement("DEMO sign-in draft")
         waitFor("draft_saved")
 
-        node("auth_account_action").performClick()
-        node("auth_email").performTextReplacement(address)
-        node("auth_send_code").performScrollTo().performClick()
-        waitFor("auth_code")
-        node("auth_verify").performScrollTo().assertIsNotEnabled()
-        node("auth_code").performScrollTo().performTextReplacement(localMailpitCode(address, port))
-        node("auth_accept_documents").performScrollTo().performClick()
-        node("auth_verify").performScrollTo().performClick()
+        signIn(address, port)
+        chooseReportOnly()
 
         waitForAccountButton()
         waitFor("draft_saved")
@@ -56,6 +50,56 @@ class LocalEmailSignInTest {
         node("auth_sign_out").performScrollTo().performClick()
         waitFor("draft_saved")
         node("draft_description").performScrollTo().assertTextEquals("")
+    }
+
+    @Test
+    fun newVolunteerClaimsAnOrdinaryCaseAfterChoosingBoth() {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("pilotOnboardingProbe") == "true")
+        val port = arguments.getString("authMailpitPort")?.toInt() ?: 18025
+        val caseId = checkNotNull(arguments.getString("pilotOrdinaryCaseId"))
+        val regionId = checkNotNull(arguments.getString("pilotRegionId"))
+        signIn("demo-android-volunteer-${UUID.randomUUID()}@example.invalid", port)
+
+        waitFor("auth_pilot_both")
+        node("auth_pilot_both").performScrollTo().performClick()
+        node("auth_pilot_save").performScrollTo().assertIsNotEnabled()
+        node("responder_region_picker").performScrollTo().performClick()
+        waitFor("responder_region_$regionId")
+        node("responder_region_$regionId").performScrollTo().performClick()
+        node("responder_latitude").performScrollTo().performTextReplacement("0.002")
+        node("responder_longitude").performScrollTo().performTextReplacement("0.007")
+        node("responder_radius").performScrollTo().performTextReplacement("2")
+
+        node("auth_pilot_request_help").performScrollTo().performClick()
+        node("responder_latitude").assertDoesNotExist()
+        node("auth_pilot_both").performScrollTo().performClick()
+        node("responder_latitude").performScrollTo().assertTextEquals("0.002")
+        node("responder_longitude").performScrollTo().assertTextEquals("0.007")
+        node("responder_radius").performScrollTo().assertTextEquals("2")
+        node("auth_pilot_save").performScrollTo().performClick()
+
+        waitFor("responder_screen")
+        waitFor("assignment_claim_$caseId")
+        node("assignment_claim_$caseId").performScrollTo().performClick()
+        waitFor("assignment_release_reason")
+    }
+
+    private fun chooseReportOnly() {
+        waitFor("auth_pilot_request_help")
+        node("auth_pilot_request_help").performScrollTo().performClick()
+        node("auth_pilot_save").performScrollTo().performClick()
+    }
+
+    private fun signIn(address: String, port: Int) {
+        node("auth_account_action").performClick()
+        node("auth_email").performTextReplacement(address)
+        node("auth_send_code").performScrollTo().performClick()
+        waitFor("auth_code")
+        node("auth_verify").performScrollTo().assertIsNotEnabled()
+        node("auth_code").performScrollTo().performTextReplacement(localMailpitCode(address, port))
+        node("auth_accept_documents").performScrollTo().performClick()
+        node("auth_verify").performScrollTo().performClick()
     }
 
     private fun waitFor(tag: String) = compose.waitUntil(timeoutMillis = 25_000) {

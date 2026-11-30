@@ -31,6 +31,7 @@ type service struct {
 func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, key [32]byte) {
 	s := &service{db: db, auth: auth, key: key}
 	api.POST("/responders/application", s.apply)
+	api.POST("/me/pilot-onboarding", s.onboard)
 	api.GET("/me/responder-profile", s.getProfile)
 	api.PATCH("/me/responder-profile", s.patchProfile)
 }
@@ -138,19 +139,22 @@ func (s *service) digest(purpose string, value []byte) []byte {
 
 func (command application) apply(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) error {
 	current, err := q.LockResponderProfileStatus(ctx, actor)
-	if err == nil && current.VerificationStatus != "rejected" {
+	if err == nil && current.VerificationStatus != "not_applied" && current.VerificationStatus != "rejected" {
 		return applicationConflict
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	if current.OrdinaryAccess && current.RegionID != command.RegionID {
+		return outsideArea
+	}
 	if err := validateArea(ctx, q, command.RegionID, *command.AreaCenter, command.RadiusM); err != nil {
 		return err
 	}
 	return q.SubmitResponderApplication(ctx, sqlc.SubmitResponderApplicationParams{
-		UserID: actor, RegionID: command.RegionID, DisplayName: command.DisplayName,
+		UserID: actor, RegionID: command.RegionID, DisplayName: optionalText(&command.DisplayName),
 		OrganizationName: optionalText(command.OrganizationName),
-		ContactType:      command.Contact.Type, ContactValue: command.Contact.Value,
+		ContactType:      optionalText(&command.Contact.Type), ContactValue: optionalText(&command.Contact.Value),
 		AnimalTypes: command.AnimalTypes, Capabilities: command.Capabilities,
 		Availability: command.Availability,
 		Lon:          command.AreaCenter.Lon, Lat: command.AreaCenter.Lat,
@@ -166,7 +170,9 @@ func (command profilePatch) apply(ctx context.Context, q *sqlc.Queries, actor pg
 	if err != nil {
 		return err
 	}
-	if current.VerificationStatus != "pending_review" && current.VerificationStatus != "approved" {
+	mayProposeArea := current.VerificationStatus == "pending_review" || current.VerificationStatus == "approved"
+	ordinaryOnly := current.OrdinaryAccess && current.VerificationStatus != "suspended"
+	if !mayProposeArea && (!ordinaryOnly || command.AreaCenter != nil) {
 		return applicationConflict
 	}
 	input := sqlc.UpdateResponderPreferencesParams{UserID: actor, Availability: optionalText(command.Availability)}

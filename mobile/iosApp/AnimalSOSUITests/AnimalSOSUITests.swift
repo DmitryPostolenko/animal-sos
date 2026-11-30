@@ -137,6 +137,8 @@ final class AnimalSOSUITests: XCTestCase {
         enter(code, in: "auth_code")
         tap("auth_accept_documents")
         tap("auth_verify")
+        tap("auth_pilot_request_help")
+        tap("auth_pilot_save")
         reveal(element("draft_ugc_consent"))
         reveal(descriptionField)
         XCTAssertEqual(fieldValue(descriptionField), description)

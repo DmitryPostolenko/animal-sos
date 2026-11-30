@@ -58,4 +58,6 @@
     <string name="responder_cases_paused">Възобновете готовността си, за да видите нови случаи.</string>
     <string name="responder_no_cases">В момента няма подходящи случаи.</string>
     <string name="responder_case_distance">Прибл. %1$d м от центъра на района</string>
+    <string name="responder_ordinary_access">Можете да поемате подходящи обичайни случаи.</string>
+    <string name="responder_specialist_apply">Кандидатстване за специализирани случаи</string>
 </resources>

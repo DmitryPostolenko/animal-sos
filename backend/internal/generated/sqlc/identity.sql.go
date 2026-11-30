@@ -605,9 +605,11 @@ func (q *Queries) ReadDeletionRateDevice(ctx context.Context, accessDigest []byt
 }
 
 const readIdentityProfile = `-- name: ReadIdentityProfile :one
-SELECT account.id, account.display_name, account.locale, account.status,
+SELECT account.id, account.display_name, account.locale, account.status, account.usage_intent,
+       EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id)::boolean AS has_responder_profile,
        EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = account.id
-               AND r.verification_status = 'approved')::boolean AS responder_verified
+               AND (r.verification_status = 'approved' OR
+                    (r.ordinary_access AND r.verification_status <> 'suspended')))::boolean AS is_responder
 FROM public.identity_accounts AS account
 JOIN public.identity_families AS family ON family.account_id = account.id
 JOIN public.identity_sessions AS session ON session.family_id = family.id
@@ -623,11 +625,13 @@ type ReadIdentityProfileParams struct {
 }
 
 type ReadIdentityProfileRow struct {
-	ID                pgtype.UUID
-	DisplayName       pgtype.Text
-	Locale            string
-	Status            string
-	ResponderVerified bool
+	ID                  pgtype.UUID
+	DisplayName         pgtype.Text
+	Locale              string
+	Status              string
+	UsageIntent         pgtype.Text
+	HasResponderProfile bool
+	IsResponder         bool
 }
 
 func (q *Queries) ReadIdentityProfile(ctx context.Context, arg ReadIdentityProfileParams) (ReadIdentityProfileRow, error) {
@@ -638,7 +642,9 @@ func (q *Queries) ReadIdentityProfile(ctx context.Context, arg ReadIdentityProfi
 		&i.DisplayName,
 		&i.Locale,
 		&i.Status,
-		&i.ResponderVerified,
+		&i.UsageIntent,
+		&i.HasResponderProfile,
+		&i.IsResponder,
 	)
 	return i, err
 }
@@ -701,9 +707,11 @@ UPDATE public.identity_accounts
 SET display_name = COALESCE($1, display_name),
     locale = COALESCE($2, locale)
 WHERE id = $3
-RETURNING id, display_name, locale, status,
+RETURNING id, display_name, locale, status, usage_intent,
+          EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = identity_accounts.id)::boolean AS has_responder_profile,
           EXISTS (SELECT 1 FROM public.responder_profiles r WHERE r.user_id = identity_accounts.id
-                  AND r.verification_status = 'approved')::boolean AS responder_verified
+                  AND (r.verification_status = 'approved' OR
+                    (r.ordinary_access AND r.verification_status <> 'suspended')))::boolean AS is_responder
 `
 
 type UpdateIdentityProfileParams struct {
@@ -713,11 +721,13 @@ type UpdateIdentityProfileParams struct {
 }
 
 type UpdateIdentityProfileRow struct {
-	ID                pgtype.UUID
-	DisplayName       pgtype.Text
-	Locale            string
-	Status            string
-	ResponderVerified bool
+	ID                  pgtype.UUID
+	DisplayName         pgtype.Text
+	Locale              string
+	Status              string
+	UsageIntent         pgtype.Text
+	HasResponderProfile bool
+	IsResponder         bool
 }
 
 func (q *Queries) UpdateIdentityProfile(ctx context.Context, arg UpdateIdentityProfileParams) (UpdateIdentityProfileRow, error) {
@@ -728,7 +738,9 @@ func (q *Queries) UpdateIdentityProfile(ctx context.Context, arg UpdateIdentityP
 		&i.DisplayName,
 		&i.Locale,
 		&i.Status,
-		&i.ResponderVerified,
+		&i.UsageIntent,
+		&i.HasResponderProfile,
+		&i.IsResponder,
 	)
 	return i, err
 }

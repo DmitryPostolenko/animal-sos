@@ -4638,12 +4638,57 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /me/pilot-onboarding:
+    post:
+      operationId: savePilotOnboarding
+      summary: Save how the user wants to use Animal SOS
+      description: First enrollment as a volunteer requires a covered region, center, radius and availability.
+        A saved profile retains its service area and grants. Choosing request_help pauses future matching
+        while preserving active assignments. Usage intent does not approve specialized capabilities.
+        A matching replay returns the current responder profile.
+      security:
+      - MobileBearer: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PilotOnboarding'
+            example:
+              usage_intent: both
+              region_id: 11111111-1111-4111-8111-111111111111
+              area_center: {lat: 0.25, lon: 0.25}
+              radius_m: 2000
+              availability: available
+      responses:
+        '200':
+          description: Current own responder profile
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /me/responder-profile:
     get:
       operationId: getMyResponderProfile
       summary: Read the current account's responder settings and status
-      description: Derives the profile from the current active mobile account. Before an application,
-        returns not_applied with null application details and empty capability lists. The account may
+      description: Derives the profile from the current active mobile account. A volunteer who enrolled
+        during sign-in keeps ordinary access without submitting an application. A signed-in user without
+        enrollment or application has null area and details with empty capability lists. The account may
         inspect its own verification state even when the regional policy disables new assistance.
       security:
       - MobileBearer: []
@@ -4691,7 +4736,8 @@ paths:
     patch:
       operationId: updateMyResponderProfile
       summary: Propose a service area or update availability and preferences
-      description: Requires an existing pending or approved application for the current account. Submit
+      description: Users with ordinary access can update availability and notification preferences. A pending or
+        approved application is required to propose a different area. Submit
         center and radius together as a new or replacement proposal within the assigned region and its
         limits. Return its server-issued ID. Until scoped staff approves it, matching and private grants
         use only the existing approved area. The patch cannot set region, verification, organization or
@@ -6740,6 +6786,34 @@ components:
       maxLength: 35
       pattern: ^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$
       description: Locale tag selected from the server-supported locales where requested.
+    PilotUsageIntent:
+      type: string
+      enum: [request_help, offer_help, both]
+    PilotOnboarding:
+      type: object
+      additionalProperties: false
+      required: [usage_intent]
+      properties:
+        usage_intent:
+          $ref: '#/components/schemas/PilotUsageIntent'
+        region_id:
+          $ref: '#/components/schemas/UUID'
+        area_center:
+          $ref: '#/components/schemas/GeoPoint'
+        radius_m:
+          $ref: '#/components/schemas/ResponderRadius'
+        availability:
+          $ref: '#/components/schemas/ResponderAvailability'
+      dependentRequired:
+        region_id: [area_center, radius_m, availability]
+        area_center: [region_id, radius_m, availability]
+        radius_m: [region_id, area_center, availability]
+      if:
+        properties:
+          usage_intent:
+            const: request_help
+      then:
+        maxProperties: 1
     Me:
       type: object
       additionalProperties: false
@@ -6766,6 +6840,13 @@ components:
           type: string
           enum:
           - active
+        usage_intent:
+          anyOf:
+          - $ref: '#/components/schemas/PilotUsageIntent'
+          - type: 'null'
+        has_responder_profile:
+          type: boolean
+          description: Whether enrollment or an application already supplied a service area.
         roles:
           type: array
           items:
@@ -7937,6 +8018,9 @@ components:
         id:
           $ref: '#/components/schemas/UUID'
           description: Current account identifier.
+        ordinary_access:
+          type: boolean
+          description: Whether the current profile supports ordinary case matching, subject to availability and location.
         verification_status:
           $ref: '#/components/schemas/ResponderVerificationStatus'
         display_name:
@@ -7964,12 +8048,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/GeoPoint'
           - type: 'null'
-          description: Effective approved area center, or null before approval.
+          description: Effective service area center, or null when neither enrolled nor approved.
         radius_m:
           anyOf:
           - $ref: '#/components/schemas/ResponderRadius'
           - type: 'null'
-          description: Effective approved radius, or null before approval.
+          description: Effective service radius, or null when neither enrolled nor approved.
         animal_types:
           type: array
           maxItems: 16
@@ -8001,6 +8085,11 @@ components:
         properties:
           verification_status:
             const: not_applied
+        not:
+          required: [ordinary_access]
+          properties:
+            ordinary_access:
+              const: true
       then:
         properties:
           display_name:
@@ -8032,16 +8121,38 @@ components:
               const: pending_review
         then:
           properties:
-            area_center:
-              type: 'null'
-            radius_m:
-              type: 'null'
             requested_area:
               $ref: '#/components/schemas/ResponderAreaRequest'
       - if:
           properties:
             verification_status:
+              const: pending_review
+          not:
+            required: [ordinary_access]
+            properties:
+              ordinary_access:
+                const: true
+        then:
+          properties:
+            area_center:
+              type: 'null'
+            radius_m:
+              type: 'null'
+      - if:
+          properties:
+            verification_status:
               const: approved
+        then:
+          properties:
+            area_center:
+              $ref: '#/components/schemas/GeoPoint'
+            radius_m:
+              $ref: '#/components/schemas/ResponderRadius'
+      - if:
+          required: [ordinary_access]
+          properties:
+            ordinary_access:
+              const: true
         then:
           properties:
             area_center:

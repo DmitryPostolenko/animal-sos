@@ -425,6 +425,10 @@ class AuthSessionTest {
             return onMe()
         }
 
+        override suspend fun saveOnboarding(accessToken: String, key: String, onboarding: PilotOnboarding) {
+            error("Unexpected onboarding")
+        }
+
         override suspend fun updateDisplayName(accessToken: String, displayName: String) =
             profile.copy(displayName = displayName)
 

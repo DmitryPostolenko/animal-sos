@@ -58,4 +58,6 @@
     <string name="responder_cases_paused">Resume availability to see new cases.</string>
     <string name="responder_no_cases">There are no matching cases right now.</string>
     <string name="responder_case_distance">Approx. %1$d m from service center</string>
+    <string name="responder_ordinary_access">You can take matching ordinary cases.</string>
+    <string name="responder_specialist_apply">Apply for specialized cases</string>
 </resources>

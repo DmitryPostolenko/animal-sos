@@ -50,4 +50,10 @@
     <string name="auth_delete_financial_exception">Задължителните платежни записи се запазват.</string>
     <string name="auth_delete_legal_exception">Записи, за които има законово изискване за съхранение, се запазват.</string>
     <string name="auth_cleanup_incomplete">Акаунтът ви е деактивиран. Опитайте отново, за да завършите изчистването на данните от устройството.</string>
+    <string name="auth_pilot_question">Как искате да използвате Animal SOS?</string>
+    <string name="auth_pilot_request_help">Търся помощ за животно</string>
+    <string name="auth_pilot_offer_help">Мога да помогна на животно</string>
+    <string name="auth_pilot_both">И двете</string>
+    <string name="auth_pilot_save">Продължи</string>
+    <string name="auth_edit_pilot_choice">Как използвам Animal SOS</string>
 </resources>

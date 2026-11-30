@@ -164,9 +164,10 @@ internal data class ResponderProfile(
     val approvedCapabilities: Set<ResponderCapability> = emptySet(),
     val availability: ResponderAvailability = ResponderAvailability.Paused,
     val newCasePush: Boolean = false,
+    val ordinaryAccess: Boolean = false,
 ) {
-    val mayLoadCases: Boolean
-        get() = status == VerificationStatus.Approved && availability == ResponderAvailability.Available
+    val mayCoordinate: Boolean get() = ordinaryAccess || status == VerificationStatus.Approved
+    val mayLoadCases: Boolean get() = mayCoordinate && availability == ResponderAvailability.Available
 
     override fun toString(): String = "ResponderProfile"
 }

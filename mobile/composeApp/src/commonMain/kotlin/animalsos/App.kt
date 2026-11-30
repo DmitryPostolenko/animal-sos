@@ -344,7 +344,7 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
         controller.pushLinks.consume(id)
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
-        AppHeader(openHelp, tab == AppTab.Help) { AuthAction(auth, openResponder) }
+        AppHeader(openHelp, tab == AppTab.Help) { AuthAction(auth, cases, openResponder) }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 AppTab.Report -> screenState.SaveableStateProvider(AppTab.Report.name) {

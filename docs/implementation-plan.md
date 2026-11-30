@@ -365,6 +365,16 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Before implementation: agree on the value proposition, store terms and lifecycle. Then cover restore, auto-renew/cancel/grace/hold/expire/refund, verified server events and prevention of duplicate subscriptions.
 - Done when: the separate gate passes on both platforms. Until then monthly support stays OFF. The task does not add to the mandatory M0/M1 scope.
 
+### ASOS-037 — Volunteer onboarding and ordinary claims
+
+- Requirements: §3.2, §4.5, §6.1, AC-07–10 and AC-26. Depends on ASOS-009,
+  ASOS-017, ASOS-018 and ASOS-024.
+- Result: an active account can complete a basic volunteer profile after
+  email verification and take an ordinary case without specialist review.
+  A region-scoped specialist application continues to require staff approval.
+- Verify with the onboarding API, PostGIS/Mailpit integration and Android
+  emulator using synthetic data. [Execution plan](plans/completed/034-volunteer-onboarding.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

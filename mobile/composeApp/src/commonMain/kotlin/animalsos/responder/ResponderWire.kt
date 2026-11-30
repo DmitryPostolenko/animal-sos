@@ -50,7 +50,7 @@ internal fun ResponderProfilePatch.toProfilePatchBody(): JsonObject = buildJsonO
 }
 
 internal fun JsonObject.toProfile(expectedOwner: String): ResponderProfile {
-    require(keys == profileFields)
+    require(keys - "ordinary_access" == profileFields)
     require(caseUuid(string("id")) == expectedOwner)
     val status = VerificationStatus.entries.decode(string("verification_status")) { it.wire }
     val preferences = getValue("notification_preferences") as JsonObject
@@ -76,17 +76,26 @@ internal fun JsonObject.toProfile(expectedOwner: String): ResponderProfile {
         approvedCapabilities = enumSet("approved_capabilities", ResponderCapability.entries) { it.wire },
         availability = ResponderAvailability.entries.decode(string("availability")) { it.wire },
         newCasePush = preferences.primitive("new_case_push").boolean,
+        ordinaryAccess = get("ordinary_access")?.jsonPrimitive?.boolean ?: false,
     ).also { profile ->
         if (status == VerificationStatus.NotApplied) {
             require(profile.displayName == null && profile.organization == null && profile.contact == null)
-            require(profile.regionId == null && profile.approvedArea == null && profile.proposedArea == null)
-            require(profile.animals.isEmpty() && profile.requestedCapabilities.isEmpty() && profile.approvedCapabilities.isEmpty())
-            require(profile.availability == ResponderAvailability.Paused)
+            require(profile.proposedArea == null && profile.requestedCapabilities.isEmpty() && profile.approvedCapabilities.isEmpty())
+            if (!profile.ordinaryAccess) {
+                require(profile.regionId == null && profile.approvedArea == null && profile.animals.isEmpty())
+                require(profile.availability == ResponderAvailability.Paused)
+            }
         } else {
             require(profile.regionId != null && profile.contact != null && !profile.displayName.isNullOrBlank())
             require(profile.animals.isNotEmpty() && profile.requestedCapabilities.isNotEmpty())
         }
-        if (status == VerificationStatus.Pending) require(profile.approvedArea == null && profile.proposedArea != null)
+        if (status == VerificationStatus.Pending) {
+            require(profile.proposedArea != null)
+            if (!profile.ordinaryAccess) require(profile.approvedArea == null)
+        }
+        if (profile.ordinaryAccess) {
+            require(profile.status != VerificationStatus.Suspended && profile.regionId != null && profile.approvedArea != null)
+        }
         if (status == VerificationStatus.Approved) require(profile.approvedArea != null)
     }
 }
