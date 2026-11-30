@@ -11,6 +11,25 @@ the hostname in the app origin. Caddy serves TLS and forwards `/api/v1` to
 the API on the private network. Follow the [deployment runbook](deployment.md)
 for DNS, certificates and staging prerequisites.
 
+## Inputs for the first distribution
+
+| Input | Owner decision |
+| --- | --- |
+| HTTPS | Provide the exact API origin, the staging host or hosting choice, and who can update its DNS. Confirm how testers reach the origin and how the staging API sends email codes. For Caddy-managed public TLS, confirm the certificate contact and access to ports 80 and 443. |
+| Policies | Confirm the controller name and postal address, monitored support, privacy and content-reporting contacts, minimum age, effective date, retention and enabled data processors. Approve the Terms, Privacy Notice and Community Rules in all four languages. Provide the public Privacy Notice and account deletion URLs. Check that the draft wording matches the acceptance steps below. |
+| Android identity and signing | Approve the permanent application ID and release version. Confirm whether the Play app already exists, who manages Play App Signing and who can use the upload key. For a new Play app, choose Google-managed app signing or an owner-held app signing key before the first upload. Use the matching registered upload key for an existing Play app. |
+
+An authorized signer supplies a local signing location and alias through the
+approved credentials channel. Use the upload key to sign the AAB. Google
+Play uses its app signing key to sign the APKs it delivers. Use a higher
+`versionCode` for each subsequent Play build.
+[Android signing documentation](https://developer.android.com/studio/publish/app-signing)
+
+Host the Privacy Notice as a public web page and confirm the deletion page works
+without an app or existing session. Verify the published URLs and the final
+artifact before adding testers.
+[Google Play user data requirements](https://support.google.com/googleplay/android-developer/answer/10144311)
+
 ## Policy input
 
 Place UTF-8 plain text in an owner-approved directory outside tracked source.
@@ -67,4 +86,5 @@ and server revisions leaves new posting disabled and the draft available.
 
 Test with synthetic documents and a temporary signer in an isolated local
 environment. Use the configured release artifact and physical devices for
-pilot acceptance. [M0 checklist](../release/m0-checklist.md)
+pilot acceptance. [Local Android evidence](../test-evidence/android-pilot-local-readiness.md)
+· [M0 checklist](../release/m0-checklist.md)
