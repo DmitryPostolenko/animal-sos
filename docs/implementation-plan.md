@@ -373,7 +373,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   email verification and take an ordinary case without specialist review.
   A region-scoped specialist application continues to require staff approval.
 - Verify with the onboarding API, PostGIS/Mailpit integration and Android
-  emulator using synthetic data. [Execution plan](plans/active/034-volunteer-onboarding.md)
+  emulator using synthetic data. [Execution plan](plans/completed/034-volunteer-onboarding.md)
 
 ## 13. Questions to resolve before the relevant tasks
 

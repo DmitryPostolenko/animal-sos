@@ -1,6 +1,6 @@
 # ASOS-037 — Volunteer onboarding and ordinary claims
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -21,7 +21,7 @@ approved legal text and changes to the existing staff region policy.
 - [x] 2026-11-30: Connected registration, profile editing and case access in the Android app.
 - [x] 2026-11-30: Verified Android registration, ordinary claim and the
   persisted assignment with an unreviewed volunteer.
-- [ ] Finish Docker regression checks and record evidence.
+- [x] 2026-11-30: Passed local regressions and recorded acceptance evidence.
 
 ## Surprises & Discoveries
 
@@ -45,7 +45,9 @@ PostGIS matching view. Existing profiles require an approved area and capability
 ## Outcomes & Retrospective
 
 The local Android API 36 flow reached a committed ordinary assignment.
-Hosted and store acceptance retain their separate gates.
+Docker verified the specialist approval, private access and contention paths.
+The iOS simulator build and shared tests passed. Hosted and store acceptance
+retain their separate gates.
 
 ## Context and Orientation
 
@@ -109,4 +111,4 @@ and regenerated SQL bindings. No external services are required for validation.
 
 ## Artifacts and Notes
 
-Record commands and outcomes in the completed plan and a dedicated evidence note.
+[Local acceptance evidence](../../test-evidence/asos-037-volunteer-onboarding.md).

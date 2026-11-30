@@ -38,6 +38,9 @@ ASOS-033 adds reproducible pilot load and fault checks, bounds spatial
 eligibility queries and records operating limits.
 ASOS-034 records M0 local acceptance evidence and the open gates. The closed
 pilot remains unapproved.
+ASOS-037 adds volunteer onboarding after email sign-in and immediate ordinary
+claims. [Local checks](test-evidence/asos-037-volunteer-onboarding.md) cover
+specialist review, private access and an Android emulator claim.
 
 ## Completed
 

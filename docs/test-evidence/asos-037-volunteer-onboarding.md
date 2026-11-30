@@ -6,7 +6,10 @@ emulator. Cases, regions and identities are synthetic.
 
 ## Local checks
 
-- `make test-backend` passed.
+- `make test-backend`, `make backend-lint` and `make test-integration`
+  passed. The integration run included migration replay and rollback,
+  assignment and media access, notification jobs, moderation, deletion and
+  restore replay.
 - The isolated `TestVolunteerOnboardingIntegration` passed on PostgreSQL,
   PostGIS and Mailpit. It covered all intent values, coverage and grant
   validation, replay, ordinary and specialized matching, one winner among
