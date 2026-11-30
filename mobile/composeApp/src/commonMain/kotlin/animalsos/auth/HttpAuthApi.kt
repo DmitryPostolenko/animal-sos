@@ -15,6 +15,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -82,6 +83,27 @@ internal class HttpAuthApi(
 
     override suspend fun me(accessToken: String): AccountProfile =
         request(HttpMethod.Get, "/me", accessToken = accessToken).toAccount()
+
+    override suspend fun saveOnboarding(accessToken: String, key: String, onboarding: PilotOnboarding) {
+        request(
+            HttpMethod.Post,
+            "/me/pilot-onboarding",
+            buildJsonObject {
+                put("usage_intent", onboarding.intent.wire)
+                onboarding.regionId?.let { put("region_id", it) }
+                onboarding.area?.let { area ->
+                    put("area_center", buildJsonObject {
+                        put("lat", area.center.lat)
+                        put("lon", area.center.lon)
+                    })
+                    put("radius_m", area.radiusMeters)
+                }
+                onboarding.availability?.let { put("availability", it.wire) }
+            },
+            accessToken = accessToken,
+            extraHeader = "Idempotency-Key" to key,
+        )
+    }
 
     override suspend fun updateDisplayName(accessToken: String, displayName: String): AccountProfile =
         request(
@@ -177,5 +199,9 @@ private fun JsonObject.toAccount(): AccountProfile {
         id = Uuid.parse(text("id")).toString(),
         displayName = getValue("display_name").jsonPrimitive.contentOrNull,
         locale = text("locale"),
+        usageIntent = get("usage_intent")?.jsonPrimitive?.contentOrNull?.let { value ->
+            UsageIntent.entries.single { it.wire == value }
+        },
+        hasResponderProfile = get("has_responder_profile")?.jsonPrimitive?.booleanOrNull,
     )
 }

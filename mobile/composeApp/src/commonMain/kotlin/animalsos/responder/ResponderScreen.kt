@@ -65,10 +65,10 @@ internal fun ResponderScreen(
     val state by controller.state.collectAsState()
     val regions by caseBrowser.regions.collectAsState()
     val assignmentState by assignments.state.collectAsState()
-    val approved = state.ownerId == ownerId && state.profile?.status == VerificationStatus.Approved
-    DisposableEffect(assignments, ownerId, approved) {
-        if (ownerId != null && approved) assignments.show(ownerId, AssignmentList.Active)
-        onDispose { if (ownerId != null && approved) assignments.hide(ownerId, AssignmentList.Active) }
+    val canCoordinate = state.ownerId == ownerId && state.profile?.mayCoordinate == true
+    DisposableEffect(assignments, ownerId, canCoordinate) {
+        if (ownerId != null && canCoordinate) assignments.show(ownerId, AssignmentList.Active)
+        onDispose { if (ownerId != null && canCoordinate) assignments.hide(ownerId, AssignmentList.Active) }
     }
     DisposableEffect(ownerId) {
         ownerId?.let(controller::show)
@@ -89,7 +89,7 @@ internal fun ResponderScreen(
 
         val profile = state.profile
         val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
-        if (approved && active?.detail != null) {
+        if (canCoordinate && active?.detail != null) {
             AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat, blocks) {
                 assignments.close(ownerId, AssignmentList.Active)
                 controller.loadCases(ownerId)
@@ -97,7 +97,10 @@ internal fun ResponderScreen(
             return
         }
         if (profile != null) {
-            Body(stringResource(Res.string.responder_status, stringResource(profile.status.label)))
+            if (profile.ordinaryAccess) Body(stringResource(Res.string.responder_ordinary_access))
+            if (!profile.ordinaryAccess || profile.status != VerificationStatus.NotApplied) {
+                Body(stringResource(Res.string.responder_status, stringResource(profile.status.label)))
+            }
         }
         if (state.loading || state.saving) Body(stringResource(Res.string.responder_working))
         state.profileIssue?.let { Body(stringResource(it.label)) }
@@ -115,23 +118,32 @@ internal fun ResponderScreen(
         if (profile == null) return
 
         val editable = !state.loading && !state.saving && !state.retryWrite && state.writeIssue != ResponderIssue.Conflict
-        key(ownerId, profile.status) {
-            if (profile.status.mayApply) {
-                LaunchedEffect(caseBrowser) {
-                    if (!regions.loaded) caseBrowser.loadRegions()
-                }
-                ApplicationForm(profile, regions, editable, caseBrowser::loadRegions) { application ->
-                    controller.apply(ownerId, application)
-                }
-            }
-            if (profile.status.mayUpdate) {
-                Settings(profile, editable) { changes -> controller.update(ownerId, changes) }
-            }
-        }
-        if (approved) {
+        if (canCoordinate) {
             if (active != null) AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat, blocks)
             EligibleCases(state, onLoad = { append -> controller.loadCases(ownerId, append) }) { case ->
                 if (controller.canClaim(ownerId, case)) assignments.claim(ownerId, case)
+            }
+        }
+        key(ownerId, profile.status) {
+            if (profile.status.mayUpdate || profile.ordinaryAccess) {
+                Settings(profile, editable) { changes -> controller.update(ownerId, changes) }
+            }
+            if (profile.status.mayApply) {
+                var showApplication by remember { mutableStateOf(!profile.ordinaryAccess) }
+                if (profile.ordinaryAccess) {
+                    ActionButton(
+                        stringResource(if (showApplication) Res.string.responder_cancel else Res.string.responder_specialist_apply),
+                        "responder_specialist_apply", editable,
+                    ) { showApplication = !showApplication }
+                }
+                if (showApplication) {
+                    LaunchedEffect(caseBrowser) {
+                        if (!regions.loaded) caseBrowser.loadRegions()
+                    }
+                    ApplicationForm(profile, regions, editable, caseBrowser::loadRegions) { application ->
+                        controller.apply(ownerId, application)
+                    }
+                }
             }
         }
     }
@@ -188,7 +200,9 @@ private fun ApplicationForm(
         "responder_contact", contact, readOnly = !editable,
     ) { contact = it }
     val selectedRegion = regions.items.firstOrNull { it.id == regionId && it.enabled }
-    RegionSelector(regions, selectedRegion, editable, onLoadRegions, onSelect = { regionId = it.id })
+    if (!profile.ordinaryAccess) {
+        RegionSelector(regions, selectedRegion, editable, onLoadRegions, onSelect = { regionId = it.id })
+    }
     Heading(stringResource(Res.string.responder_service_area))
     Body(stringResource(Res.string.responder_fixed_area_copy))
     AreaFields(area, editable, onChange = { area = it })
@@ -216,11 +230,11 @@ private fun ApplicationForm(
     val normalizedOrganization = organization.trim().ifEmpty { null }
     val application = if (
         isPlainText(normalizedName, 80) && (normalizedOrganization == null || isPlainText(normalizedOrganization, 120)) &&
-        selectedRegion != null && verifiedContact != null && validatedArea != null &&
+        (selectedRegion != null || (profile.ordinaryAccess && regionId != null)) && verifiedContact != null && validatedArea != null &&
         animals.isNotEmpty() && capabilities.isNotEmpty()
     ) {
         ResponderApplication(
-            normalizedName, normalizedOrganization, verifiedContact, selectedRegion.id, validatedArea,
+            normalizedName, normalizedOrganization, verifiedContact, requireNotNull(regionId), validatedArea,
             animals, capabilities, availability,
         )
     } else {
@@ -232,7 +246,7 @@ private fun ApplicationForm(
 }
 
 @Composable
-private fun RegionSelector(
+internal fun RegionSelector(
     regions: CaseBrowserPage<ServiceRegion>,
     selection: ServiceRegion?,
     editable: Boolean,
@@ -303,6 +317,7 @@ private fun Settings(profile: ResponderProfile, editable: Boolean, onUpdate: (Re
     if (proposed != null) {
         Body(stringResource(Res.string.responder_proposed_radius, proposed.area.radiusKm()))
     }
+    if (!profile.status.mayUpdate) return
     ActionButton(
         stringResource(if (changingArea) Res.string.responder_cancel else Res.string.responder_change_area),
         "responder_edit_area", editable,
@@ -320,7 +335,7 @@ private fun Settings(profile: ResponderProfile, editable: Boolean, onUpdate: (Re
 }
 
 @Composable
-private fun AreaFields(initial: ResponderArea?, editable: Boolean, onChange: (ResponderArea?) -> Unit) {
+internal fun AreaFields(initial: ResponderArea?, editable: Boolean, onChange: (ResponderArea?) -> Unit) {
     var lat by remember { mutableStateOf(initial?.center?.lat?.toString().orEmpty()) }
     var lon by remember { mutableStateOf(initial?.center?.lon?.toString().orEmpty()) }
     var radius by remember { mutableStateOf(initial?.radiusKm().orEmpty()) }
@@ -387,7 +402,7 @@ internal fun EligibleCaseCard(case: EligibleCase, ownerId: String, canClaim: Boo
 }
 
 @Composable
-private fun Toggle(
+internal fun Toggle(
     label: String,
     tag: String,
     checked: Boolean,

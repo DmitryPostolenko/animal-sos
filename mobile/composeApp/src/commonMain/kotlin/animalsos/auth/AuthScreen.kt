@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import animalsos.cases.CaseBrowserController
 import animalsos.help.HelpDestination
 import animalsos.help.HelpScreen
 import animalsos.report.ActionButton
@@ -48,7 +49,7 @@ private val AuthInk = Color(0xFF1D5D6F)
 private val AuthBody = Color(0xFF37474F)
 
 @Composable
-internal fun AuthAction(controller: AuthController, onOpenResponder: (() -> Unit)? = null) {
+internal fun AuthAction(controller: AuthController, caseBrowser: CaseBrowserController, onOpenResponder: (() -> Unit)?) {
     val state by controller.state.collectAsState()
     val title = when (state.stage) {
         AuthStage.Starting -> Res.string.auth_restoring
@@ -70,13 +71,18 @@ internal fun AuthAction(controller: AuthController, onOpenResponder: (() -> Unit
     }
     if (state.panelOpen) {
         Dialog(onDismissRequest = controller::closePanel) {
-            AuthPanel(state, controller, onOpenResponder)
+            AuthPanel(state, controller, caseBrowser, onOpenResponder)
         }
     }
 }
 
 @Composable
-private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResponder: (() -> Unit)?) {
+private fun AuthPanel(
+    state: AuthUiState,
+    controller: AuthController,
+    caseBrowser: CaseBrowserController,
+    onOpenResponder: (() -> Unit)?,
+) {
     var now by remember { mutableStateOf(Clock.System.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -93,6 +99,7 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
         val panelTitle = when {
             state.deletionReceipt != null -> Res.string.auth_deletion_requested
             state.stage != AuthStage.SignedIn -> Res.string.auth_sign_in
+            state.accountPage == AccountPage.PilotOnboarding -> Res.string.auth_pilot_question
             state.accountPage == AccountPage.Profile -> Res.string.auth_profile
             state.accountPage == AccountPage.Account -> Res.string.auth_account
             else -> Res.string.auth_delete
@@ -153,6 +160,11 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
             AuthStage.SignedIn -> {
                 when (state.accountPage) {
                     AccountPage.Profile -> ProfilePanel(state, controller, onOpenResponder)
+                    AccountPage.PilotOnboarding -> PilotOnboardingPanel(state, caseBrowser) { onboarding ->
+                        controller.savePilotOnboarding(onboarding) {
+                            if (onboarding.intent != UsageIntent.RequestHelp) onOpenResponder?.invoke()
+                        }
+                    }
                     AccountPage.Account ->
                         ActionButton(stringResource(Res.string.auth_delete), "auth_delete", !state.busy, controller::explainDeletion)
                     AccountPage.Delete -> {
@@ -206,6 +218,12 @@ private fun AuthPanel(state: AuthUiState, controller: AuthController, onOpenResp
 @Composable
 private fun ProfilePanel(state: AuthUiState, controller: AuthController, onOpenResponder: (() -> Unit)?) {
     val profile = state.profile ?: return
+    if (profile.hasResponderProfile != null) {
+        ActionButton(
+            stringResource(Res.string.auth_edit_pilot_choice), "auth_edit_pilot_choice",
+            !state.busy, controller::openPilotOnboarding,
+        )
+    }
     var name by remember(profile.id, profile.displayName) { mutableStateOf(profile.displayName.orEmpty()) }
     AuthField(Res.string.auth_display_name, name, "auth_display_name") { name = it }
     ActionButton(

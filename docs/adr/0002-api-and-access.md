@@ -64,29 +64,30 @@ Hidden cases have no public or pre-acceptance grant. Region policy can make a
 sensitive wildlife point coarser or omit it. Bounding-box filters, radius
 thresholds, duplicate hints, distance ordering, counts and clustering derive
 from the public point. The matching use case uses the exact point privately to
-evaluate an approved responder's fixed service area. That calculation is
+evaluate a responder's fixed service area. That calculation is
 separate from public geospatial queries. An approximate duplicate search center
 keeps the draft's exact point out of the route URL. Coordinate omission does
 not make a case disappear from the permitted non-spatial list.
 
-An eligible responder has current approval, an active account, availability,
-a permitted region and radius, and any verified capability required for the
-case. A block or self-claim excludes the actor. Pausing availability stops
-new recommendations and claims while preserving existing assignments.
-When an organization is represented, the person receives the assignment and
-the grant. The organization has no blanket access.
+An eligible responder has an active account, availability, a permitted region
+and radius, and either ordinary enrollment for the server's allowlisted cases
+or the required staff-approved capability. A block or self-claim excludes the
+actor. Pausing availability stops new recommendations and claims while
+preserving existing assignments. When an organization is represented, the
+person receives the assignment and the grant. The organization has no
+blanket access.
 
-The initial application and later center or radius edits create proposals.
-Only approval by scoped staff makes an area effective. Approval binds the
-exact proposal ID under lock. Replacing the proposal invalidates that ID.
-This prevents a responder from probing an exact case point by changing their
-search area. An area change, capability change or suspension releases any
-incompatible assignment, reopens the case, advances version and dispatch
+Ordinary onboarding binds one server-validated area to the account. The
+specialist application and later center or radius edits create proposals.
+A pending specialist application preserves any effective ordinary area.
+Approval binds the exact proposal ID under lock. Replacing the proposal
+invalidates that ID. An area change, capability change or suspension releases
+any incompatible assignment, reopens the case, advances version and dispatch
 generation, revokes grants and records the event and operator outbox in one
 transaction.
 
 A reporter's location edit must stay in the current enabled case region.
-If the new point falls outside the current assignee's approved scope, reject
+If the new point falls outside the current assignee's effective scope, reject
 the edit with `CASE_REASSIGNMENT_REQUIRED` before storing or notifying anyone.
 Scoped staff release the assignment first. The reporter can retry with the
 latest version. A compatible edit writes the location, version, event and

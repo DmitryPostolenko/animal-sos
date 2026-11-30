@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const enrollOrdinaryResponder = `-- name: EnrollOrdinaryResponder :exec
+INSERT INTO public.responder_profiles (
+    user_id, region_id, verification_status, ordinary_access, area_center, radius_m,
+    animal_types, requested_capabilities, availability, created_at, updated_at
+) VALUES (
+    $1, $2, 'not_applied', true,
+    ST_SetSRID(ST_MakePoint($3::double precision, $4::double precision), 4326)::geography,
+    $5, ARRAY['dog', 'cat'], '{}', $6,
+    statement_timestamp(), statement_timestamp()
+)
+`
+
+type EnrollOrdinaryResponderParams struct {
+	UserID       pgtype.UUID
+	RegionID     pgtype.UUID
+	Lon          float64
+	Lat          float64
+	RadiusM      pgtype.Int4
+	Availability string
+}
+
+func (q *Queries) EnrollOrdinaryResponder(ctx context.Context, arg EnrollOrdinaryResponderParams) error {
+	_, err := q.db.Exec(ctx, enrollOrdinaryResponder,
+		arg.UserID,
+		arg.RegionID,
+		arg.Lon,
+		arg.Lat,
+		arg.RadiusM,
+		arg.Availability,
+	)
+	return err
+}
+
 const findResponderRequest = `-- name: FindResponderRequest :one
 SELECT command_digest FROM public.responder_request_keys
 WHERE account_id = $1 AND operation = $2 AND key_digest = $3 AND expires_at > statement_timestamp()
@@ -30,7 +63,7 @@ func (q *Queries) FindResponderRequest(ctx context.Context, arg FindResponderReq
 }
 
 const lockResponderProfileStatus = `-- name: LockResponderProfileStatus :one
-SELECT region_id, verification_status
+SELECT region_id, verification_status, ordinary_access
 FROM public.responder_profiles
 WHERE user_id = $1
 FOR UPDATE
@@ -39,12 +72,13 @@ FOR UPDATE
 type LockResponderProfileStatusRow struct {
 	RegionID           pgtype.UUID
 	VerificationStatus string
+	OrdinaryAccess     bool
 }
 
 func (q *Queries) LockResponderProfileStatus(ctx context.Context, userID pgtype.UUID) (LockResponderProfileStatusRow, error) {
 	row := q.db.QueryRow(ctx, lockResponderProfileStatus, userID)
 	var i LockResponderProfileStatusRow
-	err := row.Scan(&i.RegionID, &i.VerificationStatus)
+	err := row.Scan(&i.RegionID, &i.VerificationStatus, &i.OrdinaryAccess)
 	return i, err
 }
 
@@ -58,7 +92,7 @@ func (q *Queries) PruneResponderRequestKeys(ctx context.Context) error {
 }
 
 const readResponderProfile = `-- name: ReadResponderProfile :one
-SELECT user_id, region_id, verification_status, display_name, organization_name,
+SELECT user_id, region_id, verification_status, ordinary_access, display_name, organization_name,
        verification_contact_type, verification_contact_value,
        coalesce(ST_X(area_center::geometry), 0)::double precision AS area_lon,
        coalesce(ST_Y(area_center::geometry), 0)::double precision AS area_lat,
@@ -75,10 +109,11 @@ type ReadResponderProfileRow struct {
 	UserID                   pgtype.UUID
 	RegionID                 pgtype.UUID
 	VerificationStatus       string
-	DisplayName              string
+	OrdinaryAccess           bool
+	DisplayName              pgtype.Text
 	OrganizationName         pgtype.Text
-	VerificationContactType  string
-	VerificationContactValue string
+	VerificationContactType  pgtype.Text
+	VerificationContactValue pgtype.Text
 	AreaLon                  float64
 	AreaLat                  float64
 	RadiusM                  pgtype.Int4
@@ -100,6 +135,7 @@ func (q *Queries) ReadResponderProfile(ctx context.Context, userID pgtype.UUID) 
 		&i.UserID,
 		&i.RegionID,
 		&i.VerificationStatus,
+		&i.OrdinaryAccess,
 		&i.DisplayName,
 		&i.OrganizationName,
 		&i.VerificationContactType,
@@ -118,6 +154,21 @@ func (q *Queries) ReadResponderProfile(ctx context.Context, userID pgtype.UUID) 
 		&i.RequestedRadiusM,
 	)
 	return i, err
+}
+
+const recordPilotUsageIntent = `-- name: RecordPilotUsageIntent :exec
+UPDATE public.identity_accounts SET usage_intent = $1::text
+WHERE id = $2
+`
+
+type RecordPilotUsageIntentParams struct {
+	UsageIntent string
+	AccountID   pgtype.UUID
+}
+
+func (q *Queries) RecordPilotUsageIntent(ctx context.Context, arg RecordPilotUsageIntentParams) error {
+	_, err := q.db.Exec(ctx, recordPilotUsageIntent, arg.UsageIntent, arg.AccountID)
+	return err
 }
 
 const recordResponderRequest = `-- name: RecordResponderRequest :exec
@@ -164,8 +215,8 @@ ON CONFLICT (user_id) DO UPDATE SET
     organization_name = EXCLUDED.organization_name,
     verification_contact_type = EXCLUDED.verification_contact_type,
     verification_contact_value = EXCLUDED.verification_contact_value,
-    area_center = NULL,
-    radius_m = NULL,
+    area_center = CASE WHEN responder_profiles.ordinary_access THEN responder_profiles.area_center END,
+    radius_m = CASE WHEN responder_profiles.ordinary_access THEN responder_profiles.radius_m END,
     animal_types = EXCLUDED.animal_types,
     requested_capabilities = EXCLUDED.requested_capabilities,
     approved_capabilities = '{}',
@@ -174,16 +225,16 @@ ON CONFLICT (user_id) DO UPDATE SET
     requested_area_center = EXCLUDED.requested_area_center,
     requested_radius_m = EXCLUDED.requested_radius_m,
     updated_at = EXCLUDED.updated_at
-WHERE responder_profiles.verification_status = 'rejected'
+WHERE responder_profiles.verification_status IN ('not_applied', 'rejected')
 `
 
 type SubmitResponderApplicationParams struct {
 	UserID           pgtype.UUID
 	RegionID         pgtype.UUID
-	DisplayName      string
+	DisplayName      pgtype.Text
 	OrganizationName pgtype.Text
-	ContactType      string
-	ContactValue     string
+	ContactType      pgtype.Text
+	ContactValue     pgtype.Text
 	AnimalTypes      []string
 	Capabilities     []string
 	Availability     string

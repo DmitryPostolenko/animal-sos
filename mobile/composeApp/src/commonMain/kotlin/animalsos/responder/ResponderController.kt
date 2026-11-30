@@ -102,7 +102,8 @@ internal class ResponderController(
     }
 
     fun update(ownerId: String, changes: ResponderProfilePatch) {
-        if (!canWrite(ownerId) || state.value.profile?.status?.mayUpdate != true) return
+        val profile = state.value.profile ?: return
+        if (!canWrite(ownerId) || (!profile.status.mayUpdate && (!profile.ordinaryAccess || changes.area != null))) return
         val key = newKey()
         execute(ownerId, Write { api.update(ownerId, key, changes) })
     }

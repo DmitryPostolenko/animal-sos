@@ -40,7 +40,7 @@ FROM (
     LIMIT 0
 ) AS case_schema,
 (
-    SELECT p.user_id, p.area_center, p.requested_area_id, r.reviewed_at, k.command_digest, b.blocked_user_id
+    SELECT p.user_id, p.area_center, p.ordinary_access, p.requested_area_id, r.reviewed_at, k.command_digest, b.blocked_user_id
     FROM public.responder_profiles p
     JOIN public.responder_reviews r ON r.responder_id = p.user_id
     JOIN public.responder_request_keys k ON k.account_id = p.user_id

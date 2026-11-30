@@ -18,6 +18,7 @@ type proposedArea struct {
 
 type responderProfile struct {
 	ID                    pgtype.UUID   `json:"id"`
+	OrdinaryAccess        bool          `json:"ordinary_access,omitempty"`
 	VerificationStatus    string        `json:"verification_status"`
 	DisplayName           *string       `json:"display_name"`
 	OrganizationName      pgtype.Text   `json:"organization_name"`
@@ -46,12 +47,18 @@ func ownProfile(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (respon
 		return responderProfile{}, err
 	}
 	result := responderProfile{
-		ID: actor, VerificationStatus: row.VerificationStatus, DisplayName: &row.DisplayName,
+		ID: actor, VerificationStatus: row.VerificationStatus,
+		OrdinaryAccess:   row.OrdinaryAccess && row.VerificationStatus != "suspended",
 		OrganizationName: row.OrganizationName,
-		Contact:          &contact{Type: row.VerificationContactType, Value: row.VerificationContactValue},
 		RegionID:         row.RegionID, RadiusM: row.RadiusM, AnimalTypes: row.AnimalTypes,
 		RequestedCapabilities: row.RequestedCapabilities, ApprovedCapabilities: row.ApprovedCapabilities,
 		Availability: row.Availability, Preferences: preferences{NewCasePush: &row.NewCasePush},
+	}
+	if row.DisplayName.Valid {
+		result.DisplayName = &row.DisplayName.String
+	}
+	if row.VerificationContactType.Valid && row.VerificationContactValue.Valid {
+		result.Contact = &contact{Type: row.VerificationContactType.String, Value: row.VerificationContactValue.String}
 	}
 	if row.RadiusM.Valid {
 		result.AreaCenter = &geo.Point{Lat: row.AreaLat, Lon: row.AreaLon}

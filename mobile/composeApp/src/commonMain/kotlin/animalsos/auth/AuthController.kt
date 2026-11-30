@@ -12,12 +12,13 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 internal enum class AuthStage {
     Starting, Guest, Email, Code, ConfirmedCode, SignedIn, RestoreUnavailable, SigningOut, SignOutIncomplete, DeletionCleanup,
 }
 
-internal enum class AccountPage { Profile, Account, Delete, DeletionCode, SubmittingDeletion }
+internal enum class AccountPage { Profile, PilotOnboarding, Account, Delete, DeletionCode, SubmittingDeletion }
 
 internal enum class AuthNotice {
     InvalidInput, CodeInvalid, DocumentChanged, DocumentsUnavailable, RateLimited, Unavailable,
@@ -56,6 +57,7 @@ internal class AuthController(
     private var challengeEmail: String? = null
     private var verifiedTokens: TokenPair? = null
     private var signOutAll = false
+    private var pendingOnboarding: Pair<PilotOnboarding, String>? = null
 
     init {
         restore()
@@ -202,6 +204,26 @@ internal class AuthController(
         }
     }
 
+    fun openPilotOnboarding() = navigateAccount(AccountPage.Profile, AccountPage.PilotOnboarding)
+
+    fun savePilotOnboarding(onboarding: PilotOnboarding, onSaved: () -> Unit) {
+        val current = state.value
+        val owner = current.profile?.id ?: return
+        if (current.stage != AuthStage.SignedIn || current.accountPage != AccountPage.PilotOnboarding || current.busy) return
+        val key = pendingOnboarding?.takeIf { it.first == onboarding }?.second ?: Uuid.random().toString()
+        pendingOnboarding = onboarding to key
+        runOperation {
+            val profile = sessions.authenticatedForOwner(owner) { token ->
+                api.saveOnboarding(token, key, onboarding)
+                api.me(token).also { check(it.id == owner) }
+            }
+            currentCoroutineContext().ensureActive()
+            pendingOnboarding = null
+            signedIn(profile, closePanel = true, accountPage = AccountPage.Profile)
+            onSaved()
+        }
+    }
+
     fun openAccount() = navigateAccount(AccountPage.Profile, AccountPage.Account)
 
     fun explainDeletion() = navigateAccount(AccountPage.Account, AccountPage.Delete)
@@ -320,16 +342,21 @@ internal class AuthController(
             return
         }
         verifiedTokens = null
-        signedIn(profile, closePanel = true)
+        val prompt = profile.usageIntent == null && profile.hasResponderProfile == false
+        signedIn(profile, closePanel = !prompt, accountPage = AccountPage.PilotOnboarding.takeIf { prompt })
     }
 
-    private fun signedIn(profile: AccountProfile, closePanel: Boolean = false) {
+    private fun signedIn(
+        profile: AccountProfile,
+        closePanel: Boolean = false,
+        accountPage: AccountPage? = null,
+    ) {
         drafts.changeOwner(profile.id)
         update {
             it.copy(
                 stage = AuthStage.SignedIn,
                 profile = profile,
-                accountPage = if (it.profile?.id == profile.id) it.accountPage else AccountPage.Profile,
+                accountPage = accountPage ?: if (it.profile?.id == profile.id) it.accountPage else AccountPage.Profile,
                 deletionChallenge = it.deletionChallenge.takeIf { _ -> it.profile?.id == profile.id },
                 panelOpen = it.panelOpen && !closePanel,
                 retryAfter = null,
@@ -366,6 +393,7 @@ internal class AuthController(
         operation?.cancel()
         operation = null
         verifiedTokens = null
+        pendingOnboarding = null
         update { it.copy(busy = false) }
     }
 

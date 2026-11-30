@@ -207,3 +207,12 @@ SELECT NOT EXISTS (
     \ir versions/0022_bound_notification_eligibility.sql
     INSERT INTO public.schema_migrations (version) VALUES (22);
 \endif
+
+SELECT NOT EXISTS (
+    SELECT 1 FROM public.schema_migrations WHERE version = 23
+) AS apply_0023 \gset
+
+\if :apply_0023
+    \ir versions/0023_volunteer_onboarding.sql
+    INSERT INTO public.schema_migrations (version) VALUES (23);
+\endif

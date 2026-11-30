@@ -56,7 +56,7 @@ Creating paid accounts, publishing the app, changing production, and accepting l
 ```text
 A witness finds an animal in distress
     → creates a case with the location and observed situation
-    → suitable verified responders get a chance to respond
+    → eligible responders get a chance to respond
     → one responder takes responsibility for coordination
     → the reporter and responder communicate and share updates
     → a concrete outcome is recorded beyond clicking “Close.”
@@ -154,7 +154,7 @@ MapLibre Compose explicitly warns about API instability [S1]. Isolate the map be
 | Region | Configurable test region with synthetic data | Pilot area, contacts, and an actual responder network |
 | Sign-in | Email + one-time code, with no SMS or social login | Working sending domain and email deliverability |
 | Languages | i18n from day one, with `en` as the base and `bg` for the proposed Bulgarian pilot | Approve markets and verify translations. Adding `uk` or `ru` must require no code changes. |
-| Volunteer verification | Manual, using the minimum information | Identify the reviewer and acceptable criteria |
+| Specialist verification | Manual, using the minimum information | Identify the reviewer and acceptable criteria |
 | Subscription | Extension contract and feature flag OFF | Product offer, store review, and correct cancellation/renewal |
 | Prices | Example tiers only in test fixtures | Product IDs and localized prices from the store |
 | Privacy | Conservative periods from §9 | Data controller, policy, processor agreements, and legal review |
@@ -169,7 +169,7 @@ MapLibre Compose explicitly warns about API instability [S1]. Isolate the map be
 
 `guest` — signed out and able to view a de-identified summary and create local drafts.  
 `user` — signed in and able to publish and manage their own cases.  
-`responder` — a user with valid verification and selected capabilities.  
+`responder` — a user with a basic volunteer profile for ordinary cases or staff-reviewed capabilities for specialized cases.  
 `moderator` — an operator assigned to a region with moderation and coordination permissions.  
 `admin` — manages staff roles, configuration, and audit.
 
@@ -179,7 +179,7 @@ An organization is an entity with a name and a verified representative. It has n
 
 ### 3.2. Access matrix [D]
 
-| Action / data | Guest / outsider | Reporter | Eligible verified responder before acceptance | Current assignee | Regional moderator |
+| Action / data | Guest / outsider | Reporter | Eligible responder before acceptance | Current assignee | Regional moderator |
 |---|---|---|---|---|---|
 | De-identified summary of an active case | Yes | Yes | Yes | Yes | Yes |
 | Approximate point | Yes | Yes | Yes | Yes | Yes |
@@ -193,7 +193,7 @@ An organization is an entity with a name and a verified representative. It has n
 | Accept a case | No | Cases submitted by others | Yes, if eligible | No repeat acceptance | Assign a suitable responder |
 | Change working status | No | Only permitted reporter actions | No | Yes | Yes, with a reason |
 
-The server computes `eligible` from valid verification, an active account, permitted region and assistance type, and absence of a block between the responder and reporter. Access to a pre-acceptance photo is granted only on explicit request for a specific open case. Bulk downloads are prohibited.
+The server computes `eligible` from the applicable eligibility path in §6.1, an active account, permitted region and assistance type, and absence of a block between the responder and reporter. Access to a pre-acceptance photo is granted only on explicit request for a specific open case. Bulk downloads are prohibited.
 
 Releasing an assignment revokes the former assignee's access to exact data, photos, and chat. Past participation grants no indefinite access. Following updates on a duplicate does not grant chat participant permissions.
 
@@ -263,7 +263,17 @@ The reporter cannot overwrite the assignee's recorded outcome with one tap. To d
 
 ### 4.5. US-04 — Become a responder
 
-Profile → “I want to help” → district/radius, animal types, capabilities, name or organization name, and a contact for verification → `pending_review`. A moderator makes the decision manually. Verify capabilities separately from contact details. Do not collect passport photos by default.
+After verifying email, choose “I need help for an animal”, “I can help an
+animal” or “Both”. A user who offers help enters a service area and availability
+to become eligible for ordinary matching immediately. The choice remains
+editable from the profile. Choosing help only pauses future matching and
+preserves active assignments.
+
+A responder can submit a specialist application from the profile with
+district/radius, animal types, requested capabilities, name or organization
+name and a contact for verification. A moderator verifies the relevant
+capabilities separately from contact details. An ordinary responder keeps their
+ordinary service area during review. Do not collect passport photos by default.
 
 Responder profile settings include availability or pause, a fixed service area, categories, access to transportation, and notification preferences. No continuous background location access.
 
@@ -335,7 +345,16 @@ Do not auto-close a case with the outcome “rescued.” A prolonged absence of 
 
 ### 6.1. Matching [D]
 
-The server selects users with `verification=approved`, `availability=available`, an active account, and the capability required for the category. The exact case point must be within the stored assistance radius and permitted region. The accepting user cannot be the reporter on the same case. A block between the two users excludes the pair.
+The server selects active users with `availability=available` and a valid
+ordinary enrollment or approved capabilities for the case. The exact point
+must be within the stored assistance radius and permitted region. The accepting
+user cannot be the reporter. A block between the two users excludes the pair.
+
+For the first Android pilot, ordinary enrollment covers listed dog and cat
+cases marked `standard` and categorized as `injured` or `ill`. The only
+structured observation allowed for this path is `visible_injury`. Other
+case classifications require the relevant staff-reviewed capability where a
+verified path exists. A suspended responder cannot use either path.
 
 Only responders with verified capabilities in the relevant categories are eligible for dangerous or specialized wildlife cases. If there are none, route the case to the operator and show verified contacts. Keep qualification requirements in force even when there are no candidates.
 
@@ -985,7 +1004,7 @@ Deploy to staging after checks pass. Production deployment requires manual appro
 | AC-05 | The server saved the case, the response was lost, and the client retried | Exactly one case with the original ID; dispatch is not duplicated |
 | AC-06 | The same Idempotency-Key is sent with a different body | Conflict; no second side effect |
 | AC-07 | 20 eligible responders claim the same case simultaneously | One active assignment record, one success, and conflicts for all others |
-| AC-08 | A responder is unverified, ineligible, or blocked | The server rejects the claim even with a modified client |
+| AC-08 | A responder is ineligible or blocked, or attempts to take a specialized case without the relevant approval | The server rejects the claim even with a modified client |
 | AC-09 | A responder tries to claim their own case | Rejected, with no assignments or notifications |
 | AC-10 | The assignee releases the case | The case returns to open with a new dispatch generation; prior private permissions are revoked |
 | AC-11 | Completion without an outcome | Validation error; status is unchanged |

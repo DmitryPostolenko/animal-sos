@@ -50,4 +50,10 @@
     <string name="auth_delete_financial_exception">Mandatory payment records are retained.</string>
     <string name="auth_delete_legal_exception">Records subject to a legal preservation requirement are retained.</string>
     <string name="auth_cleanup_incomplete">Your account is deactivated. Retry to finish clearing data on this device.</string>
+    <string name="auth_pilot_question">How would you like to use Animal SOS?</string>
+    <string name="auth_pilot_request_help">I need help for an animal</string>
+    <string name="auth_pilot_offer_help">I can help an animal</string>
+    <string name="auth_pilot_both">Both</string>
+    <string name="auth_pilot_save">Continue</string>
+    <string name="auth_edit_pilot_choice">How I use Animal SOS</string>
 </resources>

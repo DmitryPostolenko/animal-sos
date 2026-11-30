@@ -265,5 +265,5 @@ func eraseAccount(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 		`DELETE FROM public.staff_factors WHERE account_id=$1`,
 		`DELETE FROM public.staff_pending WHERE account_id=$1`,
 		`UPDATE public.identity_accounts SET status='deleted',email='deleted:'||id::text,display_name=NULL,
-			locale='und',responder_verified=false,suspension_region_id=NULL WHERE id=$1`)
+			locale='und',usage_intent=NULL,responder_verified=false,suspension_region_id=NULL WHERE id=$1`)
 }

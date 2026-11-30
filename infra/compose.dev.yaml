@@ -372,7 +372,7 @@ services:
         condition: service_healthy
       admin:
         condition: service_healthy
-    command: ["go", "test", "./internal/integration", "-run", "^Test(Case(Creation|Views|FollowUp|Assignment(Policy)?|Lifecycle|Messages)|BlockPair|ResponderVerification)Integration$", "-count=1", "-v"]
+    command: ["go", "test", "./internal/integration", "-run", "^Test(Case(Creation|Views|FollowUp|Assignment(Policy)?|Lifecycle|Messages)|BlockPair|ResponderVerification|VolunteerOnboarding)Integration$", "-count=1", "-v"]
 
   admin-check:
     profiles: [tools]
