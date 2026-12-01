@@ -39,6 +39,8 @@ internal data class DraftEntity(
     @ColumnInfo(name = "private_landmark", defaultValue = "''") val privateLandmark: String,
     @ColumnInfo(name = "reporter_is_nearby", defaultValue = "0") val reporterIsNearby: Boolean,
     @ColumnInfo(name = "ugc_rules_version") val ugcRulesVersion: String?,
+    @ColumnInfo(name = "location_source", defaultValue = "'manual'") val locationSource: String,
+    @ColumnInfo(name = "location_accuracy_m") val locationAccuracyMeters: Double?,
     @PrimaryKey val slot: Int = ActiveDraftSlot,
 )
 
@@ -54,7 +56,7 @@ internal interface DraftDao {
     suspend fun delete()
 }
 
-@Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 3, exportSchema = true)
+@Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 4, exportSchema = true)
 @ConstructedBy(DraftDatabaseConstructor::class)
 internal abstract class DraftDatabase : RoomDatabase() {
     abstract fun drafts(): DraftDao
@@ -95,8 +97,15 @@ private val draftMigration2To3 = object : Migration(2, 3) {
     }
 }
 
+private val draftMigration3To4 = object : Migration(3, 4) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN location_source TEXT NOT NULL DEFAULT 'manual'")
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN location_accuracy_m REAL")
+    }
+}
+
 internal fun RoomDatabase.Builder<DraftDatabase>.buildDraftDatabase(): DraftDatabase =
     setDriver(BundledSQLiteDriver())
-        .addMigrations(draftMigration1To2, draftMigration2To3)
+        .addMigrations(draftMigration1To2, draftMigration2To3, draftMigration3To4)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

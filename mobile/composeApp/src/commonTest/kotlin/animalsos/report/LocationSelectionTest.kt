@@ -3,6 +3,7 @@ package animalsos.report
 import animalsos.location.GeoPoint
 import animalsos.location.LocationResult
 import animalsos.location.ManualOnlyLocationProvider
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,7 +64,23 @@ class LocationSelectionTest {
     }
 
     @Test
-    fun unavailableDeviceLocationStillAllowsManualConfirmation() {
+    fun gpsSelectionRequiresConfirmationAndManualChangesDiscardProvenance() {
+        val fix = LocationResult.Found(GeoPoint(0.0052, 0.0057), 7.5)
+        val selection = LocationSelection().select(fix)
+        assertFalse(selection.isConfirmed)
+        val confirmed = selection.confirm()
+        assertEquals(fix.point, confirmed.confirmedPoint)
+        assertEquals(LocationSource.Gps, confirmed.source)
+        assertEquals(7.5, confirmed.accuracyMeters)
+        for (manual in listOf(confirmed.editLatitude("0.0053"), confirmed.editLongitude("0.0058"), confirmed.select(fix.point))) {
+            assertFalse(manual.isConfirmed)
+            assertEquals(LocationSource.Manual, manual.source)
+            assertNull(manual.accuracyMeters)
+        }
+    }
+
+    @Test
+    fun unavailableDeviceLocationStillAllowsManualConfirmation() = runTest {
         assertEquals(LocationResult.Unavailable, ManualOnlyLocationProvider.currentLocation())
         val selection = LocationSelection().editLatitude("-12").editLongitude("125").confirm()
 

@@ -8,6 +8,7 @@ import animalsos.drafts.DraftState
 import animalsos.drafts.DraftStorage
 import animalsos.drafts.DraftUrgency
 import animalsos.report.LocationSelection
+import animalsos.report.LocationSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -42,6 +43,8 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
                 privateLandmark = draft.privateLandmark,
                 reporterIsNearby = draft.reporterIsNearby,
                 ugcRulesVersion = draft.ugcRulesVersion,
+                locationSource = draft.location.source.wire,
+                locationAccuracyMeters = draft.location.accuracyMeters,
             ),
         )
     }
@@ -52,7 +55,12 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
 }
 
 private fun DraftEntity.toDraft(): Draft {
-    val selection = LocationSelection(latitudeText = latitudeText, longitudeText = longitudeText)
+    val selection = LocationSelection(
+        latitudeText = latitudeText,
+        longitudeText = longitudeText,
+        source = LocationSource.entries.first { it.wire == locationSource },
+        accuracyMeters = locationAccuracyMeters,
+    )
     return Draft(
         clientRequestId = clientRequestId,
         ownerId = ownerId,

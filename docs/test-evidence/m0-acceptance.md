@@ -70,7 +70,7 @@ See [specification §17.2](../specification.md#s17).
 | Criterion | Verified local behavior | Remaining evidence or work |
 | --- | --- | --- |
 | AC-01 | Guest draft survives Mailpit sign-in and rule acceptance before local publication. [Mobile publication](asos-015-mobile-publication.md) | Signed build, real approved policies and staged sign-in. |
-| AC-02 | Manual point confirmation when the development location provider is unavailable. [Map fallback](p0-map.md) | Native location permission wiring and actual denied-permission paths on both devices. |
+| AC-02 | Android release emulator coverage includes system denial, a synthetic GPS fix, disabled location and manual confirmation. [Android location](asos-042-android-pilot-location.md) [Map fallback](p0-map.md) | Verify the physical Android permission and GPS flow. Native iOS location permission wiring remains open. |
 | AC-03 | Demo style failure, manual input and local directory; the draft survives. [Mobile scenarios](m0-device-scenarios.md) | MapTiler tiles, attribution and hosted style/network failure across devices. |
 | AC-04 | Case without photos commits and eligible inboxes receive dispatch. [Publication](asos-013-case-publication.md), [workload](performance.md) | Signed device and configured notification proof. |
 | AC-05 | A truncated response and app restart produce one case, creation event and dispatch job per platform on retry. [Mobile publication](asos-015-mobile-publication.md) | Repeat with signed builds on staging. |
@@ -120,13 +120,13 @@ See [specification §17.2](../specification.md#s17).
   the initial staff role uses the separately audited bootstrap tool.
   [Email challenge](../../backend/internal/identity/challenge.go#L43),
   [staff bootstrap](../../backend/internal/admin/bootstrap.go#L24).
-- **Map and location.** The mobile renderer uses an offline demo style; the
-  style-failure test exercises manual entry. There is no configured MapTiler
-  style and attribution path or native location permission flow. Add those
-  adapters and revalidate viewport and cluster behavior, contact directory
-  and manual reporting with tiles or permissions unavailable. The geocoding
-  flag remains independent. [Map renderer](../../mobile/composeApp/src/commonMain/kotlin/animalsos/map/AnimalMap.kt#L35),
-  [location provider](../../mobile/composeApp/src/commonMain/kotlin/animalsos/location/LocationProvider.kt#L3).
+- **Map and location.** The development renderer uses an offline demo style.
+  The Android pilot supports foreground GPS and manual coordinates. Configure
+  the MapTiler style and attribution and revalidate viewport, clusters and
+  manual reporting with tiles unavailable. Native iOS location permission and
+  physical Android coverage remain open. The geocoding flag stays independent.
+  [Map renderer](../../mobile/composeApp/src/commonMain/kotlin/animalsos/map/AnimalMap.kt#L35),
+  [Android location evidence](asos-042-android-pilot-location.md).
 - **Stale push.** Local coverage now includes status-only opening after
   assignment and closure. Verify the same behavior after real push delivery
   on both configured device platforms. [Local evidence](asos-041-stale-eligibility-notice.md).

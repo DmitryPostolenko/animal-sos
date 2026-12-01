@@ -13,6 +13,7 @@ import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.withoutLocationError
 import animalsos.location.GeoPoint
+import animalsos.location.LocationResult
 import animalsos.policy.PolicyCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -197,6 +198,8 @@ class DraftController internal constructor(
     }
 
     fun selectPoint(point: GeoPoint) = edit { it.copy(location = it.location.select(point)) }
+
+    fun selectDeviceLocation(fix: LocationResult.Found) = edit { it.copy(location = it.location.select(fix)) }
 
     fun confirmPoint() {
         val current = state.value

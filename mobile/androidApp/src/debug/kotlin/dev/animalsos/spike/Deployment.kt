@@ -16,3 +16,5 @@ internal fun AnimalSosApplication.createDeploymentController() = createAndroidAp
 
 internal fun deploymentMapMode(intent: Intent): MapPreviewMode =
     if (intent.getBooleanExtra("simulate_map_failure", false)) MapPreviewMode.StyleFailure else MapPreviewMode.Demo
+
+internal const val nativeLocationEnabled = false

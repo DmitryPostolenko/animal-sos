@@ -12,4 +12,5 @@
     <string name="confirm_location">Потвърдете местоположението</string>
     <string name="location_confirmed">Местоположението е потвърдено. Не е изпратен сигнал.</string>
     <string name="map_manual_notice">Въведете координатите на животното и потвърдете местоположението му.</string>
+    <string name="location_searching">Определяне на текущото местоположение…</string>
 </resources>

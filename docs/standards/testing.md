@@ -88,6 +88,8 @@ for ordinary claim, two-way chat, access loss after release and receipt-loss
 retries against the same restricted ingress. The [stale notice probe](../test-evidence/asos-041-stale-eligibility-notice.md)
 opens the same synthetic notification intent before assignment and after the
 case state changes. Use the actual worker inbox ID with push disabled.
+Run the [Android location probe](../test-evidence/asos-042-android-pilot-location.md)
+for real system permission outcomes, manual fallback and a synthetic GPS fix.
 
 ### Private media
 

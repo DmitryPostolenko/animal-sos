@@ -9,7 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import animalsos.App
+import animalsos.location.ManualOnlyLocationProvider
 import animalsos.push.pushNotificationId
+import dev.animalsos.spike.location.AndroidLocationProvider
 
 internal fun consumePushId(intent: Intent): String? {
     val id = intent.getStringExtra("notification_id") ?: return null
@@ -20,6 +22,7 @@ internal fun consumePushId(intent: Intent): String? {
 private const val NOTIFICATION_PERMISSION_REQUEST = 100
 
 class MainActivity : ComponentActivity() {
+    private val deviceLocation = if (nativeLocationEnabled) AndroidLocationProvider(this) else null
     private val app get() = application as AnimalSosApplication
     private val askPermission: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -34,8 +37,10 @@ class MainActivity : ComponentActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
-            app.pushRegistration.permissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        when (requestCode) {
+            NOTIFICATION_PERMISSION_REQUEST ->
+                app.pushRegistration.permissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            AndroidLocationProvider.PermissionRequest -> deviceLocation?.onPermissionResult()
         }
     }
 
@@ -79,6 +84,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        deviceLocation?.cancel()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app.pushRegistration.askPermission = askPermission
@@ -86,6 +96,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val mode = deploymentMapMode(intent)
         val controller = (application as AnimalSosApplication).appController
-        setContent { App(controller = controller, mapMode = mode) }
+        val locationProvider = deviceLocation ?: ManualOnlyLocationProvider
+        setContent { App(controller = controller, mapMode = mode, locationProvider = locationProvider) }
     }
 }
