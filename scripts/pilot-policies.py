@@ -65,7 +65,8 @@ def read_edition(path, version_label, headings):
             raise ValueError(f"{path.name} has an invalid or missing {key} revision")
         versions[key] = revision
         rendered = plain_text([*preamble, *source])
-        if len(body) < 2 or len(rendered.encode("utf-8")) > 96_000:
+        has_content = any(char.isalnum() for char in plain_text(body[1:]))
+        if not has_content or len(rendered.encode("utf-8")) > 96_000:
             raise ValueError(f"{path.name} has empty or oversized {key} text")
         documents[DOCUMENTS[key][0]] = rendered
     return versions, documents

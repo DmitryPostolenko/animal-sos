@@ -12,3 +12,9 @@ https://api.animalsos.test:8443 {
 	tls internal
 	reverse_proxy proxy:8081
 }
+
+http://127.0.0.1:2018 {
+	bind 127.0.0.1
+	rewrite * /api/v1/config
+	reverse_proxy proxy:8081
+}

@@ -38,7 +38,11 @@ services:
       - ./Caddyfile.pilot-rehearsal:/etc/caddy/Caddyfile:ro
     depends_on: [proxy]
     healthcheck:
-      test: ["CMD-SHELL", "test -s /data/caddy/pki/authorities/local/root.crt"]
+      test:
+        - CMD-SHELL
+        - >
+          test -s /data/caddy/pki/authorities/local/root.crt &&
+          wget -q -O /dev/null http://127.0.0.1:2018/ready
       interval: 2s
       timeout: 2s
       retries: 15

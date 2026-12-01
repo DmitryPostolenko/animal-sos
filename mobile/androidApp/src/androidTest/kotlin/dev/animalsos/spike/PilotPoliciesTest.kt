@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -64,9 +65,9 @@ class PilotPoliciesTest {
 
         node("app_nav_help").performClick()
         node("help_terms").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Terms validation fixture (en).\n", substring = true)
+        assertPolicy("en/terms.txt", "Synthetic Terms validation fixture (en).")
         node("policy_language_uk").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Terms validation fixture (uk).\n", substring = true)
+        assertPolicy("uk/terms.txt", "Synthetic Terms validation fixture (uk).")
         node("help_demo_notice").assertDoesNotExist()
         node("help_back").performScrollTo().performClick()
         node("help_back").performScrollTo().performClick()
@@ -76,7 +77,7 @@ class PilotPoliciesTest {
         node("auth_verify").performScrollTo().assertIsNotEnabled()
         node("auth_privacy_link").performScrollTo().performClick()
         node("policy_language_bg").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Privacy validation fixture (bg).\n", substring = true)
+        assertPolicy("bg/privacy.txt", "Synthetic Privacy validation fixture (bg).")
         node("help_back").performScrollTo().performClick()
         node("auth_code").performScrollTo().performTextReplacement(mailpitCode(origin, address))
         node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
@@ -111,7 +112,7 @@ class PilotPoliciesTest {
         waitFor("draft_community_rules")
         node("draft_community_rules").performScrollTo().performClick()
         node("policy_language_ru").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Community Rules validation fixture (ru).\n", substring = true)
+        assertPolicy("ru/community-rules.txt", "Synthetic Community Rules validation fixture (ru).")
         node("help_back").performScrollTo().performClick()
         node("draft_publish").performScrollTo().assertIsNotEnabled()
         node("draft_ugc_consent").performScrollTo().performClick()
@@ -155,6 +156,13 @@ class PilotPoliciesTest {
             "restore" -> description.assertTextContains(draftMarker)
             "isolated" -> description.assertTextContains("")
         }
+    }
+
+    private fun assertPolicy(asset: String, fixtureLine: String) {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val expected = assets.open("pilot/$asset").bufferedReader().use { it.readText() }
+        check(fixtureLine in expected.lineSequence()) { "Expected a synthetic policy fixture" }
+        node("help_policy_text").performScrollTo().assertTextEquals(expected)
     }
 
     private fun requestCode(email: String) {
