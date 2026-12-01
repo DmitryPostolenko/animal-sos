@@ -417,6 +417,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Persist GPS source and accuracy with the draft and verify the release on an
   emulator. [Execution plan](plans/completed/039-android-pilot-location.md)
 
+### ASOS-043 — Android 9 pilot runtime
+
+- Depends on ASOS-038, ASOS-039, ASOS-040 and ASOS-042.
+- Install the pilot artifact targeted to a live API 28 ARM64 emulator and
+  verify native permissions, release trust and the local HTTPS case journey.
+- Record the runtime evidence and keep Play and physical-device acceptance open.
+  [Execution plan](plans/completed/040-android-api28-pilot.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
