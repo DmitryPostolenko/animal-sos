@@ -59,10 +59,11 @@ user input and stayed absent in all remaining samples of each 65 s observation.
 The same case ID and **Assigned to you** remained visible. At the end there
 was no image, **Close photo** control or action to open it again.
 
-The screen times refer to receipt of the browser confirmation marker on the
-host. The API timings refer to its successful block response. The case reads
-are consistent with the foreground assignment refresh, configured at 15 s.
-The measurements are specific to these runs.
+The host measured image visibility from receipt of the browser confirmation
+marker. In the first run, the API logged the next successful case-detail
+read 6.66 s after it logged the successful block response. The same interval
+was 9.64 s in the second run. Those reads are consistent with the foreground
+assignment refresh, configured at 15 s.
 
 In each Docker project a read-only database check found the photo blocked,
 two moderation audit entries, zero mobile media grants, one active assignment
