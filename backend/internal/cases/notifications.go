@@ -13,14 +13,15 @@ import (
 )
 
 type inAppNotification struct {
-	ID                pgtype.UUID `json:"id"`
-	Type              string      `json:"type"`
-	CaseID            pgtype.UUID `json:"case_id"`
-	ReportID          pgtype.UUID `json:"report_id"`
-	CreatedAt         time.Time   `json:"created_at"`
-	ReadAt            *time.Time  `json:"read_at"`
-	ReportReplyKey    *string     `json:"report_reply_key"`
-	AccountWarningKey *string     `json:"account_warning_key,omitempty"`
+	ID                    pgtype.UUID `json:"id"`
+	Type                  string      `json:"type"`
+	CaseID                pgtype.UUID `json:"case_id"`
+	ReportID              pgtype.UUID `json:"report_id"`
+	CreatedAt             time.Time   `json:"created_at"`
+	ReadAt                *time.Time  `json:"read_at"`
+	ReportReplyKey        *string     `json:"report_reply_key"`
+	AccountWarningKey     *string     `json:"account_warning_key,omitempty"`
+	EligibilityCaseStatus string      `json:"eligibility_case_status,omitempty"`
 }
 
 type notificationPosition struct {
@@ -96,14 +97,19 @@ func (s *service) getNotification(c *gin.Context) {
 		return
 	}
 	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		row, err := q.ReadInAppNotification(ctx, sqlc.ReadInAppNotificationParams{ID: id, RecipientID: actor})
+		row, err := q.ReadInAppNotification(ctx, sqlc.ReadInAppNotificationParams{
+			ID: id, RecipientID: actor,
+			IncludeCaseStatus: c.GetHeader("X-Animal-SOS-Include-Case-Status") == "true",
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, notFound
 		}
 		if err != nil {
 			return nil, err
 		}
-		return notificationView(row.ID, row.Type, row.CaseID, row.ReportID, row.CreatedAt, row.ReadAt, row.ReportReplyKey, row.AccountWarningKey), nil
+		item := notificationView(row.ID, row.Type, row.CaseID, row.ReportID, row.CreatedAt, row.ReadAt, row.ReportReplyKey, row.AccountWarningKey)
+		item.EligibilityCaseStatus = row.EligibilityCaseStatus
+		return item, nil
 	})
 }
 

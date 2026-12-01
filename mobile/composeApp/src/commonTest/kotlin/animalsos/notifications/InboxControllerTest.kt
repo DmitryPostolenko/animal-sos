@@ -1,6 +1,7 @@
 package animalsos.notifications
 
 import animalsos.auth.AuthApiError
+import animalsos.cases.CaseStatus
 import animalsos.cache.CachedInbox
 import animalsos.cache.InboxCacheTtl
 import animalsos.cache.InboxPreviewCache
@@ -53,6 +54,36 @@ class InboxControllerTest {
         assertNull(inbox.state.value.openedCase)
         assertTrue(inbox.state.value.items.isEmpty())
         assertEquals(3, calls.size)
+    }
+
+    @Test
+    fun staleEligibilityShowsLatestStatusWithoutRoutingOrMarkingRead() = runTest {
+        val queued = entry("notice").copy(type = NotificationType.EligibleCaseOpened)
+        var latest = queued.copy(caseId = null, eligibilityCaseStatus = CaseStatus.Accepted)
+        var lookups = 0
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(queued), null)
+            override suspend fun notification(ownerId: String, notificationId: String): InboxEntry {
+                assertEquals(queued.id, notificationId)
+                lookups++
+                return latest
+            }
+        }
+        val inbox = InboxController(api, backgroundScope) { "owner" }
+        inbox.show("owner")
+        runCurrent()
+        inbox.openCase("owner", queued.id)
+        runCurrent()
+        assertEquals(latest, inbox.state.value.items.single())
+        assertNull(inbox.state.value.openedCase)
+
+        latest = latest.copy(eligibilityCaseStatus = CaseStatus.Completed)
+        inbox.openNotification("owner", queued.id)
+        runCurrent()
+        assertEquals(latest, inbox.state.value.items.single())
+        assertNull(inbox.state.value.openedCase)
+        assertFalse(inbox.state.value.items.single().isRead)
+        assertEquals(2, lookups)
     }
 
     @Test

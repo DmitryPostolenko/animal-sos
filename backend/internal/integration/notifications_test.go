@@ -27,6 +27,7 @@ func TestNotificationIntegration(t *testing.T) {
 		{"blocks invalidate leased messages and remove old inbox references", caseTestFixture.testBlockedNotification},
 		{"delayed chat cannot reach a former or replacement assignee", caseTestFixture.testStaleNotificationGrant},
 		{"dispatch generation fences old work", caseTestFixture.testStaleNotificationDispatch},
+		{"stale eligibility link returns only the current allowed status", caseTestFixture.testStaleEligibilityStatus},
 		{"lease contention, expiry, and committed delivery replay", caseTestFixture.testNotificationLeaseRecovery},
 		{"delivery rollback, retry and exhaustion", caseTestFixture.testNotificationRetry},
 	} {
@@ -250,6 +251,66 @@ func (f caseTestFixture) testStaleNotificationDispatch(t *testing.T) {
 	f.exec(t, "UPDATE public.service_regions SET enabled = false WHERE id = $1", f.regionID)
 	after := assertInbox(t, f.inbox(responder.access, ""), id)
 	assertInboxCase(t, after.Items[0], page.Items[0].Type, "")
+}
+
+func (f caseTestFixture) testStaleEligibilityStatus(t *testing.T) {
+	reporter, owner := f.reporter(t)
+	body := f.publication(t)
+	recipient := f.newAssignmentResponder(t, body.Location)
+	winner := f.newAssignmentResponder(t, body.Location)
+	item := f.assertPublished(t, f.createCase(body, owner, newID(t)), reporter, body)
+	job := f.dispatchNotice(t, item.ID, "created", 1)
+	f.deliverNotice(t, job)
+	id := f.noticeID(t, job, recipient.id)
+	noticePath := "/notifications/" + id
+	casePath := "/cases/" + item.ID
+	resolve := func(access string) response {
+		headers := http.Header{}
+		headers.Set("Authorization", "Bearer "+access)
+		headers.Set("X-Animal-SOS-Include-Case-Status", "true")
+		return f.request(http.MethodGet, apiURL+noticePath, nil, headers)
+	}
+	assertStatus := func(status string) {
+		t.Helper()
+		reply := resolve(recipient.access)
+		assertCaseNoStore(t, reply)
+		fields := decode[caseObject](t, reply, http.StatusOK)
+		assertCaseFields(t, fields, "id", "type", "case_id", "report_id", "created_at", "read_at", "report_reply_key", "eligibility_case_status")
+		if caseString(fields, "id") != id || caseString(fields, "eligibility_case_status") != status ||
+			string(fields["case_id"]) != "null" || string(fields["read_at"]) != "null" {
+			t.Fatal("late notification disclosed a case reference, marked read or returned the wrong status")
+		}
+	}
+	current := decode[caseObject](t, resolve(recipient.access), http.StatusOK)
+	assertCaseFields(t, current, "id", "type", "case_id", "report_id", "created_at", "read_at", "report_reply_key")
+	if caseString(current, "case_id") != item.ID {
+		t.Fatal("current eligible notification lost its case link")
+	}
+	assertPrivateAssignmentResponse(t, f.assignmentCommand(casePath+"/claim", nil, winner.access, newID(t), 1), item, winner.id, 2)
+	assertStatus("accepted")
+	wantError(t, resolve(winner.access), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, f.api(http.MethodGet, noticePath, nil, recipient.access, ""), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, f.assignmentCommand(casePath+"/claim", nil, recipient.access, newID(t), 2), http.StatusConflict, "CASE_ALREADY_ASSIGNED")
+
+	f.assignmentCommand(casePath+"/progress", map[string]string{"event": "departed"}, winner.access, newID(t), 2).want(t, http.StatusOK)
+	assertStatus("in_progress")
+	f.assignmentCommand(casePath+"/release", map[string]string{"reason": "DEMO shift ended"}, winner.access, newID(t), 3).want(t, http.StatusOK)
+	wantError(t, resolve(recipient.access), http.StatusNotFound, "NOT_FOUND")
+	f.assignmentCommand(casePath+"/complete", map[string]string{"outcome": "assistance_provided", "outcome_note": "DEMO help provided"},
+		owner, newID(t), 4).want(t, http.StatusOK)
+	assertStatus("completed")
+	assertInboxCase(t, assertInbox(t, f.inbox(recipient.access, ""), id).Items[0], "eligible_case_opened", "")
+
+	f.exec(t, "UPDATE public.responder_profiles SET availability = 'paused' WHERE user_id = $1", recipient.id)
+	wantError(t, resolve(recipient.access), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "UPDATE public.responder_profiles SET availability = 'available' WHERE user_id = $1", recipient.id)
+	f.exec(t, "INSERT INTO public.user_blocks (blocker_id, blocked_user_id) VALUES ($1, $2)", reporter, recipient.id)
+	wantError(t, resolve(recipient.access), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "DELETE FROM public.user_blocks WHERE blocker_id = $1 AND blocked_user_id = $2", reporter, recipient.id)
+	f.exec(t, "UPDATE public.cases SET visibility = 'hidden' WHERE id = $1", item.ID)
+	wantError(t, resolve(recipient.access), http.StatusNotFound, "NOT_FOUND")
+	f.exec(t, "UPDATE public.cases SET visibility = 'listed', closed_at = statement_timestamp() - interval '8 days' WHERE id = $1", item.ID)
+	wantError(t, resolve(recipient.access), http.StatusNotFound, "NOT_FOUND")
 }
 
 func (f caseTestFixture) dispatchNotice(t *testing.T, caseID, eventType string, generation int) string {

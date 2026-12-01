@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import animalsos.cases.BrowserText
 import animalsos.cases.CaseBrowserController
+import animalsos.cases.label
 import animalsos.cases.OperatorContactAction
 import animalsos.moderation.AppealAction
 import animalsos.cases.BrowserTitle
@@ -144,8 +145,14 @@ private fun InboxCard(
             }
             else -> Unit
         }
-        if (entry.caseId != null) {
+        val status = entry.eligibilityCaseStatus
+        if (status != null) {
+            BrowserText(stringResource(Res.string.inbox_current_case_status, stringResource(status.label)),
+                Modifier.testTag("inbox_current_case_status"))
+        } else if (entry.caseId != null) {
             ActionButton(stringResource(Res.string.inbox_open_case), "inbox_open_case_${entry.id}", enabled, onOpen)
+        } else if (entry.type.isEligibilityNotice) {
+            ActionButton(stringResource(Res.string.inbox_check_case_status), "inbox_check_case_status_${entry.id}", enabled, onOpen)
         }
         if (!entry.isRead) {
             ActionButton(stringResource(Res.string.inbox_mark_read), "inbox_mark_read_${entry.id}", enabled, onRead)

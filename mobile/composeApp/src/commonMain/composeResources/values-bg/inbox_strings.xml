@@ -31,4 +31,6 @@
     <string name="push_denied">Известията са блокирани. Можете да ги разрешите от системните настройки.</string>
     <string name="push_failed">Устройството не можа да се регистрира за известия.</string>
     <string name="push_remove_failed">Изключването не е потвърдено. Когато сте онлайн, опитайте отново или излезте от профила си, за да премахнете устройството.</string>
+    <string name="inbox_current_case_status">Текущ статус на случая: %1$s</string>
+    <string name="inbox_check_case_status">Провери статуса на случая</string>
 </resources>

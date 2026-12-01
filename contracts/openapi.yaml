@@ -5009,11 +5009,20 @@ paths:
       operationId: getMyNotification
       summary: Resolve an inbox entry in the current account
       description: Return only a notification owned by the active recipient. A case-bound notification
-        with an inaccessible case reference returns 404. Resolving a notification does not mark it read.
+        with an inaccessible case reference normally returns 404. An opted-in eligibility notification
+        for a listed case can instead return its current assigned or closed status while the recipient
+        still matches and is available. Closed status is available for seven days after closure.
+        This response has no case reference or participant data. Resolving a notification does not mark it read.
       security:
       - MobileBearer: []
       parameters:
       - $ref: '#/components/parameters/Id'
+      - name: X-Animal-SOS-Include-Case-Status
+        in: header
+        description: Send true to request the read-only status for a stale eligibility notification.
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: Current safe inbox entry.
@@ -7064,7 +7073,26 @@ components:
           anyOf:
           - $ref: '#/components/schemas/AccountWarningKey'
           - type: 'null'
+        eligibility_case_status:
+          type: string
+          description: Current read-only status returned by opted-in notification detail only.
+          enum:
+          - accepted
+          - in_progress
+          - completed
+          - cancelled
       allOf:
+      - if:
+          required:
+          - eligibility_case_status
+        then:
+          properties:
+            type:
+              enum:
+              - eligible_case_opened
+              - eligible_case_reopened
+            case_id:
+              type: 'null'
       - if:
           properties:
             type:

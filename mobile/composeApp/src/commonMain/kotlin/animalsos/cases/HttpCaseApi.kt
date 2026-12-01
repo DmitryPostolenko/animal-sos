@@ -125,7 +125,9 @@ internal class HttpCaseApi(
     override suspend fun notification(ownerId: String, notificationId: String) =
         sessions.authenticatedForOwner(caseUuid(ownerId)) { token ->
             val id = caseUuid(notificationId)
-            request("/notifications/$id", token = token) { json -> json.toInboxEntry().also { require(it.id == id) } }
+            request("/notifications/$id", token = token,
+                requestHeaders = mapOf("X-Animal-SOS-Include-Case-Status" to "true"),
+            ) { json -> json.toInboxEntry().also { require(it.id == id) } }
         }
 
     override suspend fun notifications(ownerId: String, cursor: String?): InboxPage =
@@ -532,9 +534,12 @@ internal class HttpCaseApi(
         token: String? = null,
         idempotencyKey: String? = null,
         version: Long? = null,
+        requestHeaders: Map<String, String> = emptyMap(),
         decode: (JsonObject) -> T,
     ): T {
-        val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey, version)
+        val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey, version,
+            requestHeaders = requestHeaders,
+        )
         return decode(response, decode)
     }
 
@@ -557,6 +562,7 @@ internal class HttpCaseApi(
         idempotencyKey: String? = null,
         version: Long? = null,
         alternateStatus: HttpStatusCode? = null,
+        requestHeaders: Map<String, String> = emptyMap(),
     ): HttpResponse {
         val response = client.request("$baseUrl/api/v1$path") {
             this.method = method
@@ -566,6 +572,7 @@ internal class HttpCaseApi(
             token?.let { bearerAuth(it) }
             idempotencyKey?.let { header("Idempotency-Key", it) }
             version?.let { header(HttpHeaders.IfMatch, "\"$it\"") }
+            requestHeaders.forEach { (name, value) -> header(name, value) }
             if (body != null) {
                 contentType(ContentType.Application.Json)
                 setBody(body.toString())

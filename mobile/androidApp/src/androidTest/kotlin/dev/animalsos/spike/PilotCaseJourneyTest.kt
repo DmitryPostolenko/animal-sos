@@ -1,10 +1,12 @@
 package dev.animalsos.spike
 
+import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -32,9 +34,7 @@ class PilotCaseJourneyTest {
     @Test
     fun publishesClaimsCoordinatesReleasesAndClosesTheSameCase() {
         assumeTrue(args.getString("pilotCaseJourneyProbe") == "true")
-        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
-        val configuration = Properties().apply { assets.open("pilot/configuration.properties").use(::load) }
-        check(configuration.getProperty("apiOrigin") == "https://api.animalsos.test:18443")
+        requireRehearsal()
         val run = UUID.randomUUID()
         val reporter = "demo-reporter-$run@example.invalid"
         val responder = "demo-responder-$run@example.invalid"
@@ -96,6 +96,84 @@ class PilotCaseJourneyTest {
         node("case_outcome_note").performScrollTo().assertTextEquals(OutcomeNote)
     }
 
+    @Test
+    fun staleEligibilityTapShowsAssignedAndClosedWithoutClaiming() {
+        assumeTrue(args.getString("pilotStaleNoticeProbe") == "true")
+        requireRehearsal()
+        val run = UUID.randomUUID()
+        val recipient = "demo-notice-recipient-$run@example.invalid"
+        val reporter = "demo-notice-reporter-$run@example.invalid"
+        val winner = "demo-notice-winner-$run@example.invalid"
+
+        signIn(recipient)
+        finishResponderOnboarding()
+        signOut()
+
+        signIn(reporter)
+        finishReporterOnboarding()
+        val case = publishAfterLostReceipt("$Description $run")
+        signOut()
+
+        signIn(recipient)
+        tap("app_nav_inbox")
+        val notice = SemanticsMatcher("eligibility inbox entry") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("inbox_entry_") == true
+        }
+        await(notice)
+        val id = compose.onNode(notice).fetchSemanticsNode().config[SemanticsProperties.TestTag].removePrefix("inbox_entry_")
+        tapNotification(id)
+        await(hasTestTag("assignment_claim_$case") and isEnabled())
+        signOut()
+
+        signIn(winner)
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await("assignment_release_reason")
+        signOut()
+
+        signIn(recipient)
+        tapNotification(id)
+        assertStaleStatus(case, id, "Current case status: Accepted", "Текущ статус на случая: Поет")
+        signOut()
+
+        signIn(winner)
+        tap("app_nav_mine")
+        tap("case_mine_accepted")
+        tap("case_card_$case", scroll = true)
+        tap("case_complete_form", scroll = true)
+        select("case_outcome", "assistance_provided")
+        fill("case_lifecycle_note", "DEMO assignee confirmed help was provided")
+        tap("case_complete_submit", scroll = true)
+        await("case_closure")
+        signOut()
+
+        signIn(recipient)
+        tapNotification(id)
+        assertStaleStatus(case, id, "Current case status: Completed", "Текущ статус на случая: Приключен")
+    }
+
+    private fun requireRehearsal() {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val configuration = Properties().apply { assets.open("pilot/configuration.properties").use(::load) }
+        check(configuration.getProperty("apiOrigin") == "https://api.animalsos.test:18443")
+    }
+
+    private fun tapNotification(id: String) {
+        compose.activityRule.scenario.onActivity { activity ->
+            val intent = Intent(activity.intent).putExtra("notification_id", id)
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
+        }
+    }
+
+    private fun assertStaleStatus(case: String, notice: String, english: String, bulgarian: String) {
+        await(hasTestTag("inbox_current_case_status") and (hasText(english) or hasText(bulgarian)))
+        await("inbox_mark_read_$notice")
+        node("inbox_open_case_$notice").assertDoesNotExist()
+        node("inbox_assignment_case").assertDoesNotExist()
+        node("assignment_claim_$case").assertDoesNotExist()
+        assertPublicOnly()
+    }
+
     private fun publishAfterLostReceipt(description: String): String {
         tap("app_nav_report")
         await("draft_saved")
@@ -107,9 +185,13 @@ class PilotCaseJourneyTest {
         fill("latitude_input", Latitude)
         fill("longitude_input", Longitude)
         tap("confirm_location", scroll = true)
+        await("location_confirmed")
         tap("draft_details_tab")
         fill("draft_description", description)
         tap("draft_ugc_consent", scroll = true)
+        node("draft_ugc_consent").assertIsOn()
+        await("draft_saved")
+        node("draft_review_required").assertDoesNotExist()
         await(hasTestTag("draft_publish") and isEnabled())
         tap("draft_publish", scroll = true)
         await("draft_retry_needed")

@@ -84,7 +84,7 @@ See [specification §17.2](../specification.md#s17).
 | AC-13 | No eligible candidate creates a separate status and operator signal; directory and case UI show fallback contacts. [Operator response](asos-024-no-response.md) | Confirm verified contacts and the no-candidates path in the approved region. |
 | AC-14 | The urgent deadline produces a staff escalation and inbox entry without a duplicate task. [Operator response](asos-024-no-response.md) | Confirm operator coverage and staged end-to-end wording. |
 | AC-15 | An expired worker lease recovers. A recording transport accepts, the worker loses its database acknowledgement, and the second attempt uses the same notification ID. Exactly one inbox row survives. [Dependency drill](performance.md#dependency-failures), [local push probe](../../backend/internal/integration/device_push_test.go#L317) | Rehearse process loss with configured push. External delivery is at least once. |
-| AC-16 | Local stale delivery and link resolution suppress unauthorized case access and further claims. [Push](asos-023-device-push.md) | An old eligibility notification drops its target after a case leaves open status. The current mobile inbox omits the link, so it cannot show the latest safe case status. Resolve this behavior and verify stale push on signed devices. |
+| AC-16 | The Docker API and Android pilot rehearsal show read-only current status for an old eligibility notice after assignment or closure. [Stale notice](asos-041-stale-eligibility-notice.md) | Verify taps after real delivery through configured push on signed devices. |
 | AC-17 | An invalid token is fenced in the backend and the in-app inbox still works. [Push](asos-023-device-push.md) | Real OS permission denial, provider invalidation and signed device proof. |
 | AC-18 | Interrupted upload has a retry path. Corrupt media records failed processing and preserves the core case. [Private upload](asos-025-private-upload.md) | Hosted R2 interruption and native retry. The current photo UI gives a generic unavailable state for decode failure. |
 | AC-19 | Ownership is enforced and replacing a staged upload cannot replace the immutable verified final object. [Private upload](asos-025-private-upload.md) | Private R2 replay and ownership smoke. |
@@ -127,11 +127,9 @@ See [specification §17.2](../specification.md#s17).
   and manual reporting with tiles or permissions unavailable. The geocoding
   flag remains independent. [Map renderer](../../mobile/composeApp/src/commonMain/kotlin/animalsos/map/AnimalMap.kt#L35),
   [location provider](../../mobile/composeApp/src/commonMain/kotlin/animalsos/location/LocationProvider.kt#L3).
-- **Stale push.** Keep the authorization and visibility checks on a late
-  eligibility notification and define the current safe status it can show.
-  Verify the case and claim behavior after assignment changes and closure with
-  both configured device platforms. [Eligibility notification projection](../../backend/db/migrations/0022_bound_notification_eligibility.sql#L7),
-  [mobile inbox routes](../../mobile/composeApp/src/commonMain/kotlin/animalsos/notifications/InboxController.kt#L188).
+- **Stale push.** Local coverage now includes status-only opening after
+  assignment and closure. Verify the same behavior after real push delivery
+  on both configured device platforms. [Local evidence](asos-041-stale-eligibility-notice.md).
 - **Configured runtime.** Hosted services, signed devices, approved regional
   data and operator coverage require the inputs on the
   [release checklist](../release/m0-checklist.md). Package Android and iOS

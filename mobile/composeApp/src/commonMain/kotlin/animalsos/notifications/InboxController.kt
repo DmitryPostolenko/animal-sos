@@ -161,16 +161,23 @@ internal class InboxController(
         val session = readySession(ownerId) ?: return
         if (state.value.cached) return
         val entry = state.value.items.firstOrNull { it.id == notificationId } ?: return
-        val caseId = entry.caseId ?: return
+        if (entry.caseId == null && !entry.type.isEligibilityNotice) return
         request(session, onFailure = { value, error ->
             val inaccessible = (error as? AuthApiError)?.status in setOf(401, 403, 404)
-            value.copy(
-                items = if (inaccessible) value.items.map { if (it.caseId == caseId) it.copy(caseId = null) else it } else value.items,
-                issue = InboxIssue.Case(notificationId, inaccessible),
-            )
+            val entries = if (inaccessible) value.items.map {
+                if (it.id == notificationId || (entry.caseId != null && it.caseId == entry.caseId)) {
+                    it.copy(caseId = null, eligibilityCaseStatus = null)
+                } else it
+            } else value.items
+            value.copy(items = entries, issue = InboxIssue.Case(notificationId, inaccessible))
         }) {
-            val route = api.notificationCaseRoute(ownerId, caseId, entry.type)
-            applyTo(session) { it.copy(openedCase = OpenedInboxCase(caseId, route, entry.type.isEligibilityNotice)) }
+            val current = if (entry.type.isEligibilityNotice) api.notification(ownerId, entry.id) else entry
+            currentCoroutineContext().ensureActive()
+            if (visibleSession !== session || currentOwner() != ownerId) return@request
+            val target = caseTarget(ownerId, current)
+            applyTo(session) { value ->
+                value.copy(items = value.items.map { if (it.id == current.id) current else it }, openedCase = target)
+            }
         }
     }
 
@@ -188,11 +195,13 @@ internal class InboxController(
             val entry = api.notification(ownerId, id)
             currentCoroutineContext().ensureActive()
             if (visibleSession !== session || currentOwner() != ownerId) return@request
-            val target = entry.caseId?.let { caseId ->
-                OpenedInboxCase(caseId, api.notificationCaseRoute(ownerId, caseId, entry.type), entry.type.isEligibilityNotice)
-            }
+            val target = caseTarget(ownerId, entry)
             applyTo(session) { it.copy(items = listOf(entry), loaded = true, openedCase = target) }
         }
+    }
+
+    private suspend fun caseTarget(ownerId: String, entry: InboxEntry): OpenedInboxCase? = entry.caseId?.let { caseId ->
+        OpenedInboxCase(caseId, api.notificationCaseRoute(ownerId, caseId, entry.type), entry.type.isEligibilityNotice)
     }
 
     fun closeCase(ownerId: String) {
@@ -250,4 +259,4 @@ internal class InboxController(
 
 private fun List<InboxEntry>.safePreviews(): List<InboxEntry> = filterNot {
     it.type == NotificationType.ReportReply || it.type == NotificationType.AccountWarning
-}.map { it.copy(caseId = null, reportId = null, reportReply = null, warning = null) }
+}.map { it.copy(caseId = null, reportId = null, reportReply = null, warning = null, eligibilityCaseStatus = null) }
