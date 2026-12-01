@@ -17,6 +17,7 @@ provider keys, Actions runs and changes to the media policy.
 - [x] 2026-12-01: Reviewed the pilot and private media checks.
 - [x] 2026-12-01: Passed the Android journey and Docker media checks.
 - [x] 2026-12-01: Recorded the test inputs, outcomes and remaining acceptance checks.
+- [x] 2026-12-01: Automated the scoped trust setup and repeated the emulator check.
 
 ## Surprises & Discoveries
 
@@ -64,8 +65,9 @@ the existing Docker integration tests.
 ## Concrete Steps
 
 Apply the `infra/compose.pilot-photos.yaml` overlay after the private
-rehearsal overlays and start the media profile. Build pilot settings and
-instrumentation locally. Run the new photo journey in `PilotCaseJourneyTest`
+rehearsal overlays and start the media profile. Create the scratch Android
+source with `scripts/prepare-pilot-photo-rehearsal.py` and build pilot
+settings and instrumentation locally. Run the new photo journey in `PilotCaseJourneyTest`
 and the media integration suite.
 
 ## Validation and Acceptance
