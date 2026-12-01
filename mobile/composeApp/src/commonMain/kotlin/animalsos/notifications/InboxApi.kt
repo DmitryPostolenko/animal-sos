@@ -1,5 +1,6 @@
 package animalsos.notifications
 
+import animalsos.cases.CaseStatus
 import kotlin.time.Instant
 
 internal interface InboxApi {
@@ -22,6 +23,7 @@ internal data class InboxEntry(
     val isRead: Boolean,
     val reportReply: ReportReply?,
     val warning: AccountWarning? = null,
+    val eligibilityCaseStatus: CaseStatus? = null,
 )
 
 internal enum class NotificationType(val wire: String) {

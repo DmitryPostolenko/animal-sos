@@ -401,6 +401,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify committed write retries with the opt-in HTTPS fault fixture.
   [Execution plan](plans/completed/037-android-pilot-case-journey.md)
 
+### ASOS-041 — Current status for stale eligibility notifications
+
+- Depends on ASOS-022, ASOS-023 and the ASOS-040 local Android journey.
+- Covers AC-16. Resolve an old eligibility notification to the current safe
+  status for an eligible recipient, without opening a claim or private case.
+- Verify the Docker API and Android notification intent.
+  [Execution plan](plans/completed/038-stale-eligibility-notice.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

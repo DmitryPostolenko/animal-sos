@@ -1,5 +1,6 @@
 package animalsos.notifications
 
+import animalsos.cases.CaseStatus
 import animalsos.cases.caseUuid
 import animalsos.cases.items
 import animalsos.cases.nextCursor
@@ -14,7 +15,7 @@ internal fun JsonObject.toInboxPage(): InboxPage {
 }
 
 internal fun JsonObject.toInboxEntry(): InboxEntry {
-    require(keys == inboxFields || keys == inboxFields + "account_warning_key")
+    require(keys.containsAll(inboxFields) && keys.all { it in inboxFields || it in optionalInboxFields })
     val type = NotificationType.entries.single { it.wire == string("type") }
     val caseId = nullableString("case_id")?.let(::caseUuid)
     val reportId = nullableString("report_id")?.let(::caseUuid)
@@ -28,8 +29,14 @@ internal fun JsonObject.toInboxEntry(): InboxEntry {
         NotificationType.AccountWarning, NotificationType.ResponderVerificationDecided -> require(caseId == null && reportId == null && reply == null)
         else -> require(reportId == null && reply == null)
     }
+    val status = if (containsKey("eligibility_case_status")) {
+        require(type.isEligibilityNotice && caseId == null)
+        val wire = string("eligibility_case_status")
+        eligibilityStatuses.single { it.wire == wire }
+    } else null
     val readAt = nullableString("read_at")?.let(::inboxInstant)
-    return InboxEntry(caseUuid(string("id")), type, caseId, reportId, inboxInstant(string("created_at")), readAt != null, reply, warning)
+    return InboxEntry(caseUuid(string("id")), type, caseId, reportId, inboxInstant(string("created_at")),
+        readAt != null, reply, warning, status)
 }
 
 private fun inboxInstant(value: String): Instant {
@@ -38,3 +45,6 @@ private fun inboxInstant(value: String): Instant {
 }
 
 private val inboxFields = setOf("id", "type", "case_id", "report_id", "created_at", "read_at", "report_reply_key")
+
+private val optionalInboxFields = setOf("account_warning_key", "eligibility_case_status")
+private val eligibilityStatuses = setOf(CaseStatus.Accepted, CaseStatus.InProgress, CaseStatus.Completed, CaseStatus.Cancelled)

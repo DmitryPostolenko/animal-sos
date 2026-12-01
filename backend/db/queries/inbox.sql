@@ -8,10 +8,25 @@ ORDER BY n.created_at DESC, n.id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: ReadInAppNotification :one
-SELECT id, type, created_at, read_at, case_id, report_id, report_reply_key, account_warning_key
-FROM public.in_app_notification_projections
-WHERE id = sqlc.arg(id)::uuid AND recipient_id = sqlc.arg(recipient_id)::uuid
-    AND channel = 'in_app' AND (origin_case_id IS NULL OR case_id IS NOT NULL);
+SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key,
+    coalesce(stale.status, '')::text AS eligibility_case_status
+FROM public.in_app_notification_projections n
+LEFT JOIN LATERAL (
+    SELECT c.status FROM public.cases c
+    WHERE sqlc.arg(include_case_status)::boolean AND n.case_id IS NULL
+        AND n.type IN ('eligible_case_opened', 'eligible_case_reopened')
+        AND c.id = n.origin_case_id AND c.visibility = 'listed'
+        AND c.status IN ('accepted', 'in_progress', 'completed', 'cancelled')
+        AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+        AND (c.closed_at IS NULL OR c.closed_at > statement_timestamp() - interval '7 days')
+        AND EXISTS (
+            SELECT 1 FROM public.responder_case_matches m
+            WHERE m.case_id = c.id AND m.responder_id = n.recipient_id AND m.available
+            OFFSET 0
+        )
+) stale ON true
+WHERE n.id = sqlc.arg(id)::uuid AND n.recipient_id = sqlc.arg(recipient_id)::uuid
+    AND n.channel = 'in_app' AND (n.origin_case_id IS NULL OR n.case_id IS NOT NULL OR stale.status IS NOT NULL);
 
 -- name: MarkInAppNotificationRead :execrows
 UPDATE public.in_app_notifications

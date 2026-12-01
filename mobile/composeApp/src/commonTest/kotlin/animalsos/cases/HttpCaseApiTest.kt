@@ -801,6 +801,7 @@ class HttpCaseApiTest {
                 }
                 "/api/v1/notifications/$draftId", "/api/v1/notifications/$regionId" -> {
                     assertEquals(HttpMethod.Get, request.method)
+                    assertEquals("true", request.headers["X-Animal-SOS-Include-Case-Status"])
                     respond("""{"id":"$draftId","type":"case_status_changed","case_id":"$caseId","report_id":null,
                         "created_at":"$observedAt","read_at":null,"report_reply_key":null}""")
                 }
@@ -815,6 +816,31 @@ class HttpCaseApiTest {
             api.removeDevice(ownerId, binding)
             assertEquals(caseId, api.notification(ownerId, draftId).caseId)
             assertFailsWith<CaseResponseError> { api.notification(ownerId, regionId) }
+        }
+    }
+
+    @Test
+    fun notificationStatusCanOnlyDescribeANonClaimableEligibilityCase() = runTest {
+        var type = "eligible_case_opened"
+        var reference = "null"
+        var status = "completed"
+        val engine = MockEngine {
+            respond("""{"id":"$draftId","type":"$type","case_id":$reference,"report_id":null,
+                "created_at":"$observedAt","read_at":null,"report_reply_key":null,"eligibility_case_status":"$status"}""")
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val entry = api.notification(ownerId, draftId)
+            assertEquals(CaseStatus.Completed, entry.eligibilityCaseStatus)
+            assertNull(entry.caseId)
+            reference = "\"$caseId\""
+            assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
+            reference = "null"
+            type = "case_message_received"
+            assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
+            type = "eligible_case_reopened"
+            status = "open"
+            assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
         }
     }
 

@@ -31,4 +31,6 @@
     <string name="push_denied">Notifications are blocked. You can allow them in system settings.</string>
     <string name="push_failed">Could not register this device for push.</string>
     <string name="push_remove_failed">Could not confirm removal. Retry when online, or sign out online to revoke this device.</string>
+    <string name="inbox_current_case_status">Current case status: %1$s</string>
+    <string name="inbox_check_case_status">Check case status</string>
 </resources>
