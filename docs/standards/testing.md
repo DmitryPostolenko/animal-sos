@@ -108,6 +108,10 @@ The combined Docker suite uses a separate test project with synthetic accounts,
 a private trust root and no external upload. Real R2 acceptance uses a
 private test bucket with explicit authorization.
 
+Use the [Android pilot photo rehearsal](../test-evidence/asos-044-android-pilot-photos.md)
+to exercise native gallery selection, upload, processing and access revocation
+over the private HTTPS rehearsal. Use a fresh emulator with an empty gallery.
+
 ### Mobile
 
 See the [ASOS-009 evidence](../test-evidence/asos-009-mobile-auth.md) for the

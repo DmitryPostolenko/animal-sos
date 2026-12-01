@@ -425,6 +425,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Record the runtime evidence and keep Play and physical-device acceptance open.
   [Execution plan](plans/completed/040-android-api28-pilot.md)
 
+### ASOS-044 — Android pilot private photos
+
+- Depends on ASOS-025, ASOS-026, ASOS-038 and ASOS-040.
+- Select a synthetic photo through the Android picker, attach it over local
+  HTTPS, and verify restricted viewing and loss of access after release.
+- Record Android and Docker coverage separately from hosted storage and physical
+  devices. [Execution plan](plans/completed/041-android-pilot-photos.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

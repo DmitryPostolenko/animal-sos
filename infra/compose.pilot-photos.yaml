@@ -1,0 +1,19 @@
+# Local synthetic photos only. Apply after the private rehearsal overlays.
+x-media-upload-origin: &media-upload-origin
+  MEDIA_UPLOAD_BASE: "https://media-store:${ANIMAL_SOS_PILOT_MEDIA_TLS_PORT:-19443}"
+
+services:
+  api:
+    environment:
+      <<: *media-upload-origin
+      MEDIA_STORAGE_MODE: local
+
+  media-store:
+    environment: *media-upload-origin
+    ports: !override
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_MEDIA_TLS_PORT:-19443}:8443"
+
+  media-worker:
+    environment:
+      <<: *media-upload-origin
+      MEDIA_STORAGE_MODE: local

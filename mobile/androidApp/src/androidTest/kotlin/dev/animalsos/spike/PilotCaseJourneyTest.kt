@@ -1,14 +1,24 @@
 package dev.animalsos.spike
 
+import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -42,7 +52,7 @@ class PilotCaseJourneyTest {
 
         signIn(reporter)
         finishReporterOnboarding()
-        val case = publishAfterLostReceipt("$Description $run")
+        val case = publishCase("$Description $run", loseReceipt = true)
         println("PILOT_JOURNEY_CASE=$case")
         signOut()
 
@@ -111,7 +121,7 @@ class PilotCaseJourneyTest {
 
         signIn(reporter)
         finishReporterOnboarding()
-        val case = publishAfterLostReceipt("$Description $run")
+        val case = publishCase("$Description $run", loseReceipt = true)
         signOut()
 
         signIn(recipient)
@@ -152,6 +162,149 @@ class PilotCaseJourneyTest {
         assertStaleStatus(case, id, "Current case status: Completed", "Текущ статус на случая: Приключен")
     }
 
+    @Test
+    fun picksUploadsAndRevokesAccessToARestrictedPhoto() {
+        assumeTrue(args.getString("pilotPhotoProbe") == "true")
+        requireRehearsal()
+        check(Build.VERSION.SDK_INT == 36) { "Run the photo rehearsal on the API 36 Play system image" }
+        val run = UUID.randomUUID()
+        val reporter = "demo-photo-owner-$run@example.invalid"
+        val observer = "demo-photo-observer-$run@example.invalid"
+        val responder = "demo-photo-responder-$run@example.invalid"
+
+        signIn(reporter)
+        finishReporterOnboarding()
+        val case = publishCase("DEMO Android photo rehearsal $run", loseReceipt = false)
+        openReported(case)
+        withSyntheticGalleryPhoto {
+            tap("photo_library", scroll = true)
+            selectOnlyPickerPhoto()
+            await("photo_upload")
+        }
+        tap("photo_sensitivity_extreme", scroll = true)
+        tap("photo_upload", scroll = true)
+        val openPhotoTag = revealPhotoAfterRefresh("case_refresh_owner_detail")
+        signOut()
+
+        signIn(responder)
+        finishResponderOnboarding()
+        await("assignment_claim_$case")
+        assertPhotoHidden(openPhotoTag)
+        tap("assignment_claim_$case", scroll = true)
+        await("assignment_release_reason")
+        assertPhotoHidden(openPhotoTag)
+        // The host may now approve only this processed synthetic photo in the disposable fixture.
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_PHOTO_AWAITING_APPROVAL=$case\n")
+        })
+        check(revealPhotoAfterRefresh("assignment_refresh") == openPhotoTag)
+
+        fill("assignment_release_reason", "DEMO release after viewing photo")
+        tap("assignment_release", scroll = true)
+        await(hasText("Assignment released") or hasText("Назначението е освободено"))
+        assertPhotoHidden(openPhotoTag)
+        assertPublicOnly()
+        signOut()
+
+        signIn(observer)
+        finishReporterOnboarding()
+        tap("app_nav_nearby")
+        tap("case_card_$case")
+        await(hasTestTag("case_timeline") and hasAnyAncestor(hasTestTag("case_public_detail")))
+        assertPhotoHidden(openPhotoTag)
+        signOut()
+
+        signIn(reporter)
+        openReported(case)
+        tap(openPhotoTag, scroll = true)
+        assertPhotoRendered()
+    }
+
+    private fun withSyntheticGalleryPhoto(block: () -> Unit) {
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        val image = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "DEMO-animal-sos-photo.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AnimalSOSRehearsal")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            val bitmap = Bitmap.createBitmap(240, 160, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.rgb(38, 112, 160))
+                checkNotNull(resolver.openOutputStream(image)).use { output ->
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output))
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            check(resolver.update(image, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
+            block()
+        } finally {
+            resolver.delete(image, null, null)
+        }
+    }
+
+    private fun selectOnlyPickerPhoto() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + Timeout
+        do {
+            val root = automation.rootInActiveWindow
+            if (root?.packageName?.toString() == "com.google.android.photopicker") {
+                val photos = pickerNodes(root).filter {
+                    it.contentDescription?.startsWith("Photo taken on ") == true
+                }.toList()
+                check(photos.size <= 1) { "Run the photo rehearsal on a fresh emulator with an empty gallery" }
+                val thumbnail = photos.singleOrNull()
+                if (thumbnail != null) {
+                    val target = generateSequence(thumbnail) { it.parent }.first { it.isClickable }
+                    check(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    return
+                }
+            }
+            SystemClock.sleep(250)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("The Android photo picker did not expose the synthetic image")
+    }
+
+    private fun pickerNodes(node: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> =
+        sequenceOf(node) + (0 until node.childCount).asSequence()
+            .mapNotNull { node.getChild(it) }.flatMap { pickerNodes(it) }
+
+    private fun revealPhotoAfterRefresh(refreshTag: String): String {
+        val openPhoto = SemanticsMatcher("open photo action") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_open_") == true
+        }
+        val deadline = SystemClock.elapsedRealtime() + Timeout
+        do {
+            val photos = compose.onAllNodes(openPhoto).fetchSemanticsNodes()
+            val photo = photos.singleOrNull()
+            if (photo != null) {
+                val tag = photo.config[SemanticsProperties.TestTag]
+                tap(tag, scroll = true)
+                assertPhotoRendered()
+                return tag
+            }
+            tap(refreshTag, scroll = true)
+            SystemClock.sleep(500)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("The processed photo did not become available")
+    }
+
+    private fun assertPhotoRendered() {
+        await(renderedPhoto())
+        compose.onNode(renderedPhoto()).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun assertPhotoHidden(openTag: String) {
+        node(openTag).assertDoesNotExist()
+        node("photo_close").assertDoesNotExist()
+        compose.onNode(renderedPhoto()).assertDoesNotExist()
+    }
+
+    private fun renderedPhoto() =
+        hasContentDescription("Opened case photo") or hasContentDescription("Отворена снимка към сигнала")
+
     private fun requireRehearsal() {
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
         val configuration = Properties().apply { assets.open("pilot/configuration.properties").use(::load) }
@@ -174,7 +327,7 @@ class PilotCaseJourneyTest {
         assertPublicOnly()
     }
 
-    private fun publishAfterLostReceipt(description: String): String {
+    private fun publishCase(description: String, loseReceipt: Boolean): String {
         tap("app_nav_report")
         await("draft_saved")
         tap("draft_what_tab")
@@ -194,10 +347,12 @@ class PilotCaseJourneyTest {
         node("draft_review_required").assertDoesNotExist()
         await(hasTestTag("draft_publish") and isEnabled())
         tap("draft_publish", scroll = true)
-        await("draft_retry_needed")
-        node("owner_case_confirmation").assertDoesNotExist()
-        node("draft_description").performScrollTo().assertTextEquals(description)
-        tap("draft_publish", scroll = true)
+        if (loseReceipt) {
+            await("draft_retry_needed")
+            node("owner_case_confirmation").assertDoesNotExist()
+            node("draft_description").performScrollTo().assertTextEquals(description)
+            tap("draft_publish", scroll = true)
+        }
         await("owner_case_confirmation")
         tap("owner_case_back", scroll = true)
         await("case_mine_list")
