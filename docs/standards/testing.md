@@ -112,6 +112,9 @@ Use the [Android pilot photo rehearsal](../test-evidence/asos-044-android-pilot-
 to exercise native gallery selection, upload, processing and access revocation
 over the private HTTPS rehearsal. Use a fresh emulator with an empty gallery.
 
+Use the [staff photo moderation rehearsal](../test-evidence/asos-045-android-photo-moderation.md)
+for browser decisions and volunteer access on the same active Android assignment.
+
 ### Mobile
 
 See the [ASOS-009 evidence](../test-evidence/asos-009-mobile-auth.md) for the

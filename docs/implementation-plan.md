@@ -433,6 +433,13 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Record Android and Docker coverage separately from hosted storage and physical
   devices. [Execution plan](plans/completed/041-android-pilot-photos.md)
 
+### ASOS-045 — Staff photo moderation on Android
+
+- Depends on ASOS-026, ASOS-027 and ASOS-044.
+- Verify that the operator dashboard can allow and block a restricted photo
+  during an active Android volunteer assignment.
+  [Execution plan](plans/completed/042-android-photo-moderation.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

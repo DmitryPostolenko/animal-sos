@@ -205,6 +205,11 @@ func TestModerationMediaIntegration(t *testing.T) {
 	if os.Getenv("ASOS_MODERATION_MEDIA") != "1" {
 		t.Skip("requires the disposable media stack")
 	}
+	t.Run("block prevents eligible previews and reapproval", testModerationBlocksEligiblePreview)
+	t.Run("block revokes an active responder stream", testModerationBlocksActivePhotoStream)
+}
+
+func testModerationBlocksEligiblePreview(t *testing.T) {
 	f := newPhotoFixture(t)
 	caseID, owner := f.photoCase(t)
 	imageID := f.readyPhoto(t, caseID, owner)
@@ -222,4 +227,27 @@ func TestModerationMediaIntegration(t *testing.T) {
 	wantError(t, f.openPhoto(imageID, eligible.access, "preview", true), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, staff.staff(http.MethodPost, photoPath+"/decision", approve, session, newID(t)),
 		http.StatusConflict, "TRANSITION_NOT_ALLOWED")
+}
+
+func testModerationBlocksActivePhotoStream(t *testing.T) {
+	f := newPhotoFixture(t)
+	caseID, owner := f.photoCase(t)
+	id := f.readyPhoto(t, caseID, owner)
+	staff, session := f.caseTestFixture.moderationStaff(t)
+	responder := f.newAssignmentResponder(t, f.publication(t).Location)
+	f.assignmentCommand("/cases/"+caseID+"/claim", nil, responder.access, newID(t), 1).want(t, http.StatusOK)
+	path := "/media/" + id
+	wantError(t, f.openPhoto(id, responder.access, "processed", true), http.StatusNotFound, "NOT_FOUND")
+	allow := map[string]string{"moderation_state": "allowed_restricted", "sensitivity": "extreme", "reason": "DEMO reviewed photo"}
+	staff.staff(http.MethodPost, path+"/decision", allow, session, newID(t)).want(t, http.StatusOK)
+	grant := decode[mobilePhotoAccess](t, f.openPhoto(id, responder.access, "processed", true), http.StatusOK)
+	if grant.Kind != "authorized_stream" || grant.Path != "/api/v1"+path+"/stream" {
+		t.Fatal("restricted media did not use the authorized stream")
+	}
+	assertPhotoBytes(t, f.api(http.MethodGet, path+"/stream", nil, responder.access, ""))
+
+	block := map[string]string{"moderation_state": "blocked", "sensitivity": "prohibited", "reason": "DEMO block reviewed photo"}
+	staff.staff(http.MethodPost, path+"/decision", block, session, newID(t)).want(t, http.StatusOK)
+	wantError(t, f.api(http.MethodGet, path+"/stream", nil, responder.access, ""), http.StatusNotFound, "NOT_FOUND")
+	wantError(t, f.openPhoto(id, responder.access, "processed", true), http.StatusNotFound, "NOT_FOUND")
 }
