@@ -1,0 +1,9 @@
+# The host TLS terminator reaches these ports through loopback only.
+services:
+  proxy:
+    environment:
+      API_HOST: http://:8081
+      ADMIN_HOST: http://:8082
+    ports: !override
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_API_PORT:-18088}:8081"
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_OPERATOR_PORT:-18089}:8082"

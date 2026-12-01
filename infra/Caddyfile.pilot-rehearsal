@@ -1,0 +1,14 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	log {
+		format json
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
+https://api.animalsos.test:8443 {
+	tls internal
+	reverse_proxy proxy:8081
+}
