@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         when (requestCode) {
             NOTIFICATION_PERMISSION_REQUEST ->
                 app.pushRegistration.permissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
-            AndroidLocationProvider.PermissionRequest -> deviceLocation?.onPermissionResult()
+            else -> deviceLocation?.onPermissionResult(requestCode)
         }
     }
 

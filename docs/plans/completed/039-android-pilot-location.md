@@ -18,6 +18,7 @@ provider acceptance and physical-device sign-off are outside this plan.
 - [x] 2026-12-01: Located the existing location boundary and pilot manual form.
 - [x] 2026-12-01: Wired the Android adapter and persisted coordinate provenance.
 - [x] 2026-12-01: Verified manual and GPS paths, draft migration and the API payload.
+- [x] 2026-12-01: Verified permission retry after cancellation and late callback handling.
 
 ## Surprises & Discoveries
 

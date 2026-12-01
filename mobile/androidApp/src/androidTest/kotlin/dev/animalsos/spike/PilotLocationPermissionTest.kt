@@ -12,6 +12,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
+import animalsos.location.LocationResult
+import dev.animalsos.spike.location.AndroidLocationProvider
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -70,8 +81,43 @@ class PilotLocationPermissionTest {
         await("location_confirmed")
     }
 
-    private fun openLocationStep() {
+    @Test
+    fun cancelledPermissionWaitCanRetryAndIgnoresTheOldCallback() {
+        assumeLocationProbe()
+        assertFalse(instrumentation.targetContext.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+        val requests = mutableListOf<Int>()
+        lateinit var provider: AndroidLocationProvider
+        compose.activityRule.scenario.onActivity { activity ->
+            provider = AndroidLocationProvider(activity) { _, code -> requests.add(code) }
+        }
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                val first = async(start = CoroutineStart.UNDISPATCHED) { provider.currentLocation() }
+                assertEquals(1, requests.size)
+                provider.cancel()
+                first.cancelAndJoin()
+
+                val second = async(start = CoroutineStart.UNDISPATCHED) { provider.currentLocation() }
+                try {
+                    assertEquals(2, requests.distinct().size)
+                    provider.onPermissionResult(requests.first())
+                    yield()
+                    assertFalse(second.isCompleted)
+                    provider.onPermissionResult(requests.last())
+                    assertEquals(LocationResult.Unavailable, second.await())
+                } finally {
+                    second.cancel()
+                }
+            }
+        }
+    }
+
+    private fun assumeLocationProbe() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("pilotLocationProbe") == "true")
+    }
+
+    private fun openLocationStep() {
+        assumeLocationProbe()
         val service = automation.serviceInfo
         service.flags = service.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         automation.serviceInfo = service

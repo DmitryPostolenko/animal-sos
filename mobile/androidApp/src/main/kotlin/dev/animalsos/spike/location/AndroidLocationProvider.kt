@@ -21,9 +21,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 
-internal class AndroidLocationProvider(private val activity: ComponentActivity) : LocationProvider {
+internal class AndroidLocationProvider(
+    private val activity: ComponentActivity,
+    private val requestPermissions: (Array<String>, Int) -> Unit = activity::requestPermissions,
+) : LocationProvider {
     private var request: Job? = null
     private var permissionResult: CompletableDeferred<Boolean>? = null
+    private var permissionRequestCode = FirstPermissionRequest - 1
 
     override suspend fun currentLocation(): LocationResult {
         if (request != null || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -50,26 +54,22 @@ internal class AndroidLocationProvider(private val activity: ComponentActivity) 
         request?.cancel()
     }
 
-    fun onPermissionResult() {
-        val result = permissionResult
-        permissionResult = null
-        result?.complete(hasPrecisePermission())
+    fun onPermissionResult(requestCode: Int) {
+        if (requestCode == permissionRequestCode) permissionResult?.complete(hasPrecisePermission())
     }
 
     private fun hasPrecisePermission(): Boolean =
         ContextCompat.checkSelfPermission(activity, ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private suspend fun askPermission(): Boolean {
-        if (permissionResult != null) return false
         val result = CompletableDeferred<Boolean>()
         permissionResult = result
-        try {
-            activity.requestPermissions(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION), PermissionRequest)
-        } catch (error: RuntimeException) {
+        return try {
+            requestPermissions(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION), ++permissionRequestCode)
+            result.await()
+        } finally {
             permissionResult = null
-            throw error
         }
-        return result.await()
     }
 
     @SuppressLint("MissingPermission")
@@ -78,6 +78,8 @@ internal class AndroidLocationProvider(private val activity: ComponentActivity) 
             val signal = CancellationSignal()
             continuation.invokeOnCancellation { signal.cancel() }
             LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(activity)) { fix ->
+                // The platform callback is one-shot. CancellableContinuation handles a concurrent cancel and resume.
+                if (!continuation.isActive) return@getCurrentLocation
                 val point = fix?.let { GeoPoint.create(it.latitude, it.longitude) }
                 val accuracy = fix?.takeIf { it.hasAccuracy() }?.accuracy?.toDouble()
                     ?.takeIf { it.isFinite() && it >= 0.0 }
@@ -85,8 +87,8 @@ internal class AndroidLocationProvider(private val activity: ComponentActivity) 
             }
         }
 
-    companion object {
-        const val PermissionRequest = 101
-        private const val FixTimeoutMillis = 12_000L
+    private companion object {
+        const val FirstPermissionRequest = 101
+        const val FixTimeoutMillis = 12_000L
     }
 }

@@ -11,7 +11,8 @@ Android emulator reported API 36. No service credentials were needed.
   A granted permission and synthetic GPS fix populated an unconfirmed point.
   Confirmation and subsequent manual editing behaved as expected. With device
   location disabled and permission granted, the previous confirmed manual
-  point stayed intact.
+  point stayed intact. A separate Android adapter test cancelled a pending
+  permission request, started a new one and discarded the old response.
 - Android `DraftDatabaseTest` passed both tests. The legacy draft survived
   migration to schema 4, and GPS source and accuracy survived a close/reopen.
   `testAndroidHostTest` passed all 32 selected location and HTTP tests, including
@@ -47,7 +48,9 @@ that scenario, feed the emulator a synthetic fix using
 fields fill. For `disabledLocationKeepsTheConfirmedManualPoint`, disable
 location on the dedicated emulator with `adb -s "$emulator_serial" shell cmd
 location set-location-enabled false` before the fresh run. Restore the original
-setting afterward. Run the native migration and reopen checks after installing
+setting afterward. Run `cancelledPermissionWaitCanRetryAndIgnoresTheOldCallback`
+with fresh app data to verify request cancellation and correlation. Run the
+native migration and reopen checks after installing
 `composeApp-androidTest.apk` on the same emulator:
 
 ```sh
