@@ -68,14 +68,28 @@ test hostname. The tester endpoint must return 404 for the dashboard,
 Open the operator dashboard and deletion page at `http://localhost:18089`.
 If you change the operator port, set both `ANIMAL_SOS_ADMIN_PORT` and
 `ANIMAL_SOS_PILOT_OPERATOR_PORT` to the same value. Mailpit stays on its
-separate loopback port.
+separate loopback port. The emulator can read synthetic messages on
+`https://10.0.2.2:18444`. This uses a distinct loopback TLS listener with
+read-only Mailpit search and message routes. The tester API listener does
+not serve these routes.
 
 For Android publication, run the seed service and enable the synthetic region
 in the disposable database. Use point `0.005, 0.005` in this fixture. Build for
-`https://api.animalsos.test:18443` and use a test-only DNS and trust override on
-the dedicated emulator for the successful TLS path. Before testing, verify
-that the regular release rejects the synthetic CA. Read the one-time email
-from the local Mailpit instance. Keep test DNS and CA changes outside source
-and reset the test environment after use. [Android local evidence](../test-evidence/asos-039-private-pilot-ingress.md)
+`https://api.animalsos.test:18443`. The dedicated emulator probe maps
+`api.animalsos.test` to the host at `10.0.2.2` and trusts the test CA for
+that hostname and the separate Mailpit IP. Keep the test DNS and CA
+override in a scratch copy. Verify the regular release rejects the test CA
+before installing the scratch copy. Run the trusted instrumentation with
+the same local signer as the scratch app.
+
+```sh
+adb -s "$emulator_serial" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotPoliciesTest#readsBundledPoliciesAndPublishesAfterAcceptance' \
+  -e pilotPolicyProbe trusted -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Check for `OK (1 test)`. Reset the test environment after use.
+[Android local evidence](../test-evidence/asos-039-private-pilot-ingress.md)
 
 Stop with `"${stack[@]}" stop` to preserve that project's synthetic records.

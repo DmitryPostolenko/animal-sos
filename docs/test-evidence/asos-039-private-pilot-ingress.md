@@ -20,8 +20,9 @@ the routing and revision checks.
   the synthetic API stopped.
 - The tester listener returned 404 for the root, the exact staff API prefix
   and a staff sign-in path, the account-deletion webpage, readiness and the
-  Mailpit probe path. The operator listener served its dashboard and the
-  account-deletion webpage on its separate loopback port.
+  Mailpit probe path. The separate loopback Mailpit TLS listener returned
+  a valid message-search response with the test CA. The operator listener
+  served its dashboard and the account-deletion webpage on a separate port.
 - Review the real tailnet grants, port restrictions and certificate from
   invited and uninvited devices before live acceptance.
 
@@ -29,7 +30,9 @@ the routing and revision checks.
 
 - Four synthetic source editions exported to 12 UTF-8 text files and a single
   revision manifest. Export preserved subsection titles, table contents and
-  link destinations. Unresolved placeholders, a mislabeled section,
+  link destinations. Scratch copies of the four original draft layouts with
+  synthetic values kept the effective date, including the Ukrainian version
+  line written with an em dash. Unresolved placeholders, a mislabeled section,
   separator-only bodies and revisions inconsistent across editions were
   rejected before output.
 - The three revisions in the HTTPS API response matched the export. A replay
@@ -37,10 +40,10 @@ the routing and revision checks.
 - The locally signed release contained all 12 exported texts. Android's
   default TLS stack rejected the untrusted rehearsal CA on the emulator.
 - A separate test copy used the rehearsal DNS mapping and trusted only the
-  test CAs for the fixture hostname. The API traffic traversed both Caddy
-  layers. The instrumentation harness read the synthetic email from
-  Mailpit through a separate local bridge. It compared the full rendered
-  policy text to the bundled assets across all four languages, verified sign-in, renewed identity policy acceptance and
+  test CA for the fixture hostname and emulator host IP. The API traffic
+  traversed both Caddy layers. The test read the synthetic email through the
+  separate Compose TLS listener. It compared the full rendered policy text to
+  the bundled assets across all four languages, verified sign-in, renewed identity policy acceptance and
   published a synthetic case after Community Rules acceptance. The first
   pass recorded one open case and one acceptance for the fixture version pair.
 - GitHub Actions and external provider keys were unnecessary for the checks.

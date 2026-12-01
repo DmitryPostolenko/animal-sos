@@ -48,3 +48,4 @@ services:
       retries: 15
     ports:
       - "127.0.0.1:${ANIMAL_SOS_PILOT_TLS_PORT:-18443}:8443"
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_MAILPIT_TLS_PORT:-18444}:8444"

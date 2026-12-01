@@ -59,7 +59,8 @@ class PilotPoliciesTest {
     @Test
     fun readsBundledPoliciesAndPublishesAfterAcceptance() {
         assumeTrue(args.getString("pilotPolicyProbe") == "trusted")
-        val origin = checkNotNull(args.getString("pilotPolicyProbeOrigin"))
+        val mailpitPort = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(mailpitPort in 1..65535)
         val address = address()
         waitFor("draft_saved")
 
@@ -79,7 +80,7 @@ class PilotPoliciesTest {
         node("policy_language_bg").performScrollTo().performClick()
         assertPolicy("bg/privacy.txt", "Synthetic Privacy validation fixture (bg).")
         node("help_back").performScrollTo().performClick()
-        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(origin, address))
+        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(mailpitPort, address))
         node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
         node("auth_verify").performScrollTo().performClick()
         waitFor("auth_pilot_request_help")
@@ -184,10 +185,10 @@ class PilotPoliciesTest {
     private fun node(tag: String) = compose.onNodeWithTag(tag)
     private fun address() = "demo-policy-${UUID.randomUUID()}@example.invalid"
 
-    private fun mailpitCode(origin: String, address: String): String {
+    private fun mailpitCode(port: Int, address: String): String {
         fun request(path: String): JSONObject {
-            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("10.0.2.2", 18880))
-            val conn = URI("$origin/probe-mailpit$path").toURL().openConnection(proxy) as HttpsURLConnection
+            val uri = URI("https://10.0.2.2:$port$path")
+            val conn = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
             return try {
                 conn.connectTimeout = 5_000
                 conn.readTimeout = 5_000

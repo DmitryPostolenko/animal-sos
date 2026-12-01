@@ -59,9 +59,13 @@ def read_edition(path, version_label, headings):
     for key, start, end in zip(DOCUMENTS, starts, [*starts[1:], len(lines)]):
         source = lines[start:end]
         body = [line.strip() for line in source[1:] if line.strip()]
-        label, _, revision = (body[0] if body else "").partition(":")
-        revision = revision.strip()
-        if label.casefold() != version_label.casefold() or not valid_version(revision):
+        marker = re.fullmatch(
+            rf"{re.escape(version_label)}\s*[:—]\s*(\S+)",
+            body[0] if body else "",
+            flags=re.IGNORECASE,
+        )
+        revision = marker.group(1) if marker else ""
+        if not valid_version(revision):
             raise ValueError(f"{path.name} has an invalid or missing {key} revision")
         versions[key] = revision
         rendered = plain_text([*preamble, *source])

@@ -2,6 +2,7 @@
 	admin off
 	persist_config off
 	skip_install_trust
+	default_sni 10.0.2.2
 	log {
 		format json
 		exclude http.log.error http.handlers.reverse_proxy
@@ -17,4 +18,18 @@ http://127.0.0.1:2018 {
 	bind 127.0.0.1
 	rewrite * /api/v1/config
 	reverse_proxy proxy:8081
+}
+
+https://10.0.2.2:8444 {
+	tls internal
+	@messages {
+		method GET
+		path /api/v1/search /api/v1/message/*
+	}
+	handle @messages {
+		reverse_proxy mailpit:8025
+	}
+	handle {
+		respond 404
+	}
 }
