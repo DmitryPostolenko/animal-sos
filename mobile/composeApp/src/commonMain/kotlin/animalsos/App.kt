@@ -51,6 +51,8 @@ import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
 import animalsos.drafts.data.RoomDraftStorage
 import animalsos.help.HelpScreen
+import animalsos.location.LocationProvider
+import animalsos.location.ManualOnlyLocationProvider
 import animalsos.map.MapPreviewMode
 import animalsos.policy.PolicyCatalog
 import animalsos.media.HttpPhotoApi
@@ -73,6 +75,7 @@ import animalsos.push.PushRegistration
 import animalsos.report.ActionButton
 import animalsos.report.DraftController
 import animalsos.report.DraftScreen
+import animalsos.report.LocalLocationProvider
 import animalsos.report.NavigationButton
 import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
@@ -265,9 +268,14 @@ private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox, Help, Con
 private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
 
 @Composable
-fun App(controller: AppController, mapMode: MapPreviewMode = MapPreviewMode.Demo) {
+fun App(
+    controller: AppController,
+    mapMode: MapPreviewMode = MapPreviewMode.Demo,
+    locationProvider: LocationProvider = ManualOnlyLocationProvider,
+) {
     CompositionLocalProvider(
         LocalPhotoSupport provides controller.photos,
+        LocalLocationProvider provides locationProvider,
         LocalComplaints provides controller.complaints,
         LocalAppForeground provides controller.appForeground,
         LocalExternalNavigation provides rememberExternalNavigation(),

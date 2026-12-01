@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -192,16 +193,19 @@ internal fun DraftScreen(
             Box(Modifier.weight(1f)) {
                 when (step) {
                     DraftStep.What -> DraftWhatHappened(draft, controller)
-                    DraftStep.Where -> LocationPicker(
-                        mapMode = mapMode,
-                        selection = draft.location,
-                        onEditLatitude = controller::editLatitude,
-                        onEditLongitude = controller::editLongitude,
-                        onSelectPoint = controller::selectPoint,
-                        onConfirmPoint = controller::confirmPoint,
-                        onContacts = onContacts,
-                    ) {
-                        DraftWhereAndWhen(draft, state.observationInFuture, controller)
+                    DraftStep.Where -> key(draft.ownerId, draft.clientRequestId) {
+                        LocationPicker(
+                            mapMode = mapMode,
+                            selection = draft.location,
+                            onEditLatitude = controller::editLatitude,
+                            onEditLongitude = controller::editLongitude,
+                            onSelectPoint = controller::selectPoint,
+                            onDeviceLocation = controller::selectDeviceLocation,
+                            onConfirmPoint = controller::confirmPoint,
+                            onContacts = onContacts,
+                        ) {
+                            DraftWhereAndWhen(draft, state.observationInFuture, controller)
+                        }
                     }
                     DraftStep.Details -> DraftDetails(
                         draft = draft,

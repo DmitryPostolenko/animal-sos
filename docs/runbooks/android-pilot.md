@@ -81,8 +81,11 @@ the corresponding Android App Bundle, use the same inputs with
 
 Check that the manifest denies cleartext traffic and has Internet permission,
 the config asset has the intended HTTPS origin and revisions, and all 12
-text files are present. The release shows manual location and a nearby list.
-The development emulator target retains its separate map and auth behavior.
+text files are present. The release shows a nearby list. In a report, the
+current location action requests foreground permission for one GPS fix.
+Review and confirm the proposed point. Manual coordinates remain available
+when permission or a fix is unavailable. The development emulator target
+retains its separate map and auth behavior.
 
 ## Policy changes
 

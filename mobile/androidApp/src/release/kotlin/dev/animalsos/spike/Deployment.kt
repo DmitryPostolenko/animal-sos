@@ -9,3 +9,5 @@ internal fun AnimalSosApplication.createDeploymentController() =
 
 @Suppress("UNUSED_PARAMETER")
 internal fun deploymentMapMode(intent: Intent): MapPreviewMode = MapPreviewMode.Manual
+
+internal const val nativeLocationEnabled = true

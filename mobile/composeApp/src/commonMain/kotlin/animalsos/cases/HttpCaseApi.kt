@@ -624,7 +624,8 @@ private fun Draft.createRequest(clientRequestId: String): JsonObject {
         put("location", buildJsonObject {
             put("lat", point.lat)
             put("lon", point.lon)
-            put("source", "manual")
+            put("source", location.source.wire)
+            location.accuracyMeters?.let { put("accuracy_m", it) }
             put("confirmed", true)
         })
         put("private_landmark", privateLandmark.takeIf { it.isNotEmpty() })

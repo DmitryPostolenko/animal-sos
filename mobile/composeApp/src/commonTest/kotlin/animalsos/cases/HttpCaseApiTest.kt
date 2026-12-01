@@ -12,6 +12,7 @@ import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
+import animalsos.location.LocationResult
 import animalsos.media.HttpPhotoApi
 import animalsos.media.Photo
 import animalsos.media.Sensitivity
@@ -155,6 +156,28 @@ class HttpCaseApiTest {
             parseObject("""{"lat":11.2345,"lon":22.3456,"source":"manual","confirmed":true}"""),
             body.getValue("location").jsonObject,
         )
+    }
+
+    @Test
+    fun publicationSendsGpsSourceAndAccuracyOnlyAfterConfirmation() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            val body = parseObject(request.body.toByteArray().decodeToString())
+            assertEquals(
+                parseObject("""{"lat":0.0052,"lon":0.0057,"source":"gps","accuracy_m":7.5,"confirmed":true}"""),
+                body.getValue("location").jsonObject,
+            )
+            respond(participant(), HttpStatusCode.Created)
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = caseApi(client)
+            val selected = LocationSelection().select(LocationResult.Found(GeoPoint(0.0052, 0.0057), 7.5))
+            assertFailsWith<IllegalArgumentException> { api.publish(draft().copy(location = selected)) }
+            assertEquals(0, requests)
+            api.publish(draft().copy(location = selected.confirm()))
+            assertEquals(1, requests)
+        }
     }
 
     @Test

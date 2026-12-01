@@ -23,6 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,11 +52,17 @@ import animalsos.map.AnimalMap
 import animalsos.map.MapPreviewMode
 import animalsos.map.MapStatus
 import animalsos.resources.*
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private val Ink = Color(0xFF1D5D6F)
 private val Body = Color(0xFF37474F)
 private val Error = Color(0xFF9E3030)
+
+internal val LocalLocationProvider = staticCompositionLocalOf<LocationProvider> { ManualOnlyLocationProvider }
 
 @Composable
 fun LocationPicker(
@@ -63,12 +72,16 @@ fun LocationPicker(
     onEditLongitude: (String) -> Unit,
     onSelectPoint: (GeoPoint) -> Unit,
     onConfirmPoint: () -> Unit,
-    locationProvider: LocationProvider = ManualOnlyLocationProvider,
+    locationProvider: LocationProvider = LocalLocationProvider.current,
     onContacts: (() -> Unit)? = null,
+    onDeviceLocation: (LocationResult.Found) -> Unit = { onSelectPoint(it.point) },
     details: @Composable () -> Unit = {},
 ) {
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
     var locationUnavailable by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var locationJob by remember { mutableStateOf<Job?>(null) }
+    val applyDeviceLocation by rememberUpdatedState(onDeviceLocation)
     val focus = LocalFocusManager.current
     Column(
         modifier = Modifier.fillMaxSize()
@@ -96,7 +109,10 @@ fun LocationPicker(
                     point = selection.point,
                     recenterPoint = selection.confirmedPoint,
                     mode = mapMode,
-                    onPointSelected = onSelectPoint,
+                    onPointSelected = {
+                        locationJob?.cancel()
+                        onSelectPoint(it)
+                    },
                     onStatusChanged = { mapStatus = it },
                     modifier = Modifier.fillMaxWidth().height(210.dp).testTag("animal_map"),
                 )
@@ -111,13 +127,26 @@ fun LocationPicker(
                 modifier = Modifier.testTag("map_status"),
                 style = TextStyle(color = if (mapStatus == MapStatus.Unavailable) Error else Body, fontSize = 14.sp),
             )
-            ActionButton(stringResource(Res.string.use_current_location), "use_location") {
-                when (val result = locationProvider.currentLocation()) {
-                    is LocationResult.Found -> {
-                        locationUnavailable = false
-                        onSelectPoint(result.point)
+        }
+        if (mapMode != MapPreviewMode.Manual || locationProvider !== ManualOnlyLocationProvider) {
+            val label = if (locationJob == null) Res.string.use_current_location else Res.string.location_searching
+            ActionButton(stringResource(label), "use_location", enabled = locationJob == null) {
+                focus.clearFocus()
+                locationUnavailable = false
+                scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        val result = locationProvider.currentLocation()
+                        ensureActive()
+                        when (result) {
+                            is LocationResult.Found -> applyDeviceLocation(result)
+                            LocationResult.Unavailable -> locationUnavailable = true
+                        }
+                    } finally {
+                        locationJob = null
                     }
-                    LocationResult.Unavailable -> locationUnavailable = true
+                }.also { job ->
+                    locationJob = job
+                    job.start()
                 }
             }
         }
@@ -135,13 +164,19 @@ fun LocationPicker(
             label = stringResource(Res.string.latitude),
             value = selection.latitudeText,
             tag = "latitude_input",
-            onValueChange = onEditLatitude,
+            onValueChange = {
+                locationJob?.cancel()
+                onEditLatitude(it)
+            },
         )
         CoordinateField(
             label = stringResource(Res.string.longitude),
             value = selection.longitudeText,
             tag = "longitude_input",
-            onValueChange = onEditLongitude,
+            onValueChange = {
+                locationJob?.cancel()
+                onEditLongitude(it)
+            },
         )
         if (selection.showValidationError) {
             BasicText(
@@ -151,6 +186,7 @@ fun LocationPicker(
             )
         }
         ActionButton(stringResource(Res.string.confirm_location), "confirm_location") {
+            locationJob?.cancel()
             focus.clearFocus()
             onConfirmPoint()
         }

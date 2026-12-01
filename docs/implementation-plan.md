@@ -409,6 +409,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify the Docker API and Android notification intent.
   [Execution plan](plans/completed/038-stale-eligibility-notice.md)
 
+### ASOS-042 — Android pilot foreground location
+
+- Depends on ASOS-003, ASOS-015 and the Android release configuration in ASOS-038.
+- Covers the local Android path for AC-02. Request one fix after an explicit
+  action, require confirmation and retain the manual path when GPS is unavailable.
+- Persist GPS source and accuracy with the draft and verify the release on an
+  emulator. [Execution plan](plans/completed/039-android-pilot-location.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
@@ -439,7 +447,7 @@ Tests must detect missing behavior in critical scenarios: concurrent claim, idem
 | AC | Main evidence tasks |
 |---|---|
 | AC-01 | ASOS-004, ASOS-009, ASOS-015 |
-| AC-02, AC-03 | ASOS-003, ASOS-012, ASOS-015 |
+| AC-02, AC-03 | ASOS-003, ASOS-012, ASOS-015, ASOS-042 (Android AC-02) |
 | AC-04, AC-05, AC-06 | ASOS-013, ASOS-015 |
 | AC-07, AC-08, AC-09, AC-10 | ASOS-017, ASOS-018 |
 | AC-11, AC-12 | ASOS-019 |

@@ -13,6 +13,7 @@ import animalsos.drafts.DraftSituation
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
+import animalsos.location.LocationResult
 import animalsos.notifications.InboxEntry
 import animalsos.notifications.NotificationType
 import animalsos.notifications.ReportReply
@@ -26,7 +27,7 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
     val saved = Draft(
         clientRequestId = "00000000-0000-4000-8000-000000000001",
         ownerId = "demo-owner",
-        location = LocationSelection(latitudeText = " +0,1 ", longitudeText = "-0.2500").confirm(),
+        location = LocationSelection().select(LocationResult.Found(GeoPoint(0.1, -0.25), 7.5)).confirm(),
         description = "DEMO draft",
         observedAtEpochMillis = 1_700_000_000_000,
         lastActivityEpochMillis = 1_700_000_000_001,
