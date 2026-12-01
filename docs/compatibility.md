@@ -11,7 +11,7 @@ preserves the environment before additional tools were installed.
 |---|---|---|
 | Kotlin / Compose | 2.4.21 / 1.12.2 | Shared UI built for Android and iOS simulator |
 | Gradle / AGP / JDK | 9.5.0 / 9.3.1 / JBR25.0.4 | Wrapper checksum; Android build PASS, JVM bytecode17 |
-| Android SDK | compile37.0 / target36 / min28 | Platform37.0 rev2 installed; API36 emulator run PASS |
+| Android SDK | compile37.0 / target36 / min28 | API 36 development runtime and [API 28 pilot runtime](test-evidence/asos-043-android-api28-pilot.md) on ARM64 emulators |
 | Xcode / iOS SDK | 27.2 / 27.2; deployment16 | iOS26.4 simulator build/run PASS; foundation-only unsigned device build PASS |
 | Ktor / serialization | 3.4.2 / 1.11.0 | Android OkHttp and iOS Darwin email authentication against the local API |
 | Coroutines | 1.11.0 | Draft write ordering and failure tests pass |
@@ -34,5 +34,6 @@ See [ASOS-007 evidence](test-evidence/asos-007-local-stack.md) for container che
 See [ADR0001](adr/0001-mobile-foundation.md) for topology and primary sources.
 Kotlin officially lists Xcode26.4. The installed 27.2 is checked locally and
 is not claimed to have upstream support. The iOS simulator uses arm64 only.
-Android API28 and iOS16 remain target minimums without runtime proof.
+The Android minimum has local API 28 emulator evidence. iOS 16 runtime and
+physical Android acceptance remain open.
 Versions for future integrations are accepted only after the corresponding spike.

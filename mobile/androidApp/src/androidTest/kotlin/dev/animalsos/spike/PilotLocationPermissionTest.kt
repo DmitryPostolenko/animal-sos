@@ -3,6 +3,7 @@ package dev.animalsos.spike
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
@@ -56,7 +57,7 @@ class PilotLocationPermissionTest {
         tap("confirm_location")
         await("location_confirmed")
         tap("use_location")
-        choosePermission("permission_allow_foreground_only_button")
+        grantLocationPermission()
         await("location_unavailable")
         assertTrue(instrumentation.targetContext.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
         assertTrue(near("latitude_input", 0.0053) && near("longitude_input", 0.0058))
@@ -67,7 +68,7 @@ class PilotLocationPermissionTest {
     fun grantingPermissionProposesOneFixAndLeavesConfirmationToTheReporter() {
         openLocationStep()
         tap("use_location")
-        choosePermission("permission_allow_foreground_only_button")
+        grantLocationPermission()
         // DEMO fix injected on the dedicated emulator while this method is running.
         compose.waitUntil(20_000) {
             near("latitude_input", 0.0052) && near("longitude_input", 0.0057)
@@ -127,6 +128,15 @@ class PilotLocationPermissionTest {
         check(permissionButton("permission_deny_button") == null) { "Unexpected permission prompt before requesting location" }
     }
 
+    private fun grantLocationPermission() {
+        val buttonId = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            "permission_allow_button"
+        } else {
+            "permission_allow_foreground_only_button"
+        }
+        choosePermission(buttonId)
+    }
+
     private fun choosePermission(buttonId: String) {
         compose.waitUntil(10_000) { permissionButton(buttonId) != null }
         assertTrue(checkNotNull(permissionButton(buttonId)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -134,8 +144,8 @@ class PilotLocationPermissionTest {
 
     private fun permissionButton(buttonId: String): AccessibilityNodeInfo? {
         val root = automation.rootInActiveWindow ?: return null
-        return listOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
-            .firstNotNullOfOrNull { pkg -> root.findAccessibilityNodeInfosByViewId("$pkg:id/$buttonId").firstOrNull() }
+        val pkg = root.packageName ?: return null
+        return root.findAccessibilityNodeInfosByViewId("$pkg:id/$buttonId").firstOrNull()
     }
 
     private fun near(tag: String, expected: Double): Boolean =

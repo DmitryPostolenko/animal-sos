@@ -90,6 +90,9 @@ opens the same synthetic notification intent before assignment and after the
 case state changes. Use the actual worker inbox ID with push disabled.
 Run the [Android location probe](../test-evidence/asos-042-android-pilot-location.md)
 for real system permission outcomes, manual fallback and a synthetic GPS fix.
+The [Android 9 pilot check](../test-evidence/asos-043-android-api28-pilot.md)
+uses the actual API 28 device specification for bundletool and covers the
+same emulator's HTTPS case journey.
 
 ### Private media
 

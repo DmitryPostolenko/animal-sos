@@ -23,8 +23,9 @@ Android emulator reported API 36. No service credentials were needed.
   The merged release manifest contained coarse and fine location permissions.
   Background location permission was absent.
 
-API 28 runtime, GPS hardware and signed physical-device verification remain
-open. The iOS location permission flow requires its own implementation.
+[ASOS-043](asos-043-android-api28-pilot.md) records the later API 28 follow-up.
+GPS hardware and signed physical-device verification remain open. The iOS
+location permission flow requires its own implementation.
 
 ## Reproduce locally
 

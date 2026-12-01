@@ -35,8 +35,8 @@ checks are synthetic.
   `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. A further update with the original
   signing certificate and a different HTTPS origin opened a fresh draft.
 - Bundletool also generated a set for a synthetic API 28 device specification.
-  The base APK declared minimum API 28 and target API 36. API 28 runtime
-  evidence remains open.
+  The base APK declared minimum API 28 and target API 36. See the later
+  [Android 9 runtime check](asos-043-android-api28-pilot.md).
 
 To repeat the installation probe, use the release bundle procedure in the
 [Android runbook](../runbooks/android-pilot.md). Use an isolated API 36
