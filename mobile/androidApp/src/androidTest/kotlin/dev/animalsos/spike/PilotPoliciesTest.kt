@@ -14,16 +14,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URI
-import java.net.URLEncoder
 import java.util.UUID
-import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assume.assumeTrue
@@ -80,7 +75,7 @@ class PilotPoliciesTest {
         node("policy_language_bg").performScrollTo().performClick()
         assertPolicy("bg/privacy.txt", "Synthetic Privacy validation fixture (bg).")
         node("help_back").performScrollTo().performClick()
-        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(mailpitPort, address))
+        node("auth_code").performScrollTo().performTextReplacement(pilotMailpitMessage(mailpitPort, address).code)
         node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
         node("auth_verify").performScrollTo().performClick()
         waitFor("auth_pilot_request_help")
@@ -184,32 +179,6 @@ class PilotPoliciesTest {
 
     private fun node(tag: String) = compose.onNodeWithTag(tag)
     private fun address() = "demo-policy-${UUID.randomUUID()}@example.invalid"
-
-    private fun mailpitCode(port: Int, address: String): String {
-        fun request(path: String): JSONObject {
-            val uri = URI("https://10.0.2.2:$port$path")
-            val conn = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
-            return try {
-                conn.connectTimeout = 5_000
-                conn.readTimeout = 5_000
-                conn.instanceFollowRedirects = false
-                check(conn.responseCode == 200) { "Local verification Mailpit endpoint unavailable" }
-                JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            } finally {
-                conn.disconnect()
-            }
-        }
-        val query = URLEncoder.encode("to:$address", Charsets.UTF_8.name())
-        repeat(25) {
-            val messages = request("/api/v1/search?query=$query").optJSONArray("messages")
-            if (messages != null && messages.length() > 0) {
-                val message = request("/api/v1/message/" + messages.getJSONObject(0).getString("ID"))
-                return checkNotNull(Regex("\\b[0-9]{6}\\b").find(message.getString("Text"))?.value)
-            }
-            Thread.sleep(400)
-        }
-        error("No synthetic sign-in message")
-    }
 
     private companion object { const val Timeout = 30_000L }
 }

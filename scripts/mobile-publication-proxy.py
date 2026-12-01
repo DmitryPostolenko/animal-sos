@@ -1,12 +1,17 @@
-"""Forward the isolated mobile probe API and truncate its first create receipt."""
+"""Truncate selected committed receipts in the isolated mobile probes."""
 
 import http.client
 import http.server
 import json
+import os
+import re
 import socket
 import threading
 
 DEMO_PREFIX = "DEMO mobile publication "
+PILOT_JOURNEY = os.environ.get("ANIMAL_SOS_PILOT_JOURNEY") == "1"
+UPSTREAM = ("proxy", 8081) if PILOT_JOURNEY else ("api", 8080)
+CASE_MESSAGES = re.compile(r"/api/v1/cases/[a-f0-9-]+/messages")
 lost_receipts = set()
 lock = threading.Lock()
 HOP_HEADERS = {
@@ -23,13 +28,13 @@ class ProbeProxy(http.server.BaseHTTPRequestHandler):
         pass
 
     def forward(self):
-        if self.command == "GET" and self.path == "/__publication_probe":
+        if not PILOT_JOURNEY and self.command == "GET" and self.path == "/__publication_probe":
             self.reply(200, [], b"animal-sos-mobile-publication")
             return
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         headers = {name: value for name, value in self.headers.items()
                    if name.lower() not in HOP_HEADERS}
-        upstream = http.client.HTTPConnection("api", 8080, timeout=20)
+        upstream = http.client.HTTPConnection(*UPSTREAM, timeout=20)
         try:
             upstream.request(self.command, self.path, body, headers)
             response = upstream.getresponse()
@@ -42,19 +47,29 @@ class ProbeProxy(http.server.BaseHTTPRequestHandler):
             upstream.close()
 
     def should_lose(self, body):
-        if self.command != "POST" or self.path != "/api/v1/cases":
+        if self.command != "POST":
             return False
         try:
-            description = json.loads(body).get("description")
-        except (UnicodeError, ValueError, AttributeError):
+            data = json.loads(body)
+        except (UnicodeError, ValueError):
             return False
-        key = self.headers.get("Idempotency-Key")
-        if not key or not isinstance(description, str) or not description.startswith(DEMO_PREFIX):
+        if not isinstance(data, dict):
+            return False
+        if self.path == "/api/v1/cases":
+            key = self.headers.get("Idempotency-Key")
+            text, prefix = data.get("description"), DEMO_PREFIX
+        elif PILOT_JOURNEY and CASE_MESSAGES.fullmatch(self.path):
+            key = data.get("client_message_id")
+            text, prefix = data.get("plain_text"), "DEMO mobile chat "
+        else:
+            return False
+        receipt = (self.path, key)
+        if not isinstance(key, str) or not key or not isinstance(text, str) or not text.startswith(prefix):
             return False
         with lock:
-            if key in lost_receipts:
+            if receipt in lost_receipts:
                 return False
-            lost_receipts.add(key)
+            lost_receipts.add(receipt)
             return True
 
     def reply(self, status, headers, body, lose=False):

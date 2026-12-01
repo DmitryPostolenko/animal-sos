@@ -83,7 +83,9 @@ workload mix, measures and required hosted follow-up.
 Run the isolated [private pilot rehearsal](../runbooks/private-pilot.md#local-docker-rehearsal)
 for loopback bindings, tester route restrictions and policy-version parity.
 Record the emulator CA override separately from default Android trust and
-tailnet device access.
+tailnet device access. Use the [Android case journey](../test-evidence/asos-040-android-pilot-case-journey.md)
+for ordinary claim, two-way chat, access loss after release and receipt-loss
+retries against the same restricted ingress.
 
 ### Private media
 
