@@ -1,0 +1,23 @@
+# Local synthetic receipt-loss probe. Apply after the private rehearsal overlays.
+services:
+  rehearsal-tls:
+    environment:
+      ANIMAL_SOS_REHEARSAL_API: receipt-probe:8080
+    depends_on:
+      receipt-probe:
+        condition: service_started
+
+  receipt-probe:
+    image: python:3.13.13-slim-bookworm@sha256:355bfa66770995d7e9a0da4b3473b44d0cb451f6b56f5615ad9c39e3c4eca03f
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ANIMAL_SOS_PILOT_JOURNEY: "1"
+    volumes:
+      - ../scripts/mobile-publication-proxy.py:/probe.py:ro
+    command: ["python", "-B", "/probe.py"]
+    depends_on:
+      proxy:
+        condition: service_started

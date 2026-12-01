@@ -393,6 +393,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify with the local Compose rehearsal, synthetic versions and Android
   sign-in and publication. [Execution plan](plans/completed/036-private-pilot-ingress.md)
 
+### ASOS-040 — Android pilot case journey
+
+- Depends on ASOS-037 ordinary volunteer onboarding and ASOS-039 private ingress.
+- Result: a local Android check from publication to a recorded outcome, with
+  two-way chat and protected access limited to the current participants.
+- Verify committed write retries with the opt-in HTTPS fault fixture.
+  [Execution plan](plans/completed/037-android-pilot-case-journey.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
