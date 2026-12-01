@@ -114,6 +114,8 @@ over the private HTTPS rehearsal. Use a fresh emulator with an empty gallery.
 
 Use the [staff photo moderation rehearsal](../test-evidence/asos-045-android-photo-moderation.md)
 for browser decisions and volunteer access on the same active Android assignment.
+Use the [open viewer check](../test-evidence/asos-046-open-photo-moderation.md)
+to measure what happens to an already displayed image during a staff block.
 
 ### Mobile
 

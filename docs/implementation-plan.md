@@ -440,6 +440,13 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   during an active Android volunteer assignment.
   [Execution plan](plans/completed/042-android-photo-moderation.md)
 
+### ASOS-046 — Block a photo in an open Android viewer
+
+- Depends on ASOS-045. Observe an assigned volunteer's open photo while staff
+  block it in the dashboard. Measure when the image disappears and check the
+  remaining assignment controls without navigating or refreshing.
+  [Execution plan](plans/completed/043-open-photo-moderation.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
