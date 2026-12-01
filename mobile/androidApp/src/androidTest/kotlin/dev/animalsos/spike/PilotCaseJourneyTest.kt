@@ -172,27 +172,7 @@ class PilotCaseJourneyTest {
         val observer = "demo-photo-observer-$run@example.invalid"
         val responder = "demo-photo-responder-$run@example.invalid"
 
-        signIn(reporter)
-        finishReporterOnboarding()
-        val case = publishCase("DEMO Android photo rehearsal $run", loseReceipt = false)
-        openReported(case)
-        withSyntheticGalleryPhoto {
-            tap("photo_library", scroll = true)
-            selectOnlyPickerPhoto()
-            await("photo_upload")
-        }
-        tap("photo_sensitivity_extreme", scroll = true)
-        tap("photo_upload", scroll = true)
-        val openPhotoTag = revealPhotoAfterRefresh("case_refresh_owner_detail")
-        signOut()
-
-        signIn(responder)
-        finishResponderOnboarding()
-        await("assignment_claim_$case")
-        assertPhotoHidden(openPhotoTag)
-        tap("assignment_claim_$case", scroll = true)
-        await("assignment_release_reason")
-        assertPhotoHidden(openPhotoTag)
+        val (case, openPhotoTag) = prepareClaimedPhoto(reporter, responder, run.toString())
         // The host may now approve only this processed synthetic photo in the disposable fixture.
         InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
             putString("stream", "\nPILOT_PHOTO_AWAITING_APPROVAL=$case\n")
@@ -218,6 +198,69 @@ class PilotCaseJourneyTest {
         openReported(case)
         tap(openPhotoTag, scroll = true)
         assertPhotoRendered()
+    }
+
+    private fun prepareClaimedPhoto(reporter: String, responder: String, description: String): Pair<String, String> {
+        signIn(reporter)
+        finishReporterOnboarding()
+        val case = publishCase("DEMO Android photo rehearsal $description", loseReceipt = false)
+        openReported(case)
+        withSyntheticGalleryPhoto {
+            tap("photo_library", scroll = true)
+            selectOnlyPickerPhoto()
+            await("photo_upload")
+        }
+        tap("photo_sensitivity_extreme", scroll = true)
+        tap("photo_upload", scroll = true)
+        val openPhotoTag = revealPhotoAfterRefresh("case_refresh_owner_detail")
+        signOut()
+
+        signIn(responder)
+        finishResponderOnboarding()
+        await("assignment_claim_$case")
+        assertPhotoHidden(openPhotoTag)
+        tap("assignment_claim_$case", scroll = true)
+        await("assignment_release_reason")
+        assertPhotoHidden(openPhotoTag)
+        return case to openPhotoTag
+    }
+
+    @Test
+    fun preparesPendingPhotoForStaffModeration() {
+        assumeTrue(args.getString("pilotModerationPhase") == "pending")
+        requireRehearsal()
+        check(Build.VERSION.SDK_INT == 36)
+        val run = UUID.randomUUID()
+        val (case, tag) = prepareClaimedPhoto(
+            "demo-photo-owner-$run@example.invalid", "demo-photo-responder-$run@example.invalid", run.toString(),
+        )
+        val photo = tag.removePrefix("photo_open_")
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_MODERATION_CASE=$case\nPILOT_MODERATION_PHOTO=$photo\n")
+        })
+    }
+
+    @Test
+    fun checksAssignedVolunteerAfterStaffDecision() {
+        val phase = args.getString("pilotModerationPhase")
+        assumeTrue(phase == "allowed" || phase == "blocked")
+        requireRehearsal()
+        val case = UUID.fromString(args.getString("pilotCaseId"))
+        val photo = UUID.fromString(args.getString("pilotPhotoId"))
+        val openTag = "photo_open_$photo"
+        await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
+        tap("app_nav_mine")
+        tap("case_mine_accepted")
+        tap("case_card_$case", scroll = true)
+        await(privatePoint())
+        await("assignment_release_reason")
+        if (phase == "allowed") {
+            tap(openTag, scroll = true)
+            assertPhotoRendered()
+        } else {
+            assertPhotoHidden(openTag)
+            compose.onAllNodes(openPhotoAction()).assertCountEquals(0)
+        }
     }
 
     private fun withSyntheticGalleryPhoto(block: () -> Unit) {
@@ -271,10 +314,12 @@ class PilotCaseJourneyTest {
         sequenceOf(node) + (0 until node.childCount).asSequence()
             .mapNotNull { node.getChild(it) }.flatMap { pickerNodes(it) }
 
+    private fun openPhotoAction() = SemanticsMatcher("open photo action") {
+        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_open_") == true
+    }
+
     private fun revealPhotoAfterRefresh(refreshTag: String): String {
-        val openPhoto = SemanticsMatcher("open photo action") {
-            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_open_") == true
-        }
+        val openPhoto = openPhotoAction()
         val deadline = SystemClock.elapsedRealtime() + Timeout
         do {
             val photos = compose.onAllNodes(openPhoto).fetchSemanticsNodes()
