@@ -841,6 +841,10 @@ class HttpCaseApiTest {
             type = "eligible_case_reopened"
             status = "open"
             assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
+            status = "future_status"
+            val unknown = api.notification(ownerId, draftId)
+            assertEquals(CaseStatus.Unknown, unknown.eligibilityCaseStatus)
+            assertNull(unknown.caseId)
         }
     }
 

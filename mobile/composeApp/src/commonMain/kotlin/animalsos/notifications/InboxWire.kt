@@ -32,7 +32,8 @@ internal fun JsonObject.toInboxEntry(): InboxEntry {
     val status = if (containsKey("eligibility_case_status")) {
         require(type.isEligibilityNotice && caseId == null)
         val wire = string("eligibility_case_status")
-        eligibilityStatuses.single { it.wire == wire }
+        require(wire != CaseStatus.Open.wire)
+        eligibilityStatuses.singleOrNull { it.wire == wire } ?: CaseStatus.Unknown
     } else null
     val readAt = nullableString("read_at")?.let(::inboxInstant)
     return InboxEntry(caseUuid(string("id")), type, caseId, reportId, inboxInstant(string("created_at")),

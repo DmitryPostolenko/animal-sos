@@ -21,7 +21,8 @@ API 36 emulator and a scratch pilot release with local TLS trust and DNS.
   case navigation, exact location and chat. The notice stayed unread.
 - `make test-backend`, `make contract-check` and `make sqlc-check` passed in
   Docker. The Android host run passed 32 inbox and HTTP-client tests, and
-  `:composeApp:compileKotlinIosSimulatorArm64` passed.
+  `:composeApp:compileKotlinIosSimulatorArm64` passed. A future status value
+  renders as unavailable without restoring a case link.
 
 ## Reproduce locally
 
