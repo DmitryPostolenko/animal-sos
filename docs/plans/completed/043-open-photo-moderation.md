@@ -20,7 +20,7 @@ Changes to moderation policy or display timing, hosted services and Play deliver
 ## Surprises & Discoveries
 
 The Compose instrumentation experiment did not exercise ordinary foreground
-polling. All three measured runs observed the normally launched release via ADB.
+polling. All four measured runs observed the normally launched release via ADB.
 
 ## Decision Log
 
@@ -29,9 +29,10 @@ during the device measurements and use an explicit dashboard success response.
 
 ## Outcomes & Retrospective
 
-The first absent sample ended at 8.00 s, 10.63 s and 12.46 s in three
-independent runs. Each case remained assigned, and the final screen offered
-no photo action. The third run also verified the sole photo ID in PostGIS.
+Across four independent runs the first absent sample ended between 6.30 s
+and 12.46 s. Each case remained assigned, and the final screen offered no
+photo action. The final observer verified photo identity, moderation state
+and visible bounds.
 
 ## Context and Orientation
 

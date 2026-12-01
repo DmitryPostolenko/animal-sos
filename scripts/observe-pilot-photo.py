@@ -2,6 +2,7 @@
 """Measure a foreground photo on an English Android pilot emulator using ADB."""
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import time
 from uuid import UUID
@@ -9,6 +10,33 @@ from xml.etree import ElementTree
 
 PACKAGE = "dev.animalsos.spike"
 IMAGE = "Opened case photo"
+
+
+def visible_labels(tree: ElementTree.Element) -> set[str]:
+    window = tree.find("node")
+    if window is None or window.get("package") != PACKAGE:
+        raise RuntimeError("The pilot app left the foreground")
+    labels = set()
+
+    def visit(node, clip=None):
+        if node.get("visible-to-user") == "false":
+            return
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if bounds is None:
+            raise RuntimeError("Missing accessibility bounds")
+        left, top, right, bottom = map(int, bounds.groups())
+        if clip is not None:
+            left, top = max(left, clip[0]), max(top, clip[1])
+            right, bottom = min(right, clip[2]), min(bottom, clip[3])
+        if left >= right or top >= bottom:
+            return
+        if node.get("package") == PACKAGE:
+            labels.update((node.get("text", ""), node.get("content-desc", "")))
+        for child in node.findall("node"):
+            visit(child, (left, top, right, bottom))
+
+    visit(window)
+    return labels
 
 
 def verify_only_photo(project: str, case_id: UUID, photo_id: UUID, state: str) -> None:
@@ -50,10 +78,7 @@ def main() -> None:
         if start < 0 or end < start:
             raise RuntimeError("ADB did not return an accessibility hierarchy")
         tree = ElementTree.fromstring(data[start:end + len(b"</hierarchy>")])
-        nodes = [n for n in tree.iter("node") if n.get("package") == PACKAGE]
-        if not nodes:
-            raise RuntimeError("The pilot app left the foreground")
-        return {n.get(key, "") for n in nodes for key in ("text", "content-desc")}
+        return visible_labels(tree)
 
     verify_only_photo(args.project, args.case_id, args.photo_id, "allowed_restricted")
     assignment = {f"Case ID {args.case_id}", "Assigned to you"}
@@ -67,6 +92,7 @@ def main() -> None:
             raise RuntimeError("The dashboard block was not confirmed in time")
         time.sleep(0.05)
     confirmed = time.monotonic()
+    verify_only_photo(args.project, args.case_id, args.photo_id, "blocked")
     last_visible = None
     first_absent = None
     while True:
@@ -80,6 +106,8 @@ def main() -> None:
             if first_absent is not None:
                 raise RuntimeError("The photo reappeared on the same screen")
             last_visible = start
+        elif last_visible is None:
+            raise RuntimeError("Image absent in the first confirmed sample; removal timing is inconclusive")
         elif first_absent is None:
             first_absent = end
         if end >= 65:
@@ -92,10 +120,7 @@ def main() -> None:
         raise RuntimeError("A photo control was still visible at the end of the observation")
 
     verify_only_photo(args.project, args.case_id, args.photo_id, "blocked")
-    if last_visible is None:
-        print("The first post-confirmation sample already showed no image.")
-    else:
-        print(f"Last visible sample started at {last_visible:.2f} s")
+    print(f"Last visible sample started at {last_visible:.2f} s")
     print(f"First absent sample ended at {first_absent:.2f} s")
 
 
