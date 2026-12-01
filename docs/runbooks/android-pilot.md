@@ -9,7 +9,8 @@ A private HTTPS hostname works when the testers' devices can reach it.
 When using the repository's deployment stack, set `ANIMAL_SOS_API_HOST` to
 the hostname in the app origin. Caddy serves TLS and forwards `/api/v1` to
 the API on the private network. Follow the [deployment runbook](deployment.md)
-for DNS, certificates and staging prerequisites.
+for DNS, certificates and staging prerequisites. For a private Serve setup,
+use the [private pilot runbook](private-pilot.md).
 
 ## Inputs for the first distribution
 
@@ -50,6 +51,18 @@ Check those values at `GET /api/v1/config` before distribution.
 The build rejects absent inputs, invalid revision names, development
 revisions and unresolved template placeholders. Owner approval of the text
 and public policy URLs is a release input.
+
+The policy exporter accepts four approved Markdown files named by language.
+Keep the three localized document headings in template order and a version
+line after each heading. It retains headings, basic tables, links and plain
+content. Use a new output directory. The Android build and the API read the
+same three revision IDs.
+
+```sh
+python3 scripts/pilot-policies.py export "$approved_editions" "$exported_policies"
+curl --fail --silent --show-error "$pilot_origin/api/v1/config" |
+  python3 scripts/pilot-policies.py verify "$exported_policies"
+```
 
 ## Assemble and inspect
 

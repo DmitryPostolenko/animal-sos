@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -58,15 +59,16 @@ class PilotPoliciesTest {
     @Test
     fun readsBundledPoliciesAndPublishesAfterAcceptance() {
         assumeTrue(args.getString("pilotPolicyProbe") == "trusted")
-        val origin = checkNotNull(args.getString("pilotPolicyProbeOrigin"))
+        val mailpitPort = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(mailpitPort in 1..65535)
         val address = address()
         waitFor("draft_saved")
 
         node("app_nav_help").performClick()
         node("help_terms").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Terms validation fixture (en).\n")
+        assertPolicy("en/terms.txt", "Synthetic Terms validation fixture (en).")
         node("policy_language_uk").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Terms validation fixture (uk).\n")
+        assertPolicy("uk/terms.txt", "Synthetic Terms validation fixture (uk).")
         node("help_demo_notice").assertDoesNotExist()
         node("help_back").performScrollTo().performClick()
         node("help_back").performScrollTo().performClick()
@@ -76,9 +78,9 @@ class PilotPoliciesTest {
         node("auth_verify").performScrollTo().assertIsNotEnabled()
         node("auth_privacy_link").performScrollTo().performClick()
         node("policy_language_bg").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Privacy validation fixture (bg).\n")
+        assertPolicy("bg/privacy.txt", "Synthetic Privacy validation fixture (bg).")
         node("help_back").performScrollTo().performClick()
-        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(origin, address))
+        node("auth_code").performScrollTo().performTextReplacement(mailpitCode(mailpitPort, address))
         node("auth_accept_documents").performScrollTo().assertIsOff().performClick().assertIsOn()
         node("auth_verify").performScrollTo().performClick()
         waitFor("auth_pilot_request_help")
@@ -111,7 +113,7 @@ class PilotPoliciesTest {
         waitFor("draft_community_rules")
         node("draft_community_rules").performScrollTo().performClick()
         node("policy_language_ru").performScrollTo().performClick()
-        node("help_policy_text").performScrollTo().assertTextContains("Synthetic Community Rules validation fixture (ru).\n")
+        assertPolicy("ru/community-rules.txt", "Synthetic Community Rules validation fixture (ru).")
         node("help_back").performScrollTo().performClick()
         node("draft_publish").performScrollTo().assertIsNotEnabled()
         node("draft_ugc_consent").performScrollTo().performClick()
@@ -157,6 +159,13 @@ class PilotPoliciesTest {
         }
     }
 
+    private fun assertPolicy(asset: String, fixtureLine: String) {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val expected = assets.open("pilot/$asset").bufferedReader().use { it.readText() }
+        check(fixtureLine in expected.lineSequence()) { "Expected a synthetic policy fixture" }
+        node("help_policy_text").performScrollTo().assertTextEquals(expected)
+    }
+
     private fun requestCode(email: String) {
         waitFor("auth_account_action")
         node("auth_account_action").performClick()
@@ -176,10 +185,10 @@ class PilotPoliciesTest {
     private fun node(tag: String) = compose.onNodeWithTag(tag)
     private fun address() = "demo-policy-${UUID.randomUUID()}@example.invalid"
 
-    private fun mailpitCode(origin: String, address: String): String {
+    private fun mailpitCode(port: Int, address: String): String {
         fun request(path: String): JSONObject {
-            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("10.0.2.2", 18880))
-            val conn = URI("$origin/probe-mailpit$path").toURL().openConnection(proxy) as HttpsURLConnection
+            val uri = URI("https://10.0.2.2:$port$path")
+            val conn = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
             return try {
                 conn.connectTimeout = 5_000
                 conn.readTimeout = 5_000

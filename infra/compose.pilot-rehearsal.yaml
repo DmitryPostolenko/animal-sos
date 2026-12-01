@@ -1,0 +1,51 @@
+# Apply after compose.dev.yaml and before compose.private-ingress.yaml.
+# Local synthetic data only.
+x-caddy: &caddy
+  image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/data, /config]
+
+services:
+  worker:
+    environment:
+      PUSH_MODE: "off"
+      FCM_PROJECT_ID: ""
+  api:
+    ports: !reset []
+    environment:
+      MEDIA_STORAGE_MODE: "off"
+      AUTH_TERMS_VERSION: "${ANIMAL_SOS_TERMS_VERSION:?set the rehearsal Terms version}"
+      AUTH_PRIVACY_VERSION: "${ANIMAL_SOS_PRIVACY_VERSION:?set the rehearsal Privacy Notice version}"
+      CASE_UGC_RULES_VERSION: "${ANIMAL_SOS_UGC_VERSION:?set the rehearsal Community Rules version}"
+  admin:
+    ports: !reset []
+  proxy:
+    <<: *caddy
+    environment:
+      ACME_EMAIL: qa@example.invalid
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+  rehearsal-tls:
+    <<: *caddy
+    volumes:
+      - ./Caddyfile.pilot-rehearsal:/etc/caddy/Caddyfile:ro
+    depends_on: [proxy]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          test -s /data/caddy/pki/authorities/local/root.crt &&
+          wget -q -O /dev/null http://127.0.0.1:2018/ready
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    ports:
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_TLS_PORT:-18443}:8443"
+      - "127.0.0.1:${ANIMAL_SOS_PILOT_MAILPIT_TLS_PORT:-18444}:8444"

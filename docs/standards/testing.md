@@ -78,6 +78,13 @@ Avoid overlapping benchmarks with builds or other workloads on the same host.
 See [pilot performance evidence](../test-evidence/performance.md) for the
 workload mix, measures and required hosted follow-up.
 
+### Private pilot ingress
+
+Run the isolated [private pilot rehearsal](../runbooks/private-pilot.md#local-docker-rehearsal)
+for loopback bindings, tester route restrictions and policy-version parity.
+Record the emulator CA override separately from default Android trust and
+tailnet device access.
+
 ### Private media
 
 The Compose media profile supplies a localhost HTTPS upload endpoint, its

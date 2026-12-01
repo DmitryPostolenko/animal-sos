@@ -384,6 +384,15 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify the signed local artifact, TLS trust, current revision guards,
   publication and the development build. [Execution plan](plans/completed/035-android-pilot-configuration.md)
 
+### ASOS-039 — Private pilot ingress and policy export
+
+- Depends on ASOS-038 and the Android readiness evidence in ASOS-034.
+- Result: separate Docker loopback targets for private HTTPS termination,
+  with tester and operator routes. Export all four policy editions and
+  verify that their agreed revisions match the API.
+- Verify with the local Compose rehearsal, synthetic versions and Android
+  sign-in and publication. [Execution plan](plans/completed/036-private-pilot-ingress.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
