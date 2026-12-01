@@ -11,8 +11,27 @@ PACKAGE = "dev.animalsos.spike"
 IMAGE = "Opened case photo"
 
 
+def verify_only_photo(project: str, case_id: UUID, photo_id: UUID, state: str) -> None:
+    compose = Path(__file__).resolve().parents[1] / "infra/compose.dev.yaml"
+    result = subprocess.check_output(
+        ["docker", "compose", "-p", project, "-f", str(compose), "exec", "-T", "postgres",
+         "psql", "-XqAt", "-U", "animalsos", "-d", "animalsos", "-v", "ON_ERROR_STOP=1",
+         "-v", f"case_id={case_id}", "-v", f"photo_id={photo_id}", "-v", f"state={state}"],
+        input="""SELECT count(*) = 1 AND count(*) FILTER (
+                     WHERE id = :'photo_id'::uuid AND moderation_state = :'state'
+                 ) = 1
+                 FROM public.case_media WHERE case_id = :'case_id'::uuid;
+""",
+        text=True,
+        timeout=15,
+    )
+    if result.strip() != "t":
+        raise RuntimeError(f"The case must contain only the requested photo in state {state}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", required=True, help="Local Docker Compose rehearsal project")
     parser.add_argument("serial")
     parser.add_argument("case_id", type=UUID)
     parser.add_argument("photo_id", type=UUID)
@@ -36,6 +55,7 @@ def main() -> None:
             raise RuntimeError("The pilot app left the foreground")
         return {n.get(key, "") for n in nodes for key in ("text", "content-desc")}
 
+    verify_only_photo(args.project, args.case_id, args.photo_id, "allowed_restricted")
     assignment = {f"Case ID {args.case_id}", "Assigned to you"}
     process = adb("shell", "pidof", PACKAGE).strip()
     if not process or not (assignment | {IMAGE}).issubset(labels()):
@@ -71,6 +91,7 @@ def main() -> None:
     if screen.intersection({"Close photo", "Open photo", "I understand. Open photo"}):
         raise RuntimeError("A photo control was still visible at the end of the observation")
 
+    verify_only_photo(args.project, args.case_id, args.photo_id, "blocked")
     if last_visible is None:
         print("The first post-confirmation sample already showed no image.")
     else:
