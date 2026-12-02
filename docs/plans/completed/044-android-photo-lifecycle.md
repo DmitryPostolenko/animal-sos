@@ -29,7 +29,7 @@ each case's entire observation.
 
 ## Outcomes & Retrospective
 
-The blocked photo stayed hidden after recovery. No matching fixture pixels appeared in the 21 captured return frames. Both assignments remained active.
+The blocked photo stayed hidden after recovery. Across two Home returns, none of the 21 and 19 captured frames contained matching fixture pixels. All four cases retained their active assignment. The timed offline repeat bounded disappearance to 6.98–11.01 seconds after confirmed TCP loss.
 
 ## Context and Orientation
 
