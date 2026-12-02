@@ -1,6 +1,6 @@
 # M0 local acceptance evidence
 
-Date: 2026-11-26. Tested application source: `c63e6ab`. The acceptance
+Initial run on 2026-11-26. Tested application source: `c63e6ab`. The acceptance
 change adds documentation and a local integration probe. Checks use
 synthetic accounts and disposable data.
 macOS 26.7.3 arm64 hosted Docker Engine 29.9.3 and Compose 5.7.1. The Linux
@@ -10,7 +10,7 @@ PostgreSQL 18/PostGIS 3.6 image ran as linux/amd64.
 **M0 is unapproved.** The [release checklist](../release/m0-checklist.md)
 records roles, acceptance steps and owner inputs.
 
-## Current-run checks
+## Baseline checks on November 26
 
 | Check | Command or procedure | Result |
 | --- | --- | --- |
@@ -60,6 +60,18 @@ Live-provider interruption remains open.
 go test ./internal/integration   -run '^TestDevicePushIntegration$/^retries_an_accepted_push_after_losing_its_worker_acknowledgement$'   -count=1 -timeout=120s -v
 ```
 
+## Android pilot follow-up through December 2
+
+The Android release now requires an HTTPS origin and bundles versioned policies
+in Bulgarian, English, Russian and Ukrainian. Locally signed AAB splits
+installed and updated on API 36. API 28 splits also installed and ran. The standard
+release rejected the local CA. Successful emulator journeys used a separate
+build with scoped test DNS and trust, synthetic policies, and Docker services.
+[Release and policy checks](asos-038-android-pilot-configuration.md),
+[artifact updates](android-pilot-local-readiness.md),
+[private ingress](asos-039-private-pilot-ingress.md),
+[API 28 installation](asos-043-android-api28-pilot.md).
+
 ## Acceptance criteria
 
 Earlier evidence is linked where it adds a specific scenario or operational
@@ -69,16 +81,16 @@ See [specification §17.2](../specification.md#s17).
 
 | Criterion | Verified local behavior | Remaining evidence or work |
 | --- | --- | --- |
-| AC-01 | Guest draft survives Mailpit sign-in and rule acceptance before local publication. [Mobile publication](asos-015-mobile-publication.md) | Signed build, real approved policies and staged sign-in. |
-| AC-02 | Android release emulator coverage includes system denial, a synthetic GPS fix, disabled location and manual confirmation. [Android location](asos-042-android-pilot-location.md) [Map fallback](p0-map.md) | Verify the physical Android permission and GPS flow. Native iOS location permission wiring remains open. |
+| AC-01 | The guest draft survived Mailpit sign-in and rule acceptance. The Android pilot build also exercised versioned consent, renewal and publication. [Guest draft](asos-015-mobile-publication.md), [pilot policies](asos-038-android-pilot-configuration.md) | Repeat on the distribution build with approved texts and staged sign-in. |
+| AC-02 | Android API 28 and 36 emulators covered system denial with manual confirmation, plus a granted permission and synthetic GPS fix. API 36 also covered disabled location. [API 36](asos-042-android-pilot-location.md), [API 28](asos-043-android-api28-pilot.md) | Verify physical Android permission and GPS behavior. Native iOS location permission wiring remains open. |
 | AC-03 | Demo style failure, manual input and local directory; the draft survives. [Mobile scenarios](m0-device-scenarios.md) | MapTiler tiles, attribution and hosted style/network failure across devices. |
 | AC-04 | Case without photos commits and eligible inboxes receive dispatch. [Publication](asos-013-case-publication.md), [workload](performance.md) | Signed device and configured notification proof. |
-| AC-05 | A truncated response and app restart produce one case, creation event and dispatch job per platform on retry. [Mobile publication](asos-015-mobile-publication.md) | Repeat with signed builds on staging. |
+| AC-05 | Android and iOS development builds retried publication after restart without duplicating the case, event or dispatch. The Android pilot journey also retried a lost create receipt on API 28 and 36. [Publication](asos-015-mobile-publication.md), [API 28](asos-043-android-api28-pilot.md), [API 36](asos-040-android-pilot-case-journey.md) | Repeat on physical devices against staging. |
 | AC-06 | A changed payload under the same idempotency key conflicts without another write. [Case publication](asos-013-case-publication.md) | Regression on the selected candidate. |
 | AC-07 | Twenty eligible simultaneous claims yield one active assignment and 19 conflicts. [Workload](performance.md) | Repeat against the staged candidate. |
-| AC-08 | Pending, paused, suspended, blocked and ineligible accounts cannot claim. [Assignment](asos-018-atomic-case-assignment.md), [verification](asos-017-responder-verification.md) | Confirm production-like scoped identity and revoked access. |
+| AC-08 | An eligible new volunteer claimed an ordinary case immediately. Specialized cases required the relevant manual approval. Ineligible, paused, suspended and blocked responders were denied. [Onboarding and approval](asos-037-volunteer-onboarding.md), [eligibility checks](asos-018-atomic-case-assignment.md) | Confirm scoped identity, specialist approval and revocation in staging. |
 | AC-09 | Own-case claim is denied with no assignment or notice. [Assignment](asos-018-atomic-case-assignment.md) | Signed device journey. |
-| AC-10 | Release reopens the case, increments dispatch generation and revokes exact and protected fields. [Assignment](asos-018-atomic-case-assignment.md) | Signed participant journey and stale-link coverage. |
+| AC-10 | Release reopened the case and incremented dispatch generation. On API 28 and 36 the former assignee lost the exact point, directions and chat. On API 36 the photo controls and assignment grant were removed. [Backend](asos-018-atomic-case-assignment.md), [API 28](asos-043-android-api28-pilot.md), [API 36](asos-040-android-pilot-case-journey.md), [photo release](asos-044-android-pilot-photos.md) | Repeat with physical participants and staged private data. See AC-16 for the stale notification. |
 | AC-11 | Completion without outcome fails validation and leaves the case unchanged. [Lifecycle](asos-019-case-outcomes.md) | Native signed flow. |
 | AC-12 | Clinic handover persists as `handed_over`; UI resources label handover separately from recovery. [Lifecycle](asos-019-case-outcomes.md) | See the rendered outcome through the complete physical-device flow. |
 | AC-13 | No eligible candidate creates a separate status and operator signal; directory and case UI show fallback contacts. [Operator response](asos-024-no-response.md) | Confirm verified contacts and the no-candidates path in the approved region. |
@@ -86,40 +98,33 @@ See [specification §17.2](../specification.md#s17).
 | AC-15 | An expired worker lease recovers. A recording transport accepts, the worker loses its database acknowledgement, and the second attempt uses the same notification ID. Exactly one inbox row survives. [Dependency drill](performance.md#dependency-failures), [local push probe](../../backend/internal/integration/device_push_test.go#L317) | Rehearse process loss with configured push. External delivery is at least once. |
 | AC-16 | The Docker API and Android pilot rehearsal show read-only current status for an old eligibility notice after assignment or closure. [Stale notice](asos-041-stale-eligibility-notice.md) | Verify taps after real delivery through configured push on signed devices. |
 | AC-17 | An invalid token is fenced in the backend and the in-app inbox still works. [Push](asos-023-device-push.md) | Real OS permission denial, provider invalidation and signed device proof. |
-| AC-18 | Interrupted upload has a retry path. Corrupt media records failed processing and preserves the core case. [Private upload](asos-025-private-upload.md) | Hosted R2 interruption and native retry. The current photo UI gives a generic unavailable state for decode failure. |
+| AC-18 | The Docker API handled incomplete and expired uploads. Corrupt media left the case usable. The API 36 gallery happy path uploaded and rendered the worker derivative. [Upload failure](asos-025-private-upload.md), [Android gallery](asos-044-android-pilot-photos.md) | Verify native retry after interrupted upload and failure with hosted R2. The current photo UI gives a generic unavailable state for decode failure. |
 | AC-19 | Ownership is enforced and replacing a staged upload cannot replace the immutable verified final object. [Private upload](asos-025-private-upload.md) | Private R2 replay and ownership smoke. |
-| AC-20 | Derivatives are oriented and carry no EXIF/GPS metadata. [Private upload](asos-025-private-upload.md) | Native camera/picker and hosted object verification. |
-| AC-21 | Public, outsider and revoked actors cannot get protected location, chat, photo URL or bytes. [Case views](asos-014-case-views.md), [chat](asos-020-private-case-chat.md), [photo access](asos-026-media-access.md) | Repeat against signed build and scoped hosted data. |
+| AC-20 | The media worker oriented derivatives and removed EXIF/GPS. The Android system picker supplied a synthetic image and the reporter viewed its derivative on API 36. [Worker metadata checks](asos-025-private-upload.md), [Android picker](asos-044-android-pilot-photos.md) | Verify physical camera and gallery inputs containing orientation and GPS metadata, and inspect the hosted derivatives. |
+| AC-21 | Local API tests denied private data and media to unauthorized actors. Unrelated Android accounts saw the public view. An active volunteer lost the blocked photo in the open viewer, offline and after returning from Home. [Backend media access](asos-026-media-access.md), [case and chat](asos-040-android-pilot-case-journey.md), [gallery access](asos-044-android-pilot-photos.md), [open viewer](asos-046-open-photo-moderation.md), [offline and Home](asos-047-android-photo-lifecycle.md) | Verify scoped access on the physical pilot build against hosted private data. |
 | AC-22 | Bbox/radius boundaries use the stored public point. [Case views](asos-014-case-views.md) | Real map viewport integration and device smoke. |
 | AC-23 | Blocking releases the assignment, revokes direct chat and grants, queues operator handoff and preserves the case. [Blocking](asos-021-pair-blocking.md) | Operator and both participants exercise the staged flow. |
 | AC-24 | Witness observation follows a case without granting access to private coordination. [Follow-up](asos-016-case-follow-up.md) | Signed device scenario. |
-| AC-25 | Message retries return a stable ID and preserve order without a duplicate. [Chat](asos-020-private-case-chat.md) | Retry on the signed client and staged network. |
+| AC-25 | Message retries preserved one stable message ID and message order. API 28 and 36 reran a lost chat receipt on the same assigned case and exchanged two messages from two senders. [Chat](asos-020-private-case-chat.md), [API 28](asos-043-android-api28-pilot.md), [API 36](asos-040-android-pilot-case-journey.md) | Repeat on the physical pilot client and staged network. |
 | AC-26 | Role and verification fields supplied by a client are rejected without changing privileges. [Mobile auth](asos-009-mobile-auth.md), [verification](asos-017-responder-verification.md) | Verify actual staged role assignments and MFA. |
 | AC-27 | Local self-service deletion and email proof work. The active-assignee staff scenario exercises the shared deletion transaction, revokes access, hands off coordination and creates cleanup work. [Deletion](asos-028-deletion.md) | Reviewed policy and signed self-service with an active case, hosted SMTP and private-object cleanup. |
 | AC-28 | An encrypted test backup restores and applies authenticated deletion/revocation evidence with delivery off. [Restore drill](restore-drill.md) | Independent hosted archive, R2 reconciliation, representative size and measured run. |
 | AC-32 | Both support flags are off, no checkout is advertised, and local publication works. [Mobile scenarios](m0-device-scenarios.md), [dependency drill](performance.md#dependency-failures) | Recheck flags and visible UI in the signed staging candidate. Store checkout acceptance is M1 scope. |
 | AC-33 | Android 200% and iOS accessibility-size probes cover reachable controls and status messages. [Mobile scenarios](m0-device-scenarios.md) | TalkBack/VoiceOver readout and focus in physical end-to-end flows. |
-| AC-34 | Valid step-up from another region still gets 404 on protected media access and stream. A denial audit row is recorded. [Photo access](asos-026-media-access.md), [test](../../backend/internal/integration/media_access_test.go#L155) | Verify staffing, roles and scope in the staged admin. |
+| AC-34 | Cross-region protected photo access and stream returned 404 despite valid step-up, and the denial was audited. A separate local administrator used fresh MFA in the dashboard to allow and block a photo. [Cross-region access](asos-026-media-access.md), [dashboard moderation](asos-045-android-photo-moderation.md) | Verify actual staff roles, regional scope and denial audits in the staged admin. |
 | AC-35 | Local builds expose development modes, and the base deployment keeps unconfigured providers off. [Compatibility](../compatibility.md) | Production gate remains open. Verify provider behavior and artifact configuration before signing off. |
 | AC-36 | Identical progress retry is stable and stale versions conflict without extra events or writes. [Lifecycle](asos-019-case-outcomes.md), [case views](asos-014-case-views.md) | Repeat on staged mobile and operator paths. |
 
 ## Engineering work identified before configured acceptance
 
-- **Release API and policies.** Android and iOS currently pass a local
-  development API URL only for the emulator/simulator. Production has no mobile
-  HTTPS URL path in the current hosts. The mobile consent controllers recognize
-  only the demo policies, while the non-dev server rejects demo versions. Wire
-  approved policies and their versions for email sign-in and publication,
-  including renewed consent when a version changes. Remove reachable demo/test
-  overrides from the release path. [Android host](../../mobile/androidApp/src/main/kotlin/dev/animalsos/spike/AnimalSosApplication.kt#L15),
-  [iOS host](../../mobile/iosApp/AnimalSOS/SceneDelegate.swift#L30),
-  [sign-in policy gate](../../mobile/composeApp/src/commonMain/kotlin/animalsos/auth/AuthController.kt#L130),
-  [publication policy gate](../../mobile/composeApp/src/commonMain/kotlin/animalsos/report/DraftController.kt#L58),
-  [non-dev server gate](../../backend/internal/platform/identity_config.go#L80).
-  The server uses a random one-use OTP in the existing challenge path. Assigning
-  the initial staff role uses the separately audited bootstrap tool.
-  [Email challenge](../../backend/internal/identity/challenge.go#L43),
-  [staff bootstrap](../../backend/internal/admin/bootstrap.go#L24).
+- **Release API and policies.** Configure the tester-reachable HTTPS origin,
+  approve the four policy editions and match their versions to the staged API.
+  Recheck sign-in, renewed consent and publication on the distribution build.
+  The Android rehearsal used local trust and synthetic texts. The iOS release
+  host still needs its own configured API and policy path.
+  [Android pilot configuration](asos-038-android-pilot-configuration.md),
+  [private pilot runbook](../runbooks/private-pilot.md),
+  [iOS host](../../mobile/iosApp/AnimalSOS/SceneDelegate.swift).
 - **Map and location.** The development renderer uses an offline demo style.
   The Android pilot supports foreground GPS and manual coordinates. Configure
   the MapTiler style and attribution and revalidate viewport, clusters and
