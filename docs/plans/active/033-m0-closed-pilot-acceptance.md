@@ -21,14 +21,18 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-11-26: Mapped 33 M0 acceptance criteria and all ten release gates, with role owners and required closeout.
 - [x] 2026-11-30: Verified local Android AAB installation, signing, offline
   updates and HTTPS routing. Recorded the [local evidence](../../test-evidence/android-pilot-local-readiness.md).
+- [x] 2026-12-02: Reconciled the acceptance matrix with the Android API 28/36
+  case journeys and permissions, stale eligibility notices, private photo
+  upload, dashboard moderation, network loss and return from Home.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
 
 The initial mobile release clients lacked a staging API path and supported
 only demo policies. ASOS-038 added the versioned policy and HTTPS configuration
-for Android. Map/location wiring and the current-status fallback for stale
-eligibility push remain open. Local and hosted acceptance need distinct evidence.
+for Android. Local Android runs now cover foreground GPS with manual fallback
+and a stale eligibility notice after assignment or closure. Physical GPS,
+hosted map tiles and real push delivery still need configured acceptance.
 
 ## Decision Log
 
@@ -40,11 +44,10 @@ eligibility push remain open. Local and hosted acceptance need distinct evidence
 
 ## Outcomes & Retrospective
 
-The local acceptance work is complete. Docker integration, admin, outage and
-restore checks passed. Android and iOS local suites verified the development
-path. The checklist maps every M0 gate to an owner and keeps unverified gates open
-for release mobile changes, approved policies and regional data, signed
-physical devices, configured providers and hosted recovery. The pilot owner
+Docker integration, admin, outage and restore checks passed. Android and iOS
+local suites verified the development path. The checklist maps every M0 gate to an owner and keeps unverified gates open
+for the configured distribution build, approved policies and regional data,
+physical devices, provider delivery and hosted recovery. The pilot owner
 records final approval after those gates close.
 
 ## Context and Orientation
