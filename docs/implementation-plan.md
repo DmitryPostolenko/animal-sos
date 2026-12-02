@@ -447,6 +447,12 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   remaining assignment controls without navigating or refreshing.
   [Execution plan](plans/completed/043-open-photo-moderation.md)
 
+### ASOS-047 — Restricted photos offline and after returning from Home
+
+- Depends on ASOS-045 and ASOS-046. Check offline display through grant expiry,
+  restored assignment access and the first captured frames on return after moderation.
+  [Execution plan](plans/completed/044-android-photo-lifecycle.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

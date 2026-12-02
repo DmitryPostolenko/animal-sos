@@ -116,6 +116,8 @@ Use the [staff photo moderation rehearsal](../test-evidence/asos-045-android-pho
 for browser decisions and volunteer access on the same active Android assignment.
 Use the [open viewer check](../test-evidence/asos-046-open-photo-moderation.md)
 to measure what happens to an already displayed image during a staff block.
+Use the [photo lifecycle rehearsal](../test-evidence/asos-047-android-photo-lifecycle.md)
+for emulator-only loss of network and return from Home after a staff block.
 
 ### Mobile
 
