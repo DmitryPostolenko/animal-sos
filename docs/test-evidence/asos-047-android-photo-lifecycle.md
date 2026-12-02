@@ -59,37 +59,94 @@ adb -s "$serial" shell settings get global wifi_on
 adb -s "$serial" shell toybox nc -z -w 1 10.0.2.2 18443
 ```
 
-Send the radio commands from a host process, then save the first failed probe's
-completion time. Use a fresh marker path for every case.
+Run the following block in Bash with the original case ID, device serial and
+a fresh loss-marker path. Stage the dashboard confirmation in a second window
+before starting. The subshell keeps cleanup active through observation. The
+dedicated emulator must start with airplane mode disabled.
 
-```sh
-python3 - "$serial" "$loss_marker" <<'PYTHON'
-import subprocess, sys, time
+```bash
+(
+  set -e
+  device=(adb -s "$serial" shell)
+  [[ "$("${device[@]}" cmd connectivity airplane-mode)" == disabled ]]
+  wifi=$("${device[@]}" settings get global wifi_on)
+  [[ "$wifi" == 0 || "$wifi" == 1 ]]
+  [[ ! -e "$loss_marker" ]]
+  "${device[@]}" toybox nc -z -w 1 10.0.2.2 18443
+  restore() {
+    local status=$?
+    trap - EXIT
+    "${device[@]}" cmd connectivity airplane-mode disable || status=1
+    if [[ "$wifi" == 1 ]]; then
+      "${device[@]}" svc wifi enable || status=1
+    else
+      "${device[@]}" svc wifi disable || status=1
+    fi
+    exit "$status"
+  }
+  trap restore EXIT
+  trap 'exit 1' HUP INT TERM
+  "${device[@]}" cmd connectivity airplane-mode enable
+  "${device[@]}" svc wifi disable
+  python3 - "$serial" "$loss_marker" "$case_id" <<'PYTHON'
+import runpy, subprocess, sys, time
 from pathlib import Path
+from xml.etree import ElementTree
 
-shell = ["adb", "-s", sys.argv[1], "shell"]
-subprocess.run(shell + ["cmd", "connectivity", "airplane-mode", "enable"], check=True)
-subprocess.run(shell + ["svc", "wifi", "disable"], check=True)
+observer = runpy.run_path("scripts/observe-pilot-photo.py")
+adb = ["adb", "-s", sys.argv[1]]
+case = "Case ID " + sys.argv[3]
+image = observer["IMAGE"]
+
+def labels():
+    data = subprocess.check_output(adb + ["exec-out", "uiautomator", "dump", "/dev/tty"], timeout=15)
+    end = b"</hierarchy>"
+    tree = ElementTree.fromstring(data[data.index(b"<?xml"):data.index(end) + len(end)])
+    visible = observer["visible_labels"](tree)
+    if case not in visible:
+        raise SystemExit("Original case absent from snapshot")
+    return visible
+
 deadline = time.monotonic() + 10
 while time.monotonic() < deadline:
-    probe = subprocess.run(shell + ["toybox", "nc", "-z", "-w", "1", "10.0.2.2", "18443"])
+    probe = subprocess.run(adb + ["shell", "toybox", "nc", "-z", "-w", "1", "10.0.2.2", "18443"], timeout=5)
     if probe.returncode:
-        loss_ns = time.monotonic_ns()
-        assert subprocess.check_output(shell + ["cmd", "connectivity", "airplane-mode"]).strip() == b"enabled"
-        Path(sys.argv[2]).write_text(str(loss_ns))
+        loss = time.monotonic_ns()
+        Path(sys.argv[2]).write_text(str(loss))
         break
 else:
     raise SystemExit("Private ingress still reachable")
+start = time.monotonic_ns()
+if image not in labels():
+    raise SystemExit("Missing visible offline control")
+print("Image still visible offline. Confirm the staged block in the dashboard now.", flush=True)
+last, first, samples = start, None, 0
+while time.monotonic_ns() - loss < 65_000_000_000:
+    before = time.monotonic_ns()
+    screen = labels()
+    after = time.monotonic_ns()
+    samples += 1
+    if image in screen:
+        if first is not None:
+            raise SystemExit("Image reappeared while offline")
+        last = before
+    elif first is None:
+        first = after
+if first is None or {"Close photo", "Open photo", "I understand. Open photo"} & screen:
+    raise SystemExit("Photo or its controls remained")
+print(samples, (last - loss) / 1e9, (first - loss) / 1e9)
 PYTHON
+)
 ```
 
-Confirm the image is still displayed after the connection check fails.
-Block the photo in the dashboard and wait for **Photo blocked.** Sample
-the foreground UI through the original expiry. Subtract the saved loss time from the last visible snapshot's start and the
-first absent snapshot's end to bound the transition. The two runs sampled
-30 and 31 snapshots respectively and checked for reappearance. Restore airplane mode and Wi-Fi to
-their initial settings, including on failure. Confirm TCP connectivity,
-the original case, the active assignment and the absence of a photo action.
+Wait for **Photo blocked.** in the dashboard and verify the decision targeted
+this case's only photo. Discard a run without confirmation during the offline
+observation. Each valid snapshot covers the interval around one ADB call.
+Subtract the failed probe's completion time from the last visible start and
+first absent end. The measured runs also sampled through the original grant
+expiry (30 and 31 snapshots). After cleanup, check the original radio
+settings, successful TCP connectivity and the original active assignment
+without a photo action. Allow time for the connection and case details to return.
 
 ### Home and return
 
