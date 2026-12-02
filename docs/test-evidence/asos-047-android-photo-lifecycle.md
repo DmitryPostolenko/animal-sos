@@ -12,7 +12,7 @@ decisions used the dashboard with fresh MFA. Database inspection was read-only.
 | Back online | During the outage the case reference remained visible and the assignment heading and photo actions disappeared. After reconnecting, the same assigned case and its heading returned. There was no image or open action. |
 | Home, staff block, return to existing task | The grant had 57.59 s remaining at baseline. The task returned 2.07 s later in the same process, before natural expiry. None of the 21 captured frames over 5.33 s contained pixels matching the fixture. The repeat returned 2.36 s after the grant measurement (56.99 s remaining) and produced 19 frames over 5.39 s. The first and maximum counts in both runs were zero. The case remained assigned with no photo controls. |
 
-In the first offline run, 9.58 s from the pre-disconnect measurement was an upper bound on visibility after disconnection. The repeat measured from confirmed loss of TCP connectivity.
+In the first offline run, 9.58 s from the pre-disconnect measurement was an upper bound on visibility after disconnection. The repeat measured from the first of two consecutive failed device TCP probes and checked airplane mode. The host dashboard and database stayed reachable. The recipe below adds a simultaneous host-side API check for future runs.
 
 Each case ended with two moderation audit entries, zero mobile media grants,
 one active assignment and zero matching rows in the volunteer's photo
@@ -60,7 +60,7 @@ adb -s "$serial" shell toybox nc -z -w 1 10.0.2.2 18443
 ```
 
 Run the following block in Bash with the original case ID, device serial and
-a fresh loss-marker path. Stage the dashboard confirmation in a second window
+a fresh loss-marker path and the local API trust root in `rehearsal_ca`. Stage the dashboard confirmation in a second window
 before starting. The subshell keeps cleanup active through observation. The
 dedicated emulator must start with airplane mode disabled.
 
@@ -88,7 +88,7 @@ dedicated emulator must start with airplane mode disabled.
   trap 'exit 1' HUP INT TERM
   "${device[@]}" cmd connectivity airplane-mode enable
   "${device[@]}" svc wifi disable
-  python3 - "$serial" "$loss_marker" "$case_id" <<'PYTHON'
+  python3 - "$serial" "$loss_marker" "$case_id" "$rehearsal_ca" <<'PYTHON'
 import runpy, subprocess, sys, time
 from pathlib import Path
 from xml.etree import ElementTree
@@ -107,15 +107,29 @@ def labels():
         raise SystemExit("Original case absent from snapshot")
     return visible
 
+def radio(*args):
+    return subprocess.check_output(adb + ["shell", *args], timeout=5).strip()
+
 deadline = time.monotonic() + 10
+loss = None
 while time.monotonic() < deadline:
     probe = subprocess.run(adb + ["shell", "toybox", "nc", "-z", "-w", "1", "10.0.2.2", "18443"], timeout=5)
-    if probe.returncode:
+    if probe.returncode == 0:
+        loss = None
+    elif loss is None:
         loss = time.monotonic_ns()
+    else:
+        if radio("cmd", "connectivity", "airplane-mode") != b"enabled" or radio("settings", "get", "global", "wifi_on") != b"0":
+            raise SystemExit("Emulator radios did not turn off")
+        subprocess.run(["curl", "--silent", "--show-error", "--fail", "--noproxy", "*",
+                        "--max-time", "3", "--cacert", sys.argv[4], "--output", "/dev/null",
+                        "--resolve", "api.animalsos.test:18443:127.0.0.1",
+                        "https://api.animalsos.test:18443/api/v1/config"], check=True)
         Path(sys.argv[2]).write_text(str(loss))
         break
+    time.sleep(0.1)
 else:
-    raise SystemExit("Private ingress still reachable")
+    raise SystemExit("Two consecutive device TCP failures were not confirmed")
 start = time.monotonic_ns()
 if image not in labels():
     raise SystemExit("Missing visible offline control")
@@ -142,7 +156,7 @@ PYTHON
 Wait for **Photo blocked.** in the dashboard and verify the decision targeted
 this case's only photo. Discard a run without confirmation during the offline
 observation. Each valid snapshot covers the interval around one ADB call.
-Subtract the failed probe's completion time from the last visible start and
+Subtract the first of the consecutive failed probes' completion times from the last visible start and
 first absent end. The measured runs also sampled through the original grant
 expiry (30 and 31 snapshots). After cleanup, check the original radio
 settings, successful TCP connectivity and the original active assignment
