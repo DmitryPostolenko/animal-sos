@@ -10,8 +10,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal enum class UploadStep { Idle, Choosing, Selected, Sending, Retry }
@@ -43,7 +41,6 @@ internal class PhotoController(
     private val foreground: () -> Boolean,
     private val refresh: () -> Unit,
     private val newId: () -> String = { Uuid.random().toString() },
-    private val now: () -> Instant = { Clock.System.now() },
 ) {
     private val mutable = MutableStateFlow(PhotoUiState())
     val state = mutable.asStateFlow()
@@ -168,8 +165,9 @@ internal class PhotoController(
                 val result = api.open(owner, photo, acknowledged)
                 try {
                     currentCoroutineContext().ensureActive()
-                    val ttl = result.expires - now()
-                    if (!current() || photo !in photos || ttl.isNegative() || ttl.inWholeMilliseconds == 0L) return@launch
+                    val ttl = -result.deadline.elapsedNow()
+                    if (!current() || photo !in photos) return@launch
+                    require(ttl.inWholeMilliseconds > 0)
                     mutable.value = mutable.value.copy(visible = result)
                     delay(ttl)
                 } finally {

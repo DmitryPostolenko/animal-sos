@@ -5,6 +5,7 @@ import animalsos.auth.parseObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -18,14 +19,30 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhotoControllerTest {
     @Test
+    fun photoReadWindowUsesServerTimeAndStaysBoundedWithoutIt() {
+        val start = Instant.parse("2026-12-03T08:00:00Z")
+        val date = "Thu, 03 Dec 2026 08:00:00 GMT"
+        val expires = start + 60.seconds
+        assertEquals(59.seconds, photoGrantLifetime(expires, date, start - 2.seconds))
+        assertEquals(59.seconds, photoGrantLifetime(expires, date, start + 120.seconds))
+        assertEquals(5.seconds, photoGrantLifetime(expires, null, expires - 5.seconds))
+        assertFails { photoGrantLifetime(expires, null, start - 2.seconds) }
+        assertFails { photoGrantLifetime(start, date, start) }
+        assertFails { photoGrantLifetime(start + 1.seconds, date, start) }
+        assertFails { photoGrantLifetime(expires + 1.seconds, date, start) }
+        assertFails { photoGrantLifetime(expires, "invalid", start) }
+    }
+
+    @Test
     fun consentAndLiveProjectionGuardAnEphemeralViewer() = runTest {
-        val api = FakeApi()
+        val api = FakeApi(testScheduler.timeSource)
         var owner = "reporter"
-        val controller = PhotoController(api, null, owner, "case", false, backgroundScope, { owner }, { true }, {}, now = { moment })
+        val controller = PhotoController(api, null, owner, "case", false, backgroundScope, { owner }, { true }, {})
         controller.projection(listOf(photo), false)
         controller.open(photo, false)
         runCurrent()
@@ -51,11 +68,26 @@ class PhotoControllerTest {
     }
 
     @Test
+    fun expiredReadClearsBytesAndRestoresTheOpenAction() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        api.beforeOpen = { delay(61.seconds) }
+        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {})
+        controller.projection(listOf(photo), true)
+        controller.open(photo, true)
+        advanceTimeBy(61_000)
+        runCurrent()
+        assertNull(controller.state.value.opening)
+        assertNull(controller.state.value.visible)
+        assertTrue(controller.state.value.failure)
+        assertEquals(0, api.returned?.bytes?.first()?.toInt())
+    }
+
+    @Test
     fun closeBeforeSlowResponseDiscardsLateBytesAndBackgroundClearsVisibleBytes() = runTest {
-        val api = FakeApi()
+        val api = FakeApi(testScheduler.timeSource)
         val deferred = CompletableDeferred<Unit>()
         api.beforeOpen = { withContext(NonCancellable) { deferred.await() } }
-        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {}, now = { moment })
+        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {})
         controller.projection(listOf(photo), true)
         controller.open(photo, true)
         runCurrent()
@@ -73,12 +105,12 @@ class PhotoControllerTest {
 
     @Test
     fun reservationsAndAmbiguousCompletionsReuseTheirKeysWithoutAnotherPut() = runTest {
-        val api = FakeApi()
+        val api = FakeApi(testScheduler.timeSource)
         val picker = Picker()
         var refreshes = 0
         var ids = 0
         val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
-            { "owner" }, { true }, { refreshes++ }, { (++ids).toString() }, { moment })
+            { "owner" }, { true }, { refreshes++ }, { (++ids).toString() })
         controller.projection(emptyList(), true)
         controller.loadConfiguration()
         controller.pick(PhotoSource.Library)
@@ -109,7 +141,7 @@ class PhotoControllerTest {
 
     @Test
     fun disabledUploadsAndLatePickerCallbacksCannotAttachToAnotherOwner() = runTest {
-        val api = FakeApi()
+        val api = FakeApi(testScheduler.timeSource)
         val picker = Picker()
         var owner = "first"
         val controller = PhotoController(api, picker, owner, "case", true, backgroundScope, { owner }, { true }, {})
@@ -163,7 +195,7 @@ private class Picker : PhotoPicker {
     }
 }
 
-private class FakeApi : PhotoApi {
+private class FakeApi(private val time: TimeSource) : PhotoApi {
     var enabled = true
     var reserveFailure = false
     var completionFailure = false
@@ -186,8 +218,9 @@ private class FakeApi : PhotoApi {
     }
     override suspend fun open(owner: String, photo: Photo, acknowledged: Boolean): OpenedPhoto {
         opens++
+        val deadline = time.markNow() + 60.seconds
         beforeOpen()
-        return OpenedPhoto(byteArrayOf(1), moment + 60.seconds).also { returned = it }
+        return OpenedPhoto(byteArrayOf(1), deadline).also { returned = it }
     }
     override suspend fun remove(owner: String, photoId: String) {}
 }

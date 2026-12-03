@@ -2,6 +2,7 @@ package animalsos.media
 
 import animalsos.auth.AuthApiError
 import animalsos.auth.SessionRepository
+import animalsos.auth.parseObject
 import animalsos.cases.HttpCaseApi
 import animalsos.cases.caseUuid
 import animalsos.cases.primitive
@@ -13,6 +14,7 @@ import io.ktor.client.request.prepareGet
 import io.ktor.client.request.preparePut
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -22,6 +24,7 @@ import io.ktor.http.Url
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.contentLength
 import io.ktor.http.contentType
+import io.ktor.http.fromHttpToGmtDate
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.buildJsonObject
@@ -29,8 +32,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 internal expect fun platformMediaHttpClient(): HttpClient
 
@@ -82,11 +87,14 @@ internal class HttpPhotoApi(
         val id = caseUuid(photo.id)
         require(photo.ready && (!photo.warning || acknowledged))
         return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            val grant = cases.request("/media/$id/access", method = HttpMethod.Post, token = token,
-                body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") }) { it }
+            val started = TimeSource.Monotonic.markNow()
+            val response = cases.requestResponse("/media/$id/access", method = HttpMethod.Post, token = token,
+                expectedStatus = HttpStatusCode.OK,
+                body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") })
+            val grant = parseObject(response.bodyAsText())
             val expires = Instant.parse(grant.string("expires_at"))
-            val current = now()
-            require(expires > current && expires <= current + 60.seconds)
+            val deadline = started + photoGrantLifetime(expires, response.headers[HttpHeaders.Date], now())
+            require(deadline.hasNotPassedNow())
             val type = grant.string("content_type").also { require(it in photoTypes) }
             val stream = grant.string("kind") == "authorized_stream"
             val url = if (stream) {
@@ -105,11 +113,11 @@ internal class HttpPhotoApi(
                 val declared = response.contentLength()
                 require(declared == null || declared in 1L..MaxRenditionBytes.toLong())
                 val bytes = response.bodyAsChannel().readRemaining(MaxRenditionBytes + 1L).readByteArray()
-                if (bytes.size !in 1..MaxRenditionBytes || (declared != null && declared != bytes.size.toLong()) || now() >= expires) {
+                if (bytes.size !in 1..MaxRenditionBytes || (declared != null && declared != bytes.size.toLong()) || deadline.hasPassedNow()) {
                     bytes.fill(0)
                     error("Invalid photo rendition")
                 }
-                OpenedPhoto(bytes, expires)
+                OpenedPhoto(bytes, deadline)
             }
         }
     }
@@ -119,6 +127,16 @@ internal class HttpPhotoApi(
             cases.requestResponse("/media/${caseUuid(photoId)}", method = HttpMethod.Delete, expectedStatus = HttpStatusCode.NoContent, token = token)
         }
     }
+}
+
+internal fun photoGrantLifetime(expires: Instant, serverDate: String?, deviceNow: Instant): Duration {
+    val reference = serverDate?.let { Instant.fromEpochMilliseconds(it.fromHttpToGmtDate().timestamp) } ?: deviceNow
+    val ttl = expires - reference
+    require(ttl.isPositive() && ttl <= 60.seconds)
+    // HTTP Date truncates subsecond precision. Use the earliest safe deadline.
+    val remaining = if (serverDate == null) ttl else ttl - 1.seconds
+    require(remaining.isPositive())
+    return remaining
 }
 
 internal fun signedUrl(raw: String): String {

@@ -60,7 +60,7 @@ Live-provider interruption remains open.
 go test ./internal/integration   -run '^TestDevicePushIntegration$/^retries_an_accepted_push_after_losing_its_worker_acknowledgement$'   -count=1 -timeout=120s -v
 ```
 
-## Android pilot follow-up through December 2
+## Android pilot follow-up through December 3
 
 The Android release now requires an HTTPS origin and bundles versioned policies
 in Bulgarian, English, Russian and Ukrainian. Locally signed AAB splits
@@ -98,7 +98,7 @@ See [specification §17.2](../specification.md#s17).
 | AC-15 | An expired worker lease recovers. A recording transport accepts, the worker loses its database acknowledgement, and the second attempt uses the same notification ID. Exactly one inbox row survives. [Dependency drill](performance.md#dependency-failures), [local push probe](../../backend/internal/integration/device_push_test.go#L317) | Rehearse process loss with configured push. External delivery is at least once. |
 | AC-16 | The Docker API and Android pilot rehearsal show read-only current status for an old eligibility notice after assignment or closure. [Stale notice](asos-041-stale-eligibility-notice.md) | Verify taps after real delivery through configured push on signed devices. |
 | AC-17 | An invalid token is fenced in the backend and the in-app inbox still works. [Push](asos-023-device-push.md) | Real OS permission denial, provider invalidation and signed device proof. |
-| AC-18 | The Docker API handled incomplete and expired uploads. Corrupt media left the case usable. The API 36 gallery happy path uploaded and rendered the worker derivative. [Upload failure](asos-025-private-upload.md), [Android gallery](asos-044-android-pilot-photos.md) | Verify native retry after interrupted upload and failure with hosted R2. The current photo UI gives a generic unavailable state for decode failure. |
+| AC-18 | The Docker API handled incomplete and expired uploads. Corrupt media left the case usable. After an interrupted gallery PUT on API 36, the case stayed open. An explicit retry reused the reservation and produced one ready photo that the reporter could open. [Backend failures](asos-025-private-upload.md), [Android upload retry](android-pilot-photo-upload-retry.md) | Repeat against hosted R2 with the physical pilot build. The current photo UI gives a generic unavailable state for decode failure. |
 | AC-19 | Ownership is enforced and replacing a staged upload cannot replace the immutable verified final object. [Private upload](asos-025-private-upload.md) | Private R2 replay and ownership smoke. |
 | AC-20 | The media worker oriented derivatives and removed EXIF/GPS. The Android system picker supplied a synthetic image and the reporter viewed its derivative on API 36. [Worker metadata checks](asos-025-private-upload.md), [Android picker](asos-044-android-pilot-photos.md) | Verify physical camera and gallery inputs containing orientation and GPS metadata, and inspect the hosted derivatives. |
 | AC-21 | Local API tests denied private data and media to unauthorized actors. Unrelated Android accounts saw the public view. An active volunteer lost the blocked photo in the open viewer, offline and after returning from Home. [Backend media access](asos-026-media-access.md), [case and chat](asos-040-android-pilot-case-journey.md), [gallery access](asos-044-android-pilot-photos.md), [open viewer](asos-046-open-photo-moderation.md), [offline and Home](asos-047-android-photo-lifecycle.md) | Verify scoped access on the physical pilot build against hosted private data. |

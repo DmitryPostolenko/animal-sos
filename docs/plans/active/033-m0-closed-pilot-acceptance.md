@@ -24,6 +24,11 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-02: Reconciled the acceptance matrix with the Android API 28/36
   case journeys and permissions, stale eligibility notices, private photo
   upload, dashboard moderation, network loss and return from Home.
+- [x] 2026-12-03: Verified the [Android gallery retry](../../test-evidence/android-pilot-photo-upload-retry.md)
+  on API 36 after an interrupted PUT. The open case retained one reservation
+  and the reporter opened the processed photo after one explicit retry.
+  Reproduced and corrected client rejection of a valid read grant when the
+  device clock lagged behind the API.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
