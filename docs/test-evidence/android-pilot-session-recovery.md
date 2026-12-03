@@ -7,15 +7,20 @@ unsent draft with a unique description.
 
 | Step | Observed on the pilot build |
 |---|---|
-| Cold launch offline | Report SOS explained that the account could not be verified and offered **Try again**. The draft text, editor and publish action were unavailable. |
+| Cold launch offline | Report SOS showed the sign-in service unavailable message and offered **Try again**. The draft text, editor and publish action were unavailable. |
 | Retry while still offline | The recovery action remained available. Help opened and returned to the report form. The English and Bulgarian messages and retry controls were exercised. |
 | Restore connectivity and tap **Try again** | The existing session reopened the form. Its Details tab contained the original draft description and local-save status. My cases opened the original case ID. No email code was requested. |
 | Inspect the Docker database | The reporter still had one published case. The original case had the same two outbox rows. |
 
 The baseline release kept showing the draft-loading message after session
 verification failed. Recovery required opening **Session help**. The report
-form now exposes the existing session retry directly. The server still has to
-confirm the account before the app opens that owner's draft.
+form now displays the same error as Session help and offers its retry action
+directly. The server must confirm the account before the app opens the draft.
+
+A separate test build simulated a read failure in the Android pilot session
+store. The form reported that secure session storage was unavailable. Retrying
+kept the draft closed. Reinstalling the normal pilot build with its app data
+intact restored the original draft.
 
 ## Repeat on a dedicated emulator
 

@@ -230,6 +230,7 @@ class PilotCaseJourneyTest {
         val retry = hasTestTag("draft_session_retry")
         await(retry and isEnabled())
         compose.onNode(retry).assertIsDisplayed()
+        await(hasText("The sign-in service is unavailable. Try again.") or hasText("Услугата за вход е недостъпна. Опитайте отново."))
         node("draft_details_tab").assertDoesNotExist()
         node("draft_publish").assertDoesNotExist()
         tap("draft_session_retry")

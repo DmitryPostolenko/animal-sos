@@ -1,6 +1,5 @@
 <resources>
     <string name="draft_loading">Opening your local draft… Not sent.</string>
-    <string name="draft_session_unavailable">Your account could not be verified. Check your connection and try again to open the report form.</string>
     <string name="draft_saving">Saving on this device… Not sent.</string>
     <string name="draft_saved">Saved on this device. Not sent.</string>
     <string name="draft_save_error">Could not save the draft. Keep the app open and try again. Not sent.</string>
