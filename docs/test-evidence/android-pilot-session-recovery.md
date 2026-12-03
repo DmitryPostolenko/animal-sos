@@ -38,16 +38,31 @@ confirm the account before the app opens that owner's draft.
    values from step 1. Compare the reporter's case count and the original
    case's outbox count before and after the rehearsal.
 
-For a regression check of step 3, install the matching instrumentation APK.
-Keep the saved reporter session, the local pilot origin and the emulator
-offline for the duration of the invocation.
+For the regression test, deliberately hold the HTTPS request open so the busy
+state can be observed. Install the matching instrumentation APK and keep the
+reporter signed in. Start with working emulator connectivity and a healthy,
+dedicated Docker rehearsal. The subshell pauses its internal proxy while the
+Android client times out, then restores it even if the test fails.
 
-```sh
-adb -s "$serial" shell am instrument -w \
-  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#offersSessionRetryOnTheOfflineReportForm' \
-  -e pilotOfflineSessionProbe true \
-  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```bash
+(
+  set -e
+  proxy_id=$("${stack[@]}" ps --status running -q proxy)
+  test -n "$proxy_id"
+  test "$(docker inspect -f '{{.State.Paused}}' "$proxy_id")" = false
+  trap 'docker unpause "$proxy_id" >/dev/null' EXIT
+  trap 'exit 1' HUP INT TERM
+  docker pause "$proxy_id" >/dev/null
+  adb -s "$serial" shell am force-stop dev.animalsos.spike
+  adb -s "$serial" shell am instrument -w \
+    -e class 'dev.animalsos.spike.PilotCaseJourneyTest#disablesReportRetryWhileAccountVerificationIsPending' \
+    -e pilotSessionTimeoutProbe true \
+    dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+)
 ```
+
+Require `OK (1 test)`. The retry control must be disabled during the request
+and enabled again after timeout. The owner editor must remain unavailable.
 
 The scoped DNS and test CA apply only to this local build. Physical-device
 accessibility and recovery against tester-reachable HTTPS remain open.
