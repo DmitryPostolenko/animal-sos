@@ -69,7 +69,7 @@ internal fun AuthAction(controller: AuthController, caseBrowser: CaseBrowserCont
             ActionButton(stringResource(title), "auth_account_action", controller::openPanel)
         }
         if (state.stage == AuthStage.Guest) {
-            state.notice?.let { AuthText(noticeText(it), error = true) }
+            state.notice?.let { AuthText(authNoticeText(it), error = true) }
         }
     }
     if (state.panelOpen) {
@@ -113,7 +113,7 @@ private fun AuthPanel(
             style = TextStyle(color = AuthInk, fontSize = 20.sp),
         )
         state.notice?.let {
-            val message = if (state.stage == AuthStage.DeletionCleanup) stringResource(Res.string.auth_cleanup_incomplete) else noticeText(it)
+            val message = if (state.stage == AuthStage.DeletionCleanup) stringResource(Res.string.auth_cleanup_incomplete) else authNoticeText(it)
             AuthText(message, error = it != AuthNotice.DocumentsAccepted)
         }
         if (state.busy) AuthText(stringResource(Res.string.auth_working))
@@ -344,7 +344,7 @@ private fun AuthText(text: String, error: Boolean = false) {
 }
 
 @Composable
-private fun noticeText(notice: AuthNotice): String = stringResource(when (notice) {
+internal fun authNoticeText(notice: AuthNotice): String = stringResource(when (notice) {
     AuthNotice.DocumentsAccepted -> Res.string.auth_policies_saved
     AuthNotice.InvalidInput -> Res.string.auth_invalid_input
     AuthNotice.CodeInvalid -> Res.string.auth_code_invalid

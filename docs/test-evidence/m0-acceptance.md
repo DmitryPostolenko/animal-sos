@@ -41,8 +41,9 @@ The large-text guest scenario passed on a fresh installation with an empty
 Keychain and the API stopped. A separate cold start with a stored signed-in
 session reached Help and the offline directory retry but did not open the
 draft while the API was down. The current restore path revalidates a saved
-session before choosing a draft owner. Exercise that signed-user recovery
-path separately on the pilot build.
+session before choosing a draft owner. The [Android pilot recovery rehearsal](android-pilot-session-recovery.md)
+later verified explicit retry and restoration of the original unsent draft.
+The physical-device and staged recovery checks remain open.
 
 The first unsigned iOS device Release link failed at the default 2 GiB heap.
 The same source built with one Gradle worker and temporary 8 GiB Gradle and

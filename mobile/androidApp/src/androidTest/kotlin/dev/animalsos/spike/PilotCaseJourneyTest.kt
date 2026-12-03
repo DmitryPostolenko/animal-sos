@@ -15,6 +15,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -220,6 +221,24 @@ class PilotCaseJourneyTest {
         await("assignment_release_reason")
         assertPhotoHidden(openPhotoTag)
         return case to openPhotoTag
+    }
+
+    @Test
+    fun disablesReportRetryWhileAccountVerificationIsPending() {
+        assumeTrue(args.getString("pilotSessionTimeoutProbe") == "true")
+        requireRehearsal()
+        val retry = hasTestTag("draft_session_retry")
+        await(retry and isEnabled())
+        compose.onNode(retry).assertIsDisplayed()
+        await(hasText("The sign-in service is unavailable. Try again.") or hasText("Услугата за вход е недостъпна. Опитайте отново."))
+        node("draft_details_tab").assertDoesNotExist()
+        node("draft_publish").assertDoesNotExist()
+        tap("draft_session_retry")
+        await(retry and !isEnabled())
+        compose.onNode(retry).assertIsNotEnabled()
+        await(retry and isEnabled())
+        node("draft_save_status").assertDoesNotExist()
+        node("draft_description").assertDoesNotExist()
     }
 
     @Test
