@@ -8,6 +8,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.time.Instant
+import kotlin.time.TimeMark
 
 enum class PhotoSource { Library, Camera }
 
@@ -56,7 +57,7 @@ internal fun JsonObject.photos(placeholders: Boolean = false): List<Photo> {
 }
 
 internal class UploadTicket(val id: String, val url: String, val expires: Instant)
-internal class OpenedPhoto(val bytes: ByteArray, val expires: Instant)
+internal class OpenedPhoto(val bytes: ByteArray, val deadline: TimeMark)
 
 internal interface PhotoApi {
     suspend fun uploadEnabled(): Boolean

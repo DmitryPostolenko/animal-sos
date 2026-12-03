@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import java.util.Properties
 import java.util.UUID
 import org.junit.Assume.assumeTrue
@@ -205,11 +206,7 @@ class PilotCaseJourneyTest {
         finishReporterOnboarding()
         val case = publishCase("DEMO Android photo rehearsal $description", loseReceipt = false)
         openReported(case)
-        withSyntheticGalleryPhoto {
-            tap("photo_library", scroll = true)
-            selectOnlyPickerPhoto()
-            await("photo_upload")
-        }
+        selectGalleryFixture()
         tap("photo_sensitivity_extreme", scroll = true)
         tap("photo_upload", scroll = true)
         val openPhotoTag = revealPhotoAfterRefresh("case_refresh_owner_detail")
@@ -223,6 +220,40 @@ class PilotCaseJourneyTest {
         await("assignment_release_reason")
         assertPhotoHidden(openPhotoTag)
         return case to openPhotoTag
+    }
+
+    @Test
+    fun retriesAnInterruptedGalleryUploadOnTheSameCase() {
+        assumeTrue(args.getString("pilotPhotoRetryProbe") == "true")
+        requireRehearsal()
+        check(Build.VERSION.SDK_INT == 36)
+        val run = UUID.randomUUID()
+        signIn("demo-photo-retry-$run@example.invalid")
+        finishReporterOnboarding()
+        val case = publishCase("DEMO Android interrupted photo upload $run", loseReceipt = false)
+        openReported(case)
+        selectGalleryFixture()
+        tap("photo_upload", scroll = true)
+        await(hasTestTag("photo_upload") and (hasText("Try again") or hasText("Опитайте отново")))
+        node("owner_case_detail").assertExists()
+        compose.onAllNodes(openPhotoAction()).assertCountEquals(0)
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val ready = File(directory, "retry-store-${UUID.fromString(case)}")
+        check(!ready.exists())
+        try {
+            instrumentation.sendStatus(2, Bundle().apply {
+                putString("stream", "\nPILOT_UPLOAD_RETRY_CASE=$case\n")
+            })
+            compose.waitUntil(timeoutMillis = 90_000) { ready.exists() }
+            tap("photo_upload", scroll = true)
+            await("photo_library")
+            revealPhotoAfterRefresh("case_refresh_owner_detail")
+            compose.onAllNodes(openPhotoAction()).assertCountEquals(0)
+        } finally {
+            ready.delete()
+        }
     }
 
     @Test
@@ -260,6 +291,14 @@ class PilotCaseJourneyTest {
         } else {
             assertPhotoHidden(openTag)
             compose.onAllNodes(openPhotoAction()).assertCountEquals(0)
+        }
+    }
+
+    private fun selectGalleryFixture() {
+        withSyntheticGalleryPhoto {
+            tap("photo_library", scroll = true)
+            selectOnlyPickerPhoto()
+            await("photo_upload")
         }
     }
 
