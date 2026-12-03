@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import animalsos.auth.AuthAction
 import animalsos.auth.AuthController
@@ -36,6 +39,7 @@ import animalsos.auth.HttpAuthApi
 import animalsos.auth.SecureSessionStore
 import animalsos.auth.SessionRepository
 import animalsos.auth.platformAuthHttpClient
+import animalsos.cases.BrowserText
 import animalsos.cases.CaseBlockController
 import animalsos.cases.CaseBlockNotice
 import animalsos.cases.CaseBrowserController
@@ -84,6 +88,9 @@ import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
 import animalsos.resources.app_nav_help
 import animalsos.resources.app_nav_return
+import animalsos.resources.auth_restoring
+import animalsos.resources.draft_retry
+import animalsos.resources.draft_session_unavailable
 import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
 import animalsos.resources.case_tab_report
@@ -359,7 +366,16 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
         AppHeader(openHelp, tab == AppTab.Help) { AuthAction(auth, cases, openResponder) }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                AppTab.Report -> screenState.SaveableStateProvider(AppTab.Report.name) {
+                AppTab.Report -> if (account.stage == AuthStage.RestoreUnavailable) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BrowserText(
+                            stringResource(if (account.busy) Res.string.auth_restoring else Res.string.draft_session_unavailable),
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        ActionButton(stringResource(Res.string.draft_retry), "draft_session_retry", !account.busy, auth::restore)
+                    }
+                } else screenState.SaveableStateProvider(AppTab.Report.name) {
                     DraftScreen(
                         controller.draft, mapMode, controller.followUp, ownerId,
                         accountAction = null, publicationAvailable = true, onContacts = openContacts,

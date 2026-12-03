@@ -223,6 +223,21 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun offersSessionRetryOnTheOfflineReportForm() {
+        assumeTrue(args.getString("pilotOfflineSessionProbe") == "true")
+        requireRehearsal()
+        val retry = hasTestTag("draft_session_retry") and isEnabled()
+        await(retry)
+        compose.onNode(retry).assertIsDisplayed()
+        node("draft_details_tab").assertDoesNotExist()
+        node("draft_publish").assertDoesNotExist()
+        tap("draft_session_retry")
+        await(retry)
+        node("draft_save_status").assertDoesNotExist()
+        node("draft_description").assertDoesNotExist()
+    }
+
+    @Test
     fun retriesAnInterruptedGalleryUploadOnTheSameCase() {
         assumeTrue(args.getString("pilotPhotoRetryProbe") == "true")
         requireRehearsal()

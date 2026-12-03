@@ -29,6 +29,9 @@ real case data and purchase tests require separate scope or authorization.
   and the reporter opened the processed photo after one explicit retry.
   Reproduced and corrected client rejection of a valid read grant when the
   device clock lagged behind the API.
+- [x] 2026-12-03: Verified [cold start with a saved reporter session](../../test-evidence/android-pilot-session-recovery.md)
+  on API 36. The report form offered session retry during the outage and
+  reopened the same unsent draft after reconnection.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
