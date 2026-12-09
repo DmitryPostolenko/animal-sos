@@ -30,6 +30,14 @@ func (f caseTestFixture) testAssignedReporterEdits(t *testing.T) {
 	body := f.publication(t)
 	published := f.assertPublished(t, f.createCase(body, ownerAccess, newID(t)), reporter, body)
 	path := "/cases/" + published.ID
+	witness, witnessAccess := f.reporter(t)
+	observation := witnessObservation{
+		Observations: []string{}, ObservedAt: body.ObservedAt, PrivateNote: "DEMO witness update",
+	}
+	assertWitnessReceipt(t, f.api(http.MethodPost, path+"/observations", observation, witnessAccess, newID(t)), published.ID)
+	f.assertFollowUpFacts(t, published.ID, witness, followUpFacts{
+		Source: "observation", Observations: 1, PrivateEvents: 1, ObservationKeys: 1,
+	})
 	assignee := f.newAssignmentResponder(t, body.Location)
 	assignmentID := assertPrivateAssignmentResponse(t,
 		f.assignmentCommand(path+"/claim", nil, assignee.access, newID(t), 1), published, assignee.id, 2)
@@ -78,6 +86,7 @@ func (f caseTestFixture) testAssignedReporterEdits(t *testing.T) {
 	grantKey := newID(t)
 	patch(grant, grantKey, 3).want(t, http.StatusOK)
 	assertPhone(assignee.access, phone)
+	assertPhone(witnessAccess, "")
 	beforeFacts = f.readCaseUpdateFacts(t, published.ID)
 	wantError(t, patch(contact(true, newID(t)), newID(t), 4), http.StatusConflict, "CASE_ASSIGNMENT_CHANGED")
 	assertPhone(assignee.access, phone)
