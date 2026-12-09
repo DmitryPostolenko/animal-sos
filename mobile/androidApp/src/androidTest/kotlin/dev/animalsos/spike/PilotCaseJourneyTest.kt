@@ -109,6 +109,77 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun addsAWitnessObservationFromADuplicateSuggestion() {
+        assumeTrue(args.getString("pilotWitnessProbe") == "true")
+        requireRehearsal()
+        val run = UUID.randomUUID()
+        val reporter = "demo-witness-reporter-$run@example.invalid"
+        val witness = "demo-witness-$run@example.invalid"
+        val chatText = "DEMO assigned responder update $run"
+        val description = "DEMO reporter-only detail $run"
+        val observation = "DEMO witness note $run"
+
+        signIn(reporter)
+        finishReporterOnboarding()
+        val case = publishCase(description, loseReceipt = false)
+        openReportedFromList(case)
+        await(hasText(description))
+        await(privatePoint())
+        signOut()
+
+        signIn(witness)
+        finishReporterOnboarding()
+        prepareReportDetails()
+        tap("draft_duplicate_$case", scroll = true)
+        tap("case_observation_add", scroll = true)
+        fill("case_observation_note", observation)
+        tap("case_observation_send", scroll = true)
+        await("case_observation_saved")
+        val following = hasTestTag("case_follow_status") and
+            (hasText("Following public updates.") or hasText("Следите публичните обновления."))
+        await(following)
+
+        tap("app_nav_nearby")
+        tap("case_card_$case")
+        val timeline = hasAnyAncestor(hasTestTag("case_timeline"))
+        await(timeline and (hasText("Case reported") or hasText("Подаден сигнал")))
+        compose.onNode(following).performScrollTo().assertIsDisplayed()
+        signOut()
+
+        signIn("demo-witness-volunteer-$run@example.invalid")
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await(privatePoint())
+        fill("case_chat_input", chatText)
+        tap("case_chat_send", scroll = true)
+        await(message(chatText))
+        signOut()
+
+        signIn(witness)
+        tap("app_nav_nearby")
+        tap("case_card_$case")
+        await(timeline and (hasText("Responder assigned") or hasText("Назначен е помощник")))
+        node("case_chat").assertDoesNotExist()
+        compose.onNode(hasText(chatText, substring = true)).assertDoesNotExist()
+        compose.onNode(hasText(reporter, substring = true)).assertDoesNotExist()
+        node("case_owner_contacts").assertDoesNotExist()
+        node("assignment_open_directions").assertDoesNotExist()
+        compose.onNode(privatePoint()).assertDoesNotExist()
+        compose.onNode(hasText(description, substring = true)).assertDoesNotExist()
+        compose.onNode(hasText(observation, substring = true)).assertDoesNotExist()
+        signOut()
+
+        signIn(reporter)
+        openReported(case)
+        await(message(chatText))
+        await(timeline and hasText(observation))
+        compose.onNode(timeline and hasText(observation)).performScrollTo().assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_WITNESS_CASE=$case\n")
+        })
+    }
+
+    @Test
     fun requiresAnOutcomeAndShowsClinicHandoverAfterReopeningDetails() {
         assumeTrue(args.getString("pilotClinicHandoverProbe") == "true")
         requireRehearsal()
@@ -474,7 +545,7 @@ class PilotCaseJourneyTest {
         assertPublicOnly()
     }
 
-    private fun publishCase(description: String, loseReceipt: Boolean): String {
+    private fun prepareReportDetails() {
         tap("app_nav_report")
         await("draft_saved")
         tap("draft_what_tab")
@@ -487,6 +558,10 @@ class PilotCaseJourneyTest {
         tap("confirm_location", scroll = true)
         await("location_confirmed")
         tap("draft_details_tab")
+    }
+
+    private fun publishCase(description: String, loseReceipt: Boolean): String {
+        prepareReportDetails()
         fill("draft_description", description)
         tap("draft_ugc_consent", scroll = true)
         node("draft_ugc_consent").assertIsOn()
