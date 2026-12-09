@@ -109,6 +109,50 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun requiresAnOutcomeAndShowsClinicHandoverAfterReopeningDetails() {
+        assumeTrue(args.getString("pilotClinicHandoverProbe") == "true")
+        requireRehearsal()
+        val run = UUID.randomUUID()
+        val bulgarian = compose.activity.resources.configuration.locales[0].language == "bg"
+        val note = "DEMO clinic accepted the animal for care"
+        signIn("demo-handover-$run@example.invalid")
+        finishReporterOnboarding()
+        val case = publishCase("DEMO clinic handover $run", loseReceipt = false)
+        openReportedFromList(case)
+        tap("case_complete_form", scroll = true)
+        fill("case_lifecycle_note", note)
+        node("case_complete_submit").performScrollTo().assertIsNotEnabled()
+        tap("owner_case_back", scroll = true)
+        openReportedFromList(case)
+        await(hasText(if (bulgarian) "Отворен" else "Open"))
+        node("case_closure").assertDoesNotExist()
+
+        tap("case_complete_form", scroll = true)
+        select("case_outcome", "handed_over")
+        node("case_complete_submit").performScrollTo().assertIsNotEnabled()
+        fill("case_lifecycle_note", note)
+        await(hasTestTag("case_complete_submit") and isEnabled())
+        tap("case_complete_submit", scroll = true)
+        await("case_closure")
+        tap("owner_case_back", scroll = true)
+        openReportedFromList(case)
+        val closure = hasAnyAncestor(hasTestTag("case_closure"))
+        val outcome = if (bulgarian) "Резултат · Предадено за грижа" else "Outcome · Handed over for care"
+        val explanation = if (bulgarian) {
+            "Предаването отбелязва поемане на грижата. Възстановяването не е потвърдено."
+        } else {
+            "Handover records a transfer. Recovery is unconfirmed."
+        }
+        await(closure and hasText(outcome))
+        compose.onNode(closure and hasText(outcome)).performScrollTo().assertIsDisplayed()
+        compose.onNode(closure and hasText(explanation)).performScrollTo().assertIsDisplayed()
+        node("case_outcome_note").performScrollTo().assertTextEquals(note)
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_HANDOVER_CASE=$case\n")
+        })
+    }
+
+    @Test
     fun staleEligibilityTapShowsAssignedAndClosedWithoutClaiming() {
         assumeTrue(args.getString("pilotStaleNoticeProbe") == "true")
         requireRehearsal()
@@ -468,6 +512,11 @@ class PilotCaseJourneyTest {
 
     private fun openReported(case: String) {
         tap("app_nav_mine")
+        openReportedFromList(case)
+    }
+
+    private fun openReportedFromList(case: String) {
+        await("case_mine_list")
         tap("case_card_$case")
         await("owner_case_detail")
     }
