@@ -32,6 +32,9 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-03: Verified [cold start with a saved reporter session](../../test-evidence/android-pilot-session-recovery.md)
   on API 36. The report form offered session retry during the outage and
   reopened the same unsent draft after reconnection.
+- [x] 2026-12-09: Verified [reporter completion and clinic handover](../../test-evidence/asos-040-android-pilot-case-journey.md#reporter-records-a-clinic-handover)
+  on an API 36 emulator in English and Bulgarian. Checked API validation,
+  the reopened case and a single completion event and job in PostgreSQL.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
