@@ -49,6 +49,7 @@ real case data and purchase tests require separate scope or authorization.
   and a regional moderator read the handoff for the reporter's open case.
 - [x] 2026-12-10: Verified [manual point confirmation and cold draft recovery](../../test-evidence/asos-042-android-pilot-location.md#manual-confirmation-and-cold-draft-recovery)
   on API 36, including a single tap with the English software keyboard open.
+- [x] 2026-12-10: Verified [specialist approval and suspension](../../test-evidence/asos-037-volunteer-onboarding.md#android-specialist-approval-and-suspension) through the staff dashboard, Android release and Docker API.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
