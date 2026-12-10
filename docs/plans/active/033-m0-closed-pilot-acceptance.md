@@ -41,6 +41,9 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-10: Verified [own-case exclusion on Android](../../test-evidence/asos-018-atomic-case-assignment.md#android-volunteer-offers)
   with two volunteers on API 36. Docker confirmed self-claim rejection and
   recipient-specific dispatch for an ordinary case.
+- [x] 2026-12-10: Verified the [reporter blocking an assigned volunteer](../../test-evidence/asos-021-pair-blocking.md#android-reporter-blocks-an-assigned-volunteer)
+  on two Android emulators. The open volunteer screen lost private access and
+  the preserved case returned to the regional coordination queue.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries

@@ -224,6 +224,63 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun publishesACaseForTheParticipantBlock() {
+        assumeTrue(args.getString("pilotBlockProbe") == "true")
+        requireRehearsal()
+        val run = UUID.randomUUID()
+        signIn("demo-block-reporter-$run@example.invalid")
+        finishReporterOnboarding()
+        val case = publishCase(Description, loseReceipt = false)
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_BLOCK_CASE=$case\n")
+        })
+    }
+
+    @Test
+    fun reporterBlocksTheVolunteerAfterExchangingMessages() {
+        assumeTrue(args.getString("pilotBlockProbe") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotBlockCase"))).toString()
+        openReported(case)
+        await("case_block_participant")
+        fill("case_chat_input", ReporterMessage)
+        tap("case_chat_send", scroll = true)
+        await(message(ResponderMessage), timeoutMillis = 60_000)
+        tap("case_block_participant", scroll = true)
+        tap("case_block_confirm")
+        await("case_unblock_participant")
+    }
+
+    @Test
+    fun blockedVolunteerLosesPrivateChatOnTheOpenAssignment() {
+        assumeTrue(args.getString("pilotBlockProbe") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotBlockCase"))).toString()
+        signIn("demo-block-volunteer-$case@example.invalid")
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await(privatePoint())
+        await(hasText(Description))
+        await("assignment_release_reason")
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_BLOCK_VOLUNTEER_READY=$case\n")
+        })
+        await(message(ReporterMessage), timeoutMillis = 150_000)
+        fill("case_chat_input", ResponderMessage)
+        tap("case_chat_send", scroll = true)
+
+        // The reporter blocks after reading this reply on a second device.
+        await(hasText("Open") or hasText("Отворен"), timeoutMillis = 60_000)
+        await(hasText(case, substring = true) and hasAnyAncestor(hasTestTag("responder_screen")))
+        node("assignment_detail_back").assertExists()
+        assertPublicOnly()
+        compose.onNode(message(ReporterMessage)).assertDoesNotExist()
+        node("case_chat_input").assertDoesNotExist()
+        node("assignment_release_reason").assertDoesNotExist()
+        node("assignment_claim_$case").assertDoesNotExist()
+    }
+
+    @Test
     fun offersAnotherReportersCaseButExcludesTheVolunteersOwnCase() {
         assumeTrue(args.getString("pilotOwnCaseProbe") == "true")
         requireRehearsal()
