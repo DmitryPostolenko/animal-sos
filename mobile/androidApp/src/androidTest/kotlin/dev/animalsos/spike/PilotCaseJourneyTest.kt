@@ -255,6 +255,92 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun appliesForWildlifeAndChecksPendingOffers() {
+        val (caseA, caseB) = specialistCases("pending")
+        val email = "demo-ac08-volunteer@example.invalid"
+        signIn(email)
+        finishResponderOnboarding(intentTag = "auth_pilot_offer_help")
+        tap("responder_specialist_apply", scroll = true)
+        fill("responder_name", "DEMO Wildlife Volunteer")
+        fill("responder_contact", email)
+        tap("responder_animal_bird", scroll = true)
+        node("responder_animal_bird").assertIsOn()
+        tap("responder_capability_wildlife_handling", scroll = true)
+        node("responder_capability_wildlife_handling").assertIsOn()
+        node("responder_availability").assertIsOn()
+        await(hasTestTag("responder_submit") and isEnabled())
+        tap("responder_submit", scroll = true)
+        val pending = hasText("Verification: Awaiting manual review") or hasText("Проверка: Очаква преглед")
+        await(pending)
+        refreshSpecialistProfile()
+        await(pending)
+        await(hasText("There are no matching cases right now.") or hasText("В момента няма подходящи случаи."))
+        for (id in listOf(caseA, caseB)) {
+            node("responder_case_$id").assertDoesNotExist()
+            node("assignment_claim_$id").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun claimsAndReleasesWildlifeAfterApproval() {
+        val (caseA, caseB) = specialistCases("approved")
+        openSpecialistProfile()
+        await(hasText("Verification: Approved") or hasText("Проверка: Одобрено"))
+        val bird = hasText("Bird") or hasText("Птица")
+        await(bird and hasAnyAncestor(hasTestTag("responder_case_$caseA")))
+        await(hasTestTag("assignment_claim_$caseA") and isEnabled())
+        tap("assignment_claim_$caseA", scroll = true)
+        await(hasText("Assigned to you") or hasText("Случаят е възложен на вас"))
+        await(hasText(caseA, substring = true) and hasAnyAncestor(hasTestTag("responder_screen")))
+        fill("assignment_release_reason", "DEMO specialist available for another case")
+        tap("assignment_release", scroll = true)
+        await(hasText("Assignment released") or hasText("Назначението е освободено"))
+        tap("assignment_detail_back", scroll = true)
+        await(hasText("You have no active assignments.") or hasText("Нямате активни назначения."))
+        await(bird and hasAnyAncestor(hasTestTag("responder_case_$caseB")))
+        val offerB = hasTestTag("assignment_claim_$caseB") and isEnabled()
+        await(offerB)
+        compose.onNode(offerB).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun checksWildlifeOfferAfterSuspension() {
+        val (_, caseB) = specialistCases("suspended")
+        openSpecialistProfile()
+        val suspended = hasText("Verification: Suspended") or hasText("Проверка: Временно спряно")
+        await(suspended)
+        compose.onNode(suspended).performScrollTo().assertIsDisplayed()
+        node("responder_case_$caseB").assertDoesNotExist()
+        node("assignment_claim_$caseB").assertDoesNotExist()
+        compose.onNode(hasText("Cases you can help with") or hasText("Случаи, по които можете да помогнете"))
+            .assertDoesNotExist()
+    }
+
+    private fun specialistCases(phase: String): Pair<String, String> {
+        assumeTrue(args.getString("pilotSpecialistPhase") == phase)
+        requireRehearsal()
+        val a = UUID.fromString(requireNotNull(args.getString("pilotSpecialistCaseA"))).toString()
+        val b = UUID.fromString(requireNotNull(args.getString("pilotSpecialistCaseB"))).toString()
+        require(a != b) { "The specialist rehearsal needs two distinct published cases" }
+        return a to b
+    }
+
+    private fun openSpecialistProfile() {
+        await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
+        tap("app_nav_mine")
+        tap("auth_account_action")
+        tap("responder_entry", scroll = true)
+        refreshSpecialistProfile()
+    }
+
+    private fun refreshSpecialistProfile() {
+        val refresh = hasTestTag("responder_refresh") and isEnabled()
+        await(refresh)
+        compose.onNode(refresh).performScrollTo().performClick()
+        await(refresh)
+    }
+
+    @Test
     fun preparesAnActiveVolunteerForAccountDeletion() {
         assumeTrue(args.getString("pilotDeletionProbe") == "true")
         requireRehearsal()
@@ -858,8 +944,8 @@ class PilotCaseJourneyTest {
         }
     }
 
-    private fun finishResponderOnboarding() {
-        tap("auth_pilot_both", scroll = true)
+    private fun finishResponderOnboarding(intentTag: String = "auth_pilot_both") {
+        tap(intentTag, scroll = true)
         tap("responder_region_picker", scroll = true)
         tap("responder_region_00000000-0000-4000-8000-000000000001", scroll = true)
         fill("responder_latitude", "0.005")

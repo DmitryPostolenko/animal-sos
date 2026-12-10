@@ -339,7 +339,8 @@ function ReviewForm({
 }) {
   const approves = outcome === "approved";
   const proposal = responder.requested_area;
-  const requiresProposal = !responder.area_center;
+  const hasActiveArea = responder.area_center !== null && responder.radius_m !== null;
+  const requiresProposal = responder.verification_status === "pending_review" || !hasActiveArea;
   function readCommand(data: FormData) {
     const body = { outcome, reason: reason(data) };
     if (!approves) {
@@ -349,9 +350,12 @@ function ReviewForm({
     if (!approved.length) {
       throw new Error("Select at least one verified capability.");
     }
-    const includesProposal = requiresProposal || data.get("approve_area") === "yes";
-    if (includesProposal && !proposal) {
+    const includesProposal = !hasActiveArea || data.get("approve_area") === "yes";
+    if (requiresProposal && !proposal) {
       throw new Error("Refresh the application to read the pending service area.");
+    }
+    if (requiresProposal && !includesProposal) {
+      throw new Error("Confirm the proposed service area for initial verification.");
     }
     return {
       path: `/responders/${responder.id}/review`,
@@ -375,12 +379,12 @@ function ReviewForm({
               ))}
           </fieldset>
           {proposal &&
-            (requiresProposal ? (
+            (!hasActiveArea ? (
               <p>Approval activates the proposed service area.</p>
             ) : (
               <label className="responder-choice">
-                <input type="checkbox" name="approve_area" value="yes" />
-                Approve the proposed service area
+                <input type="checkbox" name="approve_area" value="yes" required={requiresProposal} />
+                {requiresProposal ? "Approve the proposed service area (required for initial verification)" : "Approve the proposed service area"}
               </label>
             ))}
         </>

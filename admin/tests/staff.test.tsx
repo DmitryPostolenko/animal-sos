@@ -420,6 +420,52 @@ it("keeps contact disclosure separate and retries an unconfirmed decision for th
   expect(find('[aria-labelledby="responder-detail-heading"]').textContent).not.toContain("Request verification contact");
 });
 
+it.each(["pending_review", "approved"])("reviews wildlife capability for a %s responder with an existing service area", async (status) => {
+  const initialReview = status === "pending_review";
+  const detail = {
+    ...responderDetail,
+    verification_status: status,
+    requested_capabilities: ["wildlife_handling"],
+    area_center: responderDetail.requested_area.area_center,
+    radius_m: 2000,
+  };
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit") return page([]);
+    if (url === "/api/v1/admin/responders") return page([{ ...detail, area_review_pending: true }]);
+    if (url === `/api/v1/admin${responderPath}`) return Response.json(detail);
+    if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
+    if (url === `/api/v1/admin${responderPath}/review`) return Response.json({});
+    throw new Error(`Unexpected admin URL ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Responder verification");
+  await clickButton(`View application ${responderId}`);
+  await clickButton("Approve verification");
+  await act(async () => find<HTMLInputElement>('input[value="wildlife_handling"]').click());
+  const area = find<HTMLInputElement>('input[name="approve_area"]');
+  expect(area.checked).toBe(false);
+  expect(area.required).toBe(initialReview);
+  find<HTMLTextAreaElement>("#responder-review-reason").value = "DEMO wildlife capability verified";
+  if (initialReview) {
+    await submit("#responder-review-code", demoMfaCode);
+    expect(area.validity.valueMissing).toBe(true);
+    expect(requests("/auth/step-up", "POST")).toHaveLength(0);
+    expect(requests(`${responderPath}/review`, "POST")).toHaveLength(0);
+    await act(async () => area.click());
+  }
+  await submit("#responder-review-code", demoMfaCode);
+  const decisions = requests(`${responderPath}/review`, "POST");
+  expect(decisions).toHaveLength(1);
+  expect(JSON.parse(String(decisions[0].body))).toEqual({
+    outcome: "approved",
+    reason: "DEMO wildlife capability verified",
+    approved_capabilities: ["wildlife_handling"],
+    ...(initialReview ? { approved_area_request_id: proposalId } : {}),
+  });
+});
+
 it("closes a disclosed contact when leaving the responder workspace", async () => {
   fetchMock.mockImplementation(async (url) => {
     if (url === "/api/v1/admin/me") return sessionResponse("admin");
