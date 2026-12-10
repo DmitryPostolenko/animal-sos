@@ -316,6 +316,83 @@ class PilotCaseJourneyTest {
             .assertDoesNotExist()
     }
 
+    @Test
+    fun handsOffAnOpenWildlifeAssignmentAfterSuspension() {
+        assumeTrue(args.getString("pilotSpecialistHandoff") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val original = requireNotNull(args.getString("pilotOriginalEmail"))
+        val replacement = requireNotNull(args.getString("pilotReplacementEmail"))
+        require(original != replacement && listOf(original, replacement).all { it.endsWith("@example.invalid") })
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val proceed = File(directory, "handoff-continue-$case")
+        check(!proceed.exists() || proceed.delete()) { "Could not clear the handoff signal" }
+
+        val assigned = hasText("Assigned to you") or hasText("Случаят е възложен на вас")
+        val reference = hasText(case, substring = true) and hasAnyAncestor(hasTestTag("responder_screen"))
+        val privateFields = listOf(
+            privatePoint(), hasText("DEMO specialist handoff"), hasText("DEMO handoff landmark", substring = true),
+        )
+        val privateControls = listOf(
+            "assignment_open_directions", "assignment_release_reason", "assignment_release",
+            "case_progress_form", "case_complete_form", "case_chat", "case_chat_input", "case_chat_send",
+        )
+        fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        fun mark(phase: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_HANDOFF_${phase}=$case\n") })
+        }
+        fun claimAs(email: String) {
+            // Both accounts were enrolled through the local API, so their mailboxes already contain a code.
+            val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+            require(port in 1..65535)
+            previousMailIds[email] = pilotMailpitMessage(port, email).id
+            signIn(email)
+            openSpecialistProfile()
+            await(hasText("Verification: Approved") or hasText("Проверка: Одобрено"))
+            val offer = hasTestTag("responder_case_$case")
+            await((hasText("Bird") or hasText("Птица")) and hasAnyAncestor(offer))
+            await(hasTestTag("assignment_claim_$case") and isEnabled())
+            tap("assignment_claim_$case", scroll = true)
+            await(reference)
+            await(assigned)
+            compose.waitUntil(timeoutMillis = Timeout) { privateFields.all(::present) }
+            privateControls.forEach { await(it) }
+        }
+
+        try {
+            claimAs(original)
+            fill("case_chat_input", ResponderMessage)
+            tap("case_chat_send", scroll = true)
+            compose.waitUntil(timeoutMillis = Timeout) { present(message(ResponderMessage)) }
+            mark("AWAITING_SUSPENSION")
+
+            // The dashboard suspends this volunteer while the assignment stays in the foreground.
+            await(hasText("Open") or hasText("Отворен"), timeoutMillis = 240_000)
+            await(reference)
+            await("assignment_detail_back")
+            check(!present(assigned) && privateFields.none(::present)) { "Private assignment details remained visible" }
+            check(privateControls.none { present(hasTestTag(it)) }) { "An assignment or chat control remained visible" }
+            check(!present(hasText(ResponderMessage, substring = true))) { "Private chat content remained visible" }
+            check(!present(hasTestTag("assignment_claim_$case"))) { "The revoked case could be claimed on its detail" }
+            mark("REVOKED")
+
+            tap("assignment_detail_back", scroll = true)
+            refreshSpecialistProfile()
+            await(hasText("Verification: Suspended") or hasText("Проверка: Временно спряно"))
+            check(!present(hasTestTag("responder_case_$case")) && !present(hasTestTag("assignment_claim_$case"))) {
+                "The suspended profile still offered the case"
+            }
+            // The operator signals after checking the reopened case, before the replacement can claim it.
+            compose.waitUntil(timeoutMillis = 240_000) { proceed.exists() }
+            signOut()
+            claimAs(replacement)
+            mark("REASSIGNED")
+        } finally {
+            proceed.delete()
+        }
+    }
+
     private fun specialistCases(phase: String): Pair<String, String> {
         assumeTrue(args.getString("pilotSpecialistPhase") == phase)
         requireRehearsal()

@@ -229,7 +229,7 @@ func (s *service) claimAssignment(
 		}
 		return absent, err
 	}
-	err = recordAssignmentTransition(ctx, q, command.CaseID, id, actor, "accepted", "assigned", "case_assigned", at)
+	err = recordAssignmentTransition(ctx, q, command.CaseID, id, actor, "accepted", "assigned", at, "case_assigned")
 	return id, err
 }
 
@@ -259,11 +259,11 @@ func performAssigneeRelease(
 }
 
 func releaseAssignment(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason string, at pgtype.Timestamptz) error {
-	return releaseAssignmentWithNotice(ctx, q, caseID, assignmentID, actor, reason, "case_assignment_released", at)
+	return releaseAssignmentWithNotices(ctx, q, caseID, assignmentID, actor, reason, at, "case_assignment_released")
 }
 
 // The caller holds the case row lock, which serializes changes to the active assignment.
-func releaseAssignmentWithNotice(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason, notice string, at pgtype.Timestamptz) error {
+func releaseAssignmentWithNotices(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason string, at pgtype.Timestamptz, notices ...string) error {
 	n, err := q.EndCaseAssignment(ctx, sqlc.EndCaseAssignmentParams{
 		ID: assignmentID, EndedAt: at, EndReason: pgtype.Text{String: reason, Valid: true},
 	})
@@ -273,11 +273,11 @@ func releaseAssignmentWithNotice(ctx context.Context, q *sqlc.Queries, caseID, a
 	if n != 1 {
 		return caseAssignmentChanged
 	}
-	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", notice, at)
+	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", at, notices...)
 }
 
 func recordAssignmentTransition(
-	ctx context.Context, q *sqlc.Queries, id, assignmentID, actor pgtype.UUID, status, eventType, notice string, at pgtype.Timestamptz,
+	ctx context.Context, q *sqlc.Queries, id, assignmentID, actor pgtype.UUID, status, eventType string, at pgtype.Timestamptz, notices ...string,
 ) error {
 	if err := q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: id, Status: status, At: at}); err != nil {
 		return err
@@ -288,8 +288,10 @@ func recordAssignmentTransition(
 	if err != nil {
 		return err
 	}
-	if err := q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: notice, At: at}); err != nil {
-		return err
+	for _, notice := range notices {
+		if err := q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: notice, At: at}); err != nil {
+			return err
+		}
 	}
 	if status == "open" {
 		return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})

@@ -27,7 +27,11 @@ func RevokeIncompatibleResponderAssignments(ctx context.Context, queries *sqlc.Q
 		return err
 	}
 	for _, assignment := range assignments {
-		if err := releaseAssignment(ctx, queries, assignment.CaseID, assignment.AssignmentID, actorID, "eligibility_changed", at); err != nil {
+		if err := releaseAssignmentWithNotices(ctx, queries, assignment.CaseID, assignment.AssignmentID, actorID,
+			"eligibility_changed", at, "case_assignment_released", "operator_eligibility_changed"); err != nil {
+			return err
+		}
+		if err := queries.QueueAssignmentHandoff(ctx, assignment.CaseID); err != nil {
 			return err
 		}
 	}
