@@ -147,15 +147,26 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 	review := func() response {
 		return f.admin.staff(http.MethodPost, "/responders/"+assignee.id+"/review", approval, reviewer, key)
 	}
-	t.Run("outbox failure rolls back the review and all assignments", func(t *testing.T) {
-		f.failAssignmentOutbox(t, "assignment_released")
+	assertRolledBack := func(t *testing.T) {
+		t.Helper()
 		wantError(t, review(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
 		if current := f.ownResponderProfile(t, assignee.access); !reflect.DeepEqual(current, proposal) {
 			t.Fatal("a failed release kept the new approval or consumed the proposal")
 		}
 		for i, item := range cases {
 			f.assertAssignmentFacts(t, item.ID, active[i])
+			f.assertEligibilityHandoff(t, item.ID, active[i].AssignmentID, 0, false)
 		}
+	}
+	t.Run("outbox failure rolls back the review and all assignments", func(t *testing.T) {
+		f.failAssignmentOutbox(t, "assignment_released")
+		assertRolledBack(t)
+	})
+	t.Run("operator queue failure rolls back the review and all assignments", func(t *testing.T) {
+		f.caseDDL(t, `ALTER TABLE public.operator_tasks ADD CONSTRAINT demo_reject_handoff
+			CHECK (kind <> 'assignment_handoff') NOT VALID`)
+		t.Cleanup(func() { f.caseDDL(t, "ALTER TABLE public.operator_tasks DROP CONSTRAINT demo_reject_handoff") })
+		assertRolledBack(t)
 	})
 	decision := decode[responderReviewResult](t, review(), http.StatusOK)
 	if decision.Responder.Radius == nil || *decision.Responder.Radius != radius || decision.Responder.Proposal != nil {
@@ -172,15 +183,60 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 			if assertPrivateAssignmentResponse(t, detail, item, assignee.id, want.Version) != want.AssignmentID {
 				t.Fatal("review changed the compatible paused assignment")
 			}
+			f.assertEligibilityHandoff(t, item.ID, want.AssignmentID, 0, false)
 		} else {
 			want.Status, want.AssignmentID, want.ResponderID, want.EndReason = "open", "", "", "eligibility_changed"
 			want.Version++
 			want.DispatchGeneration++
 			want.Events++
-			want.Jobs += 2
+			want.Jobs += 3
 			want.ReleaseEvents, want.ReleaseJobs = 1, 2
+			f.assertEligibilityHandoff(t, item.ID, active[i].AssignmentID, 1, false)
 			assertSafeAssignmentResponse(t, detail, item, "open")
 		}
 		f.assertAssignmentFacts(t, item.ID, want)
+	}
+
+	// A voluntary release can use the same words as the staff decision.
+	f.assignmentCommand("/cases/"+cases[0].ID+"/release", map[string]string{"reason": "eligibility_changed"},
+		assignee.access, newID(t), active[0].Version).want(t, http.StatusOK)
+	f.assertEligibilityHandoff(t, cases[0].ID, active[0].AssignmentID, 0, false)
+
+	// Suspending an approved volunteer also hands off an assignment in their approved area.
+	f.api(http.MethodPatch, responderProfilePath, map[string]string{"availability": "available"}, assignee.access, newID(t)).want(t, http.StatusOK)
+	claimed := f.assignmentCommand("/cases/"+cases[0].ID+"/claim", nil, assignee.access, newID(t), active[0].Version+1)
+	reclaimedID := assertPrivateAssignmentResponse(t, claimed, cases[0], assignee.id, active[0].Version+2)
+	suspension := responderReview{Outcome: "suspended", Reason: "DEMO verification suspended"}
+	suspendKey := newID(t)
+	f.admin.staff(http.MethodPost, "/responders/"+assignee.id+"/review", suspension, reviewer, suspendKey).want(t, http.StatusOK)
+	f.admin.staff(http.MethodPost, "/responders/"+assignee.id+"/review", suspension, reviewer, suspendKey).want(t, http.StatusOK)
+	f.assertEligibilityHandoff(t, cases[0].ID, reclaimedID, 1, false)
+
+	replacement := f.newAssignmentResponder(t, location)
+	f.assignmentCommand("/cases/"+cases[1].ID+"/claim", nil, replacement.access, newID(t), active[1].Version+1).want(t, http.StatusOK)
+	f.assertEligibilityHandoff(t, cases[1].ID, active[1].AssignmentID, 1, true)
+	f.assertEligibilityHandoff(t, cases[2].ID, active[2].AssignmentID, 1, false)
+}
+
+func (f caseTestFixture) assertEligibilityHandoff(t *testing.T, caseID, assignmentID string, want int, resolved bool) {
+	t.Helper()
+	var receipts int
+	var valid bool
+	err := f.db.QueryRow(f.ctx, `
+		SELECT count(*), coalesce(bool_and(
+		    e.type = 'assignment_released' AND e.assignment_id IS NOT DISTINCT FROM $2::uuid AND j.status = 'done'
+		    AND EXISTS (
+		        SELECT 1 FROM public.operator_tasks task
+		        JOIN public.outbox_jobs dispatch ON dispatch.event_id = e.id AND dispatch.kind = 'evaluate_case_dispatch'
+		        WHERE task.case_id = c.id AND task.kind = 'assignment_handoff' AND task.region_id = c.region_id
+		        AND task.dispatch_generation = c.dispatch_generation AND dispatch.dispatch_generation = task.dispatch_generation
+		        AND (task.resolved_at IS NOT NULL) = $3
+		    )
+		), true)
+		FROM public.outbox_jobs j JOIN public.case_events e ON e.id = j.event_id JOIN public.cases c ON c.id = e.case_id
+		WHERE c.id = $1 AND j.kind = 'operator_eligibility_changed'
+	`, caseID, assignmentID, resolved).Scan(&receipts, &valid)
+	if err != nil || receipts != want || !valid || f.operatorTaskCount(t, caseID, "assignment_handoff") != want {
+		t.Fatal("unexpected eligibility handoff receipt, task scope, dispatch generation or resolution")
 	}
 }

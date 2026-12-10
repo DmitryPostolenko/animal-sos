@@ -50,6 +50,7 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-10: Verified [manual point confirmation and cold draft recovery](../../test-evidence/asos-042-android-pilot-location.md#manual-confirmation-and-cold-draft-recovery)
   on API 36, including a single tap with the English software keyboard open.
 - [x] 2026-12-10: Verified [specialist approval and suspension](../../test-evidence/asos-037-volunteer-onboarding.md#android-specialist-approval-and-suspension) through the staff dashboard, Android release and Docker API.
+- [x] 2026-12-10: Verified [handoff of an active wildlife assignment](../../test-evidence/asos-037-volunteer-onboarding.md#suspending-the-assignee-of-a-wildlife-case). The Android detail lost private access, the regional queue received the handoff, and a second specialist accepted the reopened case.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
