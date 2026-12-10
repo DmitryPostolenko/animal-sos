@@ -224,6 +224,64 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun preparesAnActiveVolunteerForAccountDeletion() {
+        assumeTrue(args.getString("pilotDeletionProbe") == "true")
+        requireRehearsal()
+        signIn("demo-deletion-reporter-${UUID.randomUUID()}@example.invalid")
+        finishReporterOnboarding()
+        val case = publishCase(Description, loseReceipt = false)
+        signOut()
+
+        signIn("demo-deletion-volunteer-$case@example.invalid")
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await(privatePoint())
+        await("assignment_release_reason")
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_DELETION_CASE=$case\n")
+        })
+    }
+
+    @Test
+    fun deletesTheSignedInVolunteerWithAnActiveAssignment() {
+        assumeTrue(args.getString("pilotDeletionProbe") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotDeletionCase"))).toString()
+        val email = "demo-deletion-volunteer-$case@example.invalid"
+        val guest = hasTestTag("auth_account_action") and (hasText("Sign in") or hasText("Вход"))
+        await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
+        tap("app_nav_mine")
+        tap("case_mine_accepted")
+        tap("case_card_$case", scroll = true)
+        await(hasText(Description))
+        await(privatePoint())
+        await("assignment_release_reason")
+
+        tap("auth_account_action")
+        tap("auth_account_settings", scroll = true)
+        tap("auth_delete", scroll = true)
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val previousMail = pilotMailpitMessage(port, email).id
+        tap("auth_send_deletion_code", scroll = true)
+        await("auth_deletion_code")
+        node("auth_confirm_deletion").assertIsNotEnabled()
+        val proof = pilotMailpitMessage(port, email, previousMail)
+        fill("auth_deletion_code", proof.code)
+        tap("auth_confirm_deletion", scroll = true)
+        await(hasText("Personal data cleanup is due by", substring = true) or
+            hasText("Срокът за изчистване на личните данни е", substring = true))
+        tap("auth_close", scroll = true)
+        await(guest)
+        tap("app_nav_mine")
+        await(hasText("Sign in to view your reports.") or hasText("Влезте в профила си, за да видите своите сигнали."))
+        node("case_mine_accepted").assertDoesNotExist()
+        node("case_card_$case").assertDoesNotExist()
+        node("assignment_release_reason").assertDoesNotExist()
+        assertPublicOnly()
+    }
+
+    @Test
     fun publishesACaseForTheParticipantBlock() {
         assumeTrue(args.getString("pilotBlockProbe") == "true")
         requireRehearsal()

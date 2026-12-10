@@ -44,6 +44,9 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-10: Verified the [reporter blocking an assigned volunteer](../../test-evidence/asos-021-pair-blocking.md#android-reporter-blocks-an-assigned-volunteer)
   on two Android emulators. The open volunteer screen lost private access and
   the preserved case returned to the regional coordination queue.
+- [x] 2026-12-10: Verified [Android self-service deletion with an active assignment](../../test-evidence/asos-028-deletion.md#android-volunteer-deletes-an-account-with-an-active-assignment).
+  The two active sessions lost access, the worker completed account cleanup,
+  and a regional moderator read the handoff for the reporter's open case.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
