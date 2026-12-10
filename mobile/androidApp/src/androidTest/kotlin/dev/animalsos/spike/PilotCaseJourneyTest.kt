@@ -224,6 +224,55 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun offersAnotherReportersCaseButExcludesTheVolunteersOwnCase() {
+        assumeTrue(args.getString("pilotOwnCaseProbe") == "true")
+        requireRehearsal()
+        val run = UUID.randomUUID()
+        val peer = "demo-peer-$run@example.invalid"
+        val volunteer = "demo-volunteer-$run@example.invalid"
+        val peerNote = "DEMO other reporter's case $run"
+        val ownNote = "DEMO volunteer's own report $run"
+
+        signIn(peer)
+        finishResponderOnboarding()
+        val peerCase = publishCase(peerNote, loseReceipt = false)
+        signOut()
+
+        signIn(volunteer)
+        finishResponderOnboarding()
+        val ownCase = publishCase(ownNote, loseReceipt = false)
+        openReportedFromList(ownCase)
+        await(hasText(ownNote))
+        node("assignment_claim_$ownCase").assertDoesNotExist()
+        signOut()
+
+        signIn(peer)
+        checkVolunteerOffers(ownCase = peerCase, otherCase = ownCase)
+        signOut()
+
+        signIn(volunteer)
+        checkVolunteerOffers(ownCase, otherCase = peerCase)
+        tap("assignment_claim_$peerCase", scroll = true)
+        await("assignment_release_reason")
+        await(hasText(peerNote))
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_OWN_CASE=$ownCase\nPILOT_PEER_CASE=$peerCase\n")
+        })
+    }
+
+    private fun checkVolunteerOffers(ownCase: String, otherCase: String) {
+        tap("app_nav_mine")
+        tap("auth_account_action")
+        tap("responder_entry", scroll = true)
+        val offer = hasTestTag("assignment_claim_$otherCase") and isEnabled()
+        await(offer)
+        compose.onNode(offer).performScrollTo().assertIsDisplayed()
+        node("responder_cases_next").assertDoesNotExist()
+        node("responder_case_$ownCase").assertDoesNotExist()
+        node("assignment_claim_$ownCase").assertDoesNotExist()
+    }
+
+    @Test
     fun staleEligibilityTapShowsAssignedAndClosedWithoutClaiming() {
         assumeTrue(args.getString("pilotStaleNoticeProbe") == "true")
         requireRehearsal()
