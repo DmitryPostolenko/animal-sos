@@ -26,8 +26,11 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.Properties
@@ -221,6 +224,34 @@ class PilotCaseJourneyTest {
         InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
             putString("stream", "\nPILOT_HANDOVER_CASE=$case\n")
         })
+    }
+
+    @Test
+    fun savesAConfirmedManualPointInTheReporterDraft() {
+        assumeTrue(args.getString("pilotManualPointProbe") == "true")
+        requireRehearsal()
+        signIn("demo-manual-point-${UUID.randomUUID()}@example.invalid")
+        finishReporterOnboarding()
+        prepareReportDetails()
+        await("draft_saved")
+    }
+
+    @Test
+    fun reopensTheConfirmedReporterPointAfterProcessRestart() {
+        assumeTrue(args.getString("pilotManualPointProbe") == "true")
+        requireRehearsal()
+        await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
+        await("draft_saved")
+        tap("draft_location_tab")
+        await("location_confirmed")
+        check(manualFieldMatches("latitude_input", Latitude)) { "Restored latitude differs from the entered value" }
+        check(manualFieldMatches("longitude_input", Longitude)) { "Restored longitude differs from the entered value" }
+
+        fill("latitude_input", "91")
+        node("location_confirmed").assertDoesNotExist()
+        tapManualPointConfirmation("latitude_input")
+        await("coordinate_error")
+        node("location_confirmed").assertDoesNotExist()
     }
 
     @Test
@@ -719,9 +750,41 @@ class PilotCaseJourneyTest {
         tap("draft_location_tab")
         fill("latitude_input", Latitude)
         fill("longitude_input", Longitude)
-        tap("confirm_location", scroll = true)
-        await("location_confirmed")
+        check(manualFieldMatches("latitude_input", Latitude)) { "Latitude input did not reach the form" }
+        check(manualFieldMatches("longitude_input", Longitude)) { "Longitude input did not reach the form" }
+        tapManualPointConfirmation("longitude_input")
+        awaitEnteredPointConfirmation()
         tap("draft_details_tab")
+    }
+
+    private fun manualFieldMatches(tag: String, expected: String): Boolean =
+        compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()
+            ?.config?.getOrNull(SemanticsProperties.EditableText)?.text == expected
+
+    private fun awaitEnteredPointConfirmation() {
+        fun present(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(timeoutMillis = Timeout) { present("location_confirmed") }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError(
+                "Manual point confirmation timed out: latitudeMatches=${manualFieldMatches("latitude_input", Latitude)}, " +
+                    "longitudeMatches=${manualFieldMatches("longitude_input", Longitude)}, " +
+                    "coordinateError=${present("coordinate_error")}, observationError=${present("draft_observation_error")}, " +
+                    "draftSaved=${present("draft_saved")}",
+                error,
+            )
+        }
+    }
+
+    private fun tapManualPointConfirmation(lastField: String) {
+        node(lastField).performImeAction()
+        val decor = compose.activity.window.decorView
+        compose.waitUntil(timeoutMillis = Timeout) {
+            compose.runOnUiThread {
+                ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == false
+            }
+        }
+        node("confirm_location").performScrollTo().assertIsDisplayed().performClick()
     }
 
     private fun publishCase(description: String, loseReceipt: Boolean): String {

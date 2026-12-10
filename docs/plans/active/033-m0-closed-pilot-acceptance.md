@@ -47,6 +47,8 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-10: Verified [Android self-service deletion with an active assignment](../../test-evidence/asos-028-deletion.md#android-volunteer-deletes-an-account-with-an-active-assignment).
   The two active sessions lost access, the worker completed account cleanup,
   and a regional moderator read the handoff for the reporter's open case.
+- [x] 2026-12-10: Verified [manual point confirmation and cold draft recovery](../../test-evidence/asos-042-android-pilot-location.md#manual-confirmation-and-cold-draft-recovery)
+  on API 36, including a single tap with the English software keyboard open.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
