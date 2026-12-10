@@ -38,6 +38,9 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-09: Verified the [Android witness observation](../../test-evidence/asos-016-case-follow-up.md#android-witness-observation)
   in Bulgarian and English on API 36, including the public assignment history,
   private reporter note, active chat and assignment-scoped phone consent in Docker.
+- [x] 2026-12-10: Verified [own-case exclusion on Android](../../test-evidence/asos-018-atomic-case-assignment.md#android-volunteer-offers)
+  with two volunteers on API 36. Docker confirmed self-claim rejection and
+  recipient-specific dispatch for an ordinary case.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries
