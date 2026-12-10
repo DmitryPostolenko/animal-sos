@@ -63,3 +63,46 @@ adb -s "$emulator_serial" shell am instrument -w \
 Use the local host tests for the publication body, with the established
 `testAndroidHostTest` task and test classes `animalsos.report.LocationSelectionTest`
 and `animalsos.cases.HttpCaseApiTest`.
+
+## Manual confirmation and cold draft recovery
+
+On December 10, 2026, the API 36 emulator ran the Android rehearsal release
+from `30fd59f` against local HTTPS, Docker and Mailpit. An earlier English
+[account deletion setup](asos-028-deletion.md#android-volunteer-deletes-an-account-with-an-active-assignment)
+had timed out waiting for the location confirmation label. That run did not
+capture the field state or whether the tap reached the button.
+
+| Check | Observed result |
+|---|---|
+| Original English setup with fresh app data | Three consecutive runs confirmed the point, published the case and let the volunteer claim it. A separate diagnostic run repeated the original input and tap sequence ten times, changing the latitude each time. All ten confirmed. |
+| Ordinary Android input with the software keyboard open | On a fresh English draft, the system keyboard was visible immediately before a single tap on **Confirm location**. The form displayed the confirmation and save status. After a force-stop, both entered values and the confirmation returned. |
+| Signed-in reporter after a force-stop | Both English keyboard settings and Bulgarian with the software keyboard enabled passed. Each run restored both fields and the confirmation. Editing the latitude outside its range removed the confirmation. A new tap displayed the validation error. |
+
+The earlier timeout remains unexplained. The shared case journey now checks
+both field values, uses the keyboard's Done action, waits for the IME to hide
+and taps the visible button once. A confirmation timeout reports whether the
+fields match and whether validation or save indicators are present. The test
+keeps the coordinate values out of that message.
+
+### Repeat the cold-start check
+
+Install the [rehearsal release and instrumentation APK](asos-040-android-pilot-case-journey.md#reproduce-locally)
+on a dedicated API 36 emulator connected to the local HTTPS and Mailpit stack.
+Start with fresh app data and set the app locale to `en-US` or `bg-BG`.
+Run both phases on the same emulator and preserve its app data between them.
+
+```sh
+probe_point() {
+  adb -s "$emulator_serial" shell am instrument -w \
+    -e class "dev.animalsos.spike.PilotCaseJourneyTest#$1" \
+    -e pilotManualPointProbe true -e pilotPolicyMailpitPort 18444 \
+    dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+}
+
+probe_point savesAConfirmedManualPointInTheReporterDraft
+adb -s "$emulator_serial" shell am force-stop dev.animalsos.spike
+probe_point reopensTheConfirmedReporterPointAfterProcessRestart
+```
+
+Require `OK (1 test)` from each phase. The second phase opens the saved
+reporter draft before changing either field.
