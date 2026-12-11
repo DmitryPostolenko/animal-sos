@@ -3,7 +3,10 @@
     <string name="case_tab_report">Подай сигнал</string>
     <string name="case_tab_mine">Моите сигнали</string>
     <string name="case_sign_in_required">Влезте в профила си, за да видите своите сигнали.</string>
-    <string name="case_map_notice">Демонстрационна карта. Маркерите показват приблизителни местоположения от публичния списък.</string>
+    <string name="case_map_notice">Офлайн демонстрационна карта. Маркерите показват приблизителни местоположения от публичния списък.</string>
+    <string name="case_map_search_area">Търсете в тази област</string>
+    <string name="case_map_clear_area">Премахнете филтъра за област</string>
+    <string name="case_map_zoom_to_search">Приближете или преместете картата, за да търсите в по-малка област.</string>
     <string name="case_map_loading">Картата се зарежда. Можете да прегледате списъка по-долу.</string>
     <string name="case_map_ready">Докоснете маркер, за да видите сигнала.</string>
     <string name="case_map_no_pins">Няма приблизителни местоположения за показване.</string>

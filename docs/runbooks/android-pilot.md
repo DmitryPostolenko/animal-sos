@@ -81,8 +81,12 @@ the corresponding Android App Bundle, use the same inputs with
 
 Check that the manifest denies cleartext traffic and has Internet permission,
 the config asset has the intended HTTPS origin and revisions, and all 12
-text files are present. The release shows a nearby list. In a report, the
-current location action requests foreground permission for one GPS fix.
+text files are present. Open Nearby to see public cases on the list and on
+the built-in demo map. Move the map and choose **Search this area**. Choose
+**Clear area filter** to return to the full list. The demo style works without a
+tile provider and the pins show only approximate locations.
+
+In a report, the current location action requests foreground permission for one GPS fix.
 Review and confirm the proposed point. Manual coordinates remain available
 when permission or a fix is unavailable. The development emulator target
 retains its separate map and auth behavior.

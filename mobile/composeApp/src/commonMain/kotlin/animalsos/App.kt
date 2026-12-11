@@ -280,6 +280,7 @@ fun App(
     controller: AppController,
     mapMode: MapPreviewMode = MapPreviewMode.Demo,
     locationProvider: LocationProvider = ManualOnlyLocationProvider,
+    nearbyMapMode: MapPreviewMode = mapMode,
 ) {
     CompositionLocalProvider(
         LocalPhotoSupport provides controller.photos,
@@ -288,12 +289,12 @@ fun App(
         LocalAppForeground provides controller.appForeground,
         LocalExternalNavigation provides rememberExternalNavigation(),
     ) {
-        AppContent(controller, mapMode)
+        AppContent(controller, mapMode, nearbyMapMode)
     }
 }
 
 @Composable
-private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
+private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearbyMapMode: MapPreviewMode) {
     val auth = controller.auth
     val cases = controller.cases
     if (auth == null || cases == null) {
@@ -383,7 +384,7 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode) {
                         accountAction = null, publicationAvailable = true, onContacts = openContacts,
                     )
                 }
-                AppTab.Nearby -> NearbyCasesScreen(cases, mapMode, controller.followUp, ownerId)
+                AppTab.Nearby -> NearbyCasesScreen(cases, nearbyMapMode, controller.followUp, ownerId)
                 AppTab.MyCases -> {
                     val opened = openReport
                     if (opened != null && opened.ownerId == ownerId) {

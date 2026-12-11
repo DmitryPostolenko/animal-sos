@@ -8,6 +8,7 @@ internal fun AnimalSosApplication.createDeploymentController() =
     createAndroidPilotAppController(this, pushRegistration, photoPicker)
 
 @Suppress("UNUSED_PARAMETER")
-internal fun deploymentMapMode(intent: Intent): MapPreviewMode = MapPreviewMode.Manual
+internal fun deploymentMapModes(intent: Intent) =
+    DeploymentMapModes(report = MapPreviewMode.Manual, nearby = MapPreviewMode.Demo)
 
 internal const val nativeLocationEnabled = true

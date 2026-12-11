@@ -338,6 +338,171 @@ class CaseBrowserControllerTest {
     }
 
     @Test
+    fun newSearchAndResetDiscardLatePagesAndClearTheOldSelection() = runTest {
+        val areaA = CaseViewport(1.0, 1.0, 2.0, 2.0)
+        val areaB = CaseViewport(2.0, 2.0, 3.0, 3.0)
+        val broad = syntheticCase("broad").summary
+        val local = syntheticCase("local").summary
+        val oldSearch = CompletableDeferred<CasesPage>()
+        val oldAppend = CompletableDeferred<CasesPage>()
+        val requests = mutableListOf<Pair<CaseViewport?, String?>>()
+        val api = object : StubCaseApi() {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+                requests += viewport to cursor
+                return when {
+                    viewport == null -> CasesPage(listOf(broad), "broad-cursor")
+                    viewport == areaA -> withContext(NonCancellable) { oldSearch.await() }
+                    cursor == null -> CasesPage(listOf(local), "area-b-cursor")
+                    else -> withContext(NonCancellable) { oldAppend.await() }
+                }
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        controller.loadNearby()
+        runCurrent()
+        controller.selectPublicCase(broad.id)
+        controller.searchNearby(areaA)
+        assertTrue(controller.nearby.value.items.isEmpty())
+        assertNull(controller.publicCase.value)
+        runCurrent()
+        controller.searchNearby(areaB)
+        runCurrent()
+        controller.selectPublicCase(local.id)
+        controller.loadNearby(append = true)
+        runCurrent()
+        oldSearch.complete(CasesPage(listOf(syntheticCase("stale-search").summary), "stale-cursor"))
+        runCurrent()
+        assertEquals(listOf(local), controller.nearby.value.items)
+        assertEquals(local.id, controller.publicCase.value?.id)
+
+        controller.searchNearby(null)
+        assertNull(controller.publicCase.value)
+        runCurrent()
+        oldAppend.complete(CasesPage(listOf(syntheticCase("stale-append").summary), null))
+        runCurrent()
+        assertNull(controller.nearbyViewport.value)
+        assertEquals(listOf(broad), controller.nearby.value.items)
+        assertEquals("broad-cursor", controller.nearby.value.nextCursor)
+        assertEquals(listOf(null to null, areaA to null, areaB to null, areaB to "area-b-cursor", null to null), requests)
+    }
+
+    @Test
+    fun retryAndForegroundRefreshUseTheAppliedAreaAndTheServersCurrentCursors() = runTest {
+        val area = CaseViewport(1.0, 1.0, 2.0, 2.0)
+        val foreground = MutableStateFlow(false)
+        val requests = mutableListOf<Pair<CaseViewport?, String?>>()
+        var revision = 1
+        val api = object : StubCaseApi() {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+                requests += viewport to cursor
+                return if (cursor == null) {
+                    CasesPage(listOf(syntheticCase("first-$revision").summary), "next-$revision")
+                } else {
+                    if (revision == 1) error("Offline")
+                    assertEquals("next-$revision", cursor)
+                    CasesPage(listOf(syntheticCase("second-$revision").summary), null)
+                }
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        backgroundScope.launch { controller.watchNearby(foreground) }
+        controller.onSessionChanged("first-owner")
+        controller.searchNearby(area)
+        runCurrent()
+        controller.loadNearby(append = true)
+        runCurrent()
+        assertTrue(controller.nearby.value.failed)
+        assertTrue(controller.nearby.value.retryAppend)
+        assertEquals(listOf("first-1"), controller.nearby.value.items.map { it.id })
+
+        revision = 2
+        controller.loadNearby(append = controller.nearby.value.retryAppend)
+        runCurrent()
+        assertFalse(controller.nearby.value.cached)
+        assertEquals(listOf("first-2", "second-2"), controller.nearby.value.items.map { it.id })
+
+        controller.onSessionChanged("second-owner")
+        revision = 3
+        foreground.value = true
+        runCurrent()
+        assertEquals(area, controller.nearbyViewport.value)
+        assertEquals(listOf("first-3", "second-3"), controller.nearby.value.items.map { it.id })
+        revision = 4
+        controller.onForeground()
+        runCurrent()
+        assertEquals(listOf("first-4", "second-4"), controller.nearby.value.items.map { it.id })
+        assertTrue(requests.all { it.first == area })
+        assertEquals(listOf(null, "next-1", null, "next-2", null, "next-3", null, "next-4"), requests.map { it.second })
+    }
+
+    @Test
+    fun scopedResultsAndFailuresLeaveTheUnfilteredDiskPreviewForReset() = runTest {
+        val area = CaseViewport(1.0, 1.0, 2.0, 2.0)
+        val broad = syntheticCase("stored-broad").summary
+        val local = syntheticCase("local").summary
+        val fresh = syntheticCase("fresh-broad").summary
+        val time = Instant.parse("2026-11-25T01:00:00Z")
+        var disk: CachedNearby? = CachedNearby(listOf(broad), time)
+        var reads = 0
+        var writes = 0
+        val cache = object : PublicCaseCache {
+            override suspend fun readNearby(): CachedNearby? {
+                reads++
+                return disk
+            }
+            override suspend fun writeNearby(items: List<CaseSummary>, storedAt: Instant) {
+                writes++
+                disk = CachedNearby(items, storedAt)
+            }
+            override suspend fun clearNearby() { disk = null }
+        }
+        var failure: Exception? = IllegalStateException("Offline")
+        val api = object : StubCaseApi() {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+                failure?.let { throw it }
+                return CasesPage(listOf(if (viewport == null) fresh else local), null)
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope, cache, now = { time })
+        controller.searchNearby(area)
+        runCurrent()
+        assertTrue(controller.nearby.value.failed)
+        assertTrue(controller.nearby.value.items.isEmpty())
+        assertFalse(controller.nearby.value.cached)
+        failure = null
+        controller.loadNearby()
+        runCurrent()
+        assertEquals(listOf(local), controller.nearby.value.items)
+        failure = AuthApiError(409, "ZOOM_IN_REQUIRED", null)
+        controller.loadNearby()
+        runCurrent()
+        assertTrue(controller.nearby.value.zoomInRequired)
+        assertTrue(controller.nearby.value.items.isEmpty())
+        failure = AuthApiError(409, "OTHER_CONFLICT", null)
+        controller.loadNearby()
+        runCurrent()
+        assertFalse(controller.nearby.value.zoomInRequired)
+        assertEquals(0, reads)
+        assertEquals(0, writes)
+        assertEquals(listOf(broad), disk?.items)
+
+        failure = IllegalStateException("Offline")
+        controller.searchNearby(null)
+        runCurrent()
+        assertTrue(controller.nearby.value.cached)
+        assertEquals(1, reads)
+        assertEquals(listOf(broad), controller.nearby.value.items)
+        failure = null
+        controller.loadNearby()
+        runCurrent()
+        assertFalse(controller.nearby.value.failed)
+        assertFalse(controller.nearby.value.cached)
+        assertEquals(listOf(fresh), controller.nearby.value.items)
+        assertEquals(listOf(fresh), disk?.items)
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun diskPreviewExpiresOnScreenAndAuthorizationDenialErasesIt() = runTest {
         val item = syntheticCase("public").summary
         val time = Instant.parse("2026-11-25T01:00:00Z")

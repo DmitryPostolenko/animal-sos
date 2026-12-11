@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -566,6 +568,72 @@ class PilotCaseJourneyTest {
         } finally {
             notice.delete()
         }
+    }
+
+    @Test
+    fun searchesTwoNativeMapViewportsAndRestoresThePublicList() {
+        assumeTrue(args.getString("pilotViewportSearch") == "true")
+        requireRehearsal()
+        val a = UUID.fromString(requireNotNull(args.getString("pilotCaseA"))).toString()
+        val b = UUID.fromString(requireNotNull(args.getString("pilotCaseB"))).toString()
+        require(a != b)
+        val list = node("case_nearby_list")
+        val dog = hasText("Dog") or hasText("Куче")
+        val cat = hasText("Cat") or hasText("Котка")
+        fun mark(stage: String) {
+            InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+                putString("stream", "\nPILOT_VIEWPORT_$stage\n")
+            })
+        }
+        fun scrollTo(tag: String) {
+            compose.waitUntil(timeoutMillis = Timeout) {
+                runCatching { list.performScrollToNode(hasTestTag(tag)) }.isSuccess
+            }
+        }
+        fun checkList(hasA: Boolean, hasB: Boolean) {
+            scrollTo("case_nearby_refresh")
+            compose.waitUntil(timeoutMillis = Timeout) {
+                val cardsA = compose.onAllNodes(hasTestTag("case_card_$a")).fetchSemanticsNodes()
+                val cardsB = compose.onAllNodes(hasTestTag("case_card_$b")).fetchSemanticsNodes()
+                cardsA.size == (if (hasA) 1 else 0) && cardsB.size == (if (hasB) 1 else 0)
+            }
+        }
+        fun searchAround(case: String, animal: SemanticsMatcher) {
+            scrollTo("case_card_$case")
+            tap("case_card_$case")
+            await(animal and hasAnyAncestor(hasTestTag("case_public_detail")))
+            scrollTo("case_center_map")
+            tap("case_center_map")
+            scrollTo("case_search_area")
+            await(hasTestTag("case_search_area") and isEnabled())
+            tap("case_search_area")
+            checkList(hasA = case == a, hasB = case == b)
+            // Hit the actual drawn marker after the area search closed the previously selected detail.
+            scrollTo("case_nearby_map")
+            node("case_nearby_map").performScrollTo().performTouchInput { click(center) }
+            await(animal and hasAnyAncestor(hasTestTag("case_public_detail")))
+        }
+        fun clearArea() {
+            scrollTo("case_clear_area")
+            tap("case_clear_area")
+            checkList(hasA = true, hasB = true)
+        }
+
+        tap("app_nav_nearby")
+        scrollTo("case_nearby_map")
+        await(hasTestTag("case_search_area") and isEnabled())
+        checkList(hasA = true, hasB = true)
+        mark("INITIAL")
+        searchAround(a, dog)
+        mark("A")
+        clearArea()
+        searchAround(b, cat)
+        mark("B")
+        tap("app_nav_mine")
+        tap("app_nav_nearby")
+        checkList(hasA = false, hasB = true)
+        clearArea()
+        mark("RESET")
     }
 
     @Test
