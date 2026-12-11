@@ -133,7 +133,14 @@ const readOwnCasePage = `-- name: ReadOwnCasePage :many
 SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
        c.observations, c.urgency, c.status, c.version, c.observed_at, c.updated_at,
        c.closed_at, c.outcome, c.outcome_note, c.cancel_reason,
-       coalesce(ro.response_state, 'not_evaluated')::text AS response_state,
+       -- The worker records a dispatch wave. Availability can change before the case is assigned.
+       CASE WHEN ro.case_id IS NULL THEN 'not_evaluated'
+            WHEN c.status = 'open' THEN coalesce((
+                SELECT 'waiting_for_acceptance' FROM public.responder_case_matches m
+                WHERE m.case_id = c.id AND m.available LIMIT 1
+            ), 'no_candidates')
+            ELSE ro.response_state
+       END::text AS response_state,
        (SELECT linked.id FROM public.cases linked
         JOIN public.service_regions r ON r.id = linked.region_id
         WHERE linked.id = c.related_case_id AND linked.deletion_requested_at IS NULL AND (

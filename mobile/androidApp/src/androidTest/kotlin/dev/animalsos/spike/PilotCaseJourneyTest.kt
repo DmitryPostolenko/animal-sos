@@ -481,6 +481,90 @@ class PilotCaseJourneyTest {
         }
     }
 
+    @Test
+    fun authorSeesLateSpecialistApprovalAndStaffAssignmentOnTheOpenCase() {
+        assumeTrue(args.getString("pilotLateSpecialist") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val author = "demo-handoff-owner@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val notice = File(directory, "new-assignment-notice-$case")
+        val reference = hasText(case, substring = true) and hasAnyAncestor(hasTestTag("owner_case_detail"))
+        val none = hasTestTag("case_response_no_candidates") and
+            (hasText("No eligible responders were found.") or hasText("Няма намерени подходящи доброволци."))
+        val waiting = hasTestTag("case_response_waiting_for_acceptance") and
+            (hasText("Waiting for a responder to accept.") or hasText("Изчаква се доброволец да приеме сигнала."))
+        val emptyContacts = hasAnyAncestor(hasTestTag("case_owner_contacts")) and
+            (hasText("There are no currently verified contacts for this region.") or
+                hasText("Няма контакти с валидно потвърждение за този регион."))
+        val accepted = hasText("Accepted") or hasText("Поет")
+        fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        fun mark(phase: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_LATE_${phase}=$case\n") })
+        }
+        fun checkUnassigned() {
+            await(reference)
+            await(hasText("Open") or hasText("Отворен"))
+            await(hasText("You can send messages when a responder is assigned.") or
+                hasText("Можете да изпращате съобщения, когато има назначен доброволец."))
+            check(!present(hasTestTag("case_chat_input")))
+        }
+        fun checkAssigned() {
+            await(reference)
+            await(accepted)
+            await(hasTestTag("case_chat_input") and isEnabled())
+            await(hasTestTag("case_cancel_form") and isEnabled() and
+                (hasText("Request cancellation") or hasText("Поискайте анулиране")))
+            check(!present(none) && !present(waiting) && !present(hasTestTag("case_owner_contacts")))
+        }
+
+        check(!notice.exists() || notice.delete()) { "Could not clear the assignment notice signal" }
+        try {
+            previousMailIds[author] = pilotMailpitMessage(port, author).id
+            signIn(author)
+            openReported(case)
+            checkUnassigned()
+            await(none)
+            await(emptyContacts)
+            compose.onNode(none).performScrollTo().assertIsDisplayed()
+            compose.onNode(emptyContacts).performScrollTo().assertIsDisplayed()
+            mark("WATCHING")
+
+            // Staff approve an eligible specialist before assigning them; the author stays on the open case.
+            await(waiting, timeoutMillis = 300_000)
+            checkUnassigned()
+            compose.onNode(waiting).performScrollTo().assertIsDisplayed()
+            check(!present(none))
+            mark("WAITING")
+
+            await(accepted, timeoutMillis = 300_000)
+            checkAssigned()
+            val sent = "DEMO specialist coordination ${UUID.randomUUID()}"
+            fill("case_chat_input", sent)
+            tap("case_chat_send", scroll = true)
+            compose.waitUntil(timeoutMillis = Timeout) { present(message(sent)) }
+            mark("CHAT_SENT")
+
+            compose.waitUntil(timeoutMillis = 300_000) { notice.exists() }
+            val noticeId = UUID.fromString(notice.readText().trim()).toString()
+            tap("app_nav_inbox")
+            val card = hasTestTag("inbox_entry_$noticeId")
+            await(hasTestTag("inbox_refresh") and isEnabled())
+            node("notification_inbox").performScrollToNode(card)
+            await(hasAnyAncestor(card) and
+                (hasText("A responder was assigned to the case") or hasText("Към случая е назначен доброволец")))
+            tap("inbox_open_case_$noticeId", scroll = true)
+            checkAssigned()
+            compose.waitUntil(timeoutMillis = Timeout) { present(message(sent)) }
+            mark("OBSERVED")
+        } finally {
+            notice.delete()
+        }
+    }
+
     private fun specialistCases(phase: String): Pair<String, String> {
         assumeTrue(args.getString("pilotSpecialistPhase") == phase)
         requireRehearsal()

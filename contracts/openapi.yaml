@@ -6210,8 +6210,9 @@ components:
       - waiting_for_acceptance
       - assigned
       - closed
-      description: Derived coordination state. Waiting for acceptance does not imply delivery, response
-        or arrival.
+      description: After the first evaluation of the current dispatch wave, an open case reflects
+        whether an eligible responder is currently available. Waiting for acceptance does not imply
+        delivery, response or arrival.
     CaseReviewReceipt:
       type: object
       additionalProperties: false

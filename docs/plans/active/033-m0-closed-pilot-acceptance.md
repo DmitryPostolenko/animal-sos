@@ -52,6 +52,7 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-10: Verified [specialist approval and suspension](../../test-evidence/asos-037-volunteer-onboarding.md#android-specialist-approval-and-suspension) through the staff dashboard, Android release and Docker API.
 - [x] 2026-12-10: Verified [handoff of an active wildlife assignment](../../test-evidence/asos-037-volunteer-onboarding.md#suspending-the-assignee-of-a-wildlife-case). The Android detail lost private access, the regional queue received the handoff, and a second specialist accepted the reopened case.
 - [x] 2026-12-11: Verified the [reporter and operator flow without a replacement](../../test-evidence/asos-024-no-response.md#when-the-only-specialist-is-suspended). Resolving the no-candidates task kept the handoff and the Android case open.
+- [x] 2026-12-11: Verified [late specialist assignment](../../test-evidence/asos-024-no-response.md#assigning-a-specialist-who-becomes-available-later). Android showed waiting after approval and accepted after staff assignment. The original handoff closed and chat reached the new specialist.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries

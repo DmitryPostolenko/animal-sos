@@ -31,6 +31,28 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("a late candidate changes the reporter state without another dispatch", func(t *testing.T) {
+		f := newCaseTestFixture(t, true)
+		id, access := f.reporter(t)
+		owner := responderActor{id: id, access: access}
+		cmd := f.publication(t)
+		item := f.publishForResponse(t, owner, cmd)
+		f.assertCaseResponse(t, item.ID, access, "open", "not_evaluated")
+		f.deliverNotice(t, f.dispatchNotice(t, item.ID, "created", 1))
+		f.assertCaseResponse(t, item.ID, access, "open", "no_candidates")
+
+		candidate := f.newAssignmentResponder(t, cmd.Location)
+		f.assertCaseResponse(t, item.ID, access, "open", "waiting_for_acceptance")
+		page := decode[casePage[publishedCase]](t, f.api(http.MethodGet, "/me/cases?scope=reported", nil, access, ""), http.StatusOK)
+		if len(page.Items) != 1 || page.Items[0].ID != item.ID || page.Items[0].Response != "waiting_for_acceptance" {
+			t.Fatal("reported cases did not reflect the late candidate")
+		}
+		assertInbox(t, f.inbox(candidate.access, ""))
+		f.api(http.MethodPatch, responderProfilePath, map[string]string{"availability": "paused"}, candidate.access, newID(t)).want(t, http.StatusOK)
+		f.assertCaseResponse(t, item.ID, access, "open", "no_candidates")
+		f.assertOperatorSignal(t, item.ID, owner, "no_candidates")
+	})
+
 	for _, tc := range []struct {
 		urgency string
 		wait    time.Duration
