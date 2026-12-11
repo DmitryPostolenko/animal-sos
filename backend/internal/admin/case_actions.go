@@ -257,14 +257,14 @@ func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal
 // Resolve scope again after the profile lock when a region change raced the first read.
 func lockStaffCandidate(ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID) (bool, error) {
 	var candidate pgtype.UUID
-	err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponder+" FOR SHARE OF a NOWAIT", id, scope.global, scope.regions).Scan(&candidate)
+	err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponderProfile+" FOR SHARE OF a NOWAIT", id, scope.global, scope.regions).Scan(&candidate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	err = tx.QueryRow(ctx, "SELECT p.user_id"+scopedResponder+" FOR UPDATE OF p", id, scope.global, scope.regions).Scan(&candidate)
+	err = tx.QueryRow(ctx, "SELECT p.user_id"+scopedResponderProfile+" FOR UPDATE OF p", id, scope.global, scope.regions).Scan(&candidate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

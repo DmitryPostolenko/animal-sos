@@ -32,6 +32,9 @@ class ProbeProxy(http.server.BaseHTTPRequestHandler):
             self.reply(200, [], b"animal-sos-mobile-publication")
             return
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.forward_body(body)
+
+    def forward_body(self, body):
         headers = {name: value for name, value in self.headers.items()
                    if name.lower() not in HOP_HEADERS}
         upstream = http.client.HTTPConnection(*UPSTREAM, timeout=20)
@@ -39,12 +42,15 @@ class ProbeProxy(http.server.BaseHTTPRequestHandler):
             upstream.request(self.command, self.path, body, headers)
             response = upstream.getresponse()
             payload = response.read()
-            lose = response.status == 201 and self.should_lose(body)
+            lose = self.truncate_receipt(response.status, body, payload)
             self.reply(response.status, response.getheaders(), payload, lose)
         except (BrokenPipeError, ConnectionResetError):
             pass
         finally:
             upstream.close()
+
+    def truncate_receipt(self, status, body, payload):
+        return status == 201 and self.should_lose(body)
 
     def should_lose(self, body):
         if self.command != "POST":

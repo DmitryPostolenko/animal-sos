@@ -114,7 +114,7 @@ See [specification §17.2](../specification.md#s17).
 | AC-33 | Android 200% and iOS accessibility-size probes cover reachable controls and status messages. [Mobile scenarios](m0-device-scenarios.md) | TalkBack/VoiceOver readout and focus in physical end-to-end flows. |
 | AC-34 | Cross-region protected photo access and stream returned 404 despite valid step-up, and the denial was audited. A separate local administrator used fresh MFA in the dashboard to allow and block a photo. [Cross-region access](asos-026-media-access.md), [dashboard moderation](asos-045-android-photo-moderation.md) | Verify actual staff roles, regional scope and denial audits in the staged admin. |
 | AC-35 | Local builds expose development modes, and the base deployment keeps unconfigured providers off. [Compatibility](../compatibility.md) | Production gate remains open. Verify provider behavior and artifact configuration before signing off. |
-| AC-36 | Identical progress retry is stable and stale versions conflict without extra events or writes. [Lifecycle](asos-019-case-outcomes.md), [case views](asos-014-case-views.md) | Repeat on staged mobile and operator paths. |
+| AC-36 | An Android retry preserved one milestone. A concurrent staff update returned a version conflict to the current responder. After replacement, the former responder lost private access and only the new assignee recorded arrival. [Android and operator rehearsal](asos-019-case-outcomes.md#stale-progress-on-android) | Repeat on tester devices against the hosted pilot. |
 
 ## Engineering work identified before configured acceptance
 

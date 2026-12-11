@@ -98,10 +98,12 @@ const responderDetailColumns = responderSummaryColumns + `,
 	public.ST_Y(p.area_center::geometry), public.ST_X(p.area_center::geometry), p.radius_m,
 	p.approved_capabilities, p.availability, p.requested_area_id,
 	public.ST_Y(p.requested_area_center::geometry), public.ST_X(p.requested_area_center::geometry), p.requested_radius_m`
-const scopedResponder = `
+const scopedResponderProfile = `
 	FROM public.responder_profiles p
 	JOIN public.identity_accounts a ON a.id = p.user_id AND a.status = 'active'
-	WHERE p.verification_status <> 'not_applied' AND p.user_id = $1 AND ($2::boolean OR p.region_id = ANY($3::uuid[]))`
+	WHERE p.user_id = $1 AND ($2::boolean OR p.region_id = ANY($3::uuid[]))`
+
+const scopedResponderApplication = scopedResponderProfile + ` AND p.verification_status <> 'not_applied'`
 
 func (s *Service) listResponders(c *gin.Context) {
 	listDirectory(s, c, "responder", readStaffResponderPage, func(item staffResponderItem) pgtype.UUID { return item.ID })
@@ -140,7 +142,7 @@ func readStaffResponderPage(
 func readStaffResponder(
 	ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID, lock bool,
 ) (staffResponderDetail, error) {
-	query := "SELECT " + responderDetailColumns + scopedResponder
+	query := "SELECT " + responderDetailColumns + scopedResponderApplication
 	if lock {
 		query += " FOR UPDATE OF p"
 	}
@@ -191,7 +193,7 @@ func (s *Service) withStaffResponder(
 			// Mobile updates lock their account before the responder profile.
 			// NOWAIT also prevents two staff members reviewing each other from deadlocking.
 			var accountID pgtype.UUID
-			err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponder+" FOR SHARE OF a NOWAIT",
+			err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponderApplication+" FOR SHARE OF a NOWAIT",
 				id, scope.global, scope.regions).Scan(&accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return denyMissing()

@@ -147,4 +147,15 @@ func TestVolunteerOnboardingIntegration(t *testing.T) {
 		"usage_intent": "both", "availability": "available",
 	}, winner.access, newID(t)).want(t, http.StatusOK)
 	assertPrivateAssignmentResponse(t, claim(wildlife.ID, winner), wildlife, winner.id, 2)
+
+	// The other ordinary volunteer has no specialist application to review.
+	replacement := first
+	if winner.id == first.id {
+		replacement = second
+	}
+	wantError(t, f.admin.staff(http.MethodGet, "/responders/"+replacement.id, nil, staff, ""), http.StatusNotFound, "NOT_FOUND")
+	assignment := map[string]string{"responder_id": replacement.id, "reason": "DEMO regional coordination"}
+	wantError(t, f.admin.staffLifecycleCommand("/cases/"+dangerous.ID+"/assign", assignment, staff, newID(t), 1), http.StatusForbidden, "ACCESS_DENIED")
+	originalID := f.readLifecycleFacts(t, ordinary.ID).activeAssignment
+	f.testStaffReplacement(t, staff, ordinary, winner, replacement, originalID)
 }

@@ -631,6 +631,121 @@ class PilotCaseJourneyTest {
         }
     }
 
+    @Test
+    fun retriesLostProgressAndReconcilesConflictsOnTheSameCase() {
+        assumeTrue(args.getString("pilotProgressConflict") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val email = "demo-progress-first@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val retry = File(directory, "progress-retry-$case")
+        val conflict = File(directory, "progress-conflict-$case")
+        val replacement = File(directory, "progress-replacement-$case")
+        val signals = listOf(retry, conflict, replacement)
+        val timeline = hasAnyAncestor(hasTestTag("case_timeline"))
+        val departed = timeline and (hasText("On the way") or hasText("На път"))
+        val arrived = timeline and (hasText("Arrived at the scene") or hasText("Пристигане на място"))
+        val specialist = timeline and (hasText("Specialist requested") or hasText("Поискана е помощ от специалист"))
+        val accepted = hasText("Accepted") or hasText("Поет")
+        val assigned = hasText("Assigned to you") or hasText("Случаят е възложен на вас")
+        val reference = hasText(case, substring = true) and hasAnyAncestor(hasTestTag("accepted_case_list"))
+        val privateDescription = hasText("DEMO progress concurrency")
+        val privateLandmark = hasText("DEMO progress landmark", substring = true)
+        fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        fun mark(phase: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_PROGRESS_${phase}=$case\n") })
+        }
+        fun submit(milestone: String, ready: File? = null) {
+            tap("case_progress_form", scroll = true)
+            select("case_milestone", milestone)
+            if (ready != null) compose.waitUntil(timeoutMillis = 300_000) { ready.exists() }
+            tap("case_progress_submit", scroll = true)
+        }
+        fun checkPrivateAccess() {
+            await(reference)
+            await(assigned)
+            await("assignment_open_directions")
+            await("case_chat_input")
+            compose.waitUntil(timeoutMillis = Timeout) {
+                present(privatePoint()) && present(privateDescription) && present(privateLandmark)
+            }
+        }
+        fun checkPrivateAccessEnded() {
+            val controls = listOf("case_chat", "assignment_open_directions", "case_progress_form", "case_complete_form",
+                "assignment_release_reason", "assignment_retry")
+            check(controls.none { present(hasTestTag(it)) }) { "A private assignment action remained available" }
+            check(listOf(assigned, privatePoint(), privateDescription, privateLandmark, specialist).none(::present)) {
+                "The former assignee still saw private assignment data"
+            }
+        }
+
+        check(signals.all { !it.exists() || it.delete() }) { "Could not clear the progress rehearsal signals" }
+        try {
+            previousMailIds[email] = pilotMailpitMessage(port, email).id
+            signIn(email)
+            tap("app_nav_mine")
+            tap("case_mine_accepted")
+            tap("case_card_$case", scroll = true)
+            checkPrivateAccess()
+            submit("departed")
+            val retryAction = hasTestTag("assignment_retry") and isEnabled() and
+                (hasText("Retry original action") or hasText("Повторете първоначалното действие"))
+            await(retryAction)
+            await(hasText("Could not reach the service. Check your connection and try again.") or
+                hasText("Няма връзка с услугата. Проверете интернет връзката си и опитайте отново."))
+            await(departed)
+            compose.onNode(retryAction).performScrollTo().assertIsDisplayed()
+            mark("RETRY_OFFERED")
+            compose.waitUntil(timeoutMillis = 300_000) { retry.exists() }
+            tap("assignment_retry", scroll = true)
+            await("case_progress_form")
+            await(hasText("In progress") or hasText("В процес на работа"))
+            await(departed)
+            compose.onAllNodes(departed).assertCountEquals(1)
+            node("assignment_retry").assertDoesNotExist()
+            mark("DEPARTED")
+
+            // Staff record a milestone after this Android request leaves the device.
+            submit("arrived", conflict)
+            await(hasText("The case changed. Review the latest status before choosing an action.") or
+                hasText("Случаят е променен. Проверете текущия статус, преди да предприемете действие."))
+            checkPrivateAccess()
+            await(specialist)
+            compose.onAllNodes(departed).assertCountEquals(1)
+            compose.onAllNodes(arrived).assertCountEquals(0)
+            node("assignment_retry").assertDoesNotExist()
+            mark("CONFLICT")
+
+            // The volunteer chooses the action again from the updated view. This time staff replace them.
+            submit("arrived", replacement)
+            await(hasText("Access to this case has changed. Refresh to check again.") or
+                hasText("Достъпът до случая е променен. Обновете, за да проверите отново."))
+            await(reference)
+            await(accepted)
+            await(departed)
+            checkPrivateAccessEnded()
+            compose.onAllNodes(arrived).assertCountEquals(0)
+            mark("REVOKED")
+
+            tap("assignment_detail_back", scroll = true)
+            await(hasText("There are no accepted cases to show.") or hasText("Няма приети случаи за показване."))
+            node("case_card_$case").assertDoesNotExist()
+            tap("app_nav_nearby")
+            tap("case_card_$case")
+            val publicDetail = hasAnyAncestor(hasTestTag("case_public_detail"))
+            await(accepted and publicDetail)
+            await(departed and publicDetail)
+            checkPrivateAccessEnded()
+            compose.onAllNodes(arrived).assertCountEquals(0)
+            mark("OBSERVED")
+        } finally {
+            signals.forEach { it.delete() }
+        }
+    }
+
     private fun specialistCases(phase: String): Pair<String, String> {
         assumeTrue(args.getString("pilotSpecialistPhase") == phase)
         requireRehearsal()
