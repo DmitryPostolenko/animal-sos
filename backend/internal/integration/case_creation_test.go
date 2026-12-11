@@ -232,6 +232,13 @@ func (f caseTestFixture) testCaseRetryAndQuota(t *testing.T) {
 	wantError(t, f.createCase(changed, access, key), http.StatusConflict, "IDEMPOTENCY_KEY_REUSED")
 	wantError(t, f.createCase(changed, access, newID(t)), http.StatusConflict, "CLIENT_REQUEST_ID_REUSED")
 
+	afterConflict := f.assertPublished(t, f.createCase(body, access, key), account, body)
+	if !reflect.DeepEqual(afterConflict, created) {
+		t.Fatal("a rejected body changed the committed publication receipt")
+	}
+	f.assertPublicationStored(t, afterConflict, account, key, body)
+	f.assertCaseCount(t, account, 1)
+
 	concurrent, concurrentKey := f.publication(t), newID(t)
 	firstReply, secondReply := race(func() response { return f.createCase(concurrent, access, concurrentKey) })
 	first := f.assertPublished(t, firstReply, account, concurrent)

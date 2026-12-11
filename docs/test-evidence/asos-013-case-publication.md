@@ -33,3 +33,50 @@ coverage. Preserve the case-create HMAC key with its database volume so
 existing draft digests remain usable after restart or restore. The worker
 prunes expired HTTP key records. Dispatch delivery, browsing and mobile
 publication are separate milestones.
+
+## Android publication conflict
+
+The closed-pilot Android client freezes a report before sending it. To
+exercise a changed retry, the local rehearsal changes a synthetic description
+in transit for one attempt. The app continues to send its saved command.
+This distinguishes the API's conflict response from an ordinary lost receipt.
+
+The Android host test `DraftPublicationTest` covers both
+`IDEMPOTENCY_KEY_REUSED` and `CLIENT_REQUEST_ID_REUSED`. With each response,
+the controller kept the original pending command and withheld confirmation.
+An attempted edit did not change the retry. Replaying the original command
+with a successful response confirmed the case. All ten publication tests
+passed with zero skipped.
+
+The API 36 release rehearsal ran both phases of
+`PilotCaseJourneyTest#keepsTheOriginalReportWhenAPublicationRetryConflicts`.
+The first POST committed (201), but the test bridge truncated the receipt.
+Android kept the description read-only and offered a retry. On the second POST,
+the bridge kept the same key and changed only the synthetic description.
+The real API returned 409 with `IDEMPOTENCY_KEY_REUSED`. Android directed the
+reporter to My cases, where the original open case still had its original text.
+
+After a force-stop, a new process restored the pending draft. One explicit
+retry of the unchanged command returned 201 with the original case ID.
+My cases contained one entry, and Report opened a new editable, empty draft.
+All three database snapshots showed one case at version 1, one create receipt,
+one creation event and one dispatch job. The original description survived.
+
+To reproduce, use the [Android TLS rehearsal](asos-044-android-pilot-photos.md#rehearsal)
+with the [receipt-loss setup](asos-040-android-pilot-case-journey.md#reproduce-locally).
+Append `-f infra/compose.pilot-publication-conflict.yaml` after the journey
+overlay and start from an empty database. Onboard
+`demo-publication-conflict@example.invalid` as a reporter through local
+Mailpit. Run the method with `pilotPublicationConflictPhase=submit` and the
+rehearsal Mailpit port. At `PILOT_PUBLICATION_LOST_RECEIPT`, read the single
+case ID from the fixture database and push a file containing that UUID to
+`/sdcard/Android/data/dev.animalsos.spike/files/publication-original-id`.
+After the submit phase passes, launch the app, force-stop it, then run the
+method with `pilotPublicationConflictPhase=recover` and `pilotCaseId` set to
+the original UUID. Both phases must report one passing test.
+
+The separate Docker integration test in
+[case creation](../../backend/internal/integration/case_creation_test.go)
+also replayed the original after a conflict while its HTTP key was still
+valid and checked the stored publication. The staged distribution build
+still requires its own regression run.
