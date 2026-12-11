@@ -935,6 +935,103 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun showsTheOutcomeOfTwoRespondersClaimingTheSameCase() {
+        assumeTrue(args.getString("pilotClaimRace") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val role = requireNotNull(args.getString("pilotClaimRole"))
+        require(role == "first" || role == "second")
+        val email = "demo-claim-$role@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val start = File(directory, "claim-start-$case")
+        val offer = hasTestTag("assignment_claim_$case") and isEnabled()
+        val assigned = hasText("Assigned to you") or hasText("Случаят е възложен на вас")
+        val conflict = hasText("The case changed. Review the latest status before choosing an action.") or
+            hasText("Случаят е променен. Проверете текущия статус, преди да предприемете действие.")
+        val accepted = hasText("Accepted") or hasText("Поет")
+        val privateFields = listOf(
+            privatePoint(), hasText("DEMO simultaneous claim"), hasText("DEMO claim landmark", substring = true),
+        )
+        val privateActions = listOf(
+            "assignment_open_directions", "assignment_release_reason", "case_progress_form", "case_complete_form",
+            "case_chat", "case_chat_input", "case_chat_send",
+        )
+        fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        fun mark(stage: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_CLAIM_${stage}=$role:$case\n") })
+        }
+        fun checkAssigned() {
+            await(assigned)
+            compose.waitUntil(timeoutMillis = Timeout) { privateFields.all(::present) }
+            privateActions.forEach { await(it) }
+            await(hasText("No messages yet.") or hasText("Все още няма съобщения."))
+        }
+        fun checkPublic() {
+            val contact = hasText("Reporter’s phone:", substring = true) or hasText("Телефон", substring = true)
+            check(privateFields.none(::present) && !present(assigned) && !present(contact)) {
+                "The losing responder saw private case information"
+            }
+            check(privateActions.none { present(hasTestTag(it)) } && !present(openPhotoAction()) &&
+                !present(renderedPhoto()) && !present(hasTestTag("case_owner_contacts"))) {
+                "The losing responder saw private actions, contacts or media"
+            }
+            node("assignment_claim_$case").assertDoesNotExist()
+            node("assignment_retry").assertDoesNotExist()
+        }
+
+        check(!start.exists() || start.delete()) { "Could not clear the claim rehearsal signal" }
+        try {
+            previousMailIds[email] = pilotMailpitMessage(port, email).id
+            signIn(email)
+            tap("app_nav_mine")
+            tap("auth_account_action")
+            tap("responder_entry", scroll = true)
+            await(offer)
+            compose.onNode(offer).performScrollTo().assertIsDisplayed()
+            mark("READY")
+            compose.waitUntil(timeoutMillis = 180_000) { start.exists() }
+            compose.onNode(offer).performClick()
+            await(assigned or conflict)
+            val won = present(assigned)
+            await(hasText(case, substring = true) and hasAnyAncestor(hasTestTag("responder_screen")))
+            await(accepted)
+            if (won) {
+                checkAssigned()
+                check(!present(conflict)) { "The successful claim also displayed a conflict" }
+                mark("WON")
+            } else {
+                compose.onNode(conflict).performScrollTo().assertIsDisplayed()
+                checkPublic()
+                mark("LOST")
+                tap("assignment_refresh", scroll = true)
+                compose.waitUntil(timeoutMillis = Timeout) { !present(conflict) && present(accepted) }
+                checkPublic()
+            }
+
+            tap("app_nav_mine")
+            tap("case_mine_accepted")
+            if (won) {
+                tap("case_card_$case", scroll = true)
+                await(hasText(case, substring = true) and hasAnyAncestor(hasTestTag("accepted_case_list")))
+                checkAssigned()
+            } else {
+                await(hasText("There are no accepted cases to show.") or hasText("Няма приети случаи за показване."))
+                node("case_card_$case").assertDoesNotExist()
+                tap("app_nav_nearby")
+                tap("case_card_$case")
+                await(accepted and hasAnyAncestor(hasTestTag("case_public_detail")))
+                checkPublic()
+            }
+            mark("OBSERVED")
+        } finally {
+            start.delete()
+        }
+    }
+
+    @Test
     fun staleEligibilityTapShowsAssignedAndClosedWithoutClaiming() {
         assumeTrue(args.getString("pilotStaleNoticeProbe") == "true")
         requireRehearsal()

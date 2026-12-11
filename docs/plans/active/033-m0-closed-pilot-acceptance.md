@@ -55,6 +55,7 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-11: Verified [late specialist assignment](../../test-evidence/asos-024-no-response.md#assigning-a-specialist-who-becomes-available-later). Android showed waiting after approval and accepted after staff assignment. The original handoff closed and chat reached the new specialist.
 - [x] 2026-12-11: Verified the [15-minute urgent response deadline](../../test-evidence/asos-024-no-response.md#an-urgent-case-reaches-the-response-deadline) on Android and in the regional dashboard. The operator resolved the single escalation while the case remained open.
 - [x] 2026-12-11: Verified [Android progress retries and stale updates during reassignment](../../test-evidence/asos-019-case-outcomes.md#stale-progress-on-android). Fixed regional assignment of ordinary volunteers and confirmed the replacement alone recorded arrival.
+- [x] 2026-12-11: Verified [simultaneous claims on two Android devices](../../test-evidence/asos-018-atomic-case-assignment.md#simultaneous-android-claims). The Docker race with twenty contenders produced one assignment and nineteen already-assigned conflicts.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries

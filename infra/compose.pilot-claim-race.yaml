@@ -1,0 +1,8 @@
+# Select after compose.pilot-journey.yaml for the two-emulator claim rehearsal.
+services:
+  receipt-probe:
+    volumes:
+      - ../scripts/mobile-claim-race-proxy.py:/claim_race_probe.py:ro
+    tmpfs:
+      - /signals:uid=65534,gid=65534,mode=0700,size=1m
+    command: ["python", "-B", "/claim_race_probe.py"]

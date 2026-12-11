@@ -136,14 +136,17 @@ func (s *service) applyAssignmentCommand(
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return absent, false, err
 	}
+	var current sqlc.LockCaseForAssignmentRow
 	if operation == claimOperation {
 		if err := LockCaseInteractionPair(ctx, q, command.CaseID, actor); errors.Is(err, pgx.ErrNoRows) {
 			return absent, false, notFound
 		} else if err != nil {
 			return absent, false, err
 		}
+		current, err = lockCaseForClaim(ctx, q, command.CaseID)
+	} else {
+		current, err = lockAssignmentCase(ctx, q, command.CaseID)
 	}
-	current, err := lockAssignmentCase(ctx, q, command.CaseID)
 	if err != nil {
 		return absent, false, err
 	}
@@ -178,11 +181,26 @@ func LockCaseInteractionPair(ctx context.Context, q *sqlc.Queries, caseID, respo
 }
 
 func lockAssignmentCase(ctx context.Context, q *sqlc.Queries, id pgtype.UUID) (sqlc.LockCaseForAssignmentRow, error) {
-	row, err := q.LockCaseForAssignment(ctx, id)
+	row, err := q.LockCaseForAssignment(ctx, sqlc.LockCaseForAssignmentParams{ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, notFound
 	}
 	return row, err
+}
+
+// Only an open case can be awarded. After a winner commits, other responders can
+// check eligibility and the active assignment concurrently under shared locks.
+func lockCaseForClaim(ctx context.Context, q *sqlc.Queries, id pgtype.UUID) (sqlc.LockCaseForAssignmentRow, error) {
+	row, err := q.LockCaseForAssignment(ctx, sqlc.LockCaseForAssignmentParams{ID: id, OpenOnly: true})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return row, err
+	}
+	nonOpen, err := q.LockNonOpenCaseForClaim(ctx, id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.LockCaseForAssignmentRow(nonOpen), err
+	}
+	// A release or reopen may have made the case writable between the two reads.
+	return lockAssignmentCase(ctx, q, id)
 }
 
 func (s *service) claimAssignment(
