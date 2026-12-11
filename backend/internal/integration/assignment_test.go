@@ -64,6 +64,14 @@ func TestCaseAssignmentIntegration(t *testing.T) {
 	for i := range actors {
 		actors[i], keys[i] = f.newAssignmentResponder(t, body.Location), newID(t)
 	}
+	t.Run("an open case locked by another writer does not imply an assignment", func(t *testing.T) {
+		tx := f.holdBlockCase(t, published.ID)
+		defer tx.Rollback(f.ctx)
+		reply := claim(actors[0].access, newID(t), initial.Version)
+		wantError(t, reply, http.StatusConflict, "REQUEST_IN_PROGRESS")
+		assertCaseNoStore(t, reply)
+		f.assertAssignmentFacts(t, published.ID, initial)
+	})
 	t.Run("claim rolls back when the outbox insert fails", func(t *testing.T) {
 		f.failAssignmentOutbox(t, "assigned")
 		wantError(t, claim(actors[0].access, keys[0], initial.Version), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
@@ -106,6 +114,24 @@ func TestCaseAssignmentIntegration(t *testing.T) {
 		Events: 2, Jobs: 2, ClaimEvents: 1, ClaimJobs: 1, ClaimKeys: 1,
 	}
 	f.assertAssignmentFacts(t, published.ID, awarded)
+
+	t.Run("a reader of the awarded case does not serialize competing claims", func(t *testing.T) {
+		tx, err := f.db.Begin(f.ctx)
+		if err != nil {
+			t.Fatal("could not start a concurrent case reader")
+		}
+		defer tx.Rollback(f.ctx)
+		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.cases WHERE id = $1 FOR SHARE", published.ID); err != nil {
+			t.Fatal("could not lock the assigned case for reading")
+		}
+		loser := actors[0]
+		if loser.id == winner.id {
+			loser = actors[1]
+		}
+		assertAssignmentError(t, claim(loser.access, newID(t), initial.Version), http.StatusConflict, "CASE_ALREADY_ASSIGNED")
+		assertAssignmentError(t, claim(unverifiedAccess, newID(t), initial.Version), http.StatusForbidden, "ACCESS_DENIED")
+		f.assertAssignmentFacts(t, published.ID, awarded)
+	})
 
 	t.Run("reads the current participant grant and keeps it while paused", func(t *testing.T) {
 		assertSafeAssignmentResponse(t, f.api(http.MethodGet, path, nil, unverifiedAccess, ""), published, "accepted")

@@ -102,3 +102,100 @@ SELECT own.status, own.version,
 FROM public.cases own JOIN public.cases peer ON peer.id = :'peer'::uuid AND peer.author_id <> own.author_id
 WHERE own.id = :'own'::uuid;
 ```
+
+## Simultaneous Android claims
+
+Two API 36 emulators ran the same locally signed Android release in English.
+Two ordinary volunteers, enrolled through signup and available in the same
+area, each received an in-app offer for one open case. Both saw an enabled
+**Accept case**. A local HTTPS probe waited until both claim requests had
+arrived with version 1 and forwarded them together to the Docker API.
+
+- The winner saw **Assigned to you**, the private description, landmark,
+  exact point, directions and an empty writable chat. Opening the case again
+  from **Cases I accepted** showed the same private detail.
+- The other volunteer saw **The case changed. Review the latest status before
+  choosing an action.** The case showed **Accepted**. Refresh cleared the
+  message. Their accepted list was empty, and opening the case through Nearby
+  showed only its public detail.
+- The API returned one HTTP 200 and one HTTP 409 `CASE_ALREADY_ASSIGNED`.
+  PostgreSQL recorded version 2, one active assignment, one linked assignment
+  event and outbox job, one successful claim receipt and one assignment notice
+  for the reporter. The losing account's chat read returned HTTP 404.
+
+The fixture contained no photos, shared number or prior chat messages. The
+run checked visibility of controls and access to the chat endpoint.
+
+### Twenty responders and a competing reader
+
+On the baseline, twenty simultaneous eligible requests returned one HTTP 200
+and nineteen HTTP 409 responses. At least one loser received
+`REQUEST_IN_PROGRESS` after waiting for an exclusive lock on the case.
+A repeat on the same code happened to give all nineteen losers the expected
+`CASE_ALREADY_ASSIGNED`.
+
+New claims take an exclusive case lock when the case is open. Once an
+assignment is committed, other candidates can check eligibility and the
+active assignment under compatible read locks. The transaction still
+holds the case write lock before granting private access. If an open case
+is still locked by an uncommitted writer, the original lock timeout returns
+`REQUEST_IN_PROGRESS` with retry guidance. This leaves the case and its
+assignment history unchanged.
+
+On the corrected API the twenty-responder Docker test returned one HTTP 200
+and nineteen `CASE_ALREADY_ASSIGNED` responses. The case advanced to version
+2 exactly once and had one assignment event, one linked outbox job and one
+claim receipt. A full repeat of the two-emulator test on a fresh database
+also passed. In a separate Docker run, three claimants were already waiting
+when the test released the open case row. All twenty received the expected
+responses. Staging and physical-device acceptance remain open.
+
+### Repeat the simultaneous claims
+
+Use two API 36 emulators running the same [local Android release and matching
+instrumentation](asos-040-android-pilot-case-journey.md#reproduce-locally).
+Use fresh app data and a disposable pilot stack with Mailpit, an enabled
+synthetic region and the worker running. Append `infra/compose.pilot-journey.yaml`
+and then `infra/compose.pilot-claim-race.yaml` to the Compose command.
+
+Enrol `demo-claim-first@example.invalid` and `demo-claim-second@example.invalid`
+as available ordinary volunteers in range. From a third account, publish a
+standard injured-dog case with `visible_injury`, the description
+`DEMO simultaneous claim` and private landmark `DEMO claim landmark`.
+Wait for both eligible volunteers to receive their in-app offers. Before
+starting the device checks, arm the proxy for this case. Here `stack` is
+the Compose command array for the rehearsal.
+
+```sh
+printf '%s\n' "$case_id" |
+  "${stack[@]}" exec -T receipt-probe sh -c 'cat > /signals/case-id'
+```
+
+The proxy holds the first mobile claim until the other reaches it, then sends
+both to the normal API. A ten-second timeout invalidates the run. Start each
+attempt with a fresh probe container so the barrier and its temporary files are
+reset.
+
+Run one instrumentation session on each emulator in a separate terminal. Set
+`role` to `first` on one and `second` on the other. Wait until both sessions
+emit `PILOT_CLAIM_READY` for the same case. From a third terminal, create the
+start file on each emulator while both sessions are waiting.
+
+```sh
+adb -s "$serial" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#showsTheOutcomeOfTwoRespondersClaimingTheSameCase' \
+  -e pilotClaimRace true -e pilotCaseId "$case_id" -e pilotClaimRole "$role" \
+  -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+```sh
+for serial in "$first_serial" "$second_serial"; do
+  adb -s "$serial" shell touch "/sdcard/Android/data/dev.animalsos.spike/files/claim-start-$case_id"
+done
+```
+
+Require one `PILOT_CLAIM_WON`, one `PILOT_CLAIM_LOST` and two
+`OK (1 test)` results. Compare the winning role with the active assignment in
+PostgreSQL. Check the two `/signals/claim-*` responses, the conflict code and
+the absence of `extra-claim` and `claim-timeout` in the probe.

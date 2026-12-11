@@ -1,8 +1,16 @@
 -- name: LockCaseForAssignment :one
 SELECT c.author_id, c.status, c.visibility, c.version, r.enabled AS region_enabled
 FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
-WHERE c.id = $1 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+WHERE c.id = sqlc.arg(id) AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+    AND (NOT sqlc.arg(open_only)::boolean OR c.status = 'open')
 FOR UPDATE OF c FOR SHARE OF r;
+
+-- name: LockNonOpenCaseForClaim :one
+SELECT c.author_id, c.status, c.visibility, c.version, r.enabled AS region_enabled
+FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
+WHERE c.id = $1 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+    AND c.status <> 'open'
+FOR SHARE OF c, r;
 
 -- name: ReadActiveCaseAssignment :one
 SELECT id, responder_id FROM public.case_assignments

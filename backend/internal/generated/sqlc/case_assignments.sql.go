@@ -149,8 +149,14 @@ const lockCaseForAssignment = `-- name: LockCaseForAssignment :one
 SELECT c.author_id, c.status, c.visibility, c.version, r.enabled AS region_enabled
 FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
 WHERE c.id = $1 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+    AND (NOT $2::boolean OR c.status = 'open')
 FOR UPDATE OF c FOR SHARE OF r
 `
+
+type LockCaseForAssignmentParams struct {
+	ID       pgtype.UUID
+	OpenOnly bool
+}
 
 type LockCaseForAssignmentRow struct {
 	AuthorID      pgtype.UUID
@@ -160,9 +166,38 @@ type LockCaseForAssignmentRow struct {
 	RegionEnabled bool
 }
 
-func (q *Queries) LockCaseForAssignment(ctx context.Context, id pgtype.UUID) (LockCaseForAssignmentRow, error) {
-	row := q.db.QueryRow(ctx, lockCaseForAssignment, id)
+func (q *Queries) LockCaseForAssignment(ctx context.Context, arg LockCaseForAssignmentParams) (LockCaseForAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, lockCaseForAssignment, arg.ID, arg.OpenOnly)
 	var i LockCaseForAssignmentRow
+	err := row.Scan(
+		&i.AuthorID,
+		&i.Status,
+		&i.Visibility,
+		&i.Version,
+		&i.RegionEnabled,
+	)
+	return i, err
+}
+
+const lockNonOpenCaseForClaim = `-- name: LockNonOpenCaseForClaim :one
+SELECT c.author_id, c.status, c.visibility, c.version, r.enabled AS region_enabled
+FROM public.cases c JOIN public.service_regions r ON r.id = c.region_id
+WHERE c.id = $1 AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+    AND c.status <> 'open'
+FOR SHARE OF c, r
+`
+
+type LockNonOpenCaseForClaimRow struct {
+	AuthorID      pgtype.UUID
+	Status        string
+	Visibility    string
+	Version       int64
+	RegionEnabled bool
+}
+
+func (q *Queries) LockNonOpenCaseForClaim(ctx context.Context, id pgtype.UUID) (LockNonOpenCaseForClaimRow, error) {
+	row := q.db.QueryRow(ctx, lockNonOpenCaseForClaim, id)
+	var i LockNonOpenCaseForClaimRow
 	err := row.Scan(
 		&i.AuthorID,
 		&i.Status,
