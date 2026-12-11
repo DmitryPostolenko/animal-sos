@@ -137,3 +137,81 @@ adb -s "$serial" shell mv "$notices.tmp" "$notices"
 ```sh
 adb -s "$serial" shell touch "$directory/operator-observed-$case_id"
 ```
+
+## Assigning a specialist who becomes available later
+
+On December 11, 2026, an API 36 emulator and the regional staff dashboard used
+the same wildlife case through suspension, a period without candidates and a
+manual assignment. The API, worker, PostgreSQL/PostGIS and Mailpit ran in Docker.
+
+| Stage | Reporter on Android | Regional operator |
+| --- | --- | --- |
+| The first specialist was suspended | The case was open with no candidates. The regional contact directory was empty and chat had no input. | The queue contained separate no-candidates and assignment-handoff tasks. Resolving the first left the handoff open. |
+| A different specialist received wildlife approval for the area | The open detail changed to **Waiting for a responder to accept** on its next successful refresh. Chat was still read-only. | The case was still open at version 3. One specialist was eligible and there was no active assignment. |
+| The moderator assigned that specialist | The same open screen changed to **Accepted**. The waiting notice and contact panel disappeared. Chat became writable and the reporter could request cancellation. | **Open case** on the handoff led to **Assign responder**. The moderator entered the eligible responder ID, a reason and fresh MFA. The server confirmed the assignment. The original handoff appeared under **resolved** after reload. |
+
+The assignment form took the responder's exact ID. After a full dashboard
+reload, **Assigned to** identified the new volunteer by display name and ID.
+PostgreSQL showed one active assignment, a different ID from the one ended by
+suspension. Only the no-candidates task had a manual resolution in the audit.
+The handoff closed on assignment. The reporter received a second, distinct
+assignment notification. Opening it on Android returned to the same case and
+the new conversation. The replacement could read the reporter's message.
+The suspended volunteer's chat request returned HTTP 404.
+
+### Status before assignment
+
+On the baseline (`6ee81b2`), approval made the new specialist eligible to take
+the case. The reporter's API and Android screen still showed the outcome of
+the earlier dispatch, **No eligible responders were found**.
+
+The participant read now uses current availability for an open case after its
+dispatch wave has been evaluated. The original no-candidates notification
+and operator record remain as history. In the rehearsal the case stayed in
+dispatch generation 2. A change in eligibility alone sent no new offer and
+created no assignment.
+
+In a separate Docker project with controlled worker delivery, the late-candidate
+test failed on the baseline API and passed after the change. The reporter's
+detail and list agreed, and pausing the last candidate restored the
+no-candidates state. The operator-response, case-view and assignment-policy
+integration suites passed, along with Go lint, sqlc generation checks and
+OpenAPI validation. The complete Android and dashboard sequence then passed on a
+fresh database with the corrected API throughout. The device checks used local
+HTTPS and in-app delivery.
+
+### Repeat the check
+
+1. Use the [local Android release and matching instrumentation APK](asos-040-android-pilot-case-journey.md#reproduce-locally)
+   and the [single-specialist setup](#when-the-only-specialist-is-suspended).
+   Publish from `demo-handoff-owner@example.invalid`, have the first specialist
+   claim the case, then suspend that specialist. Wait for the worker to record
+   no candidates. Keep the reopened case ID.
+2. Start the reporter test in an empty app session. At `PILOT_LATE_WATCHING`,
+   record the two regional task IDs and resolve only **no candidates** with
+   a reason. Enrol an available second specialist in range and approve their
+   wildlife capability and service area through the dashboard.
+
+```sh
+adb -s "$serial" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#authorSeesLateSpecialistApprovalAndStaffAssignmentOnTheOpenCase' \
+  -e pilotLateSpecialist true -e pilotCaseId "$case_id" -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+3. At `PILOT_LATE_WAITING`, open the case from the original handoff and assign
+   the second specialist. Refresh the dashboard and look up both task IDs.
+4. At `PILOT_LATE_CHAT_SENT`, find the reporter's new `responder_assigned`
+   notification for the second assignment. The case ID also occurs in the first
+   assignment's notice. Use the new ID. Write it atomically from another terminal
+   so the Android test can open that specific notification.
+
+```sh
+directory=/sdcard/Android/data/dev.animalsos.spike/files
+notice="$directory/new-assignment-notice-$case_id"
+printf '%s\n' "$assigned_notice_id" > "$local_fixture_dir/assigned-notice"
+adb -s "$serial" push "$local_fixture_dir/assigned-notice" "$notice.tmp"
+adb -s "$serial" shell mv "$notice.tmp" "$notice"
+```
+
+Require `PILOT_LATE_OBSERVED` and `OK (1 test)`.
