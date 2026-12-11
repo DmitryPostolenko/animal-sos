@@ -72,6 +72,7 @@ export type Command = {
   method: "POST" | "PATCH" | "DELETE";
   body: object;
   version?: number;
+  accessDeniedMessage?: string;
 };
 
 export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, requiresProof: boolean, onSaved: (response: Response) => void | Promise<void>) {
@@ -124,7 +125,7 @@ export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, req
       if (requiresProof && (!retry || (requestError instanceof StaffRequestError && requestError.code === "STAFF_STEP_UP_REQUIRED"))) {
         setNeedsProof(true);
       }
-      setError(staffErrorMessage(requestError));
+      setError(staffErrorMessage(requestError, writing ? pending.command.accessDeniedMessage : undefined));
     } finally {
       inFlight.current = false;
       setBusy(false);

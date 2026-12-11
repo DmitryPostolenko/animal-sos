@@ -15,7 +15,7 @@
     <string name="inbox_message_received">New message about a case</string>
     <string name="inbox_location_changed">Case location updated</string>
     <string name="inbox_status_changed">Case status updated</string>
-    <string name="inbox_responder_released">A responder released the case</string>
+    <string name="inbox_responder_released">The responder is no longer assigned to this case</string>
     <string name="inbox_no_candidates">No eligible responders found</string>
     <string name="inbox_no_response">No response yet</string>
     <string name="inbox_verification_decided">Responder verification updated</string>

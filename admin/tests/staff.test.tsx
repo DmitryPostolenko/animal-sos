@@ -506,6 +506,37 @@ const caseDetail = {
   review_requests: [{ id: "DEMO request", type: "cancel_requested", reason: "mistake", note: "DEMO review note", created_at: "2026-11-24T03:10:00Z" }],
 };
 
+it("explains an assignment denial without disclosing the responder's status", async () => {
+  const path = `/cases/${caseID}`;
+  const unassigned = { ...caseDetail, status: "open", assignment: null };
+  const denied = () => Response.json({ error: { code: "ACCESS_DENIED" } }, { status: 403 });
+  let stepUpAllowed = false;
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
+    if (url === "/api/v1/admin/audit" || url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === "/api/v1/admin/cases") return page([{ ...unassigned, assigned: false }]);
+    if (url === `/api/v1/admin${path}`) return Response.json(unassigned);
+    if (url === "/api/v1/admin/auth/step-up") return stepUpAllowed ? new Response(null, { status: 204 }) : denied();
+    if (url === `/api/v1/admin${path}/assign`) return denied();
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  await renderConsole();
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  await clickButton("Assign responder");
+  find<HTMLInputElement>("[name=responder_id]").value = responderItem.id;
+  find<HTMLTextAreaElement>("#case-action-reason").value = "DEMO regional coordination";
+  await submit("#case-action-code", demoMfaCode);
+  expect(requests(`${path}/assign`, "POST")).toHaveLength(0);
+  expect(find('[role="alert"]').textContent).toBe("Your current staff access does not allow this request.");
+
+  stepUpAllowed = true;
+  await submit("#case-action-code", demoMfaCode);
+  expect(requests(`${path}/assign`, "POST")).toHaveLength(1);
+  expect(find('[role="alert"]').textContent).toBe("Check that the responder is eligible for this case and that you have access to assign them.");
+});
+
 it("submits a concrete handover with fresh proof and replays the same version and key after a lost response", async () => {
   let attempts = 0;
   const path = `/cases/${caseID}`;

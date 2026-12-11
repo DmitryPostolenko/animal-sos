@@ -81,7 +81,13 @@ export function CaseActions({
           body.outcome_note = field(data, "outcome_note");
           if (!body.outcome_note) throw new Error("Enter a short outcome note.");
         }
-        return { path: `/cases/${detail.id}/${action}`, method: "POST", body, version: detail.version };
+        return {
+          path: `/cases/${detail.id}/${action}`,
+          method: "POST",
+          body,
+          version: detail.version,
+          accessDeniedMessage: action === "assign" ? "Check that the responder is eligible for this case and that you have access to assign them." : undefined,
+        };
       }}
     >
       {action === "assign" && (

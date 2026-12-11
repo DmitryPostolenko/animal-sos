@@ -61,7 +61,7 @@ export async function staffRequest(path: string, options: RequestOptions = {}): 
   return response;
 }
 
-export function staffErrorMessage(error: unknown): string {
+export function staffErrorMessage(error: unknown, accessDeniedMessage?: string): string {
   if (error instanceof StaffRequestError) {
     switch (error.code) {
       case "AUTH_CHALLENGE_INVALID":
@@ -84,7 +84,7 @@ export function staffErrorMessage(error: unknown): string {
       case "CASE_ALREADY_ASSIGNED":
         return "This action conflicts with the current case or assignment. Refresh the case before continuing.";
       case "ACCESS_DENIED":
-        return "Your current staff access does not allow this request.";
+        return error.status === 403 && accessDeniedMessage ? accessDeniedMessage : "Your current staff access does not allow this request.";
     }
     if (error.status === 404) {
       return "This item is no longer available within your staff scope.";
