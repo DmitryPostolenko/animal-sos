@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -567,6 +568,108 @@ class PilotCaseJourneyTest {
             mark("OBSERVED")
         } finally {
             notice.delete()
+        }
+    }
+
+    @Test
+    fun keepsTheOriginalReportWhenAPublicationRetryConflicts() {
+        val phase = args.getString("pilotPublicationConflictPhase")
+        assumeTrue(phase == "submit" || phase == "recover")
+        requireRehearsal()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val email = "demo-publication-conflict@example.invalid"
+        val original = "DEMO AC-06 publication conflict"
+        val retry = hasTestTag("draft_publish") and isEnabled() and
+            (hasText("Retry publication") or hasText("Опитай публикуването отново"))
+        val conflict = hasTestTag("draft_publication_error") and
+            (hasText("The service found a conflicting request. Check My cases for the original report.") or
+                hasText("Услугата установи конфликт със съществуваща заявка. Проверете за първоначалния сигнал в „Моите сигнали“."))
+        fun mark(stage: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_PUBLICATION_$stage\n") })
+        }
+        fun checkFrozen() {
+            await(retry)
+            await(hasText("Publication needs confirmation.") or hasText("Публикуването очаква потвърждение."))
+            await("draft_retry_needed")
+            tap("draft_details_tab", scroll = true)
+            await("draft_description")
+            check(manualFieldMatches("draft_description", original)) { "The frozen report text changed" }
+            compose.onAllNodes(hasTestTag("draft_description") and hasSetTextAction()).assertCountEquals(0)
+            node("draft_location_tab").assertDoesNotExist()
+            node("draft_ugc_consent").assertDoesNotExist()
+            node("owner_case_confirmation").assertDoesNotExist()
+        }
+        fun checkOriginalDetail(case: String) {
+            val detail = hasAnyAncestor(hasTestTag("owner_case_detail"))
+            await(detail and hasText(case, substring = true))
+            await(detail and (hasText("Open") or hasText("Отворен")))
+            compose.waitUntil(timeoutMillis = Timeout) {
+                compose.onAllNodes(detail and hasText(original)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        fun checkSingleReport(case: String) {
+            val card = hasTestTag("case_card_$case") and hasAnyAncestor(hasTestTag("case_mine_list"))
+            await(card)
+            val reportCard = SemanticsMatcher("reported case card") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("case_card_") == true
+            }
+            compose.onAllNodes(reportCard and hasAnyAncestor(hasTestTag("case_mine_list"))).assertCountEquals(1)
+            node("case_mine_more").assertDoesNotExist()
+        }
+        if (phase == "submit") {
+            val receipt = File(checkNotNull(instrumentation.targetContext.getExternalFilesDir(null)), "publication-original-id")
+            check(!receipt.exists() || receipt.delete()) { "Could not clear the case receipt signal" }
+            try {
+                val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+                require(port in 1..65535)
+                previousMailIds[email] = pilotMailpitMessage(port, email).id
+                signIn(email)
+                prepareReportDetails()
+                fill("draft_description", original)
+                tap("draft_ugc_consent", scroll = true)
+                await("draft_saved")
+                tap("draft_publish", scroll = true)
+                checkFrozen()
+                await(hasTestTag("draft_publication_error") and
+                    (hasText("Could not reach the reporting service.") or hasText("Услугата за сигнали е недостъпна.")))
+                mark("LOST_RECEIPT")
+                compose.waitUntil(timeoutMillis = 180_000) { receipt.isFile }
+                val case = UUID.fromString(receipt.readText().trim()).toString()
+                tap("draft_publish", scroll = true)
+                await(conflict)
+                compose.onNode(conflict).assertIsDisplayed()
+                checkFrozen()
+                mark("CONFLICT")
+                tap("app_nav_mine")
+                checkSingleReport(case)
+                tap("case_card_$case")
+                checkOriginalDetail(case)
+                node("owner_case_confirmation").assertDoesNotExist()
+                tap("app_nav_report")
+                checkFrozen()
+                mark("ORIGINAL_FOUND")
+            } finally {
+                receipt.delete()
+            }
+        } else {
+            val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+            await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
+            checkFrozen()
+            mark("READY_REPLAY")
+            tap("draft_publish", scroll = true)
+            await("owner_case_confirmation")
+            checkOriginalDetail(case)
+            tap("owner_case_back", scroll = true)
+            checkSingleReport(case)
+            tap("app_nav_report")
+            await("draft_saved")
+            tap("draft_details_tab")
+            await("draft_description")
+            check(manualFieldMatches("draft_description", "")) { "The acknowledged report remained in the new draft" }
+            compose.onNode(hasTestTag("draft_description") and hasSetTextAction()).assertExists()
+            node("draft_retry_needed").assertDoesNotExist()
+            node("draft_publication_error").assertDoesNotExist()
+            mark("RECOVERED")
         }
     }
 

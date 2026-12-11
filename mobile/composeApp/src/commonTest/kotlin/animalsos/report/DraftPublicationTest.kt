@@ -112,6 +112,31 @@ class DraftPublicationTest {
     }
 
     @Test
+    fun publicationConflictsKeepTheFrozenCommandUntilTheOriginalIsConfirmed() = runTest {
+        val controller = controller()
+        prepare(controller)
+
+        for (code in listOf("IDEMPOTENCY_KEY_REUSED", "CLIENT_REQUEST_ID_REUSED")) {
+            api.send = { throw AuthApiError(409, code, null) }
+            controller.publishDraft()
+            runCurrent()
+
+            val original = api.commands.first()
+            assertEquals(DraftPublicationError.Conflict, controller.state.value.publication.error)
+            assertNull(controller.state.value.publishedCase)
+            assertEquals(original.copy(state = DraftState.RetryNeeded), storage.draft)
+            controller.editDescription("DEMO subsequent edit")
+        }
+
+        api.send = ::confirmedCase
+        controller.publishDraft()
+        runCurrent()
+        val original = api.commands.first()
+        assertEquals(listOf(original, original, original), api.commands)
+        assertEquals(confirmedCase(original), controller.state.value.publishedCase)
+    }
+
+    @Test
     fun errorsKnownToRejectPublicationRestoreAnEditableDraft() = runTest {
         val controller = controller()
         prepare(controller)

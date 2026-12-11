@@ -1,0 +1,8 @@
+# Apply after compose.pilot-journey.yaml for the local AC-06 rehearsal.
+services:
+  receipt-probe:
+    volumes:
+      - ../scripts/mobile-publication-conflict-proxy.py:/publication_conflict_probe.py:ro
+    tmpfs:
+      - /signals:uid=65534,gid=65534,mode=0700,size=1m
+    command: ["python", "-B", "/publication_conflict_probe.py"]
