@@ -1,0 +1,8 @@
+# Local progress rehearsal. Apply after compose.pilot-journey.yaml.
+services:
+  receipt-probe:
+    volumes:
+      - ../scripts/mobile-progress-proxy.py:/progress_probe.py:ro
+    tmpfs:
+      - /signals:uid=65534,gid=65534,mode=0700,size=1m
+    command: ["python", "-B", "/progress_probe.py"]

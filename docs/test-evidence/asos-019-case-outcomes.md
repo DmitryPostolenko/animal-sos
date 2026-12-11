@@ -56,3 +56,97 @@ default budget in the authentication checks.
 All inputs were synthetic and external provider keys were unnecessary. Manual
 native UI interaction and physical-device checks have separate evidence.
 Messaging, media and notification delivery are separate milestones.
+
+## Stale progress on Android
+
+An Android API 36 release and a regional moderator in Chrome used one ordinary
+case with two available volunteers. Both qualified through signup and neither
+had applied for specialist verification. Docker ran the API, worker,
+PostgreSQL/PostGIS, Mailpit and a local HTTPS proxy. The proxy held only the
+selected case's mobile progress requests while the moderator used the regular
+staff endpoint.
+
+### Regional replacement of an ordinary volunteer
+
+On the baseline, the moderator could record **Specialist requested**. Replacing
+the responder with another eligible ordinary volunteer returned HTTP 404.
+The assignment code looked for candidates in the specialist application
+queue, which excludes volunteers who have never applied. The case remained
+in progress with its original assignment.
+
+Candidate locking now uses the active account and the moderator's regional
+scope. The existing case eligibility check runs in the same transaction.
+The specialist review queue still includes only submitted applications.
+
+### Device and database observations
+
+The full run on the corrected API used a fresh database and the same Android
+release. Both ordinary profiles still had verification status `not_applied`.
+
+| Operation | Android and staff dashboard | Committed case state |
+| --- | --- | --- |
+| The first responder submits **On the way** and loses the response | Android reported a connection problem and offered **Retry original action**. The timeline already showed the milestone. Retry succeeded and the button disappeared. | Version 3, one departed event, one linked outbox job and one progress receipt. Retry used the same request body, version and idempotency key. |
+| The responder submits **Arrived at the scene** while staff records **Specialist requested** | The device received HTTP 409 `VERSION_CONFLICT`, asked the responder to review the latest status and displayed the staff milestone. Private chat and navigation were still available. | The staff update advanced the case to version 4. The original assignment stayed active. The stale request added no event, outbox job or receipt. |
+| The responder submits **Arrived at the scene** from the updated case while staff selects **Replace responder** | Chrome showed the new primary after reload. Android received HTTP 403 `ACCESS_DENIED` and displayed **Access to this case has changed**. The open screen lost the private landmark, exact location, chat and progress controls. The case disappeared from the former responder's accepted list and opened as public from Nearby. | Version 5, one active replacement assignment. The old responder's request added no milestone, outbox job or receipt. |
+| The replacement submits **Arrived at the scene** through their authenticated API session | The API returned the case in progress. | Version 6. The only arrival event and its outbox job belonged to the replacement assignment. |
+
+Android instrumentation passed in English. The final database contained two
+assignment records, three distinct progress events and corresponding outbox
+jobs, and two mobile progress receipts. The two staff writes were audited.
+
+### Repeat the progress race
+
+1. Follow the [local Android release setup](asos-040-android-pilot-case-journey.md#reproduce-locally).
+   Append `infra/compose.pilot-journey.yaml` and then
+   `infra/compose.pilot-progress.yaml` to the Compose files for this run.
+   Start on a fresh database. The regional dashboard uses the regular
+   loopback operator endpoint. Only the local mobile HTTPS endpoint passes
+   through the rehearsal proxy.
+2. Enable the synthetic region, enrol two available ordinary volunteers in
+   range and publish a standard injured-dog case with the observation
+   `visible_injury`, description `DEMO progress concurrency` and private
+   landmark `DEMO progress landmark`. Have `demo-progress-first@example.invalid`
+   claim it. Record the case ID and the second responder's ID. Arm the probe
+   before starting the Android test. In the commands below, `stack` is the
+   Compose command array for this project.
+
+```sh
+printf '%s\n' "$case_id" |
+  "${stack[@]}" exec -T receipt-probe sh -c 'cat > /signals/case-id'
+```
+
+3. The first successful **Departed** response will be truncated after the API
+   commits it. On retry, the probe records `/signals/departed-replayed` only
+   if the request body, expected version and idempotency key are identical.
+4. Prepare the operator's progress form and a fresh MFA code before the device
+   submits **Arrived**. The probe creates `/signals/held-conflict` when that
+   request reaches it. Save **Specialist requested** and create
+   `/signals/release-conflict` inside the probe container. For the second
+   **Arrived** attempt, prepare **Replace responder** with the second volunteer's
+   ID. Wait for `/signals/held-replacement`, save the replacement and create
+   `/signals/release-replacement`. Each hold expires after 12 seconds. A
+   timeout invalidates that attempt.
+
+Run the instrumentation on the dedicated emulator and issue its device signals
+from another terminal. Wait for each named database or staff outcome before
+sending the corresponding signal.
+
+```sh
+adb -s "$serial" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#retriesLostProgressAndReconcilesConflictsOnTheSameCase' \
+  -e pilotProgressConflict true -e pilotCaseId "$case_id" \
+  -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+| After this observation | Create under `/sdcard/Android/data/dev.animalsos.spike/files/` |
+| --- | --- |
+| Android offers Retry and PostgreSQL has one departed event | `progress-retry-$case_id` |
+| The replay marker exists and the operator's progress form is ready | `progress-conflict-$case_id` |
+| The authorized conflict is confirmed and the replacement form is ready | `progress-replacement-$case_id` |
+
+Use `adb -s "$serial" shell touch "$directory/$signal"` for each signal.
+Read `/signals/result-conflict` and `/signals/result-replacement` inside the
+probe. Once Android reports `PILOT_PROGRESS_OBSERVED` and `OK (1 test)`,
+use the replacement's ordinary session to submit **Arrived** and verify the
+assignment ID on the resulting event.
