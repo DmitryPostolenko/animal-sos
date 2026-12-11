@@ -103,7 +103,9 @@ jobs, and two mobile progress receipts. The two staff writes were audited.
    loopback operator endpoint. Only the local mobile HTTPS endpoint passes
    through the rehearsal proxy.
 2. Enable the synthetic region, enrol two available ordinary volunteers in
-   range and publish an ordinary case. Have `demo-progress-first@example.invalid`
+   range and publish a standard injured-dog case with the observation
+   `visible_injury`, description `DEMO progress concurrency` and private
+   landmark `DEMO progress landmark`. Have `demo-progress-first@example.invalid`
    claim it. Record the case ID and the second responder's ID. Arm the probe
    before starting the Android test. In the commands below, `stack` is the
    Compose command array for this project.
