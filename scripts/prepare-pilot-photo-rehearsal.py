@@ -33,6 +33,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api_ca", type=Path, help="Local rehearsal API and Mailpit root certificate")
     parser.add_argument("media_ca", type=Path, help="Local media-store root certificate")
+    parser.add_argument(
+        "--map-style-failure", action="store_true",
+        help="Give the copied Nearby map style malformed JSON to exercise the native loader",
+    )
     args = parser.parse_args()
     roots = {
         "pilot_rehearsal_ca": args.api_ca.read_text(encoding="ascii"),
@@ -78,6 +82,12 @@ def main() -> None:
     clients = scratch / "composeApp/src/androidMain/kotlin/animalsos"
     configure_dns(clients / "auth/AuthHttpClient.android.kt", ("api.animalsos.test",))
     configure_dns(clients / "media/MediaHttpClient.android.kt", ("api.animalsos.test", "media-store"))
+    if args.map_style_failure:
+        # Change only the embedded style data. The release still chooses its normal map modes.
+        replace_once(
+            scratch / "composeApp/src/commonMain/kotlin/animalsos/map/AnimalMap.kt",
+            '"name": "Animal SOS DEMO",', '"name": ,',
+        )
     print(scratch)
 
 

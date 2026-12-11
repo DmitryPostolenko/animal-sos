@@ -571,6 +571,76 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun keepsGuestDraftAndPublicDirectoryUsableWhenNearbyStyleFails() {
+        val phase = args.getString("pilotMapUnavailablePhase")
+        assumeTrue(phase == "prepare" || phase == "restart")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val region = UUID.fromString(requireNotNull(args.getString("pilotRegionId"))).toString()
+        val description = "DEMO unsent draft during map outage"
+        val contactName = "Synthetic Map Directory Fixture"
+        val guest = hasTestTag("auth_account_action") and (hasText("Sign in") or hasText("Вход"))
+        val failed = hasTestTag("case_nearby_map_status") and
+            (hasText("Map unavailable. The list and regional contacts are still available.") or
+                hasText("Картата е недостъпна. Списъкът и регионалните контакти са достъпни."))
+        fun mark(stage: String) {
+            InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+                putString("stream", "\nPILOT_MAP_UNAVAILABLE_$stage\n")
+            })
+        }
+        fun checkDraft() {
+            tap("app_nav_report")
+            await("draft_saved")
+            tap("draft_location_tab")
+            await("location_confirmed")
+            check(manualFieldMatches("latitude_input", Latitude) && manualFieldMatches("longitude_input", Longitude)) {
+                "The confirmed draft point changed"
+            }
+            tap("draft_details_tab")
+            await("draft_description")
+            check(manualFieldMatches("draft_description", description)) { "The unsent draft text changed" }
+            node("owner_case_confirmation").assertDoesNotExist()
+        }
+
+        await(guest)
+        if (phase == "prepare") {
+            prepareReportDetails()
+            fill("draft_description", description)
+            await("draft_saved")
+        }
+        checkDraft()
+        mark("DRAFT")
+        tap("app_nav_nearby")
+        val list = node("case_nearby_list")
+        list.performScrollToNode(hasTestTag("case_nearby_map"))
+        await(failed)
+        compose.onNode(failed).performScrollTo().assertIsDisplayed()
+        node("case_search_area").assertDoesNotExist()
+        mark("STYLE_FAILED")
+        list.performScrollToNode(hasTestTag("case_nearby_refresh"))
+        tap("case_nearby_refresh")
+        list.performScrollToNode(hasTestTag("case_card_$case"))
+        tap("case_card_$case")
+        val detail = hasAnyAncestor(hasTestTag("case_public_detail"))
+        await(detail and (hasText("Open") or hasText("Отворен")))
+        await(detail and (hasText("Case reported") or hasText("Подаден сигнал")))
+        node("assignment_open_directions").assertDoesNotExist()
+        mark("CASE")
+        list.performScrollToNode(hasTestTag("case_close_public_detail"))
+        tap("case_close_public_detail")
+        list.performScrollToNode(hasTestTag("case_regional_contacts_toggle"))
+        tap("case_regional_contacts_toggle")
+        tap("case_region_$region", scroll = true)
+        val directoryEntry = hasAnyAncestor(hasTestTag("case_regional_contacts")) and hasText(contactName)
+        await(directoryEntry)
+        compose.onNode(directoryEntry).performScrollTo().assertIsDisplayed()
+        mark("CONTACT")
+        checkDraft()
+        await(guest)
+        mark("RETURNED")
+    }
+
+    @Test
     fun searchesTwoNativeMapViewportsAndRestoresThePublicList() {
         assumeTrue(args.getString("pilotViewportSearch") == "true")
         requireRehearsal()

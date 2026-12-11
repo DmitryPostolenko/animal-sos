@@ -97,3 +97,58 @@ but does not exercise tile-network failures.
 The development location provider always returns Unavailable and requests no
 permission. No report is submitted, no draft persists yet, and no push or payment
 operation is implemented. Room persistence follows in ASOS-004.
+
+## Android map failure with a draft
+
+The Android closed pilot uses the bundled style on Nearby and manual location
+confirmation on Report. The local rehearsal uses the same release modes. In
+the disposable source copy, the native style loader receives a JSON field
+with a missing value. Only the style data changes. The normal build still
+contains a valid style. A comparison of the default and fault-enabled
+rehearsal copies found no other file differences.
+
+Prepare the [local HTTPS rehearsal](asos-044-android-pilot-photos.md#rehearsal)
+with the following option before building the APK:
+
+```sh
+scratch=$(python3 scripts/prepare-pilot-photo-rehearsal.py \
+  --map-style-failure "$API_CA_PEM" "$MEDIA_CA_PEM")
+```
+
+Use a fresh Compose database. Enable the test region through the staff API.
+Create a visible current directory entry named `Synthetic Map Directory Fixture`
+with a reserved `.invalid` URL and no phone number. Publish one ordinary dog
+case in that region from a separate test account. Save the case and region IDs
+as `CASE_ID` and `REGION_ID`. Start the app as a guest.
+
+```sh
+map_phase() {
+  adb -s "$ANDROID_SERIAL" shell am instrument -w \
+    -e class 'dev.animalsos.spike.PilotCaseJourneyTest#keepsGuestDraftAndPublicDirectoryUsableWhenNearbyStyleFails' \
+    -e pilotMapUnavailablePhase "$1" -e pilotCaseId "$CASE_ID" -e pilotRegionId "$REGION_ID" \
+    dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+}
+map_phase prepare
+adb -s "$ANDROID_SERIAL" shell am start -W -n dev.animalsos.spike/.MainActivity
+adb -s "$ANDROID_SERIAL" shell am force-stop dev.animalsos.spike
+map_phase restart
+```
+
+On December 11, 2026, both phases passed on an API 36 emulator. Before opening
+Nearby, the guest entered a description, manually selected a point and confirmed
+it. Nearby showed its map-unavailable message. The guest refreshed the list,
+opened the public case and read the named regional entry. On return to Report,
+the description, both coordinate fields and the confirmation were intact.
+
+After the first instrumentation session, the harness launched the app, verified
+a live process, force-stopped it and confirmed it had exited. In the second
+phase a new process reopened the same saved draft before either field was
+edited. The map failure, public detail and directory checks passed again.
+MapLibre logged the style parse failure in both processes.
+
+In each phase, the Docker API returned HTTP 200 for both list requests and for
+the case detail, timeline, region and contact reads. The guest sent no case
+creation request. The database retained the one original case at version 1,
+its creation event and receipt, one directory entry and zero assignments.
+
+A hosted map outage and the experience on a physical phone remain open.
