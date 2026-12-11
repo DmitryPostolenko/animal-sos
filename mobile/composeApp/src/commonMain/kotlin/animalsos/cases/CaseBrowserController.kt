@@ -1,5 +1,6 @@
 package animalsos.cases
 
+import animalsos.auth.AuthApiError
 import animalsos.cache.PublicCaseCache
 import animalsos.cache.PublicCaseCacheTtl
 import animalsos.responder.ResponderIssue
@@ -32,6 +33,7 @@ internal data class CaseBrowserPage<T>(
     val cached: Boolean = false,
     val storedAt: Instant? = null,
     val retryAppend: Boolean = false,
+    val zoomInRequired: Boolean = false,
     val issue: ResponderIssue? = null,
 )
 
@@ -59,6 +61,7 @@ internal class CaseBrowserController(
     private val now: () -> Instant = { Clock.System.now() },
     private val newKey: () -> String = { Uuid.random().toString() },
 ) {
+    private val appliedNearbyViewport = MutableStateFlow<CaseViewport?>(null)
     private val nearbyPage = MutableStateFlow(CaseBrowserPage<CaseSummary>())
     private var nearbyRequest: Job? = null
     private var nearbyExpiry: Job? = null
@@ -71,6 +74,7 @@ internal class CaseBrowserController(
     private val ownerContactPages = PageLoader<RegionalContact>(scope)
 
     val nearby = nearbyPage.asStateFlow()
+    val nearbyViewport = appliedNearbyViewport.asStateFlow()
     val reported = reportedPages.state
     val regions = regionPages.state
     val contacts = contactPages.state
@@ -111,36 +115,56 @@ internal class CaseBrowserController(
         mutableOwnerId.value = ownerId
     }
 
+    fun searchNearby(viewport: CaseViewport?) {
+        nearbyRequest?.cancel()
+        nearbyRequest = null
+        nearbyExpiry?.cancel()
+        clearPublicCase()
+        nearbyDepth = 1
+        nearbyPage.value = CaseBrowserPage()
+        appliedNearbyViewport.value = viewport
+        loadNearby()
+    }
+
     fun loadNearby(append: Boolean = false) {
         val previous = nearby.value
         if (nearbyRequest?.isActive == true) return
+        val viewport = nearbyViewport.value
         val nextPage = append && !previous.cached
+        val requestedDepth = nearbyDepth + if (append && previous.nextCursor != null) 1 else 0
         val start = if (nextPage) previous.nextCursor ?: return else null
-        nearbyPage.value = previous.copy(loading = true, failed = false)
+        nearbyPage.value = previous.copy(loading = true, failed = false, zoomInRequired = false)
         nearbyRequest = scope.launch {
             // Revalidate already displayed pages through the server's current cursor chain.
             val pages = mutableListOf<CasesPage>()
             var cursor = start
+            var zoomInRequired = false
             val result = readResponder {
-                do {
-                    val page = api.nearby(cursor = cursor)
-                    pages += page
-                    cursor = page.nextCursor
-                } while (!nextPage && pages.size < nearbyDepth && cursor != null)
+                try {
+                    do {
+                        val page = api.nearby(viewport, cursor)
+                        currentCoroutineContext().ensureActive()
+                        pages += page
+                        cursor = page.nextCursor
+                    } while (!nextPage && pages.size < requestedDepth && cursor != null)
+                } catch (error: AuthApiError) {
+                    zoomInRequired = error.status == 409 && error.code == "ZOOM_IN_REQUIRED"
+                    throw error
+                }
             }
             if (result.issue == null) {
                 val items = ((if (nextPage) previous.items else emptyList()) + pages.flatMap { it.items }).distinctBy { it.id }
-                nearbyDepth = if (nextPage) nearbyDepth + 1 else pages.size
+                nearbyDepth = if (nextPage) requestedDepth else pages.size
                 val storedAt = if (nextPage) previous.storedAt ?: now() else now()
                 nearbyPage.value = CaseBrowserPage(items, cursor, loaded = true, storedAt = storedAt)
-                if (!nextPage) caseRead { publicCache?.writeNearby(pages.first().items, storedAt) }
+                if (viewport == null && !nextPage) caseRead { publicCache?.writeNearby(pages.first().items, storedAt) }
             } else if (result.retryable) {
-                val persisted = if (!previous.loaded) caseRead { publicCache?.readNearby() } else null
+                val persisted = if (viewport == null && !previous.loaded) caseRead { publicCache?.readNearby() } else null
                 val storedAt = previous.storedAt ?: persisted?.storedAt
                 if (storedAt != null && now() < storedAt + PublicCaseCacheTtl && now() >= storedAt) {
                     nearbyPage.value = previous.copy(
                         items = persisted?.items ?: previous.items, loading = false, failed = true, loaded = true,
-                        cached = true, storedAt = storedAt, issue = result.issue, retryAppend = false,
+                        cached = true, storedAt = storedAt, issue = result.issue, retryAppend = append && previous.nextCursor != null,
                     )
                     expireNearby(storedAt)
                 } else {
@@ -149,8 +173,10 @@ internal class CaseBrowserController(
             } else {
                 clearPublicCase()
                 nearbyDepth = 1
-                nearbyPage.value = CaseBrowserPage(failed = true, issue = result.issue)
-                caseRead { publicCache?.clearNearby() }
+                nearbyPage.value = CaseBrowserPage(failed = true, issue = result.issue, zoomInRequired = zoomInRequired)
+                if (viewport == null || result.issue == ResponderIssue.Unauthorized || result.issue == ResponderIssue.Forbidden) {
+                    caseRead { publicCache?.clearNearby() }
+                }
             }
         }
     }

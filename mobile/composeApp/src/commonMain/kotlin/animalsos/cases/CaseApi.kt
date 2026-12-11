@@ -29,12 +29,7 @@ internal data class CaseConfiguration(
     val documents: DocumentVersions? = null,
 )
 
-internal data class CaseViewport(val west: Double, val south: Double, val east: Double, val north: Double) {
-    init {
-        require(west in -180.0..180.0 && east in -180.0..180.0 && west < east)
-        require(south in -90.0..90.0 && north in -90.0..90.0 && south < north)
-    }
-}
+internal typealias CaseViewport = animalsos.location.GeoBounds
 
 internal enum class CaseStatus(val wire: String) {
     Open("open"),

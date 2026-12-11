@@ -57,6 +57,7 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-11: Verified [Android progress retries and stale updates during reassignment](../../test-evidence/asos-019-case-outcomes.md#stale-progress-on-android). Fixed regional assignment of ordinary volunteers and confirmed the replacement alone recorded arrival.
 - [x] 2026-12-11: Verified [simultaneous claims on two Android devices](../../test-evidence/asos-018-atomic-case-assignment.md#simultaneous-android-claims). The Docker race with twenty contenders produced one assignment and nineteen already-assigned conflicts.
 - [x] 2026-12-11: Verified [the Android inbox with system notifications denied](../../test-evidence/asos-023-device-push.md#android-inbox-with-notifications-denied). The volunteer opened the offer and the explicit read acknowledgement survived a process restart.
+- [x] 2026-12-11: Verified [Android viewport search](../../test-evidence/asos-014-case-views.md#android-viewport-search). Each area returned and opened its own public case, the filter survived tab navigation, and clearing restored both cases.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries

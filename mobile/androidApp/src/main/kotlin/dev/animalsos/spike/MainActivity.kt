@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import animalsos.App
+import animalsos.map.MapPreviewMode
 import animalsos.location.ManualOnlyLocationProvider
 import animalsos.push.pushNotificationId
 import dev.animalsos.spike.location.AndroidLocationProvider
@@ -20,6 +21,8 @@ internal fun consumePushId(intent: Intent): String? {
 }
 
 private const val NOTIFICATION_PERMISSION_REQUEST = 100
+
+internal data class DeploymentMapModes(val report: MapPreviewMode, val nearby: MapPreviewMode = report)
 
 class MainActivity : ComponentActivity() {
     private val deviceLocation = if (nativeLocationEnabled) AndroidLocationProvider(this) else null
@@ -94,9 +97,11 @@ class MainActivity : ComponentActivity() {
         app.pushRegistration.askPermission = askPermission
         openNotification(intent)
         enableEdgeToEdge()
-        val mode = deploymentMapMode(intent)
+        val modes = deploymentMapModes(intent)
         val controller = (application as AnimalSosApplication).appController
         val locationProvider = deviceLocation ?: ManualOnlyLocationProvider
-        setContent { App(controller = controller, mapMode = mode, locationProvider = locationProvider) }
+        setContent {
+            App(controller = controller, mapMode = modes.report, locationProvider = locationProvider, nearbyMapMode = modes.nearby)
+        }
     }
 }

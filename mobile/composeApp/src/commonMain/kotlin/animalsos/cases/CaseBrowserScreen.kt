@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import animalsos.LocalAppForeground
+import animalsos.location.GeoPoint
 import animalsos.map.AnimalMap
 import animalsos.map.MapPreviewMode
 import animalsos.map.MapStatus
@@ -65,6 +66,8 @@ internal fun NearbyCasesScreen(
     ownerId: String? = null,
 ) {
     val nearby by controller.nearby.collectAsState()
+    val activeViewport by controller.nearbyViewport.collectAsState()
+    var lastViewport by remember { mutableStateOf(activeViewport) }
     val selected by controller.publicCase.collectAsState()
     val timeline by controller.publicTimeline.collectAsState()
     var showContacts by remember { mutableStateOf(false) }
@@ -80,10 +83,14 @@ internal fun NearbyCasesScreen(
         }
     }
     val selectedId = selected?.id
-    val mapCenter = if (selectedId == null) {
-        pins.firstOrNull()?.approximatePoint
-    } else {
-        pins.firstOrNull { it.caseId == selectedId }?.approximatePoint
+    var mapCenter by remember { mutableStateOf<GeoPoint?>(null) }
+    LaunchedEffect(pins, selectedId) {
+        // Center the initial list once. Loading a new area must preserve the camera the user chose.
+        if (selectedId != null) {
+            pins.firstOrNull { it.caseId == selectedId }?.let { mapCenter = it.approximatePoint }
+        } else if (mapCenter == null && activeViewport == null) {
+            mapCenter = pins.firstOrNull()?.approximatePoint
+        }
     }
 
     val foreground = LocalAppForeground.current
@@ -108,22 +115,33 @@ internal fun NearbyCasesScreen(
                     showContacts = !showContacts
                 }
                 if (showContacts) RegionalContacts(controller)
+                if (activeViewport != null) {
+                    ActionButton(stringResource(Res.string.case_map_clear_area), "case_clear_area") {
+                        controller.searchNearby(null)
+                    }
+                }
                 OperatorContactAction(controller)
             }
         }
         if (mapMode != MapPreviewMode.Manual) item {
+            var visibleViewport by remember { mutableStateOf<CaseViewport?>(null) }
+            val initialBounds = remember { lastViewport.takeIf { selectedId == null } }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BrowserText(stringResource(Res.string.case_map_notice))
                 AnimalMap(
                     point = null,
                     mode = mapMode,
-                    onPointSelected = {},
                     onStatusChanged = { mapStatus = it },
                     modifier = Modifier.fillMaxWidth().height(206.dp).testTag("case_nearby_map"),
                     recenterPoint = mapCenter,
                     publicPins = pins,
                     onPublicPinSelected = controller::selectPublicCase,
                     recenterRequest = recenterRequest,
+                    initialBounds = initialBounds,
+                    onViewportChanged = {
+                        visibleViewport = it
+                        if (it != null) lastViewport = it
+                    },
                 )
                 val mapLabel = when (mapStatus) {
                     MapStatus.Loading -> Res.string.case_map_loading
@@ -131,6 +149,15 @@ internal fun NearbyCasesScreen(
                     MapStatus.Unavailable -> Res.string.case_map_unavailable
                 }
                 BrowserText(stringResource(mapLabel), Modifier.testTag("case_nearby_map_status"))
+                if (mapStatus == MapStatus.Ready) {
+                    val bounds = visibleViewport
+                    if (bounds == null) {
+                        BrowserText(stringResource(Res.string.case_map_zoom_to_search))
+                    }
+                    ActionButton(stringResource(Res.string.case_map_search_area), "case_search_area", bounds != null) {
+                        if (bounds != null) controller.searchNearby(bounds)
+                    }
+                }
             }
         }
         item {
@@ -471,6 +498,7 @@ private fun <T> BrowserPageActions(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             page.loading || (!page.loaded && !page.failed) -> BrowserText(stringResource(Res.string.case_loading))
+            page.zoomInRequired -> BrowserText(stringResource(Res.string.case_map_zoom_to_search), Modifier.testTag("${tag}_error"))
             page.failed -> {
                 BrowserText(stringResource(page.issue?.caseActionLabel ?: Res.string.case_load_error), Modifier.testTag("${tag}_error"))
                 if (page.cached) BrowserText(stringResource(Res.string.case_cached_notice), Modifier.testTag("${tag}_cached"))

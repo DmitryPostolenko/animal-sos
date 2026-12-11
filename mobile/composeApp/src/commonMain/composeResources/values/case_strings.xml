@@ -3,7 +3,10 @@
     <string name="case_tab_report">Report SOS</string>
     <string name="case_tab_mine">My cases</string>
     <string name="case_sign_in_required">Sign in to view your reports.</string>
-    <string name="case_map_notice">Demo map. Pins show approximate locations from the public list.</string>
+    <string name="case_map_notice">Offline demo map. Pins show approximate locations from the public list.</string>
+    <string name="case_map_search_area">Search this area</string>
+    <string name="case_map_clear_area">Clear area filter</string>
+    <string name="case_map_zoom_to_search">Zoom in or move the map to search a smaller area.</string>
     <string name="case_map_loading">Loading the map preview. Browse the list below.</string>
     <string name="case_map_ready">Tap a pin to view a case.</string>
     <string name="case_map_no_pins">No approximate locations to show.</string>
