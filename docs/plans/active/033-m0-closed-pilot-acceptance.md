@@ -60,6 +60,7 @@ real case data and purchase tests require separate scope or authorization.
 - [x] 2026-12-11: Verified [Android viewport search](../../test-evidence/asos-014-case-views.md#android-viewport-search). Each area returned and opened its own public case, the filter survived tab navigation, and clearing restored both cases.
 - [x] 2026-12-11: Verified [Android map failure with a draft](../../test-evidence/p0-map.md#android-map-failure-with-a-draft). A guest opened a public case and a regional contact with the style unavailable, then recovered the confirmed point and description after a process restart.
 - [x] 2026-12-11: Verified [Android publication conflict](../../test-evidence/asos-013-case-publication.md#android-publication-conflict). After the API rejected a changed retry, the reporter opened the original case and recovered it after a force-stop without another creation or dispatch.
+- [x] 2026-12-11: Verified [Android publication without photos](../../test-evidence/asos-013-case-publication.md#android-publication-without-photos). The volunteer accepted the inbox offer and the reporter saw the same case accepted. Media uploads were enabled and storage stayed empty.
 - [ ] Obtain pilot configuration, approvals, personnel and live device/provider evidence.
 
 ## Surprises & Discoveries

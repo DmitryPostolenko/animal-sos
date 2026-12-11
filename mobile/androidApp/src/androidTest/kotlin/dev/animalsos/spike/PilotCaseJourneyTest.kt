@@ -1431,6 +1431,77 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun publishesAndAcceptsAnOrdinaryCaseWithoutPhotos() {
+        assumeTrue(args.getString("pilotWithoutPhotos") == "true")
+        requireRehearsal()
+        val reporter = "demo-no-photo-reporter@example.invalid"
+        val volunteer = "demo-no-photo-volunteer@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun mark(stage: String, case: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_NO_PHOTO_${stage}=$case\n") })
+        }
+        fun assertEmptyPhotos() {
+            // The panel renders one of the two privacy labels for every attachment, including unready ones.
+            val attachment = hasText("Private photo hidden") or hasText("Личната снимка е скрита") or
+                hasText("Hidden photo. It may show distressing content.") or
+                hasText("Снимката е скрита. Възможно е да съдържа обезпокоителни кадри.")
+            compose.onAllNodes(attachment or openPhotoAction() or renderedPhoto()).assertCountEquals(0)
+        }
+
+        previousMailIds[reporter] = pilotMailpitMessage(port, reporter).id
+        signIn(reporter)
+        val case = UUID.fromString(publishCase("DEMO ordinary case without photos", loseReceipt = false)).toString()
+        mark("PUBLISHED", case)
+        val reference = hasText(case, substring = true)
+        openReportedFromList(case)
+        await(reference and hasAnyAncestor(hasTestTag("owner_case_detail")))
+        await(hasText("Open") or hasText("Отворен"))
+        await(hasTestTag("photo_library") and isEnabled())
+        await(hasTestTag("photo_camera") and isEnabled())
+        assertEmptyPhotos()
+        node("photo_upload").assertDoesNotExist()
+
+        signOut()
+
+        previousMailIds[volunteer] = pilotMailpitMessage(port, volunteer).id
+        signIn(volunteer)
+        tap("app_nav_inbox")
+        val title = hasText("New case you may be able to help with") or hasText("Нов случай, по който може да помогнете")
+        val empty = hasText("You have no notifications yet.") or hasText("Все още нямате известия.")
+        await(hasTestTag("inbox_refresh") and isEnabled())
+        val deadline = SystemClock.elapsedRealtime() + Timeout
+        while (compose.onAllNodes(empty).fetchSemanticsNodes().isNotEmpty() && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(500)
+            tap("inbox_refresh")
+            await(hasTestTag("inbox_refresh") and isEnabled())
+        }
+        node("notification_inbox").performScrollToNode(title)
+        node("inbox_cached").assertDoesNotExist()
+        val open = hasText("Open case") or hasText("Отвори случая")
+        node("notification_inbox").performScrollToNode(open)
+        compose.onNode(open and isEnabled()).performClick()
+        await(reference and hasAnyAncestor(hasTestTag("inbox_assignment_case")))
+        await(hasTestTag("assignment_claim_$case") and isEnabled())
+        tap("assignment_claim_$case", scroll = true)
+        await(hasText("Assigned to you") or hasText("Случаят е възложен на вас"))
+        await(reference and hasAnyAncestor(hasTestTag("inbox_assignment_case")))
+        await("assignment_release_reason")
+        assertEmptyPhotos()
+        mark("ASSIGNED", case)
+        signOut()
+
+        signIn(reporter)
+        openReported(case)
+        await(reference and hasAnyAncestor(hasTestTag("owner_case_detail")))
+        await(hasText("Accepted") or hasText("Поет"))
+        await(hasTestTag("photo_library") and isEnabled())
+        assertEmptyPhotos()
+        mark("OBSERVED", case)
+    }
+
+    @Test
     fun picksUploadsAndRevokesAccessToARestrictedPhoto() {
         assumeTrue(args.getString("pilotPhotoProbe") == "true")
         requireRehearsal()

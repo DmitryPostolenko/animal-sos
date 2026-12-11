@@ -80,3 +80,42 @@ The separate Docker integration test in
 also replayed the original after a conflict while its HTTP key was still
 valid and checked the stored publication. The staged distribution build
 still requires its own regression run.
+
+## Android publication without photos
+
+Use the [private photo rehearsal](asos-044-android-pilot-photos.md#rehearsal)
+with a fresh Compose project, local HTTPS, Mailpit, an active reporting region
+and the worker running. Enable media uploads and keep external push off.
+Prepare separate test accounts for the reporter and an available volunteer
+whose service area includes the reporting point. Start with an empty volunteer
+inbox and no cases or media in the fixture.
+
+Onboard `demo-no-photo-reporter@example.invalid` to report and
+`demo-no-photo-volunteer@example.invalid` to help. Set the volunteer's
+availability and service area for ordinary dog cases. Run the following on
+an API 36 emulator after installing the rehearsal release and test APK:
+
+```sh
+adb -s "$ANDROID_SERIAL" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#publishesAndAcceptsAnOrdinaryCaseWithoutPhotos' \
+  -e pilotWithoutPhotos true -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The API 36 run passed. The reporter published the case without selecting a
+photo. In My cases the reporter saw **Open** and enabled gallery and camera
+actions. The volunteer opened the eligibility notice from the app inbox and
+accepted the same case. The app showed **Assigned to you**. After signing back
+in, the reporter saw **Accepted** and an empty photo panel for the same ID.
+
+| Local check | Before the claim | After the claim |
+| --- | --- | --- |
+| Case and matching | One open case, one creation event and one completed dispatch job | The same case at version 2, one active assignment to the volunteer and one assignment event |
+| Inbox | One eligibility offer linked to the created case and the eligible volunteer | One assignment notice for the reporter |
+| Private media | No upload sessions, attachments or stored files | The same zero counts, and empty media arrays in both authorized case details |
+
+The API, media store and media worker shared the inspected local storage
+volume. Check `media_upload_sessions` and `case_media` in Postgres and count
+files on the media-worker volume without printing object names. The worker
+completed the dispatch in one attempt with external push disabled. Physical
+device and configured push delivery checks remain open.
