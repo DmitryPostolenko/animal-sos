@@ -215,3 +215,77 @@ adb -s "$serial" shell mv "$notice.tmp" "$notice"
 ```
 
 Require `PILOT_LATE_OBSERVED` and `OK (1 test)`.
+
+## An urgent case reaches the response deadline
+
+On December 11, 2026, a reporter on Android API 36 and a regional moderator
+in Chrome followed the same urgent case. The API, worker, PostgreSQL/PostGIS
+and Mailpit ran in Docker. The configured urgent response window was 15 minutes.
+
+The case was published at 12:57:01.321 UTC. One available, approved wildlife
+specialist received the offer and left it unanswered. The reporter's inbox was
+empty. The open case showed **Waiting for a responder to accept** and explained
+that messaging becomes available after assignment. The regional queue contained
+neither a no-response task nor a no-candidates task for the case.
+
+PostgreSQL still showed no task 0.475 seconds before the deadline. At
+13:12:01.947 UTC, 0.626 seconds after it, the worker created one regional
+**no response** task. The reporter's **No response yet** inbox entry followed
+at 13:12:01.953 UTC. There was still one eligible specialist and no assignment.
+
+- **Reporter.** The case stayed open on screen. Its waiting text and read-only
+  chat stayed visible. Opening Notifications showed **No response yet**
+  without tapping Refresh. Opening that specific entry returned to the same
+  case with the same waiting state. The English device test passed.
+- **Operator.** The task appeared in the regional queue. **Open case** led to
+  the original, unassigned case. The operator resolved the task with a reason.
+  After reloading, the dashboard showed the same task under resolved and the
+  same case still open. PostgreSQL confirmed one audited resolution, one
+  no-response event and one reporter notice. Case version and dispatch
+  generation both stayed at 1. The assignment and no-candidates counts stayed
+  at zero.
+
+This rehearsal covered local in-app delivery. Regional staff coverage,
+tester-reachable HTTPS and push delivery require pilot verification.
+
+### Repeat the urgent deadline check
+
+1. Start a fresh Docker pilot stack with the default urgent response window
+   and an Android release configured for its local HTTPS endpoint. Use the
+   [rehearsal setup](asos-040-android-pilot-case-journey.md#reproduce-locally).
+2. Have one available volunteer apply to handle wildlife in the test region.
+   Approve the capability and service area through the staff dashboard. Publish
+   an urgent bird case inside that area as `demo-handoff-owner@example.invalid`.
+   Leave the offer unanswered. Record the case ID. For that case, read
+   `floor(extract(epoch FROM due_at) * 1000)::bigint` from
+   `case_response_observations` as `deadline_epoch_ms`.
+3. Start the Android instrumentation with clean app data before the deadline.
+   At `PILOT_URGENT_WATCHING`, the reporter has signed in and opened the
+   case. In the regional dashboard, check that there is no open no-response
+   task for that case. Leave both sessions running.
+
+```sh
+adb -s "$serial" shell am instrument -w \
+  -e class 'dev.animalsos.spike.PilotCaseJourneyTest#notifiesTheAuthorWhenAnUrgentCaseRemainsUnclaimed' \
+  -e pilotUrgentNoResponse true -e pilotCaseId "$case_id" \
+  -e pilotDeadlineEpochMs "$deadline_epoch_ms" -e pilotPolicyMailpitPort 18444 \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+4. Let the real worker process the deadline. Find the
+   reporter's `no_response` notification ID and pass it to the test. Use
+   a temporary file and rename it on the device after the transfer.
+
+```sh
+directory=/sdcard/Android/data/dev.animalsos.spike/files
+notice="$directory/urgent-no-response-$case_id"
+printf '%s\n' "$notice_id" > "$local_fixture_dir/no-response-id"
+adb -s "$serial" push "$local_fixture_dir/no-response-id" "$notice.tmp"
+adb -s "$serial" shell mv "$notice.tmp" "$notice"
+```
+
+5. Require `PILOT_URGENT_OBSERVED` and `OK (1 test)`. In the
+   dashboard, follow the no-response task to its case, then resolve that
+   task with a reason. Reload the queue and confirm the original task is
+   resolved. Verify the case status and the assignment, task and notification
+   counts in the disposable database.

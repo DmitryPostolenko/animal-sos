@@ -565,6 +565,72 @@ class PilotCaseJourneyTest {
         }
     }
 
+    @Test
+    fun notifiesTheAuthorWhenAnUrgentCaseRemainsUnclaimed() {
+        assumeTrue(args.getString("pilotUrgentNoResponse") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val deadline = requireNotNull(args.getString("pilotDeadlineEpochMs")).toLong()
+        val author = "demo-handoff-owner@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val signal = File(directory, "urgent-no-response-$case")
+        val reference = hasText(case, substring = true) and hasAnyAncestor(hasTestTag("owner_case_detail"))
+        val waiting = hasTestTag("case_response_waiting_for_acceptance") and
+            (hasText("Waiting for a responder to accept.") or hasText("Изчаква се доброволец да приеме сигнала."))
+        val noticeTitle = hasText("No response yet") or hasText("Все още няма отговор")
+        fun mark(phase: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_URGENT_${phase}=$case\n") })
+        }
+        fun checkWaiting() {
+            await(reference)
+            await(hasText("Open") or hasText("Отворен"))
+            await(waiting)
+            compose.onNode(waiting).performScrollTo().assertIsDisplayed()
+            await(hasText("You can send messages when a responder is assigned.") or
+                hasText("Можете да изпращате съобщения, когато има назначен доброволец."))
+            node("case_chat_input").assertDoesNotExist()
+            node("case_response_no_candidates").assertDoesNotExist()
+        }
+
+        check(!signal.exists() || signal.delete()) { "Could not clear the notice signal" }
+        try {
+            previousMailIds[author] = pilotMailpitMessage(port, author).id
+            signIn(author)
+            tap("app_nav_inbox")
+            await(hasText("You have no notifications yet.") or hasText("Все още нямате известия."))
+            tap("inbox_back")
+            openReported(case)
+            checkWaiting()
+            check(System.currentTimeMillis() < deadline) { "The pre-deadline observation was too late" }
+            mark("WATCHING")
+
+            // Keep the case open while the worker observes the real fifteen-minute urgent deadline.
+            compose.waitUntil(timeoutMillis = 17 * 60_000L) { signal.exists() }
+            val noticeId = UUID.fromString(signal.readText().trim()).toString()
+            check(System.currentTimeMillis() >= deadline) { "The notice arrived before the configured deadline" }
+            checkWaiting()
+            val shownOnCase = compose.onAllNodes(noticeTitle and hasAnyAncestor(hasTestTag("owner_case_detail")))
+                .fetchSemanticsNodes().isNotEmpty()
+            mark(if (shownOnCase) "CASE_SHOWS_NOTICE" else "CASE_SHOWS_WAITING")
+
+            tap("app_nav_inbox")
+            await(hasTestTag("inbox_refresh") and isEnabled())
+            val card = hasTestTag("inbox_entry_$noticeId")
+            node("notification_inbox").performScrollToNode(card)
+            val title = noticeTitle and hasAnyAncestor(card)
+            await(title)
+            compose.onNode(title).performScrollTo().assertIsDisplayed()
+            tap("inbox_open_case_$noticeId", scroll = true)
+            checkWaiting()
+            mark("OBSERVED")
+        } finally {
+            signal.delete()
+        }
+    }
+
     private fun specialistCases(phase: String): Pair<String, String> {
         assumeTrue(args.getString("pilotSpecialistPhase") == phase)
         requireRehearsal()
