@@ -15,7 +15,7 @@
     <string name="inbox_message_received">Ново съобщение по случай</string>
     <string name="inbox_location_changed">Местоположението на случая е обновено</string>
     <string name="inbox_status_changed">Статусът на случая е обновен</string>
-    <string name="inbox_responder_released">Доброволец се е оттеглил от случая</string>
+    <string name="inbox_responder_released">Доброволецът вече не е назначен по този случай</string>
     <string name="inbox_no_candidates">Няма намерени подходящи доброволци</string>
     <string name="inbox_no_response">Все още няма отговор</string>
     <string name="inbox_verification_decided">Проверката на доброволец е обновена</string>

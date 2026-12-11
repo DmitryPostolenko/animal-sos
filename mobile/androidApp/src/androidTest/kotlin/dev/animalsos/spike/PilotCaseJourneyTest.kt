@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -390,6 +391,93 @@ class PilotCaseJourneyTest {
             mark("REASSIGNED")
         } finally {
             proceed.delete()
+        }
+    }
+
+    @Test
+    fun reportsNoCandidatesToTheAuthorAfterSpecialistSuspension() {
+        assumeTrue(args.getString("pilotNoReplacement") == "true")
+        requireRehearsal()
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        val author = "demo-handoff-owner@example.invalid"
+        val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+        require(port in 1..65535)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val notices = File(directory, "author-notices-$case")
+        val resolved = File(directory, "operator-observed-$case")
+        val reference = hasText(case, substring = true) and hasAnyAncestor(hasTestTag("owner_case_detail"))
+        val noCandidates = hasTestTag("case_response_no_candidates") and
+            (hasText("No eligible responders were found.") or hasText("Няма намерени подходящи доброволци."))
+        val emptyContacts = hasAnyAncestor(hasTestTag("case_owner_contacts")) and
+            (hasText("There are no currently verified contacts for this region.") or
+                hasText("Няма контакти с валидно потвърждение за този регион."))
+        fun mark(phase: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_AUTHOR_${phase}=$case\n") })
+        }
+        fun checkOpenCase() {
+            await(reference)
+            await(hasText("Open") or hasText("Отворен"))
+            await(noCandidates)
+            await(emptyContacts)
+            await(hasTestTag("case_complete_form") and isEnabled())
+            await(hasTestTag("case_cancel_form") and isEnabled() and
+                (hasText("Cancel case") or hasText("Анулирайте случая")))
+        }
+
+        check(listOf(notices, resolved).all { !it.exists() || it.delete() }) { "Could not clear the rehearsal signals" }
+        try {
+            previousMailIds[author] = pilotMailpitMessage(port, author).id
+            signIn(author)
+            openReported(case)
+            await(reference)
+            await(hasText("Accepted") or hasText("Поет"))
+            await("case_chat_input")
+            await(hasTestTag("case_cancel_form") and
+                (hasText("Request cancellation") or hasText("Поискайте анулиране")))
+            mark("WATCHING")
+
+            // The case stays open on this screen throughout the staff decision and the worker's new matching round.
+            await(noCandidates, timeoutMillis = 300_000)
+            checkOpenCase()
+            compose.onNode(noCandidates).performScrollTo().assertIsDisplayed()
+            compose.onNode(emptyContacts).performScrollTo().assertIsDisplayed()
+            await(hasText("You can send messages when a responder is assigned.") or
+                hasText("Можете да изпращате съобщения, когато има назначен доброволец."))
+            node("case_chat_input").assertDoesNotExist()
+            node("case_block_participant").assertDoesNotExist()
+            mark("REOPENED")
+
+            // Match the exact notification IDs recorded for the reopened case, even if older notices exist.
+            compose.waitUntil(timeoutMillis = 300_000) { notices.exists() }
+            val ids = notices.readLines().map { UUID.fromString(it).toString() }
+            check(ids.size == 2 && ids[0] != ids[1])
+            tap("app_nav_inbox")
+            val inbox = node("notification_inbox")
+            val releaseCard = hasTestTag("inbox_entry_${ids[0]}")
+            val noCandidatesCard = hasTestTag("inbox_entry_${ids[1]}")
+            await(hasTestTag("inbox_refresh") and isEnabled())
+            inbox.performScrollToNode(releaseCard)
+            val releasedTitle = if (compose.activity.resources.configuration.locales[0].language == "bg") {
+                "Доброволецът вече не е назначен по този случай"
+            } else {
+                "The responder is no longer assigned to this case"
+            }
+            await(hasAnyAncestor(releaseCard) and hasText(releasedTitle))
+            inbox.performScrollToNode(noCandidatesCard)
+            await(hasAnyAncestor(noCandidatesCard) and
+                (hasText("No eligible responders found") or hasText("Няма намерени подходящи доброволци")))
+            tap("inbox_open_case_${ids[1]}", scroll = true)
+            checkOpenCase()
+            mark("OBSERVED")
+
+            compose.waitUntil(timeoutMillis = 300_000) { resolved.exists() }
+            tap("case_refresh_owner_detail", scroll = true)
+            checkOpenCase()
+            mark("AFTER_RESOLUTION")
+        } finally {
+            notices.delete()
+            resolved.delete()
         }
     }
 
