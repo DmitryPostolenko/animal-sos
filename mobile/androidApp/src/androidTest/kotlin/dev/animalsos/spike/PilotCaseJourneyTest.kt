@@ -1,7 +1,10 @@
 package dev.animalsos.spike
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -563,6 +566,105 @@ class PilotCaseJourneyTest {
         } finally {
             notice.delete()
         }
+    }
+
+    @Test
+    fun keepsTheEligibilityInboxAvailableWhenSystemNotificationsAreDenied() {
+        val phase = args.getString("pilotDeniedPushPhase")
+        assumeTrue(phase in setOf("allowed", "receive", "restart"))
+        requireRehearsal()
+        check(Build.VERSION.SDK_INT >= 33)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val allowed = phase == "allowed"
+        val permission = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        check(permission == if (allowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED) {
+            "The installed app's notification permission differs from the requested rehearsal phase"
+        }
+        check(context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() == allowed) {
+            "The system notification switch differs from the requested rehearsal phase"
+        }
+        val empty = hasText("You have no notifications yet.") or hasText("Все още нямате известия.")
+        val unread = hasText("Unread") or hasText("Непрочетено")
+        val read = hasText("Read") or hasText("Прочетено")
+        fun mark(stage: String) {
+            instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_DENIED_$stage\n") })
+        }
+        if (allowed) {
+            val email = "demo-denied-volunteer@example.invalid"
+            val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
+            require(port in 1..65535)
+            previousMailIds[email] = pilotMailpitMessage(port, email).id
+            signIn(email)
+        }
+        tap("app_nav_inbox")
+        await(hasText("Push is unavailable in this build.") or hasText("Насочените известия са недостъпни в тази версия."))
+        node("push_enable").assertDoesNotExist()
+        node("push_disable").assertDoesNotExist()
+        if (phase != "restart") {
+            await(empty)
+            compose.onAllNodes(unread).assertCountEquals(0)
+            compose.onAllNodes(read).assertCountEquals(0)
+        }
+        if (allowed) return
+
+        val (case, notice) = if (phase == "receive") {
+            val signal = File(checkNotNull(context.getExternalFilesDir(null)), "denied-inbox-ids")
+            check(!signal.exists() || signal.delete()) { "Could not clear the inbox rehearsal signal" }
+            mark("EMPTY")
+            try {
+                compose.waitUntil(timeoutMillis = 180_000) { signal.exists() }
+                val ids = signal.readLines().map { UUID.fromString(it).toString() }
+                check(ids.size == 2 && ids[0] != ids[1])
+                if (compose.onAllNodes(empty).fetchSemanticsNodes().isNotEmpty()) {
+                    compose.onNode(empty).assertIsDisplayed()
+                    tap("inbox_refresh")
+                    mark("REFRESHED")
+                }
+                ids[0] to ids[1]
+            } finally {
+                signal.delete()
+            }
+        } else {
+            UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString() to
+                UUID.fromString(requireNotNull(args.getString("pilotNoticeId"))).toString()
+        }
+        val card = hasTestTag("inbox_entry_$notice")
+        val inCard = hasAnyAncestor(card)
+        val fresh = hasTestTag("inbox_open_case_$notice") and isEnabled()
+        val title = hasText("New case you may be able to help with") or hasText("Нов случай, по който може да помогнете")
+        fun findCard() {
+            await(hasTestTag("inbox_refresh") and isEnabled())
+            node("notification_inbox").performScrollToNode(card)
+            await(title and inCard)
+            await(fresh and inCard)
+            node("inbox_cached").assertDoesNotExist()
+        }
+        fun openOffer() {
+            tap("inbox_open_case_$notice", scroll = true)
+            await(hasText(case, substring = true) and hasAnyAncestor(hasTestTag("inbox_assignment_case")))
+            val accept = hasTestTag("assignment_claim_$case") and isEnabled()
+            await(accept)
+            compose.onNode(accept).performScrollTo().assertIsDisplayed()
+            node("assignment_release_reason").assertDoesNotExist()
+            node("case_chat_input").assertDoesNotExist()
+        }
+        findCard()
+        if (phase == "receive") {
+            await(unread and inCard)
+            compose.onAllNodes(unread).assertCountEquals(1)
+            mark("UNREAD")
+            openOffer()
+            tap("assignment_detail_back", scroll = true)
+            findCard()
+            await(unread and inCard)
+            tap("inbox_mark_read_$notice", scroll = true)
+        }
+        await(read and inCard)
+        compose.onAllNodes(unread).assertCountEquals(0)
+        node("inbox_mark_read_$notice").assertDoesNotExist()
+        if (phase == "restart") openOffer()
+        mark(if (phase == "receive") "READ" else "OBSERVED")
     }
 
     @Test

@@ -388,6 +388,12 @@ func (f caseTestFixture) testRejectedPush(t *testing.T, codec *notifications.Dev
 			t.Fatal("provider rejection marked a notification as read")
 		}
 	}
+	f.api(http.MethodPost, "/notifications/"+notice+"/read", nil, recipient.access, "").want(t, http.StatusNoContent)
+	afterRead := assertInbox(t, f.inbox(recipient.access, ""), next, notice)
+	if afterRead.Items[0].ReadAt != nil || afterRead.Items[1].ReadAt == nil {
+		t.Fatal("explicit acknowledgement did not mark only the rejected push's inbox entry as read")
+	}
+
 	var jobs int
 	if err := f.db.QueryRow(f.ctx, "SELECT count(*) FROM public.outbound_push_jobs WHERE notification_id = $1", next).
 		Scan(&jobs); err != nil || jobs != 0 {
