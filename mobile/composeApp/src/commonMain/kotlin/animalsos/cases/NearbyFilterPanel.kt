@@ -52,5 +52,6 @@ private fun <T : Any> FilterChoice(
         label = { it.value?.let(label) ?: Res.string.nearby_any },
         key = { it.value?.let(key) ?: "any" },
         onChange = { onChange(it.value) },
+        inlineTitle = true,
     )
 }
