@@ -10,6 +10,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/database"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -52,13 +53,13 @@ func start(ctx context.Context, kind config.Role, logger *slog.Logger, configure
 	if err != nil {
 		return err
 	}
-	pool, err := platform.NewPool(ctx, cfg.DatabaseURL, cfg.APIPoolCap)
+	pool, err := database.NewPool(ctx, cfg.DatabaseURL, cfg.APIPoolCap)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 	gin.SetMode(gin.ReleaseMode)
-	router, closeIdle, err := platform.NewRouter(logger, platform.DatabaseCheck(pool), cfg.WorkerReadyURL, cfg.TrustedProxyIPs)
+	router, closeIdle, err := platform.NewRouter(logger, database.Readiness(pool), cfg.WorkerReadyURL, cfg.TrustedProxyIPs)
 	if err != nil {
 		return err
 	}

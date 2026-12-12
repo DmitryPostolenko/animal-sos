@@ -41,7 +41,7 @@ func Work[S any](pool *pgxpool.Pool, deps Dependencies, limitLocks bool, ports f
 	return func(ctx context.Context, run func(context.Context, S) error) error {
 		err := unitofwork.Run(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 			if limitLocks {
-				if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
+				if err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 					return err
 				}
 			}

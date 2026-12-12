@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/infrastructure/cursor"
@@ -27,14 +26,18 @@ func New(pool *pgxpool.Pool, account identity.ActiveAccount, key [32]byte, provi
 	}}
 }
 
-func Spatial(db sqlc.DBTX) contract.Spatial {
+func Spatial(pool *pgxpool.Pool) contract.Spatial {
+	return query.Coverage{Reader: postgres.New(pool)}
+}
+
+func boundSpatial(db pgx.Tx) contract.Spatial {
 	return query.Coverage{Reader: postgres.New(db)}
 }
 
-func Bind(tx pgx.Tx) contract.Coverage { return Spatial(tx) }
+func Bind(tx pgx.Tx) contract.Coverage { return boundSpatial(tx) }
 
-func AreaCheck(tx pgx.Tx) contract.AreaCheck { return Spatial(tx).ValidArea }
+func AreaCheck(tx pgx.Tx) contract.AreaCheck { return boundSpatial(tx).ValidArea }
 
-func Regions(db sqlc.DBTX) contract.EnabledRegions { return postgres.New(db) }
+func Regions(db *pgxpool.Pool) contract.EnabledRegions { return postgres.New(db) }
 
 func Retention(pool *pgxpool.Pool) func(context.Context) error { return postgres.Retention(pool) }

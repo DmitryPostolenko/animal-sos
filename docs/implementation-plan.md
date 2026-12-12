@@ -567,6 +567,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-068 — Final module and integration audit
 
 - Depends on ASOS-067. Remove migration exceptions. Audit every operation and worker against the independent test inventory. Enforce dependencies, run the full local suite and verify concurrent claims and load.
+- [Plan and verification](plans/completed/065-verify-backend-boundaries.md)
 
 ## 13. Questions to resolve before the relevant tasks
 

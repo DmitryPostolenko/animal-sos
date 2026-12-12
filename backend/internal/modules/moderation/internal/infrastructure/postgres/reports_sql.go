@@ -9,8 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func PruneRequests(ctx context.Context, pool *pgxpool.Pool) (pgconn.CommandTag, error) {
-	return pool.Exec(ctx, "DELETE FROM public.report_requests WHERE expires_at<=statement_timestamp()")
+func PruneRequests(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, "DELETE FROM public.report_requests WHERE expires_at<=statement_timestamp()")
+	return err
 }
 
 func lockDecision(ctx context.Context, tx pgx.Tx, id pgtype.UUID, actor pgtype.UUID) pgx.Row {

@@ -4,17 +4,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
 	"path"
 	"strconv"
 	"strings"
 	"testing"
 )
-
-// Keep this list shrinking. Remove the entry and the old package together.
-// Counts cover transport files, database-facing files and exported row returns.
-type footprint struct{ ginFiles, databaseFiles, rowReturns int }
-
-var migration = map[string]footprint{}
 
 func inspectImports(file *ast.File) map[string]string {
 	imports := make(map[string]string)
@@ -32,73 +28,9 @@ func inspectImports(file *ast.File) map[string]string {
 	return imports
 }
 
-func rowReturns(file *ast.File, imports map[string]string) int {
-	name, ok := imports["github.com/jackc/pgx/v5"]
-	if !ok {
-		return 0
-	}
-	count := 0
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || !fn.Name.IsExported() || fn.Type.Results == nil {
-			continue
-		}
-		ast.Inspect(fn.Type.Results, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && (selector(sel, name, "Row") || selector(sel, name, "Rows")) {
-				count++
-			}
-			return true
-		})
-	}
-	return count
-}
-
 func databaseImport(pkg string) bool {
-	return pkg == "database/sql" || strings.HasPrefix(pkg, "github.com/jackc/pgx/") ||
-		pkg == root+"generated/sqlc" || pkg == root+"platform/dbtx" || strings.HasSuffix(pkg, "/internal/postgres")
-}
-
-func TestLegacyFootprint(t *testing.T) {
-	observed := make(map[string]footprint)
-	productionFiles(t, "internal", func(name string, file *ast.File) {
-		parts := strings.Split(path.Dir(name), "/")
-		if len(parts) < 2 {
-			return
-		}
-		module := parts[1]
-		switch module {
-		case "app", "architecture", "integration", "modules", "platform", "requestmeta", "value":
-			return
-		}
-		if _, exists := migration[module]; !exists {
-			t.Errorf("%s: unexpected legacy module, use internal/modules", name)
-			return
-		}
-		f := observed[module]
-		imports := inspectImports(file)
-		if len(parts) == 2 {
-			if _, ok := imports["github.com/gin-gonic/gin"]; ok {
-				f.ginFiles++
-			}
-			for pkg := range imports {
-				if databaseImport(pkg) {
-					f.databaseFiles++
-					break
-				}
-			}
-		}
-		if strings.HasSuffix(path.Dir(name), "/internal/postgres") {
-			f.rowReturns += rowReturns(file, imports)
-		}
-		observed[module] = f
-	})
-	for name, want := range migration {
-		got, ok := observed[name]
-		t.Logf("%s: %+v", name, got)
-		if !ok || got != want {
-			t.Errorf("%s: got %+v, expected %+v. Remove resolved exceptions and reject new ones", name, got, want)
-		}
-	}
+	return pkg == "database/sql" || strings.HasPrefix(pkg, "database/sql/") || strings.HasPrefix(pkg, "github.com/jackc/pgx/") ||
+		pkg == root+"generated/sqlc" || pkg == root+"platform/dbtx" || pkg == root+"platform/database" || pkg == root+"platform/unitofwork"
 }
 
 const modules = root + "modules/"
@@ -145,7 +77,7 @@ func allowed(module, layer, pkg string) bool {
 		if pkg == "context" {
 			return layer != "domain"
 		}
-		return pureDependency(module, "domain", pkg) && !strings.HasPrefix(pkg, root)
+		return pureDependency(pkg)
 	case "transport", "infrastructure", "wiring":
 		if layer == "transport" && databaseImport(pkg) {
 			return false
@@ -183,14 +115,17 @@ func moduleViolation(dir string, file *ast.File) string {
 	}
 	imports := inspectImports(file)
 	for pkg, alias := range imports {
+		if databaseImport(pkg) && !postgresAdapter(dir) {
+			// A composition root may bind a transaction or pool, never a generated query.
+			if layer != "wiring" || (pkg != "github.com/jackc/pgx/v5" && pkg != "github.com/jackc/pgx/v5/pgxpool") {
+				return "database dependency outside PostgreSQL adapter: " + pkg
+			}
+		}
 		if alias == "." || !allowed(module, layer, pkg) {
 			return layer + " cannot import " + pkg
 		}
 	}
-	if rowReturns(file, imports) > 0 {
-		return "repository exposes a database row"
-	}
-	return ""
+	return checkFile(dir, file)
 }
 
 // Aggregate imports from all files so a helper or a second file cannot
@@ -213,37 +148,124 @@ func (g dependencies) databasePath(pkg string, visited map[string]bool) []string
 	return nil
 }
 
-func TestTargetPackages(t *testing.T) {
+func packageViolation(dir string, file *ast.File) string {
+	if strings.HasPrefix(dir, "internal/modules/") {
+		return moduleViolation(dir, file)
+	}
+	switch dir {
+	case "internal/value":
+		for pkg := range inspectImports(file) {
+			if !pureDependency(pkg) {
+				return "shared value depends on " + pkg
+			}
+		}
+	case "internal/app", "internal/app/internal/postgres", "internal/requestmeta", "internal/platform":
+	default:
+		if !strings.HasPrefix(dir, "internal/platform/") {
+			return "unexpected package outside the module tree"
+		}
+	}
+	for pkg, alias := range inspectImports(file) {
+		if alias == "." {
+			return "dot import hides dependency " + pkg
+		}
+		if strings.HasPrefix(pkg, modules) && dir != "internal/app" {
+			return "a platform package depends on a capability"
+		}
+		if pkg == root+"generated/sqlc" && dir != "internal/platform/database" {
+			return "generated queries outside database adapter"
+		}
+		if databaseImport(pkg) && dir != "internal/app" && dir != "internal/platform/dbtx" && dir != "internal/platform/database" && dir != "internal/platform/unitofwork" && !postgresAdapter(dir) {
+			return "database dependency outside database adapter"
+		}
+	}
+	return checkFile(dir, file)
+}
+
+// TestApplicationPorts keeps the independent test suite free of driver or
+// transport fixtures. Live integrations belong in the integration suite.
+func TestApplicationPorts(t *testing.T) {
+	files := os.DirFS("../modules")
+	err := fs.WalkDir(files, ".", func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() || !strings.Contains(path, "/internal/application/") || !strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		data, err := fs.ReadFile(files, path)
+		if err != nil {
+			return err
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for dep := range inspectImports(file) {
+			if databaseImport(dep) || dep == "github.com/gin-gonic/gin" || strings.Contains(dep, "/internal/infrastructure/") || strings.Contains(dep, "/internal/transport/") {
+				t.Errorf("%s: application tests must use independent ports instead of %s", path, dep)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestModuleBoundaries(t *testing.T) {
 	graph := make(dependencies)
+	owners := make(map[string]bool)
 	productionFiles(t, "internal", func(name string, file *ast.File) {
 		dir := path.Dir(name)
 		pkg := root + strings.TrimPrefix(dir, "internal/")
+		if strings.HasPrefix(pkg, modules) {
+			owner, _, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
+			owners[modules+owner] = true
+		}
 		for dep := range inspectImports(file) {
 			graph[pkg] = append(graph[pkg], dep)
 		}
-		if dir == "internal/value" {
-			for dep := range inspectImports(file) {
-				if !pureDependency("", "domain", dep) {
-					t.Errorf("%s: shared value depends on %s", name, dep)
-				}
-			}
-		}
-		if !strings.HasPrefix(name, "internal/modules/") {
-			return
-		}
-		if reason := moduleViolation(dir, file); reason != "" {
+		if reason := packageViolation(dir, file); reason != "" {
 			t.Errorf("%s: %s", name, reason)
 		}
 	})
 	for pkg := range graph {
 		transport := strings.HasPrefix(pkg, modules) && strings.Contains(pkg+"/", "/internal/transport/")
-		if !transport && pkg != root+"platform/http" && pkg != root+"requestmeta" {
+		if !transport && pkg != root+"platform" && !strings.HasPrefix(pkg, root+"platform/http") && pkg != root+"requestmeta" {
 			continue
 		}
 		if route := graph.databasePath(pkg, make(map[string]bool)); route != nil {
 			t.Errorf("database dependency in transport: %s", strings.Join(route, " -> "))
 		}
 	}
+	for owner := range owners {
+		if len(graph[owner]) == 0 {
+			t.Errorf("missing composition root: %s", owner)
+		}
+		for _, layer := range []string{"domain", "application"} {
+			target := owner + "/internal/" + layer
+			if !graph.reaches(owner, target, map[string]bool{}) {
+				t.Errorf("%s: %s is not wired", owner, layer)
+			}
+		}
+	}
+}
+
+func (g dependencies) reaches(pkg, target string, seen map[string]bool) bool {
+	if pkg == target || strings.HasPrefix(pkg, target+"/") {
+		return true
+	}
+	if seen[pkg] {
+		return false
+	}
+	seen[pkg] = true
+	for _, dep := range g[pkg] {
+		if g.reaches(dep, target, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestDatabasePath(t *testing.T) {
@@ -266,6 +288,16 @@ func TestTargetExamples(t *testing.T) {
 		allowed     bool
 	}{
 		{"internal/transport/http", "import \"github.com/gin-gonic/gin\"", true},
+		{"internal/infrastructure/provider", "import \"github.com/jackc/pgx/v5\"", false},
+		{"internal/application/command", "import \"github.com/gin-gonic/gin\"", false},
+		{"internal/application/query", "import \"github.com/jackc/pgx/v5/pgxpool\"", false},
+		{"internal/domain", "import \"" + modules + "cases/contract\"", false},
+		{"internal/domain", "import \"os\"", false},
+		{"internal/application", "import \"" + modules + "identity\"", false},
+		{"internal/application", "const q=`DELETE FROM cases`", false},
+		{"internal/postgres", "import \"github.com/jackc/pgx/v5\"", false},
+		{"internal/infrastructure/postgres", "import tag \"github.com/jackc/pgx/v5/pgconn\"\nfunc (r Store) Write() (tag.CommandTag,error)", false},
+		{"internal/infrastructure/postgres", "import rows \"" + root + "generated/sqlc\"\nfunc (r Store) Read() ([]rows.Case,error)", false},
 		{"internal/transport/http", "import pool \"github.com/jackc/pgx/v5/pgxpool\"\ntype Handler struct{ db *pool.Pool }", false},
 		{"internal/application/command", "import \"" + modules + "cases/internal/domain\"", true},
 		{"internal/application/query", "import \"" + root + "generated/sqlc\"", false},

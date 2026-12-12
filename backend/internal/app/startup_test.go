@@ -11,6 +11,7 @@ import (
 )
 
 func TestAPIRoutes(t *testing.T) {
+	documented := readMap(t).routes
 	gin.SetMode(gin.TestMode)
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("DATABASE_URL_FILE", "")
@@ -36,29 +37,39 @@ func TestAPIRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &process{cfg: cfg, router: gin.New()}
-		if err := configureAPI(t.Context(), p); err != nil {
-			t.Fatal(err)
-		}
-		got := map[string]bool{}
-		for _, route := range p.router.Routes() {
-			got[route.Method+" "+route.Path] = true
-		}
-		for _, route := range []string{
-			"GET /cases", "POST /cases", "GET /cases/possible-duplicates", "GET /cases/:id", "PATCH /cases/:id",
-			"GET /cases/:id/events", "GET /me/cases", "GET /responder/cases",
-			"POST /cases/:id/follow", "DELETE /cases/:id/follow", "POST /cases/:id/observations",
-			"POST /cases/:id/claim", "POST /cases/:id/release", "POST /cases/:id/progress",
-			"POST /cases/:id/complete", "POST /cases/:id/cancel", "POST /cases/:id/reopen-request",
-			"GET /cases/:id/messages", "POST /cases/:id/messages", "POST /blocks", "DELETE /blocks/:user_id",
-			"POST /devices", "DELETE /devices/:id", "GET /notifications", "GET /notifications/:id", "POST /notifications/:id/read",
-		} {
-			method, path, _ := strings.Cut(route, " ")
-			if !got[method+" /api/v1"+path] {
-				t.Errorf("reports enabled %t, missing %s", enabled, route)
+		for _, mediaEnabled := range []bool{false, true} {
+			if mediaEnabled {
+				cfg.Access.MediaKey = [32]byte{7}
+				cfg.Storage = config.Storage{Mode: "local", Root: t.TempDir(), UploadBase: "https://storage.invalid", SigningKey: [32]byte{8}}
+			}
+			p := &process{cfg: cfg, router: gin.New()}
+			if err := configureAPI(t.Context(), p); err != nil {
+				t.Fatal(err)
+			}
+			expected := make(map[string]bool)
+			for route, owner := range documented {
+				if !mediaEnabled && (owner == "media" || owner == "staff" && routeUsesMediaStore(route)) {
+					continue
+				}
+				expected[route] = true
+			}
+			for _, route := range p.router.Routes() {
+				pattern, ok := strings.CutPrefix(route.Path, "/api/v1/")
+				key := route.Method + " /" + pattern
+				if !ok || !expected[key] {
+					t.Errorf("unmapped or disabled route %s %s", route.Method, route.Path)
+				}
+				delete(expected, key)
+			}
+			for key := range expected {
+				t.Errorf("reports=%t media=%t missing %s", enabled, mediaEnabled, key)
 			}
 		}
 	}
+}
+
+func routeUsesMediaStore(route string) bool {
+	return route == "POST /admin/media/:id/access" || route == "GET /admin/media/:id/stream"
 }
 
 func TestDeliveryOptOut(t *testing.T) {

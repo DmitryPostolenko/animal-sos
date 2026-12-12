@@ -1,0 +1,42 @@
+package postgres
+
+import (
+	"context"
+
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Unit binds every port to the transaction used by the operation.
+type Unit struct {
+	Pool        *pgxpool.Pool
+	Revocations func(pgx.Tx) cases.Revoker
+}
+
+func (u Unit) Store(tx pgx.Tx) Store { return Bind(tx, u.Revocations(tx)) }
+
+func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {
+	return unitofwork.Run(ctx, u.Pool, func(ctx context.Context, tx pgx.Tx) error { return apply(ctx, u.Store(tx)) })
+}
+
+// Offline journal replay must see a consistent recovery snapshot.
+func (u Unit) Recover(ctx context.Context, apply func(context.Context, application.ReplayStore) error) error {
+	return pgx.BeginTxFunc(ctx, u.Pool, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx pgx.Tx) error { return apply(ctx, u.Store(tx)) })
+}
+
+func (u Unit) Confirmation(proofs func(pgx.Tx) identity.VerifyDeletion, erase func(pgx.Tx) contract.Erasure) application.ConfirmationWork {
+	return func(ctx context.Context, apply func(context.Context, identity.VerifyDeletion, contract.Erasure) error) error {
+		return unitofwork.Run(ctx, u.Pool, func(ctx context.Context, tx pgx.Tx) error {
+			err := apply(ctx, proofs(tx), erase(tx))
+			if denial, ok := err.(*identity.Failure); ok && denial != identity.ErrUnavailable {
+				return unitofwork.CommitDenial(denial)
+			}
+			return err
+		})
+	}
+}

@@ -15,7 +15,7 @@ func settingsViolation(dir string, file *ast.File) bool {
 		"github.com/jackc/pgx/v5/pgxpool": {"New", "NewWithConfig"},
 	} {
 		name, ok := imports[pkg]
-		if !ok || (pkg == "os" && dir == "internal/platform/config") || (pkg != "os" && dir == "internal/platform") {
+		if !ok || (pkg == "os" && dir == "internal/platform/config") || (pkg != "os" && dir == "internal/platform/database") {
 			continue
 		}
 		if name == "." {

@@ -29,7 +29,7 @@ func Work[T application.Access](pool *pgxpool.Pool, account func(pgx.Tx) identit
 		err := unitofwork.Run(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 			store := Store{q: sqlc.New(tx), account: account(tx)}
 			if lock != nil {
-				if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
+				if err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 					return err
 				}
 				store.lock = lock(tx)

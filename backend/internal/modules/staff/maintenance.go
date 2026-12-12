@@ -20,4 +20,6 @@ func Bootstrap(ctx context.Context, db *pgxpool.Pool, address string) error {
 	return setup.Grant(ctx, address)
 }
 
-func Prune(ctx context.Context, pool *pgxpool.Pool) error { return postgres.Prune(ctx, pool) }
+func Prune(ctx context.Context, pool *pgxpool.Pool) error {
+	return application.Prune(ctx, postgres.Expiry{Pool: pool})
+}

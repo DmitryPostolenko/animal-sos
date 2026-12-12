@@ -1,6 +1,7 @@
 """Validate the product contract and its synthetic wire examples."""
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -65,6 +66,28 @@ def verify_operations(document):
     return count
 
 
+def verify_backend_map(document):
+    """Every contract path has an implementation entry or an explicit gap."""
+    inventory = Path("../docs/backend-operation-map.md").read_text()
+    mapped, separator, pending = inventory.partition("## Contract-only operations\n")
+    if not separator:
+        raise ValueError("Missing contract inventory")
+    prefix = r"([A-Z]+ /\S+)"
+    routes = re.findall(r"^\| " + prefix + r" \|", mapped, re.M)
+    backlog = re.findall(r"^- " + prefix + r"$", pending, re.M)
+    declared = {
+        method.upper() + " " + re.sub(r"\{([^}]+)\}", r":\1", path)
+        for path, item in document["paths"].items()
+        for method in item if method in METHODS
+    }
+    recorded = set(routes + backlog)
+    if len(recorded) != len(routes) + len(backlog):
+        raise ValueError("Duplicate route or overlapping contract-only entry")
+    if declared != recorded:
+        raise ValueError(f"Operation map differs from OpenAPI: {sorted(declared ^ recorded)}")
+    print(f"Backend inventory: {len(routes)} mapped, {len(backlog)} contract-only")
+
+
 def error_keywords(errors):
     for error in errors:
         yield error.validator
@@ -126,6 +149,7 @@ def main():
         format_checker=Draft202012Validator.FORMAT_CHECKER,
     )
     operations = verify_operations(document)
+    verify_backend_map(document)
     fixtures, inline = verify_examples(document, validator)
     print(f"OpenAPI 3.1 valid: {operations} operations, {fixtures} fixtures and {inline} inline examples")
 

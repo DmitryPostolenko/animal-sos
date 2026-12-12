@@ -265,6 +265,8 @@ services:
 
   backend-test:
     profiles: [tools]
+    volumes:
+      - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro
     build:
       context: ../backend
       target: tooling
@@ -280,6 +282,8 @@ services:
 
   backend-lint:
     profiles: [tools]
+    volumes:
+      - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro
     network_mode: none
     build:
       context: ../backend
@@ -294,6 +298,10 @@ services:
           exit 1
         fi
         go test -count=1 ./internal/architecture
+        apps='./internal/modules/.../internal/application/...'
+        go test -count=1 -coverpkg="$$apps" -coverprofile=/tmp/use-cases.out "$$apps"
+        go tool cover -func=/tmp/use-cases.out > /tmp/functions.txt
+        APPLICATION_COVERAGE=/tmp/functions.txt go test -count=1 ./internal/app
         go vet ./...
         go mod verify
         golangci-lint config verify
@@ -402,6 +410,7 @@ services:
     read_only: true
     volumes:
       - ../contracts:/contracts:ro
+      - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro
 
   sqlc:
     profiles: [tools]

@@ -2,7 +2,8 @@
 
 Read this alongside [ADR 0006](adr/0006-module-contracts.md). Routes are
 relative to their API group. Each row names a use case in the owning module
-and an executable example using in-memory collaborators. Integration tests
+and one or more tests using in-memory collaborators. Some rows describe
+shared steps reached through another operation in the same module. Integration tests
 add transport, SQL, locking and isolation coverage. A route appears under the
 module that executes its use case, even when another module registers it.
 
@@ -39,6 +40,14 @@ in the caller's transaction.
 | Transition a case as staff | command.Staff.Transition | TestStaffLifecycle |
 | Recheck a responder's current assignments | command.Staff.RevokeIncompatible | TestStaffAppointmentAndRevocation |
 | Revoke a grant for suspension, erasure or moderation | command.Staff.Revoke | TestStaffAppointmentAndRevocation |
+| Apply authenticated work and handle commit failure | application.Execute | TestExecuteDiscardsFailedCommit |
+| Lock the case and candidate pair | command.Staff.LockPair | TestStaffPairLock |
+| Award a claim | command.Claim.Execute | TestClaim |
+| Replace an active assignment | command.Appoint.Execute | TestReplacement |
+| Release a locked grant | command.Release.Execute | TestAssignmentAndReplay |
+| Record a milestone | command.RecordProgress | TestProgressOrdering |
+| Project a former assignment | query.FormerAssignment | TestCaseAudience, TestScopedPages |
+| Expire request receipts | command.Prune | TestCaseRetention |
 
 ## Identity
 
@@ -70,6 +79,8 @@ deletion bind proof verification to the same transaction as their own writes.
 | POST /me/deletion-request/challenge | command.Send.Deletion | TestSendChallenge |
 | Verify erasure proof | command.Deletion.Verify | TestErasureProof |
 | Prune expired identity records | command.Prune | TestRetention |
+| Apply proof and session writes | application.Execute | TestLogin, TestDenialCommitPolicy |
+| Check a token against the locked account | query.Access.Check | TestAccess |
 
 ## Responders
 
@@ -86,6 +97,8 @@ The decision, case handoff, notice, receipt and audit share one transaction.
 | PATCH /me/responder-profile | command.Profiles.Patch | TestProfileChanges |
 | Decide on a locked application | command.Verification.Decide | TestVerification, TestApprovalRechecksOnlyTheAuthorizedArea |
 | Retrieve a staff review receipt | command.Verification.Lookup | TestVerification |
+| Load a profile under the account lock | application.Execute | TestProfile |
+| Validate review scope and coverage | command.ValidateReview | TestApprovalRechecksOnlyTheAuthorizedArea |
 
 ## Geo
 
@@ -103,6 +116,8 @@ projection applies to publication and staff visibility changes.
 | Project a public point | query.Coverage.PublicPoint | TestPublicArea |
 | Check regional proximity | query.Coverage.Within | TestPublicArea |
 | Validate a responder area | query.Coverage.ValidArea | TestPublicArea |
+| Filter provider search suggestions | query.Suggestions.Search | TestGeocodingRequiresValidAndCoveredSuggestions |
+| Validate a reverse lookup result | query.Suggestions.Reverse | TestGeocodingRequiresValidAndCoveredSuggestions |
 
 ## Public configuration
 
@@ -126,12 +141,13 @@ A staff read participates in the authorization and audit transaction.
 | GET /cases/:id/messages | query.History.Participant | TestHistory |
 | POST /cases/:id/messages | command.Send.Execute | TestSend |
 | Staff case history | query.Staff.Read | TestHistory |
+| Resolve the current participant grant | application.Current | TestHistory, TestSend |
 
 ## Media
 
 [Media operations](../backend/internal/modules/media/internal/application)
 separate upload reservation, immutable attachment, temporary access, deletion
-and background work. The last two rows cover the local HTTPS storage service
+and background work. The signed request rows cover the local HTTPS storage service
 outside the API group.
 
 | Operation | Use case | Independent test |
@@ -146,6 +162,9 @@ outside the API group.
 | Prune expired media data | job.Prune | TestPrune |
 | Local signed PUT | local.Gateway.Upload | TestGateway |
 | Local signed GET | local.Gateway.Download | TestGateway |
+| Recheck the media session | application.Authorized | TestOpen |
+| Enforce operation quotas | application.Limits.Rate | TestReserve, TestOpen |
+| Generate private derivatives | application.Photo.Derive | TestProcess |
 
 ## Notifications
 
@@ -168,6 +187,8 @@ provider call. Moderation notices stay in the private inbox.
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Send a current push target | job.Push.Next | TestPush |
+| Resolve the current account | application.Authorized | TestDevices |
+| Resolve the target before delivery | application.Deliver | TestDeliverStopsBeforeCallingProvider |
 
 ## Staff
 
@@ -238,6 +259,10 @@ Content access checks the grant again after storage returns the bytes.
 | POST /admin/users/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
 | POST /admin/cases/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
 | Bootstrap the initial administrator | application.Bootstrap.Grant | TestOwnerBootstrap |
+| Project a single case | application.StaffCaseDetail | TestStaffCases |
+| Read a scoped event timeline | application.Casework.ReadStaffHistory | TestStaffCases |
+| Read assignment candidates | application.Casework.ReadAssignmentCandidates | TestStaffCases |
+| Expire staff credentials and receipts | application.Prune | TestStaffRetention |
 
 ## Moderation
 
@@ -250,6 +275,7 @@ and separate account, content and report ports for staff actions.
 |---|---|---|
 | POST /reports | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
 | POST /reports/:id/appeal | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
+| Authorize before checking the operation receipt | application.Apply | TestReportAuthorizationPrecedesReceipts |
 
 ## Deletion
 
@@ -272,11 +298,48 @@ deletion marker and waits for object cleanup before completing the job.
 | Replay journal entries | application.Maintenance.ReplayJournal | TestPrivacyRecovery |
 | Seal a recovery checkpoint | application.Maintenance.SealCheckpoint | TestPrivacyRecovery |
 | Verify and replay a checkpoint | application.Maintenance.ReplayCheckpoint | TestPrivacyRecovery |
+| Advance the cleanup lease | application.Advance | TestCleanupResumesWithoutEarlyCompletion, TestCleanupAuthorization |
 
 ## Scheduled retention
 
-[The process scheduler](../backend/internal/app/worker.go) binds independent
-cleanup operations for identity, staff, moderation, geocoding limits, case
-receipts and blocks, responder receipts and expired device bindings.
-[The retention timer](../backend/internal/platform/retention) runs them in
-order. TestIndependentCleanup exercises failure isolation without a database.
+[The process scheduler](../backend/internal/app/worker.go) binds the seven
+tasks below. [Sweep.Once](../backend/internal/platform/retention/sweep.go)
+runs each task even when another fails. TestIndependentCleanup checks the
+scheduler against failing and successful ports. Single-statement expiry
+uses the owning adapter directly. Identity, cases and staff own the order
+of their multi-step operations.
+
+| Worker binding | Expired data |
+|---|---|
+| identity.Prune | Proof attempts, session families and credentials |
+| staff.Prune | Staff sessions, replay keys and media grants |
+| moderation.Prune | Report receipts |
+| geo.Retention | Geocoding limits |
+| cases.Retention | Case, lifecycle and block receipts |
+| responders.Retention | Profile request receipts |
+| notifications.Retention | Device bindings |
+
+## Process endpoints and metrics
+
+[Health probes](../backend/internal/platform/health.go) use readiness callbacks.
+TestHealthRoutes checks GET /healthz and GET /readyz with the database and
+worker independently unavailable. TestSafeRequestMetrics covers log fields.
+[TestWorkloadCounters](../backend/internal/app/internal/postgres/metrics_test.go)
+checks all nine aggregate fields and rejects a partial scan.
+[The local object gateway](../backend/internal/modules/media/internal/transport/http/gateway.go)
+has a separate GET /healthz, GET /download/ and PUT /upload/ on the local
+storage origin. TestLocalMediaRoutes checks the probe and routing of invalid
+tickets. TestGateway exercises the signed operations above.
+
+## Contract-only operations
+
+These OpenAPI operations have no registered product route. They are outside
+the implemented inventory. Enabling them requires implementation, a mapped
+test and removal of the corresponding entry here.
+
+- POST /admin/cases/:id/contact
+- POST /admin/cases/:id/remind
+- GET /admin/config
+- PATCH /admin/config
+- GET /support/config
+- POST /support/transactions

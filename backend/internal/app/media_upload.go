@@ -50,17 +50,9 @@ func serveUpload() error {
 	if err != nil {
 		return errors.New("local media upload storage is unavailable")
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusNoContent)
-	})
-	gateway := media.Gateway(store)
-	mux.Handle("/download/", gateway.DownloadHandler())
-	mux.Handle("/", gateway.UploadHandler())
 	server := &http.Server{
 		Addr:              ":8443",
-		Handler:           mux,
+		Handler:           media.Gateway(store).Handler(),
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      25 * time.Second,

@@ -1,28 +1,28 @@
 # ADR 0006 — Capability ownership and dependency rules
 
 Accepted 2026-12-12. Supersedes the outer package convention in
-[ADR 0005](0005-backend-module-boundaries.md) as each capability migrates.
+[ADR 0005](0005-backend-module-boundaries.md) for all backend capabilities.
 
 ## Problem
 
-An HTTP method can call a second method on the same receiver that holds a
-connection pool. Moving the second method to a different file leaves that
-dependency intact. For example, case publication still owns transaction handling,
-document checks, replay and creation on the same object as the HTTP endpoints.
-The messaging package can compute page boundaries while the cases handler
-persists messages. A package name gives no assurance about ownership.
+The original HTTP receivers held a pool and delegated business operations
+to other methods on the same receiver. Case publication mixed transaction
+handling, policy checks, replay and creation. Messaging computed page
+boundaries while cases persisted messages. Moving code between files
+could not enforce module ownership.
 
 ## Decision
 
 Maintain one Go module, one database and explicit composition. Each capability
 under `backend/internal/modules/<name>` has a small composition root. Go's
-nested `internal` restricts access to its implementation. Introduce packages
-for actual responsibilities. An unused directory does not establish a layer.
+nested `internal` restricts access to its implementation. Use command and
+query subpackages when they separate distinct responsibilities. Smaller applications can keep related
+operations and their ports in one private application package.
 
 | Package | Owns | Imports within the monolith |
 |---|---|---|
 | Module root | Constructors, registration and binding concrete adapters | Its own implementation, contracts and platform |
-| `contract` | Public capability operations and plain values used by other modules | No implementation packages |
+| `contract` | Public operations, shared validation and plain values used by other modules | No implementation packages |
 | `internal/domain` | State, value objects, transitions and policy errors | No other layer, I/O or framework |
 | `internal/application/command` | Write use cases, transaction scope, ordering, replay and consumer-defined ports | Own domain, application and explicit contracts |
 | `internal/application/query` | Read use cases, authorization, projections and pagination | Same dependencies as commands |
@@ -31,8 +31,8 @@ for actual responsibilities. An unused directory does not establish a layer.
 | `internal/transport/http` | Decode inputs, call an operation, map results and errors to HTTP | Application, contracts and HTTP helpers |
 
 A handler receives the small set of operations its routes need. No handler
-holds a pool, a SQL client or the complete module. Only adapters know database
-types. They close result sets and return typed results and meaningful errors.
+holds a pool, a SQL client or the complete module. Composition roots bind pools and transactions.
+Adapters own query types, close result sets and return typed results and errors.
 Keep HTTP status, headers and wire DTOs in transport. Keep driver rows out of
 contracts, including reads. A read may project from SQL directly to an
 application result without reconstructing an aggregate.
@@ -74,14 +74,18 @@ to another module's tables through an unrelated repository is not a contract.
 
 ## Migration and acceptance
 
-ASOS-059 records the starting point at `03ea5f8`. The executable
-[inventory](../../backend/internal/architecture/modules_test.go) counts
-imports in the old package roots and direct exported pgx row results in
-their PostgreSQL adapters. The starting totals are 50 files importing Gin,
-100 files importing database dependencies (including pgtype), and 140 row
-results. A file can contribute to both import counts. The counts do not
-measure business coverage. Reduce a count when removing a dependency and
-remove the exception with its old package. No increases are permitted.
+At `03ea5f8`, the old capability roots had 50 files importing Gin and
+100 importing database dependencies. Their adapters exported 140 driver
+row results. These counts overlapped and excluded the process metrics query.
+The migrations removed the old packages. The [dependency tests](../../backend/internal/architecture/modules_test.go)
+now check the whole production tree without a migration allowance.
+[Adapter tests](../../backend/internal/architecture/adapters_test.go) cover
+the workload metrics query as well as module repositories.
+
+The [operation checks](../../backend/internal/app/operations_test.go)
+compare the [map](../backend-operation-map.md) with application functions,
+test names, test coverage and retention registration. The [router test](../../backend/internal/app/startup_test.go)
+checks actual API registration. See the [local commands](../standards/testing.md#backend-dependency-checks).
 
 Require all of the following before declaring the migration complete.
 
@@ -102,5 +106,4 @@ Require all of the following before declaring the migration complete.
    checks, race detector and pilot workload. Keep hosted acceptance separate.
 
 The [implementation plan](../implementation-plan.md#asos-059--architecture-and-module-contracts)
-records the order of migration. New package rules are effective immediately.
-An unchanged inventory is evidence of the current state only.
+records the migration order and links to the verification results.

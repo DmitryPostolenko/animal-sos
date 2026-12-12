@@ -56,8 +56,7 @@ func (s Store) Messages() messaging.StaffHistory        { return s.bind.Messages
 func (s Store) Erase() erasure.Erasure                  { return s.bind.Erase(s.tx) }
 
 func (s Store) LimitWait(ctx context.Context) error {
-	_, err := dbtx.SetLockTimeout(ctx, s.tx)
-	return err
+	return dbtx.SetLockTimeout(ctx, s.tx)
 }
 
 type Unit struct {

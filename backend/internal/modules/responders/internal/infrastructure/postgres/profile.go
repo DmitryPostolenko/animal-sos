@@ -27,7 +27,7 @@ type Store struct {
 func Work[S application.Reader](pool *pgxpool.Pool, account func(pgx.Tx) identity.ActiveAccount, area func(pgx.Tx) geo.AreaCheck, ports func(Store) S) application.Work[S] {
 	return func(ctx context.Context, fn func(context.Context, S) error) error {
 		err := unitofwork.Run(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
-			if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
+			if err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 				return err
 			}
 			return fn(ctx, ports(Store{q: sqlc.New(tx), account: account(tx), area: area(tx)}))

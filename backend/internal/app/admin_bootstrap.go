@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/database"
 )
 
 func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
@@ -29,7 +29,7 @@ func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db, err := platform.MaintenancePool(ctx, databaseURL)
+	db, err := database.MaintenancePool(ctx, databaseURL)
 	if err == nil {
 		defer db.Close()
 		err = staff.Bootstrap(ctx, db, *email)
