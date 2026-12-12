@@ -65,13 +65,6 @@ func (p *optionalContactText) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &p.Value)
 }
 
-func (p optionalContactText) merge(previous *string) *string {
-	if p.Present {
-		return p.Value
-	}
-	return previous
-}
-
 type contactTime struct{ time.Time }
 
 func (t *contactTime) UnmarshalJSON(data []byte) error {

@@ -270,6 +270,14 @@ services:
       target: tooling
     command: ["go", "test", "./..."]
 
+  backend-mocks:
+    profiles: [tools]
+    network_mode: none
+    build:
+      context: ../backend
+      target: mocks
+    command: ["go", "generate", "./internal/..."]
+
   backend-lint:
     profiles: [tools]
     network_mode: none

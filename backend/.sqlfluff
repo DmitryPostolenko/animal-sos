@@ -1,0 +1,5 @@
+[sqlfluff]
+dialect = postgres
+rules = AL08,AM04,CV01,CV02,LT12
+large_file_skip_byte_limit = 0
+processes = 1

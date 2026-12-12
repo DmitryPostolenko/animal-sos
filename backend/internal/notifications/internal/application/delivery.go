@@ -7,6 +7,8 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/domain"
 )
 
+//go:generate moq -out mock_provider_test.go . PushProvider
+
 type PushProvider interface {
 	Send(context.Context, string, domain.PushMessage) domain.PushResult
 }

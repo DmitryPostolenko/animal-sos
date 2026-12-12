@@ -1,11 +1,16 @@
-FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS tooling
+FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS dependencies
 WORKDIR /src
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 COPY go.mod go.sum ./
 RUN go mod download
+
+FROM dependencies AS tooling
 COPY cmd ./cmd
 COPY internal ./internal
 CMD ["go", "test", "./..."]
+
+FROM dependencies AS mocks
+RUN go install github.com/matryer/moq@v0.8.1
 
 FROM tooling AS lint
 COPY --from=golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 /usr/bin/golangci-lint /usr/local/bin/

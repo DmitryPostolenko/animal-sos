@@ -141,14 +141,6 @@ func (s *Service) checkCSRF(credentials staffCredentials, token string) error {
 	return nil
 }
 
-func newUUID() pgtype.UUID {
-	value := pgtype.UUID{Valid: true}
-	rand.Read(value.Bytes[:])
-	value.Bytes[6] = value.Bytes[6]&0x0f | 0x40
-	value.Bytes[8] = value.Bytes[8]&0x3f | 0x80
-	return value
-}
-
 func readUUID(value string) pgtype.UUID {
 	var id pgtype.UUID
 	if uuidPattern.MatchString(value) {

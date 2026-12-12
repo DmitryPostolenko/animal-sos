@@ -527,6 +527,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-060 — Backend development tooling
 
 - Depends on ASOS-059. Pin and exercise local lint, mock generation, commit checks and SQL validation. Supply versioned opt-in Git hooks and consistent Make targets.
+- [Plan and verification](plans/completed/057-backend-tooling.md)
 
 ### ASOS-061 — Configuration, Unit of Work and HTTP infrastructure
 
