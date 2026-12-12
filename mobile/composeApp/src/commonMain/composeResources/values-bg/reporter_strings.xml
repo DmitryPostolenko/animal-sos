@@ -1,0 +1,15 @@
+<resources>
+    <string name="reporter_here">Подателят е наблизо</string>
+    <string name="reporter_away">Подателят не е наблизо</string>
+    <string name="owner_nearby_yes">Отбелязахте, че сте наблизо</string>
+    <string name="owner_nearby_no">Отбелязахте, че не сте наблизо</string>
+    <string name="edit_case">Промяна на сигнала</string>
+    <string name="edit_destination">Въведете новото местоположение на животното. След потвърждение доброволецът ще вижда новата точка.</string>
+    <string name="confirm_destination">Потвърди новата точка</string>
+    <string name="edit_not_nearby">Вече не съм наблизо</string>
+    <string name="edit_nearby">Наблизо съм</string>
+    <string name="edit_contact_scope">По желание. Само текущият доброволец по сигнала вижда споделения номер. Можете да го премахнете, докато сигналът е активен.</string>
+    <string name="edit_phone">Телефон с + и код на държавата, без интервали</string>
+    <string name="edit_share">Сподели с текущия доброволец</string>
+    <string name="edit_clear">Изтрий номера и спри споделянето</string>
+</resources>

@@ -60,7 +60,10 @@ import animalsos.help.HelpDestination
 import animalsos.help.PolicyDialog
 import animalsos.map.MapPreviewMode
 import animalsos.resources.*
+import animalsos.time.displayNow
+import animalsos.time.localTimestamp
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -302,13 +305,14 @@ private fun DraftWhatHappened(draft: Draft, controller: DraftController) {
 @Composable
 private fun DraftWhereAndWhen(draft: Draft, observationInFuture: Boolean, controller: DraftController) {
     DraftHeading(stringResource(Res.string.draft_observed_at))
+    val observedAt = Instant.fromEpochMilliseconds(draft.observedAtEpochMillis)
+    val now = displayNow(observedAt)
     BasicText(
-        Instant.fromEpochMilliseconds(draft.observedAtEpochMillis)
-            .toString().take(19).replace('T', ' ') + " UTC",
+        localTimestamp(observedAt, now),
         Modifier.testTag("draft_observed_at"),
         style = TextStyle(color = DraftBody, fontSize = 16.sp),
     )
-    if (Clock.System.now().toEpochMilliseconds() - draft.observedAtEpochMillis >= 24 * 60 * 60 * 1000L) {
+    if (now - observedAt >= 1.days) {
         DraftText(stringResource(Res.string.draft_observation_old))
     }
     ActionButton(stringResource(Res.string.draft_observed_now), "draft_observed_now") {

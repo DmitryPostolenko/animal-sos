@@ -1,0 +1,12 @@
+<resources>
+    <string name="nearby_public_notice">Pins show approximate public locations. Tap a number to choose a case.</string>
+    <string name="nearby_osm_credit">© OpenStreetMap contributors</string>
+    <string name="nearby_marker_count">Cases at this pin · %1$d</string>
+    <string name="nearby_choose_case">Choose a case · %1$d at this pin</string>
+    <string name="nearby_filters">Filter cases</string>
+    <string name="nearby_hide_filters">Hide filters</string>
+    <string name="nearby_clear_filters">Clear case filters</string>
+    <string name="nearby_status">Status</string>
+    <string name="nearby_situation">Situation</string>
+    <string name="nearby_any">Any</string>
+</resources>

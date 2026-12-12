@@ -1,6 +1,6 @@
 # Build Android for the closed pilot
 
-The release build requires an API origin and an approved policy directory.
+The release build requires an API origin, a map style and an approved policy directory.
 It uses normal Android TLS trust. Use a DNS hostname that the intended
 devices can reach and a certificate they trust. The setting is the origin
 only, for example `https://api.example.org`. Android adds `/api/v1`.
@@ -17,6 +17,7 @@ use the [private pilot runbook](private-pilot.md).
 | Input | Owner decision |
 | --- | --- |
 | HTTPS | Provide the exact API origin, the staging host or hosting choice, and who can update its DNS. Confirm how testers reach the origin and how the staging API sends email codes. For Caddy-managed public TLS, confirm the certificate contact and access to ports 80 and 443. |
+| Map | Select a MapTiler street style, a public client key restricted for the pilot and the applicable attribution, usage and alert settings. Confirm what the provider receives in the policy. |
 | Policies | Confirm the controller name and postal address, monitored support, privacy and content-reporting contacts, minimum age, effective date, retention and enabled data processors. Approve the Terms, Privacy Notice and Community Rules in all four languages. Provide the public Privacy Notice and account deletion URLs. Check that the draft wording matches the acceptance steps below. |
 | Android identity and signing | Approve the permanent application ID and release version. Confirm whether the Play app already exists, who manages Play App Signing and who can use the upload key. For a new Play app, choose Google-managed app signing or an owner-held app signing key before the first upload. Use the matching registered upload key for an existing Play app. |
 
@@ -64,6 +65,21 @@ curl --fail --silent --show-error "$pilot_origin/api/v1/config" |
   python3 scripts/pilot-policies.py verify "$exported_policies"
 ```
 
+## Field map
+
+Supply the Gradle project property `animalSosPilotMapStyle` through the local
+environment variable `ORG_GRADLE_PROJECT_animalSosPilotMapStyle`. Its value
+must have the form `https://api.maptiler.com/maps/<style-id>/style.json?key=<public-client-key>`.
+Use the provider's public client key for this environment only. The URL ships
+in the APK. Keep management credentials, signed URLs and server keys out of
+the build. Avoid printing the configuration asset or including the URL in
+command lines, logs or review evidence.
+
+A missing input, HTTP, a different provider host or the local rehearsal
+option fails asset generation for a field origin. The build checks syntax.
+Confirm the approved style, required attribution, account limits and actual
+street coverage on the signed artifact.
+
 ## Assemble and inspect
 
 ```sh
@@ -80,16 +96,48 @@ the corresponding Android App Bundle, use the same inputs with
 `:androidApp:bundleRelease`.
 
 Check that the manifest denies cleartext traffic and has Internet permission,
-the config asset has the intended HTTPS origin and revisions, and all 12
-text files are present. Open Nearby to see public cases on the list and on
-the built-in demo map. Move the map and choose **Search this area**. Choose
-**Clear area filter** to return to the full list. The demo style works without a
-tile provider and the pins show only approximate locations.
+the config asset has the intended HTTPS origin, style and revisions, and all
+12 text files are present. Check the street map and visible MapTiler and
+OpenStreetMap credits in Nearby and in the report picker. Verify panning,
+zooming, placing a pin, denied location permission, manual coordinates,
+network loss and recovery. The public list and regional contacts must stay
+accessible during a map outage.
+
+Use two synthetic cases in the same public cell and one in a different area.
+Tap the numbered pin and open each case separately. Move the map and choose
+**Search this area**. Apply **Filter cases** by animal, status and situation,
+then load another page. The pins use only the visible list's approximate
+points. A case with no public point stays list-only. **Clear area filter**
+keeps the other filters. **Clear case filters** keeps the selected area.
 
 In a report, the current location action requests foreground permission for one GPS fix.
 Review and confirm the proposed point. Manual coordinates remain available
 when permission or a fix is unavailable. The development emulator target
 retains its separate map and auth behavior.
+
+## Keyless map rehearsal
+
+Only `https://api.animalsos.test:18443` accepts and requires
+`-PanimalSosPilotMapStyle=rehearsal`. The [scratch-copy helper](../../scripts/prepare-pilot-photo-rehearsal.py)
+sets this property in its disposable copy. Follow the [local HTTPS rehearsal](../test-evidence/asos-044-android-pilot-photos.md#rehearsal)
+with synthetic policies. Nearby loads a controlled HTTPS style URI through
+MapLibre's in-process resource provider. It returns the labeled grid without
+a network request. The report picker retains the manual and GPS rehearsal
+path. Repeat with [the malformed fixture](../test-evidence/p0-map.md#android-map-failure-with-a-draft)
+to check list and draft access when the loader fails.
+
+For a stand-alone marker check, install the debug APK and instrumentation APK
+on a dedicated English or Bulgarian emulator. Run the test in its own process.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell am instrument -w \
+  -e class dev.animalsos.spike.PublicMapTest -e pilotPublicMapProbe true \
+  dev.animalsos.spike.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The test taps a pair of coincident public points and selects a separate marker.
+This checks the local style and marker callbacks. Hosted tiles, real outage
+behavior, signing and physical-device checks remain separate.
 
 ## Policy changes
 

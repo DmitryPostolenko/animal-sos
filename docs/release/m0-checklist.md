@@ -8,6 +8,13 @@ Every row needs evidence on the intended pilot build or environment where
 specified. Role names designate who closes the gate. The pilot owner names the
 people covering those roles before sign-off. Both support flags stay off for M0.
 
+For the Android-first rollout and registration changes, see the
+[pilot decisions](pilot-decisions.md). The gates below describe full M0.
+
+See [ASOS-048](../test-evidence/asos-048-pilot-readiness.md) for follow-up
+engineering evidence. Preserve the original baseline below until the
+distribution artifact and hosted environment have been reviewed.
+
 ## Release gates
 
 | Gate | Owner | Current evidence and required closeout |
@@ -31,10 +38,9 @@ people covering those roles before sign-off. Both support flags stay off for M0.
 2. Name the operator, backup and moderation owner. Confirm responder onboarding,
    capabilities, coverage and approved verification criteria. Share any
    personal roster through a private operational channel.
-3. Provide the approved Terms, Privacy and UGC content or URLs and versions,
-   the support/privacy contact and the agreed deletion and retention wording.
-   Identify the data controller and confirm the launch languages and reviewed
-   translations.
+3. Identify the data controller and confirm the monitored support, privacy
+   and moderation channels. Review the [four policy drafts](policy-drafts/README.md)
+   and approve the final languages, public URLs, versions and retention terms.
 4. Identify a staging host and DNS names for the API and admin. Authorize a gated
    staging drill and name the owner of independent encrypted backup storage and
    key escrow. Approve the test accounts and recipients for provider checks.

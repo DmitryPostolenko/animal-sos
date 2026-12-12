@@ -1,0 +1,15 @@
+<resources>
+    <string name="reporter_here">The reporter is nearby</string>
+    <string name="reporter_away">The reporter is no longer nearby</string>
+    <string name="owner_nearby_yes">You marked yourself as nearby</string>
+    <string name="owner_nearby_no">You are marked as away</string>
+    <string name="edit_case">Update report</string>
+    <string name="edit_destination">Enter the new location of the animal. Confirming updates the destination for the assigned volunteer.</string>
+    <string name="confirm_destination">Confirm new location</string>
+    <string name="edit_not_nearby">I am no longer nearby</string>
+    <string name="edit_nearby">I am nearby</string>
+    <string name="edit_contact_scope">Optional. Only the volunteer currently assigned to this case can see the number you share. You can remove it at any time while the case is active.</string>
+    <string name="edit_phone">Phone number with + and country code, without spaces</string>
+    <string name="edit_share">Share with current volunteer</string>
+    <string name="edit_clear">Remove number and stop sharing</string>
+</resources>

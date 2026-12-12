@@ -100,7 +100,7 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 		switch name {
 		case "region_id":
 			filters.RegionID = readUUID(value)
-			if targetType == "region" || targetType == "events" || !filters.RegionID.Valid {
+			if targetType == "region" || targetType == "events" || targetType == "assignment_candidates" || !filters.RegionID.Valid {
 				return filters, 0, "", errInvalidInput
 			}
 		case "kind", "state":

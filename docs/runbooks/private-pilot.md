@@ -35,6 +35,15 @@ an invited Android device, refusal from outside the tailnet and refusal
 at the operator port for a tester. Review sign-in rate limits with the
 pilot cohort since the loopback proxy can aggregate client addresses.
 The operator's separate login remains required.
+
+For a shared source address, plan for both initial requests and resends.
+The default is 30 sends and 100 verification attempts per IP per hour.
+A conservative arrival wave of ten people with one resend each uses 20 sends.
+Reserve the rest for operational access and unexpected retries. Count existing
+traffic before inviting the next group. Verify that the selected proxy path
+and a monitored mailbox work for the whole group. If a rate limit is reached,
+respect Retry-After and stagger arrivals. Keep address and device protections
+enabled and trust only explicitly configured proxies.
 [Tailscale Serve CLI](https://tailscale.com/docs/reference/tailscale-cli/serve)
 · [Tailscale HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates)
 

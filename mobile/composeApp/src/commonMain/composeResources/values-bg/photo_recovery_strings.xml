@@ -1,0 +1,7 @@
+<resources>
+    <string name="photo_processing">Снимката се обработва…</string>
+    <string name="photo_processing_failed">Снимката не можа да бъде обработена.</string>
+    <string name="photo_replace_failed">Снимката не можа да бъде обработена. Премахни я и избери друга снимка.</string>
+    <string name="photo_limit_reached">Достигнат е лимитът за снимки към този сигнал. Ако можеш, премахни снимка или опитай по-късно. Сигналът остава достъпен.</string>
+    <string name="photo_try_again">Опитай отново да добавиш снимка</string>
+</resources>

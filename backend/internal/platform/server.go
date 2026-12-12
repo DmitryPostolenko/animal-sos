@@ -84,6 +84,13 @@ func serve(service Service, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("database configuration is invalid")
 	}
+	// Bound request concurrency at the database. Never raise a lower DSN limit.
+	if cfg.apiPoolCap > 0 && poolConfig.MaxConns > cfg.apiPoolCap {
+		if poolConfig.MinConns > cfg.apiPoolCap || poolConfig.MinIdleConns > cfg.apiPoolCap {
+			return errors.New("API_DB_POOL_CAP is below the configured database minimum")
+		}
+		poolConfig.MaxConns = cfg.apiPoolCap
+	}
 	poolConfig.ConnConfig.ConnectTimeout = time.Second
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {

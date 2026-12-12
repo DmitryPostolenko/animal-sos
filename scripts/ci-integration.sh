@@ -25,7 +25,7 @@ export ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES=15 ANIMAL_SOS_STANDARD_NO_RESPONSE_
 "${compose[@]}" run --rm --no-deps --build -e ASOS_DELETION_CLEANUP=1 case-publication-test \
   go test ./internal/integration -run '^TestDeletionCleanupIntegration$' -count=1 -v
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
-"${compose[@]}" run --rm --no-deps --build mobile-auth-test
+"${compose[@]}" run --rm --no-deps --build -e ASOS_SHARED_SIGNIN=1 mobile-auth-test
 "${compose[@]}" run --rm --no-deps --build staff-auth-test
 "${compose[@]}" run --rm --no-deps --build regional-coverage-test
 "${compose[@]}" run --rm --no-deps --build \

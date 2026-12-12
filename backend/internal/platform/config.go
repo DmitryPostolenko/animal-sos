@@ -18,6 +18,7 @@ type config struct {
 	trustedProxyIPs    []string
 	mailer             identity.CodeMailer
 	databaseURL        string
+	apiPoolCap         int32
 	workerReadyURL     string
 	reportsEnabled     bool
 	deliveryEnabled    bool
@@ -107,6 +108,13 @@ func loadConfig(service Service) (config, error) {
 		case "", "false":
 		default:
 			return config{}, errors.New("REPORTS_ENABLED must be true or false")
+		}
+		if value, ok := os.LookupEnv("API_DB_POOL_CAP"); ok {
+			n, err := strconv.ParseInt(value, 10, 32)
+			if err != nil || n < 1 {
+				return config{}, errors.New("API_DB_POOL_CAP must be a positive integer")
+			}
+			cfg.apiPoolCap = int32(n)
 		}
 		cfg.workerReadyURL = os.Getenv("WORKER_READY_URL")
 		endpoint, err := url.Parse(cfg.workerReadyURL)

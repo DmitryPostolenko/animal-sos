@@ -189,6 +189,19 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 
 	t.Run("closed-case and audit retention preserve recent and open records", func(t *testing.T) {
 		old, recent := cleanupCase(t, f, peer), cleanupCase(t, f, peer)
+		reopening := cleanupCase(t, f, peer)
+		f.exec(t, `UPDATE public.cases SET status='cancelled',cancel_reason='other',closed_at=now()-interval '93 days' WHERE id=$1`, reopening)
+		tx, err := db.Begin(f.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(f.ctx)
+		if _, err = tx.Exec(f.ctx, `UPDATE public.cases SET status='open',cancel_reason=NULL,closed_at=NULL WHERE id=$1`, reopening); err != nil {
+			t.Fatal(err)
+		}
+		for range 16 {
+			f.exec(t, `UPDATE public.cases SET status='cancelled',cancel_reason='other',closed_at=now()-interval '92 days' WHERE id=$1`, cleanupCase(t, f, peer))
+		}
 		f.exec(t, `UPDATE public.cases SET status='cancelled',cancel_reason='other',closed_at=now()-interval '91 days' WHERE id=$1`, old)
 		f.exec(t, `UPDATE public.cases SET status='cancelled',cancel_reason='other',closed_at=now()-interval '89 days' WHERE id=$1`, recent)
 		f.exec(t, `INSERT INTO public.staff_audit_events(action,target_type,target_id,created_at)
@@ -196,6 +209,16 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 		if err := service.PruneRetention(f.ctx); err != nil {
 			t.Fatal(err)
 		}
+		assertCleanupDB(t, f, "sweep did not bound the backlog by age", `SELECT
+			(SELECT count(*) FROM public.cases WHERE region_id=$1 AND closed_at<=now()-interval '91 days'
+			 AND private_data_erased_at IS NOT NULL)=16 AND EXISTS(SELECT 1 FROM public.case_locations WHERE case_id=$2)`, f.regionID, old)
+		if err := tx.Commit(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.PruneRetention(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		assertCleanupDB(t, f, "concurrent reopen lost private data", `SELECT EXISTS(SELECT 1 FROM public.case_locations WHERE case_id=$1)`, reopening)
 		assertCleanupDB(t, f, "retention cutoff violated", `SELECT EXISTS(SELECT 1 FROM public.cases WHERE id=$1 AND private_data_erased_at IS NOT NULL)
 			AND NOT EXISTS(SELECT 1 FROM public.case_locations WHERE case_id=$1)
 			AND NOT EXISTS(SELECT 1 FROM public.staff_audit_events WHERE target_id=$1)

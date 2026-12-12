@@ -25,7 +25,7 @@ preserves the environment before additional tools were installed.
 | Go / Gin / pgx / sqlc | 1.27.3 / 1.12.0 / 5.12.0 / 1.31.1 | Native arm64 Docker builds, Go checks and query generation |
 | PostgreSQL / PostGIS | 18.6 / 3.6.4 | Pinned official amd64 image verified through emulation on the arm64 Docker Engine |
 | Node / React / TypeScript / Vite | 24.22.0 / 19.3.1 / 7.0.2 / 8.3.6 | Docker build and Chromium check of the admin shell |
-| CI | Ubuntu 24.04 / standard xcode-27 arm64; Temurin 25.0.5, Xcode 27.2 | All five GitHub jobs pass; [CI evidence](test-evidence/asos-011-ci.md) |
+| CI | Ubuntu 24.04 / standard xcode-27 arm64; Temurin 25.0.5, Xcode 27.2 | Manual dispatch only. Historical five-job run in [CI evidence](test-evidence/asos-011-ci.md) |
 | NGINX / Mailpit | 1.30.6 / 1.33.0 | Same-origin readiness proxy and local SMTP capture |
 
 Executable versions are in mobile/gradle/libs.versions.toml, wrapper properties,

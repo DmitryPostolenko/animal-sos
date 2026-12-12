@@ -396,6 +396,38 @@ class CaseAssignmentControllerTest {
     }
 
     @Test
+    fun visibleAssignmentFollowsReporterEditsAndRevocationWithoutReopening() = runTest {
+        var current = privateView()
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String) = current
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        val list = AssignmentList.Accepted
+        controller.show(owner, list)
+        runCurrent()
+        controller.open(owner, list, caseId)
+        runCurrent()
+        backgroundScope.launch { controller.watchDetail(owner, list, caseId, MutableStateFlow(true)) }
+        runCurrent()
+        val participant = assertNotNull(current.participant)
+        val moved = participant.detail.copy(version = 5, exactPoint = GeoPoint(0.75, 1.75), reporterIsNearby = true)
+        current = current.copy(participant = participant.copy(detail = moved, reporterPhone = "+1234"))
+        advanceTimeBy(15_000)
+        runCurrent()
+        val updated = assertNotNull(controller.state.value.detail)
+        assertEquals(moved.exactPoint, updated.directionsPoint)
+        assertEquals(true, updated.view?.participant?.detail?.reporterIsNearby)
+        assertEquals("+1234", updated.view?.participant?.reporterPhone)
+
+        current = current.copy(participant = participant.copy(detail = moved.copy(version = 6)))
+        advanceTimeBy(15_000)
+        runCurrent()
+        val cleared = assertNotNull(controller.state.value.detail?.view?.participant)
+        assertEquals(6L, cleared.detail.version)
+        assertNull(cleared.reporterPhone)
+    }
+
+    @Test
     fun visibleDetailPollsWithoutRepeatingTheInitialReadAndClearsAccessInBackground() = runTest {
         var reads = 0
         var granted = true

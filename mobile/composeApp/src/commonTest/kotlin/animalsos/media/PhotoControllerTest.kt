@@ -140,6 +140,92 @@ class PhotoControllerTest {
     }
 
     @Test
+    fun failedProcessingAfterUploadNeedsRemovalBeforeReplacingTheThirdPhoto() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        val picker = Picker()
+        var refreshes = 0
+        val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
+            { "owner" }, { true }, { refreshes++ })
+        controller.loadConfiguration()
+        val failed = threePhotos("failed")
+        controller.projection(failed.take(2), true)
+        controller.pick(PhotoSource.Library)
+        picker.callback.selected(byteArrayOf(5), "image/png")
+        controller.upload()
+        runCurrent()
+        assertEquals(1, api.completions.size)
+        assertEquals(1, refreshes)
+
+        for (step in listOf("uploading", "queued", "processing")) {
+            val pending = threePhotos(step).last()
+            assertEquals(PhotoState.Pending, pending.state)
+            controller.projection(failed.take(2) + pending, true)
+            controller.open(pending, true)
+            runCurrent()
+        }
+        assertTrue(failed.all { it.state == PhotoState.Failed })
+        controller.projection(failed, true)
+        controller.open(failed.last(), true)
+        controller.pick(PhotoSource.Library)
+        runCurrent()
+        assertEquals(0, api.opens)
+        assertEquals(1, picker.choices)
+        controller.remove(failed.last())
+        runCurrent()
+        assertEquals(listOf(failed.last().id), api.removed)
+        assertEquals(2, refreshes)
+        controller.pick(PhotoSource.Library)
+        assertEquals(1, picker.choices)
+
+        controller.projection(failed.take(2), true)
+        controller.pick(PhotoSource.Library)
+        picker.callback.selected(byteArrayOf(9), "image/jpeg")
+        controller.upload()
+        runCurrent()
+        assertEquals(2, api.reserveKeys.distinct().size)
+        assertEquals(2, api.puts)
+        assertEquals(2, api.completions.size)
+        assertEquals(3, refreshes)
+    }
+
+    @Test
+    fun blockedPhotosStayHiddenAndQuotaRejectionDiscardsSelectionWithoutAnUploadRetry() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        api.atQuota = true
+        val picker = Picker()
+        var refreshes = 0
+        val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
+            { "owner" }, { true }, { refreshes++ })
+        val visible = threePhotos("ready", "blocked")
+        assertTrue(visible.isEmpty())
+        controller.projection(visible, true)
+        controller.loadConfiguration()
+        controller.pick(PhotoSource.Camera)
+        val bytes = byteArrayOf(5)
+        picker.callback.selected(bytes, "image/jpeg")
+        controller.upload()
+        runCurrent()
+        controller.projection(visible, true)
+        assertTrue(controller.state.value.quotaReached)
+        assertFalse(controller.state.value.failure)
+        assertEquals(UploadStep.Idle, controller.state.value.upload)
+        assertContentEquals(byteArrayOf(0), bytes)
+        assertEquals(1, refreshes)
+        controller.pick(PhotoSource.Library)
+        controller.upload()
+        runCurrent()
+        assertEquals(1, picker.choices)
+        assertEquals(1, api.reserveKeys.size)
+        assertEquals(0, api.puts)
+        assertTrue(api.removed.isEmpty())
+        controller.retryAfterQuota()
+        controller.pick(PhotoSource.Library)
+        assertEquals(2, picker.choices)
+        assertFalse(controller.state.value.quotaReached)
+        controller.clear()
+    }
+
+    @Test
     fun disabledUploadsAndLatePickerCallbacksCannotAttachToAnotherOwner() = runTest {
         val api = FakeApi(testScheduler.timeSource)
         val picker = Picker()
@@ -174,7 +260,10 @@ class PhotoControllerTest {
         assertFails { decode(placeholder.replace("true", "\"false\"")) }
         val entry = """{"id":"${photo.id}","processing_state":"ready","moderation_state":"allowed_restricted","sensitivity":"sensitive"}"""
         assertEquals(photo, parseObject(entry).toPhoto())
-        assertFalse(parseObject(entry.replace("allowed_restricted", "blocked")).toPhoto().ready)
+        assertNull(parseObject(entry.replace("allowed_restricted", "blocked")).toPhoto())
+        assertNull(parseObject(entry.replace("sensitive", "prohibited")).toPhoto())
+        assertNull(parseObject(entry.replace("ready", "deleted")).toPhoto())
+        assertFails { parseObject(entry.replace("ready", "surprise")).toPhoto() }
         assertFails { parseObject(entry.replace("sensitive", "surprise")).toPhoto() }
         assertEquals("https://media.example.invalid/signed", signedUrl("https://media.example.invalid/signed"))
         for (url in listOf("http://example.invalid/a", "//example.invalid/a", "https://demo@example.invalid/a", "https://example.invalid/a#f")) {
@@ -184,7 +273,15 @@ class PhotoControllerTest {
 }
 
 private val moment = Instant.parse("2026-11-24T12:00:00Z")
-private val photo = Photo("24bcbbad-548e-4420-94e0-80d072df1365", warning = true, ready = true)
+private val photo = Photo("24bcbbad-548e-4420-94e0-80d072df1365", warning = true, state = PhotoState.Ready)
+
+private fun threePhotos(processing: String, moderation: String = "pending"): List<Photo> {
+    val items = (1..3).joinToString(",") { number ->
+        val id = photo.id.dropLast(1) + number
+        """{"id":"$id","processing_state":"$processing","moderation_state":"$moderation","sensitivity":"unknown"}"""
+    }
+    return parseObject("""{"media":[$items]}""").photos()
+}
 
 private class Picker : PhotoPicker {
     lateinit var callback: PhotoSelectionCallback
@@ -198,6 +295,8 @@ private class Picker : PhotoPicker {
 private class FakeApi(private val time: TimeSource) : PhotoApi {
     var enabled = true
     var reserveFailure = false
+    var atQuota = false
+    val removed = mutableListOf<String>()
     var completionFailure = false
     var opens = 0
     var puts = 0
@@ -208,6 +307,7 @@ private class FakeApi(private val time: TimeSource) : PhotoApi {
     override suspend fun uploadEnabled() = enabled
     override suspend fun reserve(owner: String, caseId: String, key: String, type: String, size: Int, sensitivity: Sensitivity): UploadTicket {
         reserveKeys += key
+        if (atQuota) throw AuthApiError(409, "MEDIA_QUOTA_EXCEEDED", null)
         if (reserveFailure) error("DEMO ambiguous reservation")
         return UploadTicket("ticket", "https://example.invalid/demo", moment + 60.seconds)
     }
@@ -222,5 +322,5 @@ private class FakeApi(private val time: TimeSource) : PhotoApi {
         beforeOpen()
         return OpenedPhoto(byteArrayOf(1), deadline).also { returned = it }
     }
-    override suspend fun remove(owner: String, photoId: String) {}
+    override suspend fun remove(owner: String, photoId: String) { removed += photoId }
 }

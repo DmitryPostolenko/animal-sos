@@ -54,6 +54,82 @@ class PilotCaseJourneyTest {
     private val args get() = InstrumentationRegistry.getArguments()
 
     @Test
+    fun reporterMovesTheSameCaseBeforeAndAfterClaim() {
+        assumeTrue(args.getString("pilotReporterEditProbe") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        val run = UUID.randomUUID()
+        val reporter = "demo-edit-$run@example.invalid"
+        val volunteer = "demo-claim-$run@example.invalid"
+        fun moveTo(lat: String) {
+            tap("case_edit", scroll = true)
+            fill("case_edit_lat", "91")
+            node("case_edit_move").assertIsNotEnabled()
+            fill("case_edit_lat", lat)
+            tap("case_edit_move", scroll = true)
+            await(hasText("$lat, $Longitude", substring = true))
+        }
+
+        signIn(reporter, debugMail = true)
+        finishReporterOnboarding()
+        val case = publishCase("$Description $run", loseReceipt = false)
+        openReportedFromList(case)
+        moveTo("0.0053")
+        tap("case_edit", scroll = true)
+        tap("case_edit_nearby", scroll = true)
+        await("case_edit")
+        signOut()
+
+        signIn(volunteer, debugMail = true)
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await(hasText("0.0053, $Longitude", substring = true))
+        node("case_edit").assertDoesNotExist()
+        signOut()
+
+        signIn(reporter, debugMail = true)
+        openReported(case)
+        moveTo("0.0054")
+        tap("case_edit", scroll = true)
+        fill("case_edit_phone", "+1234")
+        tap("case_edit_share", scroll = true)
+        await("case_edit")
+        signOut()
+
+        fun openAccepted() {
+            signIn(volunteer, debugMail = true)
+            tap("app_nav_mine")
+            tap("case_mine_accepted")
+            tap("case_card_$case", scroll = true)
+            await(hasText("0.0054, $Longitude", substring = true))
+        }
+        openAccepted()
+        await(hasText("+1234", substring = true))
+        signOut()
+
+        signIn(reporter, debugMail = true)
+        openReported(case)
+        tap("case_edit", scroll = true)
+        tap("case_edit_remove_phone", scroll = true)
+        await("case_edit")
+        signOut()
+
+        openAccepted()
+        compose.onNode(hasText("+1234", substring = true)).assertDoesNotExist()
+        node("case_edit").assertDoesNotExist()
+        signOut()
+
+        signIn("demo-guest-$run@example.invalid", debugMail = true)
+        finishReporterOnboarding()
+        tap("app_nav_nearby")
+        tap("case_card_$case")
+        await(hasTestTag("case_timeline") and hasAnyAncestor(hasTestTag("case_public_detail")))
+        assertPublicOnly()
+        compose.onNode(hasText("0.0054, $Longitude", substring = true)).assertDoesNotExist()
+        node("case_edit").assertDoesNotExist()
+    }
+
+    @Test
     fun publishesClaimsCoordinatesReleasesAndClosesTheSameCase() {
         assumeTrue(args.getString("pilotCaseJourneyProbe") == "true")
         requireRehearsal()
@@ -1443,10 +1519,9 @@ class PilotCaseJourneyTest {
             instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_NO_PHOTO_${stage}=$case\n") })
         }
         fun assertEmptyPhotos() {
-            // The panel renders one of the two privacy labels for every attachment, including unready ones.
-            val attachment = hasText("Private photo hidden") or hasText("Личната снимка е скрита") or
-                hasText("Hidden photo. It may show distressing content.") or
-                hasText("Снимката е скрита. Възможно е да съдържа обезпокоителни кадри.")
+            val attachment = SemanticsMatcher("photo status") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_status_") == true
+            }
             compose.onAllNodes(attachment or openPhotoAction() or renderedPhoto()).assertCountEquals(0)
         }
 
@@ -1817,6 +1892,12 @@ class PilotCaseJourneyTest {
     private fun publishCase(description: String, loseReceipt: Boolean): String {
         prepareReportDetails()
         fill("draft_description", description)
+        if (args.getString("pilotReporterEditProbe") == "true") {
+            await(hasTestTag("draft_ugc_consent") or hasTestTag("draft_rules_reload"))
+            check(compose.onAllNodes(hasTestTag("draft_rules_reload")).fetchSemanticsNodes().isEmpty()) {
+                "Require matching rules, enabled reports and an enabled demo region in the local API"
+            }
+        }
         tap("draft_ugc_consent", scroll = true)
         node("draft_ugc_consent").assertIsOn()
         await("draft_saved")
@@ -1850,7 +1931,7 @@ class PilotCaseJourneyTest {
         await("owner_case_detail")
     }
 
-    private fun signIn(email: String) {
+    private fun signIn(email: String, debugMail: Boolean = false) {
         await(hasTestTag("auth_account_action") and (hasText("Sign in") or hasText("Вход")))
         tap("auth_account_action")
         fill("auth_email", email)
@@ -1868,7 +1949,11 @@ class PilotCaseJourneyTest {
         }
         val port = args.getString("pilotPolicyMailpitPort")?.toInt() ?: 18444
         require(port in 1..65535)
-        val mail = pilotMailpitMessage(port, email, previousMailIds[email])
+        val mail = if (debugMail) {
+            localMailpitMessage(email, 18025, previousMailIds[email])
+        } else {
+            pilotMailpitMessage(port, email, previousMailIds[email])
+        }
         previousMailIds[email] = mail.id
         fill("auth_code", mail.code)
         tap("auth_accept_documents", scroll = true)
@@ -1938,6 +2023,17 @@ class PilotCaseJourneyTest {
                 compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
             }
         } catch (error: ComposeTimeoutException) {
+            if (args.getString("pilotReporterEditProbe") == "true") {
+                // Expose only fixed UI states, never form values, IDs or participant text.
+                val visible = listOf(
+                    "case_mine_list", "owner_case_detail", "case_retry_owner_detail", "case_refresh_owner_detail",
+                    "case_retry_owner_action", "case_edit", "case_edit_move", "case_chat", "case_timeline",
+                    "auth_pilot_save", "responder_screen", "assignment_open_directions", "case_public_detail",
+                    "auth_code", "auth_send_code", "auth_verify", "draft_saved", "draft_ugc_consent",
+                    "draft_description", "draft_rules_reload", "draft_publish", "draft_retry_needed",
+                ).filter { compose.onAllNodes(hasTestTag(it)).fetchSemanticsNodes().isNotEmpty() }
+                throw AssertionError("Reporter step timed out. Controls: $visible", error)
+            }
             throw AssertionError("Timed out waiting for ${matcher.description}", error)
         }
     }

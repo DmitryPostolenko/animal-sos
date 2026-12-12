@@ -1,8 +1,22 @@
 # Progress
 
-Date: 2026-11-26.
+Updated 12 December 2026.
 
 ## Current state
+
+Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteria)
+for individual scenarios and the [pilot review fixes](test-evidence/asos-048-pilot-readiness.md)
+for the latest engineering checks. The Android trial in Bulgaria has a narrower
+scope than the full two-platform M0 gate.
+
+ASOS-048 adds reporter edits, assignment-specific phone sharing, public
+marker selection and filters, photo recovery, local timestamps and candidate
+selection for staff. Both local workload profiles met the latency targets.
+Use the [Android field build instructions](runbooks/android-pilot.md) and
+[deployment guidance](runbooks/deployment.md#capacity-and-retention) before
+setting up the pilot host.
+
+## Implementation history
 
 Private repository: https://github.com/DmitryPostolenko/animal-sos
 ASOS-001/002: environment and mobile foundation completed.
@@ -101,14 +115,18 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-The [M0 release checklist](release/m0-checklist.md) lists the pilot owner's
-inputs and the required engineering and staging checks. Approved policy inputs,
-signed device evidence, real map wiring and stale push status remain open. ASOS-029 physical-device accessibility and permission
-evidence remains open. The local ASOS-033 pilot profile passed, and the
-intensive profile exceeded the write latency target. Repeat capacity checks
-on the intended host.
-Signed-device push, MapTiler, native GPS and store acceptance still require separate evidence. The StoreKit
-probe does not establish production cold-start recovery or backend ledger handling.
+The [Android-first pilot decisions](release/pilot-decisions.md) record the
+Bulgarian rollout. ASOS-037 implements registration and responder eligibility.
+Prepare the
+[pilot policies](release/policy-drafts/README.md) and choose from the
+[no-new-spend options](release/closed-pilot-options.md) before remote staging.
+
+The [M0 release checklist](release/m0-checklist.md) tracks owner inputs and
+the remaining staging work. The [API 28 rehearsal](test-evidence/asos-043-android-api28-pilot.md)
+and [stale notification check](test-evidence/asos-041-stale-eligibility-notice.md)
+passed locally. Verify real notification taps, map attribution, GPS and
+accessibility on the signed candidate, then repeat the load and restore checks
+on the chosen host. ASOS-029 and ASOS-034 remain open for external evidence.
 
 ## Verification and limitations
 
@@ -141,7 +159,7 @@ probe does not establish production cold-start recovery or backend ledger handli
 [pilot workload and recovery](test-evidence/performance.md),
 [M0 acceptance](test-evidence/m0-acceptance.md), [compatibility](compatibility.md).
 
-The map is an offline fixture. MapTiler, native GPS permissions, FCM/APNs and
+Local maps use a fixture. Hosted MapTiler, physical GPS, FCM/APNs and
 store sandbox acceptance remain unverified. P0 is not fully passed.
 The local stack verifies in-app delivery, push retries with test adapters, and
 private photo processing with local storage. Hosted R2 and signed-device push
@@ -149,7 +167,7 @@ remain open. The local restore drill used disposable volumes. Independent
 hosted backup storage and recovery at representative data size remain open.
 The Android emulator verified sign-in with draft attachment and sign-out.
 The iOS simulator verified live auth transport and the hosted Keychain adapter.
-Physical devices, Android API28/iOS16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.
+Physical devices, iOS 16 runtime and release signing remain open. The foundation's unsigned device build predates map and Room integrations.
 The visual reference assets/design/reference.jpg was not provided.
 The product contract checks validate wire shapes. Authorization, races and
 replay behavior require handler and database tests in the owning tasks.

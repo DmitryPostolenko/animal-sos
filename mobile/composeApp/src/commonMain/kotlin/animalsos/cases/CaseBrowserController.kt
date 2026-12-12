@@ -61,6 +61,7 @@ internal class CaseBrowserController(
     private val now: () -> Instant = { Clock.System.now() },
     private val newKey: () -> String = { Uuid.random().toString() },
 ) {
+    private val appliedNearbyFilters = MutableStateFlow(NearbyFilters())
     private val appliedNearbyViewport = MutableStateFlow<CaseViewport?>(null)
     private val nearbyPage = MutableStateFlow(CaseBrowserPage<CaseSummary>())
     private var nearbyRequest: Job? = null
@@ -75,6 +76,7 @@ internal class CaseBrowserController(
 
     val nearby = nearbyPage.asStateFlow()
     val nearbyViewport = appliedNearbyViewport.asStateFlow()
+    val nearbyFilters = appliedNearbyFilters.asStateFlow()
     val reported = reportedPages.state
     val regions = regionPages.state
     val contacts = contactPages.state
@@ -115,7 +117,7 @@ internal class CaseBrowserController(
         mutableOwnerId.value = ownerId
     }
 
-    fun searchNearby(viewport: CaseViewport?) {
+    fun searchNearby(viewport: CaseViewport?, filters: NearbyFilters = nearbyFilters.value) {
         nearbyRequest?.cancel()
         nearbyRequest = null
         nearbyExpiry?.cancel()
@@ -123,6 +125,7 @@ internal class CaseBrowserController(
         nearbyDepth = 1
         nearbyPage.value = CaseBrowserPage()
         appliedNearbyViewport.value = viewport
+        appliedNearbyFilters.value = filters
         loadNearby()
     }
 
@@ -130,6 +133,8 @@ internal class CaseBrowserController(
         val previous = nearby.value
         if (nearbyRequest?.isActive == true) return
         val viewport = nearbyViewport.value
+        val filters = nearbyFilters.value
+        val unfiltered = viewport == null && filters.empty
         val nextPage = append && !previous.cached
         val requestedDepth = nearbyDepth + if (append && previous.nextCursor != null) 1 else 0
         val start = if (nextPage) previous.nextCursor ?: return else null
@@ -142,7 +147,7 @@ internal class CaseBrowserController(
             val result = readResponder {
                 try {
                     do {
-                        val page = api.nearby(viewport, cursor)
+                        val page = api.nearby(viewport, cursor, filters)
                         currentCoroutineContext().ensureActive()
                         pages += page
                         cursor = page.nextCursor
@@ -157,9 +162,11 @@ internal class CaseBrowserController(
                 nearbyDepth = if (nextPage) requestedDepth else pages.size
                 val storedAt = if (nextPage) previous.storedAt ?: now() else now()
                 nearbyPage.value = CaseBrowserPage(items, cursor, loaded = true, storedAt = storedAt)
-                if (viewport == null && !nextPage) caseRead { publicCache?.writeNearby(pages.first().items, storedAt) }
+                val selection = publicCase.value?.id
+                if (selection != null && items.none { it.id == selection }) clearPublicCase()
+                if (unfiltered && !nextPage) caseRead { publicCache?.writeNearby(pages.first().items, storedAt) }
             } else if (result.retryable) {
-                val persisted = if (viewport == null && !previous.loaded) caseRead { publicCache?.readNearby() } else null
+                val persisted = if (unfiltered && !previous.loaded) caseRead { publicCache?.readNearby() } else null
                 val storedAt = previous.storedAt ?: persisted?.storedAt
                 if (storedAt != null && now() < storedAt + PublicCaseCacheTtl && now() >= storedAt) {
                     nearbyPage.value = previous.copy(
@@ -174,7 +181,7 @@ internal class CaseBrowserController(
                 clearPublicCase()
                 nearbyDepth = 1
                 nearbyPage.value = CaseBrowserPage(failed = true, issue = result.issue, zoomInRequired = zoomInRequired)
-                if (viewport == null || result.issue == ResponderIssue.Unauthorized || result.issue == ResponderIssue.Forbidden) {
+                if (unfiltered || result.issue == ResponderIssue.Unauthorized || result.issue == ResponderIssue.Forbidden) {
                     caseRead { publicCache?.clearNearby() }
                 }
             }
@@ -329,6 +336,8 @@ internal class CaseBrowserController(
             val previous = publicCase.value?.takeIf { it.id == id } ?: return@launch
             if (result.value != null) {
                 mutablePublicCase.value = CaseBrowserDetail(id, result.value, storedAt = now())
+                // The server decides membership. Refresh pins and rows together after a public edit.
+                if (nearby.value.items.any { it.id == id && it != result.value }) loadNearby()
                 if (previous.value != result.value || !publicTimeline.value.loaded) loadPublicTimeline()
             } else {
                 publicHistory.clear()
@@ -465,7 +474,22 @@ internal class CaseBrowserController(
         if (!action.available(detail.summary.status, reporter = true)) return
         if (current.receipt?.type == CaseReviewType.Cancellation && action is CaseAction.Cancel) return
         if (current.receipt?.type == CaseReviewType.Reopening && action is CaseAction.RequestReopening) return
-        performOwnerAction(owner, OwnerAction(current.id, version, newKey(), action))
+        val key = newKey()
+        performOwnerAction(owner, OwnerAction(current.id) {
+            api.mutate(owner, current.id, version, key, action, reporter = true)
+        })
+    }
+
+    fun editOwnerCase(owner: String, caseId: String, version: Long, edit: ReporterEdit) {
+        val current = ownerCase.value ?: return
+        val detail = current.value ?: return
+        if (owner != ownerId.value || current.ownerId != owner || current.id != caseId ||
+            current.working || ownerWriting || blockChanging || pendingOwnerAction != null ||
+            detail.version != version || !edit.allowed(detail)) return
+        val key = newKey()
+        performOwnerAction(owner, OwnerAction(caseId) {
+            CaseActionResult.Reported(api.editCase(owner, caseId, version, key, edit))
+        })
     }
 
     fun retryOwnerAction(owner: String) {
@@ -483,15 +507,14 @@ internal class CaseBrowserController(
         val receipt = ownerCase.value?.receipt
         showOwnerCase(CaseBrowserDetail(id, ownerId = owner, working = true))
         ownerWriteRequest = scope.launch {
-            val result = readResponder {
-                api.mutate(owner, id, command.version, command.key, command.action, reporter = true)
-            }
+            val result = readResponder { command.send() }
             if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
             ownerWriting = false
             if (!result.retryable) pendingOwnerAction = null
             when (val response = result.value) {
                 is CaseActionResult.Reported -> {
-                    showOwnerCase(CaseBrowserDetail(id, response.detail, ownerId = owner))
+                    showOwnerCase(CaseBrowserDetail(id, response.detail, ownerId = owner,
+                        receipt = receipt?.takeIf { response.detail.summary.status.assigned }))
                 }
                 is CaseActionResult.Review -> refreshOwnerCase(owner, id, receipt = response.receipt)
                 else -> refreshOwnerCase(owner, id, issue = result.issue, receipt = receipt)
@@ -549,7 +572,7 @@ internal class CaseBrowserController(
         }
     }
 
-    private class OwnerAction(val id: String, val version: Long, val key: String, val action: CaseAction)
+    private class OwnerAction(val id: String, val send: suspend () -> CaseActionResult)
 }
 
 private class PageLoader<T>(private val scope: CoroutineScope) {

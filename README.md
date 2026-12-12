@@ -1,13 +1,14 @@
 # Animal SOS
 
-Animal SOS helps people report an animal in distress, find a suitable verified
-responder and record the case outcome.
+Animal SOS helps people report an animal in distress, coordinate with
+volunteers and record what happened. A report does not guarantee a response.
 
 ## Development status
 
-The Android and iOS app includes an offline demo map, manual location confirmation
-and a persistent local draft in English and Bulgarian. The local backend runs in
-Docker and supports mobile sign-in with email codes captured by Mailpit.
+The [Android pilot](docs/runbooks/android-pilot.md) supports English and Bulgarian,
+manual location confirmation, persisted drafts and a configurable map. Local
+rehearsals use a synthetic map, Docker and Mailpit. The iOS simulator supports
+development checks. [Pilot acceptance](docs/release/m0-checklist.md) is open.
 
 See [local build commands](docs/standards/testing.md#commands),
 [verified toolchains](docs/compatibility.md) and [current progress](docs/progress.md).
@@ -53,9 +54,8 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-Pull requests run backend, contract, admin, PostGIS integration, dependency and
-secret checks, shared tests and Android/iOS builds. See the
-[check commands and coverage](docs/standards/testing.md#commands).
+Run the [applicable checks locally](docs/standards/testing.md#commands) before
+merging. The optional GitHub Actions workflow runs only on manual dispatch.
 
 The backend validates draft points against enabled service regions and serves
 regional reference contacts. After staff sign-in, the admin workspace exposes
@@ -70,12 +70,13 @@ approximate case points. See [mobile verification](docs/test-evidence/asos-015-m
 for the local device setup. Configured push delivery and store acceptance
 remain open.
 
-Signed-in users can apply to help from their profile. Authorized staff can
-review an application, approve its service area and verify capabilities. An
-approved, available volunteer can see eligible open cases and claim one to
-coordinate assistance, record progress and report an outcome. Releasing the
-assignment reopens the case. Scoped operators can review requests, change an
-assignment, reopen a case and link a duplicate.
+During registration or from their profile, people can request help, volunteer
+or choose both. Available volunteers with a service area can claim eligible
+ordinary cases immediately. Specialist work requires approval of the relevant
+capabilities. Reporters can correct a location, update their presence and
+choose whether to share a phone number with the current volunteer. A release
+reopens the case. Scoped staff can select an eligible replacement, moderate
+content and handle duplicate reports.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.

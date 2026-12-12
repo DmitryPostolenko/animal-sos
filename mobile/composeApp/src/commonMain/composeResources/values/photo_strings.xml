@@ -6,7 +6,6 @@
     <string name="photo_open">Open photo</string>
     <string name="photo_ack_open">I understand. Open photo</string>
     <string name="photo_failed">The photo action could not be completed.</string>
-    <string name="photo_not_ready">Photo unavailable for viewing</string>
     <string name="photo_remove">Remove photo</string>
     <string name="photo_confirm_remove">Confirm photo removal</string>
     <string name="photo_cancel">Cancel</string>

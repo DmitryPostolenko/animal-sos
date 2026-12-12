@@ -158,4 +158,7 @@ func TestVolunteerOnboardingIntegration(t *testing.T) {
 	wantError(t, f.admin.staffLifecycleCommand("/cases/"+dangerous.ID+"/assign", assignment, staff, newID(t), 1), http.StatusForbidden, "ACCESS_DENIED")
 	originalID := f.readLifecycleFacts(t, ordinary.ID).activeAssignment
 	f.testStaffReplacement(t, staff, ordinary, winner, replacement, originalID)
+	t.Run("staff find a late specialist from the open handoff", func(t *testing.T) {
+		f.testCandidateHandoff(t, staff, wildlife, winner, apply)
+	})
 }

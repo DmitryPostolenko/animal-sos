@@ -15,6 +15,7 @@ import animalsos.report.DraftChoice
 import animalsos.report.DraftField
 import animalsos.report.label as observationLabel
 import animalsos.resources.*
+import animalsos.time.localTimestamp
 import animalsos.responder.ResponderIssue
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -26,11 +27,11 @@ internal fun CaseTimelinePanel(page: CaseBrowserPage<CaseTimelineEvent>, load: (
         page.items.forEach { event ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BrowserText(stringResource(event.type.label))
-                BrowserText(event.at.toString())
+                BrowserText(localTimestamp(event.at))
                 event.actorLabel?.let { BrowserText(it) }
                 event.outcome?.let { BrowserText(stringResource(Res.string.lifecycle_outcome_value, stringResource(it.label))) }
                 event.observation?.let { observation ->
-                    BrowserText(stringResource(Res.string.lifecycle_observed_at, observation.observedAt.toString()))
+                    BrowserText(stringResource(Res.string.lifecycle_observed_at, localTimestamp(observation.observedAt)))
                     observation.observations.forEach { BrowserText(stringResource(it.observationLabel)) }
                     if (observation.privateNote.isNotEmpty()) BrowserText(observation.privateNote)
                 }
@@ -55,7 +56,7 @@ internal fun CaseTimelinePanel(page: CaseBrowserPage<CaseTimelineEvent>, load: (
 @Composable
 internal fun CaseClosure(summary: ClosedCaseSummary) {
     Column(Modifier.testTag("case_closure"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BrowserText(stringResource(Res.string.lifecycle_closed_at, summary.closedAt.toString()))
+        BrowserText(stringResource(Res.string.lifecycle_closed_at, localTimestamp(summary.closedAt)))
         summary.outcome?.let { BrowserText(stringResource(Res.string.lifecycle_outcome_value, stringResource(it.label))) }
         if (summary.outcome == CaseOutcome.HandedOver) BrowserText(stringResource(Res.string.lifecycle_handover_help))
         summary.cancelReason?.let {

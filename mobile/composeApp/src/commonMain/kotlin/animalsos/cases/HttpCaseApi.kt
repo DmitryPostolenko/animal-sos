@@ -223,9 +223,16 @@ internal class HttpCaseApi(
         }
     }
 
-    override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+    override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
         val bbox = viewport?.run { listOf(west, south, east, north).joinToString(",") }
-        return request("/cases", query = mapOf("bbox" to bbox, "cursor" to cursor)) { json ->
+        val query = mapOf(
+            "bbox" to bbox,
+            "cursor" to cursor,
+            "animal_type" to filters.animal?.wire,
+            "status" to filters.status?.wire,
+            "situation" to filters.situation?.wire,
+        )
+        return request("/cases", query = query) { json ->
             CasesPage(json.items { toPublicSummary() }, json.nextCursor())
         }
     }
@@ -496,6 +503,19 @@ internal class HttpCaseApi(
         }
     }
 
+    override suspend fun editCase(
+        ownerId: String, caseId: String, version: Long, key: String, edit: ReporterEdit,
+    ): CaseDetail {
+        val owner = caseUuid(ownerId)
+        val id = caseUuid(caseId)
+        return sessions.authenticatedForOwner(owner) { token ->
+            request(
+                "/cases/$id", method = HttpMethod.Patch, token = token, version = caseVersion(version),
+                idempotencyKey = caseUuid(key), body = edit.toPatch(),
+            ) { it.toOwnerDetail(owner).also { result -> require(result.summary.id == id) } }
+        }
+    }
+
     override suspend fun mutate(
         ownerId: String, caseId: String, version: Long, key: String, action: CaseAction, reporter: Boolean,
     ): CaseActionResult {
@@ -668,6 +688,7 @@ private fun JsonObject.requireOwner(expectedOwner: String) {
 private fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
     requireOwner(expectedOwner)
     val detail = toParticipantDetail().copy(
+        hasReporterPhone = "reporter_phone" in this && nullableString("reporter_phone") != null,
         assignedResponderId = nullableObject("assignment")?.let { assignment ->
             caseUuid(assignment.string("responder_id")).also { require(it != expectedOwner) }
         },
@@ -687,6 +708,7 @@ internal fun JsonObject.toParticipantDetail(): CaseDetail {
         exactPoint = nullableObject("location")?.toExactPoint(),
         version = caseVersion(primitive("version").long),
         privateLandmark = nullableString("private_landmark"),
+        reporterIsNearby = this["reporter_is_nearby"]?.jsonPrimitive?.boolean,
         closure = if (summary.status.terminal) toClosure() else null,
         assignmentId = nullableObject("assignment")?.let {
             require(summary.status.assigned)

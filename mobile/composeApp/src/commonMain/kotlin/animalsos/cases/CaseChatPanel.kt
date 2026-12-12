@@ -18,6 +18,7 @@ import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
+import animalsos.time.localTimestamp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
@@ -100,6 +101,7 @@ private fun CaseChatContent(chat: CaseChatController, ownerId: String) {
             state.messages.forEach { message ->
                 val sender = if (message.senderId == ownerId) Res.string.chat_you else Res.string.chat_participant
                 BrowserText(stringResource(sender, message.text), Modifier.testTag("case_chat_message"))
+                BrowserText(localTimestamp(message.sentAt), Modifier.testTag("case_chat_sent_at"))
                 ComplaintAction(ownerId, ComplaintTarget.Message, message.id)
             }
         }

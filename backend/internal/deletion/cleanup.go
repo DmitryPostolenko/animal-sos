@@ -131,29 +131,39 @@ func (j cleanupJob) erase(ctx context.Context, tx pgx.Tx) (bool, error) {
 	return true, eraseAccount(ctx, tx, j.account)
 }
 
-// PruneRetention removes one closed case's private data and a bounded page of
-// expired staff audits. Reopening and pruning serialize on the case row.
+// Limit time spent away from the journal and explicit deletion requests.
+// Commit each case separately so an interrupted sweep retains its progress.
+const retentionBatchSize = 16
+
 func (s *Service) PruneRetention(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `DELETE FROM public.staff_audit_events WHERE id IN
-			(SELECT id FROM public.staff_audit_events WHERE created_at<=clock_timestamp()-interval '180 days'
-			ORDER BY created_at,id LIMIT 256 FOR UPDATE SKIP LOCKED)`)
-		if err != nil {
+	_, err := s.db.Exec(ctx, `DELETE FROM public.staff_audit_events WHERE id IN
+		(SELECT id FROM public.staff_audit_events WHERE created_at<=clock_timestamp()-interval '180 days'
+		ORDER BY created_at,id LIMIT 256 FOR UPDATE SKIP LOCKED)`)
+	if err != nil {
+		return err
+	}
+	for range retentionBatchSize {
+		found := false
+		err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			var id pgtype.UUID
+			err := tx.QueryRow(ctx, `SELECT id FROM public.cases WHERE closed_at<=clock_timestamp()-interval '90 days'
+				AND private_data_erased_at IS NULL ORDER BY closed_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			found = true
+			return eraseCase(ctx, tx, id)
+		})
+		if err != nil || !found {
 			return err
 		}
-		var id pgtype.UUID
-		err = tx.QueryRow(ctx, `SELECT id FROM public.cases WHERE closed_at<=clock_timestamp()-interval '90 days'
-			AND private_data_erased_at IS NULL ORDER BY closed_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		return eraseCase(ctx, tx, id)
-	})
+	}
+	return nil
 }
 
 func runErasure(ctx context.Context, tx pgx.Tx, id pgtype.UUID, statements ...string) error {

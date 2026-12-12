@@ -27,7 +27,7 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
   const [visited, setVisited] = useState({ audit: true, regions: false, contacts: false });
   const isAdmin = roles.some(({ role, region_id }) => role === "admin" && region_id === null);
   const scopedRegions = roles.flatMap(({ role, region_id }) => (role === "moderator" && region_id ? [region_id] : []));
-  const regions = useStaffPages<StaffRegion>("/regions", onSessionExpired, visited.regions || visited.contacts);
+  const regions = useStaffPages<StaffRegion>("/regions", onSessionExpired, { enabled: visited.regions || visited.contacts });
   const regionPage = regions.view.kind === "loaded" ? regions.view.page.items : [];
 
   function selectPanel(next: Panel) {

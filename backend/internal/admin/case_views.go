@@ -14,8 +14,9 @@ import (
 
 func (s *Service) registerCases(routes *gin.RouterGroup) {
 	routes.GET("/cases", s.listCases)
-	routes.GET("/cases/:id", s.caseRead(false))
-	routes.GET("/cases/:id/events", s.caseRead(true))
+	routes.GET("/cases/:id", s.caseRead("Staff case detail read", staffCaseDetail))
+	routes.GET("/cases/:id/events", s.caseRead("Staff case history read", s.readStaffHistory))
+	routes.GET("/cases/:id/assignment-candidates", s.caseRead("Staff assignment candidates read", s.readAssignmentCandidates))
 	routes.POST("/cases/:id/messages/access", s.readStaffCaseMessages)
 	for _, action := range []string{"assign", "release", "progress", "complete", "cancel", "reopen", "compare", "merge"} {
 		routes.POST("/cases/:id/"+action, s.staffCaseAction(action))
@@ -128,10 +129,19 @@ func readStaffCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, scope directo
 	return detail, err
 }
 
-func (s *Service) caseRead(events bool) gin.HandlerFunc {
+func staffCaseDetail(c *gin.Context, tx pgx.Tx, actor staffPrincipal, item lockedStaffCase) (any, error) {
+	if c.Request.URL.RawQuery != "" {
+		return nil, errInvalidInput
+	}
+	return readStaffCase(c.Request.Context(), tx, item.ID, scopeDirectory(actor.Roles))
+}
+
+type staffCaseReader func(*gin.Context, pgx.Tx, staffPrincipal, lockedStaffCase) (any, error)
+
+func (s *Service) caseRead(reason string, read staffCaseReader) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := readUUID(c.Param("id"))
-		if !id.Valid || (!events && c.Request.URL.RawQuery != "") {
+		if !id.Valid {
 			writeStaffError(c, errInvalidInput)
 			return
 		}
@@ -146,27 +156,22 @@ func (s *Service) caseRead(events bool) gin.HandlerFunc {
 			if err != nil {
 				return err
 			}
-			reason := "Staff case detail read"
-			if events {
-				result, err = s.readStaffHistory(c, tx, actor, id)
-				reason = "Staff case history read"
-			} else {
-				result, err = readStaffCase(ctx, tx, id, scopeDirectory(actor.Roles))
-			}
+			result, err = read(c, tx, actor, records[id])
 			if err != nil {
 				return err
 			}
 			return insertAudit(ctx, tx, auditEntry{ActorID: actor.AccountID, TargetID: id, RegionID: records[id].RegionID, Action: "read_private", TargetType: "case", Reason: reason})
 		})
 		if err != nil {
-			writeStaffError(c, err)
+			writeStaffCaseError(c, err)
 			return
 		}
 		c.JSON(200, result)
 	}
 }
 
-func (s *Service) readStaffHistory(c *gin.Context, tx pgx.Tx, actor staffPrincipal, id pgtype.UUID) (any, error) {
+func (s *Service) readStaffHistory(c *gin.Context, tx pgx.Tx, actor staffPrincipal, item lockedStaffCase) (any, error) {
+	id := item.ID
 	_, limit, cursor, err := parseDirectoryQuery(c.Request.URL.RawQuery, "events")
 	if err != nil {
 		return nil, err

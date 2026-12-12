@@ -645,6 +645,55 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /admin/cases/{id}/assignment-candidates:
+    get:
+      operationId: listStaffCaseAssignmentCandidates
+      summary: Find eligible responders for assignment or replacement
+      description: Audit each read and check the current staff session, grants and case region.
+        Out-of-scope cases return 404. Require the displayed case version on every page.
+        Stale versions or terminal cases return 409. Include only available responders eligible
+        for this case, excluding its current assignee. Return no contacts or location data.
+        A match grants no rights. The assign command rechecks eligibility under lock.
+      security:
+      - StaffSession: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Current candidates in responder ID order. An empty first page means no match.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffAssignmentCandidatePage'
+              example:
+                items:
+                - responder_id: 00000000-0000-4000-8000-000000000017
+                  display_name: DEMO responder
+                - responder_id: 00000000-0000-4000-8000-000000000018
+                  display_name: null
+                next_cursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /admin/cases/{id}/cancel:
     post:
       operationId: staffCaseCancel
@@ -8499,6 +8548,32 @@ components:
           - reopen_review
         reason:
           $ref: '#/components/schemas/StaffReason'
+    StaffAssignmentCandidatePage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - responder_id
+            - display_name
+            properties:
+              responder_id:
+                $ref: '#/components/schemas/UUID'
+              display_name:
+                type: [string, 'null']
+                maxLength: 80
+        next_cursor:
+          anyOf:
+          - $ref: '#/components/schemas/PageCursor'
+          - type: 'null'
     StaffCase:
       type: object
       additionalProperties: false

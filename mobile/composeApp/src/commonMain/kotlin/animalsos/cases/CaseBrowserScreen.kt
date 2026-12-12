@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import animalsos.LocalAppForeground
 import animalsos.location.GeoPoint
 import animalsos.map.AnimalMap
+import animalsos.time.localTimestamp
 import animalsos.map.MapPreviewMode
 import animalsos.map.MapStatus
 import animalsos.map.PublicCasePin
@@ -67,6 +68,7 @@ internal fun NearbyCasesScreen(
 ) {
     val nearby by controller.nearby.collectAsState()
     val activeViewport by controller.nearbyViewport.collectAsState()
+    val filters by controller.nearbyFilters.collectAsState()
     var lastViewport by remember { mutableStateOf(activeViewport) }
     val selected by controller.publicCase.collectAsState()
     val timeline by controller.publicTimeline.collectAsState()
@@ -75,13 +77,10 @@ internal fun NearbyCasesScreen(
     var recenterRequest by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val currentCase = selected?.value
-    val pins = remember(nearby.items, currentCase) {
-        nearby.items.mapNotNull { entry ->
-            val publicEntry = currentCase?.takeIf { it.id == entry.id } ?: entry
-            publicEntry.approximatePoint?.let { PublicCasePin(entry.id, it) }
-        }
+    val pins = remember(nearby.items) {
+        nearby.items.mapNotNull { entry -> entry.approximatePoint?.let { PublicCasePin(entry.id, it) } }
     }
+    var cluster by remember(pins, filters, activeViewport) { mutableStateOf(emptyList<String>()) }
     val selectedId = selected?.id
     var mapCenter by remember { mutableStateOf<GeoPoint?>(null) }
     LaunchedEffect(pins, selectedId) {
@@ -121,13 +120,17 @@ internal fun NearbyCasesScreen(
                     }
                 }
                 OperatorContactAction(controller)
+                NearbyFilterPanel(filters) { controller.searchNearby(activeViewport, it) }
             }
         }
         if (mapMode != MapPreviewMode.Manual) item {
             var visibleViewport by remember { mutableStateOf<CaseViewport?>(null) }
             val initialBounds = remember { lastViewport.takeIf { selectedId == null } }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BrowserText(stringResource(Res.string.case_map_notice))
+                val notice = if (mapMode is MapPreviewMode.Configured && !mapMode.rehearsal) {
+                    Res.string.nearby_public_notice
+                } else Res.string.case_map_notice
+                BrowserText(stringResource(notice))
                 AnimalMap(
                     point = null,
                     mode = mapMode,
@@ -135,7 +138,16 @@ internal fun NearbyCasesScreen(
                     modifier = Modifier.fillMaxWidth().height(206.dp).testTag("case_nearby_map"),
                     recenterPoint = mapCenter,
                     publicPins = pins,
-                    onPublicPinSelected = controller::selectPublicCase,
+                    onPublicPinsSelected = { ids ->
+                        if (ids.size == 1) {
+                            cluster = emptyList()
+                            controller.selectPublicCase(ids.single())
+                        } else {
+                            controller.clearPublicCase()
+                            cluster = ids
+                            scope.launch { listState.animateScrollToItem(1) }
+                        }
+                    },
                     recenterRequest = recenterRequest,
                     initialBounds = initialBounds,
                     onViewportChanged = {
@@ -160,6 +172,21 @@ internal fun NearbyCasesScreen(
                 }
             }
         }
+        if (cluster.isNotEmpty()) {
+            item {
+                BrowserTitle(stringResource(Res.string.nearby_choose_case, cluster.size), Modifier.testTag("case_cluster"))
+                ActionButton(stringResource(Res.string.draft_cancel), "case_cluster_close") { cluster = emptyList() }
+            }
+            items(nearby.items.filter { it.id in cluster }, key = { "cluster_" + it.id }) { entry ->
+                Column(Modifier.testTag("case_cluster_" + entry.id).clickable(role = Role.Button) {
+                    cluster = emptyList()
+                    controller.selectPublicCase(entry.id)
+                }) {
+                    CaseCard(entry)
+                    BrowserText(stringResource(Res.string.case_reference, entry.id))
+                }
+            }
+        }
         item {
             val case = selected
             if (case != null) {
@@ -169,6 +196,7 @@ internal fun NearbyCasesScreen(
                 ) {
                     val summary = case.value
                     if (summary != null) CaseCard(summary)
+                    case.storedAt?.let { BrowserText(stringResource(Res.string.last_refreshed_at, localTimestamp(it))) }
                     when {
                         case.failed -> {
                             val message = if (case.cached) Res.string.case_cached_notice
@@ -197,9 +225,15 @@ internal fun NearbyCasesScreen(
                 }
             }
         }
-        item { BrowserTitle(stringResource(Res.string.case_public_list_title)) }
+        item {
+            BrowserTitle(stringResource(Res.string.case_public_list_title))
+            nearby.storedAt?.let { BrowserText(stringResource(Res.string.last_refreshed_at, localTimestamp(it))) }
+        }
         items(nearby.items, key = { it.id }) { entry ->
-            CaseCard(entry, onOpen = { controller.selectPublicCase(entry.id) })
+            CaseCard(entry, onOpen = {
+                cluster = emptyList()
+                controller.selectPublicCase(entry.id)
+            })
         }
         item {
             BrowserPageActions(
@@ -318,6 +352,13 @@ internal fun OwnerCaseScreen(
                 detail.closure?.let { CaseClosure(it) }
                 detail.outcomeNote?.let { BrowserText(it, Modifier.testTag("case_outcome_note")) }
                 if (detail.version != null && !request.recovering) {
+                    if (!detail.summary.status.terminal) {
+                        androidx.compose.runtime.key(owner, caseId, detail.version, detail.assignmentId) {
+                            ReporterEditPanel(detail) { edit ->
+                                controller.editOwnerCase(owner, caseId, detail.version, edit)
+                            }
+                        }
+                    }
                     CaseLifecycleActions(detail.summary.status, reporter = true, receipt = request.receipt) {
                         controller.actOnOwnerCase(owner, it)
                     }
@@ -527,8 +568,8 @@ internal fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
         BrowserText(stringResource(summary.situation.label))
         BrowserText(stringResource(summary.status.label))
         summary.district?.let { BrowserText(it) }
-        val observedAt = summary.observedAt.toString().take(16).replace('T', ' ') + " UTC"
-        BrowserText(stringResource(Res.string.case_seen_at, observedAt))
+        BrowserText(stringResource(Res.string.case_seen_at, localTimestamp(summary.observedAt)))
+        BrowserText(stringResource(Res.string.case_updated_at, localTimestamp(summary.updatedAt)))
     }
 }
 

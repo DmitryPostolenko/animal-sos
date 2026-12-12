@@ -44,6 +44,9 @@ abstract class GeneratePilotAssets : DefaultTask() {
     @get:Input
     abstract val apiOrigin: Property<String>
 
+    @get:Input
+    abstract val mapStyle: Property<String>
+
     @get:InputDirectory @get:Optional @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val policyDirectory: DirectoryProperty
 
@@ -65,6 +68,17 @@ abstract class GeneratePilotAssets : DefaultTask() {
             "Set animalSosPilotApiOrigin without a path, trailing slash, query or fragment."
         }
         val canonicalOrigin = "https://${host.lowercase()}" + if (uri.port == -1 || uri.port == 443) "" else ":${uri.port}"
+
+        // Only the isolated emulator ingress may opt into an intercepted, keyless style.
+        val style = mapStyle.get()
+        val mapTiler = Regex("""https://api\.maptiler\.com/maps/[A-Za-z0-9_-]+/style\.json\?key=[A-Za-z0-9_-]+""")
+        if (canonicalOrigin == "https://api.animalsos.test:18443") {
+            require(style == "rehearsal") { "Use animalSosPilotMapStyle=rehearsal for the isolated emulator." }
+        } else {
+            require(mapTiler.matches(style)) {
+                "Set animalSosPilotMapStyle to an HTTPS MapTiler style URL with a public client key."
+            }
+        }
 
         val directory = policyDirectory.orNull?.asFile
             ?: throw GradleException("Set animalSosPilotPolicyDir to the approved policy directory.")
@@ -96,13 +110,14 @@ abstract class GeneratePilotAssets : DefaultTask() {
             pilot.resolve(relative).apply { parentFile.mkdirs() }.writeText(contents)
         }
         pilot.resolve("configuration.properties").writeText(
-            "apiOrigin=$canonicalOrigin\n" + keys.joinToString("") { "$it=${versions.getProperty(it)}\n" },
+            "apiOrigin=$canonicalOrigin\nmapStyle=$style\n" + keys.joinToString("") { "$it=${versions.getProperty(it)}\n" },
         )
     }
 }
 
 val pilotAssets = tasks.register<GeneratePilotAssets>("generateReleasePilotAssets") {
     apiOrigin.set(providers.gradleProperty("animalSosPilotApiOrigin").orElse(""))
+    mapStyle.set(providers.gradleProperty("animalSosPilotMapStyle").orElse(""))
     policyDirectory.set(layout.dir(providers.gradleProperty("animalSosPilotPolicyDir").map { rootProject.file(it) }))
     outputDirectory.set(layout.buildDirectory.dir("generated/animal-sos-pilot/assets"))
 }
