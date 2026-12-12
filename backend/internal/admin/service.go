@@ -8,12 +8,12 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"regexp"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,20 +97,14 @@ var (
 )
 
 func (s *Service) tx(ctx context.Context, apply func(pgx.Tx) error) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	result := apply(tx)
-	var denial *staffProblem
-	if result != nil && !errors.As(result, &denial) {
+	return unitofwork.Run(ctx, s.db, func(_ context.Context, tx pgx.Tx) error {
+		result := apply(tx)
+		// Keep consumed attempts and revocations on a business denial.
+		if _, denied := result.(*staffProblem); denied {
+			return unitofwork.CommitDenial(result)
+		}
 		return result
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	return result
+	})
 }
 
 func emailError(err error) error {

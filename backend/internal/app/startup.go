@@ -3,7 +3,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -12,31 +11,24 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type role string
-
-const (
-	API         role = "api"
-	Worker      role = "worker"
-	MediaWorker role = "media-worker"
-)
-
 type process struct {
-	cfg    config
+	cfg    config.Settings
 	pool   *pgxpool.Pool
 	logger *slog.Logger
 	router *gin.Engine
 	jobs   []func(context.Context)
 }
 
-func loggerFor(kind role) *slog.Logger {
+func loggerFor(kind config.Role) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", kind)
 }
 
-func run(kind role, args []string, configure func(context.Context, *process) error) int {
+func run(kind config.Role, args []string, configure func(context.Context, *process) error) int {
 	logger := loggerFor(kind)
 	if len(args) > 0 {
 		if len(args) != 1 || args[0] != "healthcheck" {
@@ -57,21 +49,18 @@ func run(kind role, args []string, configure func(context.Context, *process) err
 	return 0
 }
 
-func start(ctx context.Context, kind role, logger *slog.Logger, configure func(context.Context, *process) error) error {
-	if os.Getenv("DELETION_RECOVERY_MODE") == "true" {
-		return errors.New("serving is disabled during journal recovery")
-	}
-	cfg, err := loadConfig(kind)
+func start(ctx context.Context, kind config.Role, logger *slog.Logger, configure func(context.Context, *process) error) error {
+	cfg, err := config.Load(kind)
 	if err != nil {
 		return err
 	}
-	pool, err := platform.NewPool(ctx, cfg.databaseURL, cfg.apiPoolCap)
+	pool, err := platform.NewPool(ctx, cfg.DatabaseURL, cfg.APIPoolCap)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 	gin.SetMode(gin.ReleaseMode)
-	router, closeIdle, err := platform.NewRouter(logger, databaseCheck(sqlc.New(pool)), cfg.workerReadyURL, cfg.trustedProxyIPs)
+	router, closeIdle, err := platform.NewRouter(logger, databaseCheck(sqlc.New(pool)), cfg.WorkerReadyURL, cfg.TrustedProxyIPs)
 	if err != nil {
 		return err
 	}
@@ -81,7 +70,7 @@ func start(ctx context.Context, kind role, logger *slog.Logger, configure func(c
 		return err
 	}
 	p.jobs = append(p.jobs, func(ctx context.Context) { reportMetrics(ctx, kind, pool, logger) })
-	return platform.Serve(ctx, router, logger.With("environment", cfg.environment), p.jobs...)
+	return platform.Serve(ctx, router, logger.With("environment", cfg.Environment), p.jobs...)
 }
 
 func databaseCheck(queries *sqlc.Queries) func(context.Context) bool {

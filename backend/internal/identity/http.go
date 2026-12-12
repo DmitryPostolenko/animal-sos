@@ -8,13 +8,12 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -162,15 +161,7 @@ func writeError(c *gin.Context, err error) {
 	if !errors.As(err, &problem) {
 		problem = errUnavailable
 	}
-	var retryAfter *int
-	if problem.retryAfter > 0 {
-		retryAfter = &problem.retryAfter
-		c.Header("Retry-After", strconv.Itoa(problem.retryAfter))
-	}
-	c.JSON(problem.status, gin.H{"error": gin.H{
-		"code": problem.code, "message_key": "errors." + strings.ToLower(problem.code),
-		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retryAfter,
-	}})
+	httpapi.Problem(c, problem.status, problem.code, problem.retryAfter)
 }
 
 // RequireActiveAccount validates a mobile bearer session and writes a safe denial.

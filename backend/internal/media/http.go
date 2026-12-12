@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -26,12 +26,7 @@ func (s *Service) Register(api *gin.RouterGroup) {
 
 func fail(c *gin.Context, err error) {
 	p := uploadFailure(err)
-	var retry *int
-	if p.retry > 0 {
-		retry = &p.retry
-		c.Header("Retry-After", strconv.Itoa(p.retry))
-	}
-	c.JSON(p.status, gin.H{"error": gin.H{"code": p.code, "message_key": "errors." + strings.ToLower(p.code), "field_errors": []any{}, "retry_after_seconds": retry, "request_id": requestmeta.ID(c)}})
+	httpapi.Problem(c, p.status, p.code, p.retry)
 }
 
 func mediaID(c *gin.Context) (pgtype.UUID, bool) {

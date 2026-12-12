@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,21 +78,14 @@ var (
 )
 
 func (s *Service) transact(ctx context.Context, apply func(*sqlc.Queries) error) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	result := apply(s.q.WithTx(tx))
-	// A denial can still record a failed attempt or revoke a reused family.
-	var denied *requestError
-	if result != nil && !errors.As(result, &denied) {
+	return unitofwork.Run(ctx, s.db, func(_ context.Context, tx pgx.Tx) error {
+		result := apply(s.q.WithTx(tx))
+		// Keep consumed attempts and revocations on a business denial.
+		if _, denied := result.(*requestError); denied {
+			return unitofwork.CommitDenial(result)
+		}
 		return result
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	return result
+	})
 }
 
 func (s *Service) keyedDigest(purpose string, parts ...[]byte) []byte {

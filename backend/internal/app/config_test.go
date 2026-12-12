@@ -3,138 +3,19 @@ package app
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
-func TestLoadConfig(t *testing.T) {
-	const databaseURL = "postgres://demo@db/animal_sos"
-	const workerURL = "http://worker:8080/readyz"
-
-	for _, tt := range []struct {
-		name        string
-		service     role
-		environment string
-		databaseURL string
-		workerURL   string
-		wantError   string
-	}{
-		{name: "api", service: API, environment: "dev", databaseURL: databaseURL, workerURL: workerURL},
-		{name: "worker", service: Worker, environment: "dev", databaseURL: databaseURL},
-		{name: "missing environment", service: API, wantError: "APP_ENV must be dev, staging or prod"},
-		{name: "production", service: API, environment: "prod", databaseURL: databaseURL, workerURL: workerURL},
-		{name: "staging", service: Worker, environment: "staging", databaseURL: databaseURL},
-		{name: "missing database", service: Worker, environment: "dev", wantError: "DATABASE_URL is required"},
-		{name: "missing worker", service: API, environment: "dev", databaseURL: databaseURL, wantError: "WORKER_READY_URL must be an HTTP readiness endpoint"},
-		{name: "worker credentials", service: API, environment: "dev", databaseURL: databaseURL, workerURL: "http://demo:demo@worker:8080/readyz", wantError: "WORKER_READY_URL must be an HTTP readiness endpoint"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("DATABASE_URL_FILE", "")
-			t.Setenv("APP_ENV", tt.environment)
-			t.Setenv("DATABASE_URL", tt.databaseURL)
-			t.Setenv("WORKER_READY_URL", tt.workerURL)
-			t.Setenv("URGENT_NO_RESPONSE_MINUTES", "")
-			t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "")
-
-			cfg, err := loadConfig(tt.service)
-			if tt.wantError != "" {
-				if err == nil || err.Error() != tt.wantError {
-					t.Fatalf("expected %q", tt.wantError)
-				}
-				return
-			}
-			if err != nil || cfg.databaseURL != tt.databaseURL || cfg.workerReadyURL != tt.workerURL {
-				t.Fatal("valid configuration was not loaded")
-			}
-		})
+func loadCodeMailer(environment string) (identity.CodeMailer, error) {
+	mail, err := config.ReadMail(environment)
+	if err != nil {
+		return identity.CodeMailer{}, err
 	}
-}
-
-func TestPilotPoolCap(t *testing.T) {
-	t.Setenv("DATABASE_URL_FILE", "")
-	t.Setenv("DATABASE_URL", "postgres://demo@db/animal_sos")
-	t.Setenv("APP_ENV", "dev")
-	t.Setenv("WORKER_READY_URL", "http://worker:8080/readyz")
-	for _, value := range []string{"", "-1", "0", "large", "2147483648"} {
-		t.Setenv("API_DB_POOL_CAP", value)
-		if _, err := loadConfig(API); err == nil {
-			t.Fatal("invalid database cap accepted")
-		}
-	}
-	t.Setenv("API_DB_POOL_CAP", "4")
-	if cfg, err := loadConfig(API); err != nil || cfg.apiPoolCap != 4 {
-		t.Fatal("API concurrency cap missing")
-	}
-	if cfg, err := loadConfig(Worker); err != nil || cfg.apiPoolCap != 0 {
-		t.Fatal("worker inherited API cap")
-	}
-}
-
-func TestResponseThresholds(t *testing.T) {
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "")
-	t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "")
-	defaults, err := loadResponseThresholds()
-	if err != nil || defaults.Urgent != 15*time.Minute || defaults.Standard != time.Hour {
-		t.Fatal("default operator thresholds must remain 15 and 60 minutes")
-	}
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "2")
-	t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "17")
-	custom, err := loadResponseThresholds()
-	if err != nil || custom.Urgent != 2*time.Minute || custom.Standard != 17*time.Minute {
-		t.Fatal("custom operator thresholds were not loaded")
-	}
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "18")
-	if _, err := loadResponseThresholds(); err == nil {
-		t.Fatal("the urgent operator threshold exceeded the standard threshold")
-	}
-	for _, invalid := range []string{"0", "1441", "60s", "99999999999999999999"} {
-		t.Setenv("URGENT_NO_RESPONSE_MINUTES", invalid)
-		if _, err := loadResponseThresholds(); err == nil {
-			t.Fatal("an invalid operator threshold was accepted")
-		}
-	}
-}
-
-func TestDeploymentBoundary(t *testing.T) {
-	const dsn = "postgres://demo.invalid/animalsos"
-	file := filepath.Join(t.TempDir(), "dsn")
-	if err := os.WriteFile(file, []byte(dsn+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("DATABASE_URL_FILE", file)
-	t.Setenv("DATABASE_URL", "")
-	t.Setenv("WORKER_READY_URL", "http://worker:8080/readyz")
-	for _, env := range []string{"staging", "prod"} {
-		t.Run(env, func(t *testing.T) {
-			t.Setenv("APP_ENV", env)
-			t.Setenv("SMTP_MODE", "off")
-			t.Setenv("SMTP_PASSWORD_FILE", filepath.Join(t.TempDir(), "absent"))
-			t.Setenv("TRUSTED_PROXY_IPS", "192.0.2.5, 2001:db8::1")
-			cfg, err := loadConfig(API)
-			if err != nil || cfg.databaseURL != dsn || len(cfg.trustedProxyIPs) != 2 {
-				t.Fatal("failed to load deployment config", err)
-			}
-			for _, tc := range []struct {
-				name, value string
-				service     role
-			}{
-				{"DATABASE_URL", dsn, Worker}, {"TRUSTED_PROXY_IPS", "0.0.0.0/0", API}, {"SMTP_MODE", "mailpit", API},
-				{"PUSH_MODE", "recording", Worker}, {"MEDIA_STORAGE_MODE", "local", API}, {"MEDIA_STORAGE_MODE", "local", MediaWorker},
-			} {
-				t.Run(tc.name+string(tc.service), func(t *testing.T) {
-					t.Setenv(tc.name, tc.value)
-					if _, err := loadConfig(tc.service); err == nil || strings.Contains(err.Error(), dsn) {
-						t.Fatal("unsafe config result")
-					}
-				})
-			}
-			t.Setenv("AUTH_TERMS_VERSION", "DEMO-terms-v1")
-			if _, err := readIdentityVersion("AUTH_TERMS_VERSION"); err == nil {
-				t.Fatal("demo terms accepted")
-			}
-		})
-	}
+	cfg, err := identityConfig(config.Settings{Mail: mail})
+	return cfg.Mailer, err
 }
 
 func TestSMTPConfiguration(t *testing.T) {

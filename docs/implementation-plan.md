@@ -532,6 +532,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-061 — Configuration, Unit of Work and HTTP infrastructure
 
 - Depends on ASOS-060. Centralize typed configuration, HTTP responses and transaction handling. Test commit, rollback, cancellation, committed denials and nested work.
+- [Plan and verification](plans/completed/058-backend-platform.md)
 
 ### ASOS-062 — Cases module
 

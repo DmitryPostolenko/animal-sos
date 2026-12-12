@@ -11,15 +11,12 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
-func openDeletionJournal() (*deletion.Journal, error) {
-	key, err := readIdentityKey("DELETION_JOURNAL_KEY")
-	if err != nil {
-		return nil, err
-	}
-	journal, err := deletion.OpenJournal(os.Getenv("DELETION_JOURNAL_DIR"), key)
+func openDeletionJournal(cfg config.Journal) (*deletion.Journal, error) {
+	journal, err := deletion.OpenJournal(cfg.Directory, cfg.Key)
 	if err != nil {
 		return nil, errors.New("failed to open the deletion journal")
 	}
@@ -62,12 +59,7 @@ func runDeletionWorker(ctx context.Context, service *deletion.Service, cleanupEn
 }
 
 func runJournalRecovery(action string) error {
-	if os.Getenv("DELETION_RECOVERY_MODE") != "true" ||
-		os.Getenv("WORKER_DELIVERY_ENABLED") != "false" || os.Getenv("PUSH_MODE") != "off" ||
-		os.Getenv("SMTP_MODE") != "off" {
-		return errors.New("journal recovery requires explicit recovery mode and disabled delivery")
-	}
-	cfg, err := loadConfig(Worker)
+	cfg, err := config.LoadRecovery()
 	if err != nil {
 		return err
 	}
@@ -75,11 +67,11 @@ func runJournalRecovery(action string) error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	journal, err := openDeletionJournal()
+	journal, err := openDeletionJournal(cfg.Journal)
 	if err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(ctx, cfg.databaseURL)
+	pool, err := platform.MaintenancePool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return errors.New("failed to initialize the recovery database pool")
 	}
@@ -95,11 +87,11 @@ func runJournalRecovery(action string) error {
 		}
 		return nil
 	}
-	cutoff, err := readCheckpoint(os.Getenv("DELETION_JOURNAL_CHECKPOINT_FILE"))
+	cutoff, err := readCheckpoint(cfg.CheckpointFile)
 	if err != nil {
 		return err
 	}
-	if err := service.ReplayCheckpoint(ctx, cutoff, os.Getenv("DELETION_JOURNAL_CHECKPOINT_SHA256")); err != nil {
+	if err := service.ReplayCheckpoint(ctx, cutoff, cfg.CheckpointSHA256); err != nil {
 		return errors.New("deletion journal replay failed checkpoint or database validation")
 	}
 	return nil

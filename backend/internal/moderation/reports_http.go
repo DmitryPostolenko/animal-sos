@@ -3,7 +3,6 @@ package moderation
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -11,7 +10,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation/internal/domain"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -70,10 +69,5 @@ func (s *Service) handle(operation string) gin.HandlerFunc {
 
 func fail(c *gin.Context, err error) {
 	code, status, retry := reportFailure(err)
-	var after *int
-	if retry > 0 {
-		after = &retry
-		c.Header("Retry-After", strconv.Itoa(retry))
-	}
-	c.JSON(status, gin.H{"error": gin.H{"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": after}})
+	httpapi.Problem(c, status, code, retry)
 }

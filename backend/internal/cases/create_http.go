@@ -3,12 +3,10 @@ package cases
 import (
 	"context"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,13 +30,5 @@ func (s *Handler) create(c *gin.Context) {
 
 func writeCaseProblem(c *gin.Context, err error) {
 	problem := caseFailure(err)
-	var retry *int
-	if problem.retryAfter > 0 {
-		retry = &problem.retryAfter
-		c.Header("Retry-After", strconv.Itoa(*retry))
-	}
-	c.JSON(problem.status, gin.H{"error": gin.H{
-		"code": problem.code, "message_key": "errors." + strings.ToLower(problem.code),
-		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retry,
-	}})
+	httpapi.Problem(c, problem.status, problem.code, problem.retryAfter)
 }

@@ -7,14 +7,13 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/domain"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -128,13 +127,5 @@ func WriteUnavailable(c *gin.Context) {
 }
 
 func writeProblem(c *gin.Context, status int, code string, retry int) {
-	var retryAfter *int
-	if retry > 0 {
-		retryAfter = &retry
-		c.Header("Retry-After", strconv.Itoa(retry))
-	}
-	c.JSON(status, gin.H{"error": gin.H{
-		"code": code, "message_key": "errors." + strings.ToLower(code), "request_id": requestmeta.ID(c),
-		"field_errors": []any{}, "retry_after_seconds": retryAfter,
-	}})
+	httpapi.Problem(c, status, code, retry)
 }

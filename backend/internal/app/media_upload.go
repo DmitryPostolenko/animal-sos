@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/localtls"
 )
 
@@ -25,8 +26,8 @@ func RunMediaUpload(args []string, stderr io.Writer) int {
 }
 
 func mediaUpload(args []string) error {
-	if os.Getenv("APP_ENV") != "dev" {
-		return errors.New("the local media upload listener requires APP_ENV=dev")
+	if err := config.CheckLocalUpload(); err != nil {
+		return err
 	}
 	switch {
 	case len(args) == 1 && args[0] == "init":

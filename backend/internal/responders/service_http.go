@@ -3,12 +3,10 @@ package responders
 import (
 	"context"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -62,11 +60,5 @@ func (s *Service) profile(c *gin.Context, status int, action operation) {
 func writeProblem(c *gin.Context, err error) {
 	c.Header("Cache-Control", "private, no-store")
 	p, retryAfter := profileFailure(err)
-	if retryAfter != nil {
-		c.Header("Retry-After", strconv.Itoa(*retryAfter))
-	}
-	c.JSON(p.status, gin.H{"error": gin.H{
-		"code": p.code, "message_key": "errors." + strings.ToLower(p.code),
-		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retryAfter,
-	}})
+	httpapi.Problem(c, p.status, p.code, retryAfter)
 }
