@@ -3,9 +3,17 @@ sql:
   - engine: postgresql
     schema: db/migrations
     queries: db/queries
+    rules:
+      - bounded-delete
     gen:
       go:
         package: sqlc
         out: internal/generated/sqlc
         sql_package: pgx/v5
         omit_unused_structs: true
+
+rules:
+  - name: bounded-delete
+    message: "A deletion query requires a WHERE clause"
+    rule: |
+      query.sql.matches("(?is)\\bdelete\\s+from\\b") && !query.sql.matches("(?is)\\bwhere\\b")

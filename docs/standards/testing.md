@@ -43,7 +43,13 @@ PostgreSQL and the servers run in containers.
 | `make test-backend-race` | Run Go tests with the race detector and CGO enabled in the tooling container. Run PostGIS concurrency tests separately |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
 | `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
-| `make lint` | Check Go formatting/vet/modules, shell scripts, workflow syntax and admin lint/format |
+| `make lint` | Check Go analysis, mock drift, SQL, shell scripts, workflow syntax and admin lint/format |
+| `make sql-lint` | Run PostgreSQL SQLFluff rules on migrations and [sqlc vet](https://docs.sqlc.dev/en/v1.31.1/howto/vet.html) on named queries |
+| `make mocks` | Regenerate Go test doubles from source directives in an isolated copy |
+| `make mocks-check` | Detect missing, stale and orphaned generated mocks without changing the tree |
+| `make commit-check` | Validate a Conventional Commits message from standard input |
+| `make hooks-check` | Check whitespace and run backend checks against the staged snapshot when relevant |
+| `make test-backend-tools` | Exercise hook installation, partial staging, invalid SQL, invalid messages and mock drift in a disposable repository |
 | `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
 | `make secret-check` | Scan the current Git source snapshot in Docker with fully redacted Gitleaks output |
 | `make dependency-check` | Scan locked Go, npm, Python, Android and Swift dependencies, including dev dependencies; HIGH/CRITICAL findings fail |
@@ -71,6 +77,34 @@ and Mailpit stay up for a local device check until the project is stopped.
 make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
+
+### Local development tools
+
+Use `make hooks-install` to opt in to [pre-commit](../../.githooks/pre-commit)
+and [commit-msg](../../.githooks/commit-msg) hooks for this clone, including
+linked worktrees. The installer refuses existing hook settings and executable
+hooks. To undo this installation, check that the local setting is still
+`.githooks` and run `git config --local --unset core.hooksPath`.
+The hooks need Docker. The first build downloads the pinned tools.
+No hosted workflow is triggered by installation.
+
+For a partial commit, `git checkout-index` materializes only the staged tree
+in a temporary directory. An unrelated unstaged edit stays untouched. Run
+`printf 'fix: preserve the current grant\n' | make commit-check` to check a
+subject before committing.
+
+Add a `//go:generate moq -out mock_example_test.go . Example` directive
+next to a consumer-owned interface. Use `mock_*_test.go` for generated
+filenames. Run `make mocks`, review the test-only output and commit it.
+Remove obsolete generated files explicitly when deleting or moving a directive.
+Use a handwritten fake when state or call order is easier to express directly.
+
+The [Go lint configuration](../../backend/.golangci.yaml) enables correctness,
+resource, spelling, identifier and package checks. SQLFluff checks PostgreSQL
+migrations only. The named queries contain sqlc macros and locking clauses
+that its parser misreads. Run sqlc vet for query checks, including the guard against
+DELETE statements with no WHERE clause in the query, and `make sqlc-check` for generated bindings. Real migration
+and locking behavior still requires the PostGIS integration suite.
 
 ### Backend dependency checks
 

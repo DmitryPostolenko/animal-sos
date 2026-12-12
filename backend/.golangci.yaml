@@ -3,8 +3,21 @@ version: "2"
 linters:
   default: none
   enable:
+    - asciicheck
+    - bidichk
+    - bodyclose
     - depguard
+    - govet
+    - ineffassign
+    - misspell
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+    - unconvert
+    - unused
   settings:
+    staticcheck:
+      checks: ["SA*"]
     depguard:
       rules:
         case-domain:
