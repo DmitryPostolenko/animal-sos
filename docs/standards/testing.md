@@ -39,7 +39,7 @@ PostgreSQL and the servers run in containers.
 | `make dev-up` | Build images, apply migrations and start the local stack |
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
-| `make backend-lint` | Check gofmt, go vet, module integrity and dependency rules for case domain and application code in Docker |
+| `make backend-lint` | Check gofmt, go vet, module integrity and import boundaries for the case domain, application, mobile projections and staff PostgreSQL queries in Docker |
 | `make test-backend-race` | Run Go tests with the race detector and CGO enabled in the tooling container. Run PostGIS concurrency tests separately |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
 | `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |

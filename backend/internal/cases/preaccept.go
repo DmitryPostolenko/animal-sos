@@ -2,21 +2,12 @@ package cases
 
 import (
 	"context"
-	"encoding/json"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-type preAcceptCase struct {
-	publicCase
-	Observations         []string        `json:"observations"`
-	Urgency              string          `json:"urgency"`
-	Version              int64           `json:"version"`
-	ApproximateDistanceM *int32          `json:"approximate_distance_m"`
-	MediaPlaceholders    json.RawMessage `json:"media_placeholders"`
-}
 
 type responderCasePage[T any] struct {
 	Scope string `json:"scope"`
@@ -47,7 +38,7 @@ func (s *service) listResponderCases(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		page := responderCasePage[preAcceptCase]{Scope: scope, casePage: casePage[preAcceptCase]{Items: make([]preAcceptCase, 0, min(len(rows), limit))}}
+		page := responderCasePage[query.EligibleCase]{Scope: scope, casePage: casePage[query.EligibleCase]{Items: make([]query.EligibleCase, 0, min(len(rows), limit))}}
 		if len(rows) > limit {
 			last := rows[limit-1]
 			next := s.encodeCursor(cursorScope, casePagePosition{ID: last.ID, UpdatedAt: last.UpdatedAt})
@@ -58,21 +49,8 @@ func (s *service) listResponderCases(c *gin.Context) {
 			rows = rows[:limit]
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, projectPreAcceptCase(row))
+			page.Items = append(page.Items, query.ProjectEligible(row))
 		}
 		return page, nil
 	})
-}
-
-func projectPreAcceptCase(row sqlc.ReadEligibleResponderCasesRow) preAcceptCase {
-	result := preAcceptCase{
-		publicCase: newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status, row.ObservedAt,
-			row.UpdatedAt, row.HasPublicPosition, row.PublicLon, row.PublicLat, row.PublicArea),
-		Observations: row.Observations, Urgency: row.Urgency, Version: row.Version,
-		MediaPlaceholders: row.MediaPlaceholders,
-	}
-	if row.HasPublicPosition {
-		result.ApproximateDistanceM = &row.PublicDistanceM
-	}
-	return result
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -53,7 +54,7 @@ func (s *service) listPossibleDuplicates(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		page := casePage[publicCase]{Items: make([]publicCase, 0, min(limit, len(rows)))}
+		page := casePage[query.PublicCase]{Items: make([]query.PublicCase, 0, min(limit, len(rows)))}
 		if len(rows) > limit {
 			last := rows[limit-1]
 			token := s.encodeCursor(scope, duplicateSearchCursor{ID: last.ID, DistanceM: last.DistanceM})
@@ -64,7 +65,7 @@ func (s *service) listPossibleDuplicates(c *gin.Context) {
 			rows = rows[:limit]
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
+			page.Items = append(page.Items, query.NewPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
 				row.ObservedAt, row.UpdatedAt, true, row.Lon, row.Lat, row.PublicArea))
 		}
 		return page, nil

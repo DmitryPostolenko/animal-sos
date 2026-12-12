@@ -504,6 +504,11 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Depends on ASOS-054. Give cases one vocabulary and one write path for progress, closure, reopen and merge. Retain staff MFA and reporter-only review requests.
 - [Plan and verification](plans/completed/052-case-lifecycle.md)
 
+### ASOS-056 — Case queries and audience projections
+
+- Depends on ASOS-055. Keep scoped staff SQL and mobile case projections separate from request parsing. Preserve role-specific read access and replay filtering.
+- [Plan and verification](plans/completed/053-case-read-models.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

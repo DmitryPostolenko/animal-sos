@@ -4,19 +4,11 @@ import (
 	"bytes"
 	"context"
 	"slices"
-	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-type closedCaseSummary struct {
-	ID           pgtype.UUID `json:"id"`
-	Status       string      `json:"status"`
-	ClosedAt     time.Time   `json:"closed_at"`
-	Outcome      *string     `json:"outcome"`
-	CancelReason *string     `json:"cancel_reason"`
-}
 
 func closedAssigneeGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID) (*sqlc.ReadClosedAssigneeCasesRow, error) {
 	if !actor.Valid {
@@ -29,13 +21,6 @@ func closedAssigneeGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.
 		return nil, err
 	}
 	return &rows[0], nil
-}
-
-func projectClosedCase(row sqlc.ReadClosedAssigneeCasesRow) closedCaseSummary {
-	return closedCaseSummary{
-		ID: row.ID, Status: row.Status, ClosedAt: row.ClosedAt.Time.UTC(),
-		Outcome: textPointer(row.Outcome), CancelReason: textPointer(row.CancelReason),
-	}
 }
 
 func (s *service) acceptedCasePage(
@@ -66,10 +51,10 @@ func (s *service) acceptedCasePage(
 	}
 	items := make([]entry, 0, len(active)+len(closed))
 	for _, row := range active {
-		items = append(items, entry{casePagePosition{ID: row.ID, UpdatedAt: row.UpdatedAt}, projectOwnCase(row)})
+		items = append(items, entry{casePagePosition{ID: row.ID, UpdatedAt: row.UpdatedAt}, query.ProjectParticipant(row)})
 	}
 	for _, row := range closed {
-		items = append(items, entry{casePagePosition{ID: row.ID, UpdatedAt: row.UpdatedAt}, projectClosedCase(row)})
+		items = append(items, entry{casePagePosition{ID: row.ID, UpdatedAt: row.UpdatedAt}, query.ProjectClosed(row)})
 	}
 	slices.SortFunc(items, func(a, b entry) int {
 		if byTime := b.UpdatedAt.Time.Compare(a.UpdatedAt.Time); byTime != 0 {
@@ -102,9 +87,9 @@ func readClosingEvent(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUI
 	if cursor != "" {
 		return nil, invalidInput
 	}
-	event := safeEvent{ID: grant.EventID, Type: grant.EventType, CreatedAt: grant.EventAt.Time.UTC()}
+	event := query.SafeEvent{ID: grant.EventID, Type: grant.EventType, CreatedAt: grant.EventAt.Time.UTC()}
 	return struct {
 		View string `json:"view"`
-		casePage[safeEvent]
-	}{View: "safe", casePage: casePage[safeEvent]{Items: []safeEvent{event}}}, nil
+		casePage[query.SafeEvent]
+	}{View: "safe", casePage: casePage[query.SafeEvent]{Items: []query.SafeEvent{event}}}, nil
 }

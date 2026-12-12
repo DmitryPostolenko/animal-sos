@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
@@ -124,10 +125,10 @@ func (s *service) create(c *gin.Context) {
 	c.JSON(http.StatusCreated, result)
 }
 
-func (s *service) publish(request *http.Request, command createCommand, key string) (participantCase, error) {
+func (s *service) publish(request *http.Request, command createCommand, key string) (query.ParticipantCase, error) {
 	payload, err := json.Marshal(command)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	digests := createDigests{
 		key:     s.digest("case-create-http-key-v1", []byte(key)),
@@ -137,33 +138,33 @@ func (s *service) publish(request *http.Request, command createCommand, key stri
 	ctx := request.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	defer tx.Rollback(ctx)
 	// A concurrent request can finish and become a replay. Bound lock waits
 	// so a client can retry the same command when another transaction runs long.
 	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	queries := sqlc.New(tx)
 	author, err := s.auth.ActiveAccountInTx(request, queries)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	at, err := queries.CasePublicationClock(ctx)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	caseID, err := s.resolveCreate(ctx, tx, queries, author, command, at, digests)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	result, err := ownCaseView(ctx, queries, caseID, author)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	return result, nil
 }

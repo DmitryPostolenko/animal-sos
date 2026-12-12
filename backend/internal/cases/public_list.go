@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -30,29 +31,6 @@ var (
 	zoomInRequired   = &caseProblem{status: http.StatusConflict, code: "ZOOM_IN_REQUIRED"}
 	coordinateNumber = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 )
-
-// publicCase is the closed public wire projection. Keep it independent of the participant DTO.
-type publicCase struct {
-	ID               pgtype.UUID `json:"id"`
-	AnimalType       string      `json:"animal_type"`
-	Situation        string      `json:"situation"`
-	Status           string      `json:"status"`
-	ObservedAt       time.Time   `json:"observed_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
-	ApproximatePoint *geo.Point  `json:"approximate_point"`
-	District         *string     `json:"district"`
-}
-
-func newPublicCase(id pgtype.UUID, animalType, situation, status string, observedAt, updatedAt pgtype.Timestamptz, hasPosition bool, lon, lat float64, district pgtype.Text) publicCase {
-	item := publicCase{
-		ID: id, AnimalType: animalType, Situation: situation, Status: status,
-		ObservedAt: observedAt.Time.UTC(), UpdatedAt: updatedAt.Time.UTC(), District: textPointer(district),
-	}
-	if hasPosition {
-		item.ApproximatePoint = &geo.Point{Lat: lat, Lon: lon}
-	}
-	return item
-}
 
 type publicCaseFilter struct {
 	RegionID   pgtype.UUID
@@ -96,7 +74,7 @@ func (s *service) listPublic(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	var page casePage[publicCase]
+	var page casePage[query.PublicCase]
 	if filter.BBox != nil || filter.RadiusM != 0 {
 		page, err = s.spatialPublicPage(ctx, filter, cursor, scope, limit)
 	} else {
@@ -181,42 +159,42 @@ func publicBBoxArea(bounds [4]float64) float64 {
 	return earthRadiusM * earthRadiusM * (east - west) * (math.Sin(north) - math.Sin(south))
 }
 
-func (s *service) recentPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[publicCase], error) {
+func (s *service) recentPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
 	rows, err := sqlc.New(s.db).ListRecentPublicCases(ctx, sqlc.ListRecentPublicCasesParams{
 		RegionID: filter.RegionID, AnimalType: filter.AnimalType, Situation: filter.Situation, Status: filter.Status,
 		AfterID: cursor.ID, AfterUpdatedAt: cursor.UpdatedAt, PageSize: int32(limit + 1),
 	})
 	if err != nil {
-		return casePage[publicCase]{}, err
+		return casePage[query.PublicCase]{}, err
 	}
-	page := casePage[publicCase]{Items: make([]publicCase, 0, min(limit, len(rows)))}
+	page := casePage[query.PublicCase]{Items: make([]query.PublicCase, 0, min(limit, len(rows)))}
 	for _, row := range rows[:min(limit, len(rows))] {
-		page.Items = append(page.Items, newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
+		page.Items = append(page.Items, query.NewPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
 			row.ObservedAt, row.UpdatedAt, row.HasPublicPosition, row.Lon, row.Lat, row.PublicArea))
 	}
 	if len(rows) > limit {
 		last := rows[limit-1]
 		next := s.encodeCursor(scope, publicCaseCursor{ID: last.ID, UpdatedAt: last.UpdatedAt})
 		if next == "" {
-			return casePage[publicCase]{}, unavailable
+			return casePage[query.PublicCase]{}, unavailable
 		}
 		page.NextCursor = &next
 	}
 	return page, nil
 }
 
-func (s *service) spatialPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[publicCase], error) {
+func (s *service) spatialPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
 	rows, err := s.spatialPublicMatches(ctx, filter)
 	if err != nil {
-		return casePage[publicCase]{}, err
+		return casePage[query.PublicCase]{}, err
 	}
 	if len(rows) > PublicViewportMaxItems {
-		return casePage[publicCase]{}, zoomInRequired
+		return casePage[query.PublicCase]{}, zoomInRequired
 	}
 	for _, row := range rows {
 		// A radius search spanning multiple regions must fit the policy of every matching region.
 		if row.RadiusCap < filter.RadiusM {
-			return casePage[publicCase]{}, zoomInRequired
+			return casePage[query.PublicCase]{}, zoomInRequired
 		}
 	}
 	if cursor.ID.Valid {
@@ -230,16 +208,16 @@ func (s *service) spatialPublicPage(ctx context.Context, filter publicCaseFilter
 		})
 		rows = rows[start:]
 	}
-	page := casePage[publicCase]{Items: make([]publicCase, 0, min(limit, len(rows)))}
+	page := casePage[query.PublicCase]{Items: make([]query.PublicCase, 0, min(limit, len(rows)))}
 	for _, row := range rows[:min(limit, len(rows))] {
-		page.Items = append(page.Items, newPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
+		page.Items = append(page.Items, query.NewPublicCase(row.ID, row.AnimalType, row.Situation, row.Status,
 			row.ObservedAt, row.UpdatedAt, true, row.Lon, row.Lat, row.PublicArea))
 	}
 	if len(rows) > limit {
 		last := rows[limit-1]
 		next := s.encodeCursor(scope, publicCaseCursor{ID: last.ID, UpdatedAt: last.UpdatedAt, DistanceM: last.DistanceM})
 		if next == "" {
-			return casePage[publicCase]{}, unavailable
+			return casePage[query.PublicCase]{}, unavailable
 		}
 		page.NextCursor = &next
 	}

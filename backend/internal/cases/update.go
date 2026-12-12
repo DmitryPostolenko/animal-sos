@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -47,35 +48,35 @@ func (s *service) update(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePatch, key string) (participantCase, error) {
+func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePatch, key string) (query.ParticipantCase, error) {
 	ctx := request.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	queries := sqlc.New(tx)
 	author, err := s.auth.ActiveAccountInTx(request, queries)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	current, err := queries.LockReporterCaseForUpdate(ctx, sqlc.LockReporterCaseForUpdateParams{ID: id, AuthorID: author})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return participantCase{}, notFound
+		return query.ParticipantCase{}, notFound
 	}
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	version, err := casePatchVersion(request.Header.Values("If-Match"))
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	at, err := queries.CasePublicationClock(ctx)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	payload, err := json.Marshal(struct {
 		CaseID  pgtype.UUID `json:"case_id"`
@@ -83,7 +84,7 @@ func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePat
 		Patch   casePatch   `json:"patch"`
 	}{CaseID: id, Version: version, Patch: patch})
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	keyDigest := s.digest("case-update-http-key-v1", []byte(key))
 	commandDigest := s.digest("case-update-http-command-v1", payload)
@@ -93,36 +94,36 @@ func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePat
 	switch {
 	case err == nil:
 		if replay.CaseID != id || !hmac.Equal(replay.CommandDigest, commandDigest) {
-			return participantCase{}, keyReused
+			return query.ParticipantCase{}, keyReused
 		}
 	case errors.Is(err, pgx.ErrNoRows):
 		if err := s.checkNewCasePatch(current, version, patch, at.Time); err != nil {
-			return participantCase{}, err
+			return query.ParticipantCase{}, err
 		}
 		if err := applyCasePatch(ctx, tx, queries, id, author, current, patch, at); err != nil {
-			return participantCase{}, err
+			return query.ParticipantCase{}, err
 		}
 		if err := queries.DeleteExpiredCaseUpdateKey(ctx, sqlc.DeleteExpiredCaseUpdateKeyParams{
 			AccountID: author, KeyDigest: keyDigest, At: at,
 		}); err != nil {
-			return participantCase{}, err
+			return query.ParticipantCase{}, err
 		}
 		if err := queries.RecordCaseUpdate(ctx, sqlc.RecordCaseUpdateParams{
 			AccountID: author, KeyDigest: keyDigest, CommandDigest: commandDigest, CaseID: id,
 			ExpiresAt: pgtype.Timestamptz{Time: at.Time.Add(caseRequestKeyTTL), Valid: true},
 		}); err != nil {
-			return participantCase{}, err
+			return query.ParticipantCase{}, err
 		}
 	default:
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 
 	result, err := ownCaseView(ctx, queries, id, author)
 	if err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return participantCase{}, err
+		return query.ParticipantCase{}, err
 	}
 	return result, nil
 }

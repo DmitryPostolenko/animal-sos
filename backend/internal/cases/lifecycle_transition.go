@@ -98,9 +98,6 @@ func ApplyStaffLifecycle(ctx context.Context, tx pgx.Tx, cmd StaffLifecycle) err
 	}
 	return postgres.NewLifecycle(tx, target.ID, cmd.Actor, pgtype.UUID{}, at).TouchMergeTarget(ctx, target.Status)
 }
-func lifecycleText(value string) pgtype.Text {
-	return pgtype.Text{String: value, Valid: value != ""}
-}
 
 func caseDomainProblem(err error) error {
 	switch err {

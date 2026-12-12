@@ -449,6 +449,23 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	if caseString(arrived, "status") != "in_progress" || string(arrived["version"]) != "4" {
 		t.Fatal("staff arrival did not advance the assigned case")
 	}
+	t.Run("staff history is scoped and paged in event order", func(t *testing.T) {
+		wantError(t, f.admin.staff(http.MethodGet, targetPath+"/events", nil, staff, ""), http.StatusNotFound, "NOT_FOUND")
+		read := func(suffix string) casePage[caseObject] {
+			t.Helper()
+			reply := f.admin.staff(http.MethodGet, sourcePath+"/events?limit=1"+suffix, nil, staff, "")
+			assertCaseNoStore(t, reply)
+			return decode[casePage[caseObject]](t, reply, http.StatusOK)
+		}
+		first := read("")
+		if first.View != "private" || len(first.Items) != 1 || caseString(first.Items[0], "type") != "created" || first.Next == nil {
+			t.Fatal("missing first staff event or cursor")
+		}
+		second := read("&cursor=" + url.QueryEscape(*first.Next))
+		if second.View != "private" || len(second.Items) != 1 || caseString(second.Items[0], "type") != "assigned" || caseString(first.Items[0], "id") == caseString(second.Items[0], "id") {
+			t.Fatal("staff cursor did not advance to the assignment")
+		}
+	})
 	reviewID := assertLifecycleReceipt(t, f.assignmentCommand(sourcePath+"/cancel", map[string]string{"cancel_reason": "duplicate"},
 		owner, newID(t), 4), source.ID, "cancel_requested")
 	activeQueue := queue("?status=in_progress")

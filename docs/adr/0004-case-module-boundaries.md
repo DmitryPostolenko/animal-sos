@@ -1,4 +1,4 @@
-# ADR 0004 — Module ownership of case assignments
+# ADR 0004 — Case module boundaries
 
 Accepted 2026-12-12 for ASOS-053.
 
@@ -17,10 +17,12 @@ Within [cases](../../backend/internal/cases), keep these responsibilities local.
 
 | Package | Responsibility | Allowed dependencies |
 |---|---|---|
-| `cases` | Mobile request handling, staff entry point, lock and replay coordination, projections | Inner packages and existing authentication, HTTP and SQL adapters |
-| `cases/internal/domain` | Version limits, state and replacement rules | Pure Go values and errors |
+| `cases` | Mobile request handling, staff entry points, lock and replay coordination, read authorization | Inner packages and existing authentication, HTTP and SQL adapters |
+| `cases/internal/domain` | Version limits, assignment and release rules, milestone and outcome vocabulary | Pure Go values and errors |
 | `cases/internal/application` | Claim and Appoint commands, eligibility order and required store operations | Context and domain |
-| `cases/internal/postgres` | Read eligibility and the active grant, then persist the award and its notices | Application, domain, pgx and sqlc |
+| `cases/internal/postgres` | Read eligibility and the active grant. Persist awards, releases, transitions, events and notices | Application, domain, pgx and sqlc |
+| `cases/internal/query` | Map authorized rows to public, eligible, participant or closed responses | sqlc rows, pgx types and geo values |
+| `admin/internal/postgres` | Staff queue, locks, detail, history and candidates scoped to the current transaction | pgx and standard library |
 
 Go's nested `internal` keeps the implementation private to cases. Staff code
 calls `cases.AppointResponder`. The application owns the three-method
@@ -55,9 +57,8 @@ direction with `make backend-lint`. Extend the allowlist deliberately when a
 new pure dependency is needed. Keep adapters outside domain and application.
 
 The first implementation covered the award path. The outer coordinators still use pgx
-and sqlc for locking and receipts. Ordinary release, block, suspension and
-closure have distinct effects on dispatch and access. Preserve those effects
-when moving them. Avoid a shared repository for unrelated aggregates or an
+and sqlc for locking and receipts. Release, block, suspension and closure have distinct effects
+on dispatch and access. Share the writes and keep these decisions explicit. Avoid a shared repository for unrelated aggregates or an
 in-process message bus for synchronous commands.
 
 ## Migration order
@@ -66,7 +67,7 @@ in-process message bus for synchronous commands.
 |---|---|---|
 | [Case release and revocation](../plans/completed/051-case-release.md) | Separate reopen, handoff, suspension and terminal closure decisions from persistence | Revoke access, increment dispatch once where applicable, roll back on handoff failure |
 | [Lifecycle transitions and staff actions](../plans/completed/052-case-lifecycle.md) | Own milestones and outcomes in cases, leave role-specific cancellation and MFA in their channels | Same version conflicts, outcome history, scoped audit and merge rollback |
-| Queries | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
+| [Case queries and audience projections](../plans/completed/053-case-read-models.md) | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
 | Routing and startup | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
 
 Linked rows have an implementation and verification record. Introduce a package when it has an
