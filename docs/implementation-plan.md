@@ -461,6 +461,12 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   background work. Test shared ingress budgets and measure the pilot workload.
   [Execution plan](plans/completed/045-pilot-readiness.md) · [Evidence](test-evidence/asos-048-pilot-readiness.md)
 
+### ASOS-049 — Public map selection and filters on Android
+
+- Depends on ASOS-014 and ASOS-048.
+- Verify AC-22 when public points overlap and the user combines viewport and
+  animal filters. [Execution plan](plans/completed/046-android-nearby-filters.md) · [Evidence](test-evidence/asos-049-android-nearby.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

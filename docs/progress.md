@@ -9,6 +9,10 @@ for individual scenarios and the [pilot review fixes](test-evidence/asos-048-pil
 for the latest engineering checks. The Android trial in Bulgaria has a narrower
 scope than the full two-platform M0 gate.
 
+[ASOS-049](test-evidence/asos-049-android-nearby.md) verified that the Android
+map and list agree when an animal filter narrows a group of coincident public
+markers. Clearing the filter kept the viewport until the user cleared it too.
+
 ASOS-048 adds reporter edits, assignment-specific phone sharing, public
 marker selection and filters, photo recovery, local timestamps and candidate
 selection for staff. Both local workload profiles met the latency targets.
