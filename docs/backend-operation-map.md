@@ -111,3 +111,37 @@ combine runtime feature switches with enabled coverage.
 | Operation | Use case | Independent test |
 |---|---|---|
 | GET /config | query.Service.Load | TestReportsAndMediaRequireCoverage |
+
+## Messaging
+
+[Send](../backend/internal/modules/messaging/internal/application/command)
+checks the active assignment before looking up either replay identifier.
+[History](../backend/internal/modules/messaging/internal/application/query)
+binds a participant cursor to the current audience and moderation revision.
+A staff read participates in the authorization and audit transaction.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| GET /cases/:id/messages | query.History.Participant | TestHistory |
+| POST /cases/:id/messages | command.Send.Execute | TestSend |
+| Staff case history | query.Staff.Read | TestHistory |
+
+## Media
+
+[Media operations](../backend/internal/modules/media/internal/application)
+separate upload reservation, immutable attachment, temporary access, deletion
+and background work. The last two rows cover the local HTTPS storage service
+outside the API group.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /cases/:id/uploads | command.Reserve.Execute | TestReserve |
+| POST /uploads/:id/complete | command.Complete.Execute | TestComplete |
+| POST /media/:id/access | command.Open.Execute | TestOpen |
+| GET /media/:id/stream | query.Stream.Read | TestStreamRecheck |
+| DELETE /media/:id | command.Remove.Execute | TestRemove |
+| Process a photo | job.Process.Next | TestProcess |
+| Delete a due object | job.Cleanup.Next | TestCleanup |
+| Prune expired media data | job.Prune | TestPrune |
+| Local signed PUT | local.Gateway.Upload | TestGateway |
+| Local signed GET | local.Gateway.Download | TestGateway |

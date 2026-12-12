@@ -3,7 +3,7 @@ package app
 import (
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 

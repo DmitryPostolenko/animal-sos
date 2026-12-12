@@ -3,28 +3,21 @@ package cases
 import (
 	"crypto/cipher"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Config struct {
-	LockForMessage func(pgx.Tx) contract.LockForMessage
-	ReportsEnabled bool
-	CreateKey      [32]byte
-}
-
-// Handler serves messages and inbox requests during their migration.
+// Handler serves the inbox until it moves to notifications.
 type Handler struct {
 	db     *pgxpool.Pool
 	auth   func(pgx.Tx) identity.Access
-	cfg    Config
+	key    [32]byte
 	cursor cipher.AEAD
 }
 
-func NewHandler(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, cfg Config) (*Handler, error) {
-	s := &Handler{db: db, auth: auth, cfg: cfg}
+func NewHandler(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, key [32]byte) (*Handler, error) {
+	s := &Handler{db: db, auth: auth, key: key}
 	cursor, err := newCaseCursor(s.digest("case-cursor-key-v1", nil))
 	if err != nil {
 		return nil, err

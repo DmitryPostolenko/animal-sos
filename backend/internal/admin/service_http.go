@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Service) Register(api *gin.RouterGroup, mediaStore media.ObjectStore, erasure *deletion.Service) {
+func (s *Service) Register(api *gin.RouterGroup, mediaStore media.Reader, erasure *deletion.Service) {
 	routes := api.Group("/admin", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)

@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
@@ -15,7 +15,7 @@ func configureMediaWorker(_ context.Context, p *process) error {
 		return err
 	}
 	p.jobs = append(p.jobs, func(ctx context.Context) {
-		media.RunWorker(ctx, p.pool, p.logger, store, media.NewVipsProcessor())
+		media.NewWorker(p.pool, store, media.NewVipsProcessor()).Run(ctx, p.logger)
 	})
 	return nil
 }

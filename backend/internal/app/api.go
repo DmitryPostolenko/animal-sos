@@ -3,15 +3,16 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	channels "github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
@@ -47,7 +48,15 @@ func configureAPI(_ context.Context, p *process) error {
 	routes := router.Group("/api/v1")
 	auth.Register(routes)
 	volunteers := responders.New(pool, responders.Dependencies{Account: identity.ActiveAccount, Area: geo.AreaCheck, Cases: cases.Bind}, access.CaseKey)
-	staff, err := admin.New(pool, admin.EmailProofs{Start: auth.StartStaff, Bind: auth.Staff}, access.StaffOrigin, access.StaffKey, admin.Dependencies{Cases: cases.Bind, Rules: cases.Rules(), Coverage: geo.Bind, Verify: volunteers.Bind})
+	chat, err := messaging.New(pool, messaging.Dependencies{Account: identity.ActiveAccount, Lock: cases.LockForMessage}, messaging.Config{
+		Enabled: cfg.ReportsEnabled, Key: access.CaseKey, StaffKey: access.StaffKey,
+	})
+	if err != nil {
+		return err
+	}
+	staff, err := admin.New(pool, admin.EmailProofs{Start: auth.StartStaff, Bind: auth.Staff}, access.StaffOrigin, access.StaffKey, admin.Dependencies{
+		Cases: cases.Bind, Rules: cases.Rules(), Coverage: geo.Bind, Verify: volunteers.Bind, Messages: chat.Staff,
+	})
 	if err != nil {
 		return errors.New("failed to initialize staff identity")
 	}
@@ -64,11 +73,11 @@ func configureAPI(_ context.Context, p *process) error {
 		return err
 	}
 	caseModule.Register(routes)
-	handler, err := channels.NewHandler(pool, identity.Access, channels.Config{LockForMessage: cases.LockForMessage, ReportsEnabled: cfg.ReportsEnabled, CreateKey: access.CaseKey})
+	handler, err := channels.NewHandler(pool, identity.Access, access.CaseKey)
 	if err != nil {
 		return err
 	}
-	handler.RegisterMessages(routes)
+	chat.Register(routes)
 	handler.RegisterInbox(routes)
 	channels.NewDeviceHandler(pool, identity.Access, deviceCodec).RegisterDevices(routes)
 	if mediaStore != nil {

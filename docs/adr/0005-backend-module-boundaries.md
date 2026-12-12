@@ -49,9 +49,9 @@ without calling one another over HTTP to run a local use case.
 | [Verification](../../backend/internal/modules/responders/internal/application/command/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
 | [Geo](../../backend/internal/modules/geo/internal/application/query/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
 | [Public configuration](../../backend/internal/modules/publicconfig/internal/application/query/settings.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
-| [Messaging](../../backend/internal/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
+| [Messaging](../../backend/internal/modules/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
 | [Moderation](../../backend/internal/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
-| [Media](../../backend/internal/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |
+| [Media](../../backend/internal/modules/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |
 | [Notifications](../../backend/internal/notifications/internal/application/delivery.go) | Deliver to a current target | Skip failed token lookup and expired deliveries. Bound worker retries |
 | [Deletion](../../backend/internal/deletion/internal/application/cleanup.go) | Advance a leased cleanup job | Finish erasure and wait for pending object cleanup before completion |
 

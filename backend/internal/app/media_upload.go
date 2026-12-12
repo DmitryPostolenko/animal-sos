@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/localtls"
 )
@@ -54,8 +55,9 @@ func serveUpload() error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.Handle("/download/", store.DownloadHandler())
-	mux.Handle("/", store.UploadHandler())
+	gateway := media.Gateway(store)
+	mux.Handle("/download/", gateway.DownloadHandler())
+	mux.Handle("/", gateway.UploadHandler())
 	server := &http.Server{
 		Addr:              ":8443",
 		Handler:           mux,

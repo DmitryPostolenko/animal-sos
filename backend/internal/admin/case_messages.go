@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -45,7 +45,7 @@ func (s *Service) caseMessages(
 		if err != nil {
 			return err
 		}
-		result, err = messaging.ReadStaffPage(ctx, sqlc.New(tx), s.key, string(binding), id, afterCursor, request.Limit)
+		result, err = s.messages(tx)(ctx, string(binding), value.ID(id), afterCursor, request.Limit)
 		if errors.Is(err, messaging.ErrInvalidCursor) {
 			return errInvalidInput
 		}

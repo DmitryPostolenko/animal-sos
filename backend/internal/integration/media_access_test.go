@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 )
 
 type mobilePhotoAccess struct {
