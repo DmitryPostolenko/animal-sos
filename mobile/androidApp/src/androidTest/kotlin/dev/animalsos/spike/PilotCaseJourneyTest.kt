@@ -54,6 +54,78 @@ class PilotCaseJourneyTest {
     private val args get() = InstrumentationRegistry.getArguments()
 
     @Test
+    fun withdrawsContactOnAnOpenAssignment() {
+        val role = args.getString("pilotLiveContactRole")
+        assumeTrue(role == "reporter" || role == "volunteer")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        fun signal(stage: String, case: String) {
+            instrumentation.sendStatus(2, Bundle().apply {
+                putString("stream", "\nPILOT_CONTACT_$stage=$case\n")
+            })
+        }
+        signIn("demo-$role-${UUID.randomUUID()}@example.invalid", debugMail = true)
+        if (role == "reporter") {
+            finishReporterOnboarding()
+            val case = publishCase("$Description ${UUID.randomUUID()}", loseReceipt = false)
+            val directory = checkNotNull(context.getExternalFilesDir(null))
+            fun waitForViewer(stage: String) {
+                val receipt = File(directory, "contact-$stage-$case")
+                compose.waitUntil(150_000L) { receipt.exists() }
+                check(receipt.delete())
+            }
+            signal("PUBLISHED", case)
+            waitForViewer("claimed")
+            openReportedFromList(case)
+            await("case_chat_input")
+            tap("case_edit", scroll = true)
+            fill("case_edit_phone", DemoPhone)
+            tap("case_edit_share", scroll = true)
+            await("case_edit")
+            waitForViewer("visible")
+            tap("case_edit", scroll = true)
+            tap("case_edit_remove_phone", scroll = true)
+            await("case_edit")
+            tap("case_edit", scroll = true)
+            await("case_edit_phone")
+            node("case_edit_remove_phone").assertDoesNotExist()
+            return
+        }
+
+        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+        finishResponderOnboarding()
+        tap("assignment_claim_$case", scroll = true)
+        await("case_chat_input")
+        expectAssignedContact(case, visible = false)
+        signal("CLAIMED", case)
+        // Stay on this detail. A manual refresh or navigation would mask a broken foreground poll.
+        expectAssignedContact(case, visible = true)
+        compose.onNode(demoPhoneText()).performScrollTo().assertIsDisplayed()
+        signal("VISIBLE", case)
+        expectAssignedContact(case, visible = false)
+    }
+
+    private fun demoPhoneText() = SemanticsMatcher("shared demo contact") { node ->
+        node.config.getOrNull(SemanticsProperties.Text)?.any { DemoPhone in it.text } == true
+    }
+
+    private fun expectAssignedContact(case: String, visible: Boolean) {
+        val required = listOf(
+            hasText("Case ID $case") or hasText("Номер на сигнала $case"),
+            privatePoint(), hasTestTag("case_chat_input"), hasTestTag("assignment_release_reason"),
+        )
+        val phone = demoPhoneText()
+        val all = SemanticsMatcher("assignment detail nodes") { true }
+        compose.waitUntil(60_000L) {
+            // Check one tree so a temporary loss of all private data cannot pass as withdrawal.
+            val nodes = compose.onAllNodes(all).fetchSemanticsNodes()
+            required.all { nodes.any(it::matches) } && nodes.any(phone::matches) == visible
+        }
+    }
+
+    @Test
     fun reporterMovesTheSameCaseBeforeAndAfterClaim() {
         assumeTrue(args.getString("pilotReporterEditProbe") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -91,7 +163,7 @@ class PilotCaseJourneyTest {
         openReported(case)
         moveTo("0.0054")
         tap("case_edit", scroll = true)
-        fill("case_edit_phone", "+1234")
+        fill("case_edit_phone", DemoPhone)
         tap("case_edit_share", scroll = true)
         await("case_edit")
         signOut()
@@ -104,7 +176,7 @@ class PilotCaseJourneyTest {
             await(hasText("0.0054, $Longitude", substring = true))
         }
         openAccepted()
-        await(hasText("+1234", substring = true))
+        await(hasText(DemoPhone, substring = true))
         signOut()
 
         signIn(reporter, debugMail = true)
@@ -115,7 +187,7 @@ class PilotCaseJourneyTest {
         signOut()
 
         openAccepted()
-        compose.onNode(hasText("+1234", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText(DemoPhone, substring = true)).assertDoesNotExist()
         node("case_edit").assertDoesNotExist()
         signOut()
 
@@ -2041,6 +2113,7 @@ class PilotCaseJourneyTest {
     private fun node(tag: String) = compose.onNodeWithTag(tag)
 
     private companion object {
+        const val DemoPhone = "+1234"
         const val Timeout = 30_000L
         const val Latitude = "0.0052"
         const val Longitude = "0.0057"

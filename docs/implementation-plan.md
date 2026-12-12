@@ -474,6 +474,12 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   verify selection and reset in English and Bulgarian.
   [Execution plan](plans/completed/047-nearby-filter-accessibility.md) · [Evidence](test-evidence/asos-050-nearby-accessibility.md)
 
+### ASOS-051 — Contact withdrawal on a live Android assignment
+
+- Depends on ASOS-015, ASOS-018 and ASOS-048.
+- Check AC-21 on two clients while the volunteer keeps the case open.
+  [Execution plan](plans/completed/048-android-live-contact.md) · [Evidence](test-evidence/asos-051-live-contact.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
