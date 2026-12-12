@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )

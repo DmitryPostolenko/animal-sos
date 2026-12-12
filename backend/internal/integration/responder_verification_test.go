@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 )
 
 const (
@@ -368,6 +368,22 @@ func (f responderTestFixture) testInitialResponderReview(
 		invalid.Capabilities = capabilities
 		wantError(t, f.admin.staff(http.MethodPost, path+"/review", invalid, reviewer, newID(t)), 400, "VALIDATION_FAILED")
 	}
+	t.Run("notice failure rolls back the decision before a retry", func(t *testing.T) {
+		f.caseDDL(t, `ALTER TABLE public.in_app_notifications ADD CONSTRAINT demo_fail_review_notice
+ CHECK (type <> 'responder_verification_decided') NOT VALID`)
+		t.Cleanup(func() {
+			f.caseDDL(t, "ALTER TABLE public.in_app_notifications DROP CONSTRAINT demo_fail_review_notice")
+		})
+		wantError(t, f.admin.staff(http.MethodPost, path+"/review", approval, reviewer, reviewKey), 503, "PROVIDER_UNAVAILABLE")
+		var unchanged bool
+		err := f.db.QueryRow(f.ctx, `SELECT verification_status='pending_review' AND requested_area_id=$2
+ AND NOT EXISTS (SELECT 1 FROM public.responder_reviews WHERE responder_id=$1)
+ FROM public.responder_profiles WHERE user_id=$1`, applicant.id, approval.AreaID).Scan(&unchanged)
+		if err != nil || !unchanged {
+			t.Fatal("failed notice left a review, status change or lost proposal")
+		}
+		f.assertResponderRole(t, applicant.access, false)
+	})
 	first, retry := race(func() response {
 		return f.admin.staff(http.MethodPost, path+"/review", approval, reviewer, reviewKey)
 	})

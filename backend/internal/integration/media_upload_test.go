@@ -22,10 +22,10 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/gin-gonic/gin"
 )
 
@@ -439,7 +439,7 @@ func testMediaReadOnly(t *testing.T) {
 	router := gin.New()
 	api := router.Group("/api/v1")
 	media.New(f.db, identity.Access, f.store, requestKey, false).Register(api)
-	publicconfig.Register(api, sqlc.New(f.db), f.terms, f.privacy, f.ugcRules, false, true)
+	publicconfig.Register(api, regions.Regions(f.db), publicconfig.Config{TermsVersion: f.terms, PrivacyVersion: f.privacy, UGCRulesVersion: f.ugcRules, AllowMedia: true})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 

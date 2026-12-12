@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -462,7 +464,7 @@ func (f caseTestFixture) assertPublicationStored(t *testing.T, result publishedC
 		t.Fatal("could not parse the synthetic region identifier")
 	}
 	exact := geo.Point{Lat: body.Location.Lat, Lon: body.Location.Lon}
-	public, err := geo.ProjectPublicPoint(f.ctx, f.db, region, exact, false)
+	public, err := regions.Spatial(f.db).PublicPoint(f.ctx, value.ID(region), exact, false)
 	if err != nil || public == nil || *public == exact || result.PublicPoint == nil || *result.PublicPoint != *public {
 		t.Fatal("publication did not use the configured privacy grid")
 	}

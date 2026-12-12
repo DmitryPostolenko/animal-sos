@@ -35,6 +35,13 @@ Use the bound session or installation when a grant belongs to a device. The
 rate reservations and the decision to retain a failed proof attempt. Deliver
 email only after committing the reservation.
 
+Use the [geo contract](../../backend/internal/modules/geo/contract) for
+regional coverage, public projection and responder area checks. Bind it to
+the current transaction when a write depends on the result. The
+[verification command](../backend-operation-map.md#responders) receives the
+locked profile after staff authorization. Recheck an approved area and
+revoke incompatible case assignments before writing the review receipt.
+
 Read environment settings in `platform/config` and construct pools in
 `platform`. Keep recovery separate from serving. Pass only the relevant
 settings into provider constructors. Send sanitized error codes through

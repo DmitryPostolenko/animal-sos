@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -118,7 +118,7 @@ func TestSafeRequestMetrics(t *testing.T) {
 	var log bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&log, nil))
 	router := healthRouter(logger, nil, nil)
-	router.POST("/cases/:id", geo.WriteUnavailable)
+	router.POST("/cases/:id", func(c *gin.Context) { httpapi.Problem(c, 503, "PROVIDER_UNAVAILABLE", 0) })
 	request := httptest.NewRequest(http.MethodPost, "/cases/DEMO-private?token=DEMO-query", strings.NewReader("DEMO-body"))
 	request.Header.Set("Authorization", "DEMO-bearer")
 	request.Header.Set("X-Request-ID", "DEMO-header")

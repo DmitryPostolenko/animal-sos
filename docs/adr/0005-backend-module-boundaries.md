@@ -45,10 +45,10 @@ without calling one another over HTTP to run a local use case.
 |---|---|---|
 | [Cases](../../backend/internal/modules/cases/internal/application) | Claim, appoint, release and progress | One primary responder. A replacement and a release have different effects |
 | [Identity](../../backend/internal/modules/identity/internal/application/command/refresh.go) | Refresh a session | An identical retry may replay. A different use of a consumed credential revokes the family |
-| [Responders](../../backend/internal/responders/internal/application/enroll.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
-| [Admin](../../backend/internal/admin/internal/application/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
-| [Geo](../../backend/internal/geo/internal/application/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
-| [Public configuration](../../backend/internal/publicconfig/internal/application/status.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
+| [Responders](../../backend/internal/modules/responders/internal/application/command/changes.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
+| [Verification](../../backend/internal/modules/responders/internal/application/command/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
+| [Geo](../../backend/internal/modules/geo/internal/application/query/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
+| [Public configuration](../../backend/internal/modules/publicconfig/internal/application/query/settings.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
 | [Messaging](../../backend/internal/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
 | [Moderation](../../backend/internal/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
 | [Media](../../backend/internal/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |

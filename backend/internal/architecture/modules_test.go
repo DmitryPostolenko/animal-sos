@@ -15,16 +15,13 @@ import (
 type footprint struct{ ginFiles, databaseFiles, rowReturns int }
 
 var migration = map[string]footprint{
-	"admin":         {22, 35, 85},
+	"admin":         {22, 35, 83},
 	"cases":         {6, 8, 0}, // Messages, inbox and devices only.
 	"deletion":      {1, 8, 18},
-	"geo":           {2, 4, 0},
 	"media":         {2, 5, 22},
 	"messaging":     {0, 1, 0},
 	"moderation":    {1, 2, 15},
 	"notifications": {0, 5, 0},
-	"publicconfig":  {1, 1, 0},
-	"responders":    {3, 4, 0},
 }
 
 func inspectImports(file *ast.File) map[string]string {

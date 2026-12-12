@@ -7,8 +7,8 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -52,7 +52,7 @@ func (s *Service) applyCaseModeration(ctx context.Context, tx pgx.Tx, actor pgty
 	}
 	var publicPoint *geo.Point
 	if nextVisibility == "listed" && animal != "bird" && animal != "wild_mammal" && animal != "reptile" {
-		publicPoint, err = geo.ProjectPublicPoint(ctx, tx, item.RegionID, point, false)
+		publicPoint, err = s.coverage(tx).PublicPoint(ctx, value.ID(item.RegionID), point, false)
 		if err != nil {
 			return err
 		}

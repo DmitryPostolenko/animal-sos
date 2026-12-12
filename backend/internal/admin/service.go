@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	verification "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"regexp"
 	"time"
 
@@ -40,7 +42,16 @@ type EmailProofs struct {
 	Bind  func(pgx.Tx) identity.StaffProofs
 }
 
+type Dependencies struct {
+	Cases    func(pgx.Tx) cases.StaffOperations
+	Rules    cases.Rules
+	Coverage func(pgx.Tx) geo.Coverage
+	Verify   func(pgx.Tx) verification.Verification
+}
+
 type Service struct {
+	coverage     func(pgx.Tx) geo.Coverage
+	verify       func(pgx.Tx) verification.Verification
 	caseOps      func(pgx.Tx) cases.StaffOperations
 	caseRules    cases.Rules
 	db           *pgxpool.Pool
@@ -50,8 +61,8 @@ type Service struct {
 	factorCipher cipher.AEAD
 }
 
-func New(db *pgxpool.Pool, email EmailProofs, origin string, key [32]byte, bind func(pgx.Tx) cases.StaffOperations, rules cases.Rules) (*Service, error) {
-	s := &Service{caseOps: bind, caseRules: rules, db: db, email: email, origin: origin, key: key}
+func New(db *pgxpool.Pool, email EmailProofs, origin string, key [32]byte, deps Dependencies) (*Service, error) {
+	s := &Service{caseOps: deps.Cases, caseRules: deps.Rules, coverage: deps.Coverage, verify: deps.Verify, db: db, email: email, origin: origin, key: key}
 	block, err := aes.NewCipher(s.staffDigest("staff-factor-encryption", nil))
 	if err != nil {
 		return nil, err
