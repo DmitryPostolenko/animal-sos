@@ -139,7 +139,7 @@ func (s *service) checkNewCasePatch(current sqlc.LockReporterCaseForUpdateRow, v
 	default:
 		return transitionNotAllowed
 	}
-	if version == maximumCaseVersion {
+	if version == MaxVersion {
 		return transitionNotAllowed
 	}
 	if current.Status != "open" {

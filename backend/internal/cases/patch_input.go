@@ -6,10 +6,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const maximumCaseVersion = 9007199254740991
+// MaxVersion is the largest safe case version on the wire.
+const MaxVersion = domain.MaxVersion
 
 var casePhonePattern = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
@@ -145,7 +147,7 @@ func casePatchVersion(values []string) (int64, error) {
 		}
 	}
 	version, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil || version > maximumCaseVersion {
+	if err != nil || version > MaxVersion {
 		return 0, invalidInput
 	}
 	return version, nil

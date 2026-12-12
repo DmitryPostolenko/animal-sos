@@ -5,24 +5,17 @@ import (
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"strings"
-	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const claimOperation = "case.claim"
 const releaseOperation = "case.release"
-
-var (
-	assignmentDenied = &caseProblem{status: http.StatusForbidden, code: "ACCESS_DENIED"}
-	alreadyAssigned  = &caseProblem{status: http.StatusConflict, code: "CASE_ALREADY_ASSIGNED"}
-)
 
 type assignmentCommand struct {
 	CaseID  pgtype.UUID `json:"case_id"`
@@ -30,88 +23,18 @@ type assignmentCommand struct {
 	Reason  string      `json:"reason"`
 }
 
-func (s *service) claimCase(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	key, ok := readCaseKey(c)
-	if !ok || !emptyCaseCommand(c.Request) {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.respondToAssignment(c, claimOperation, key, "")
-}
-
-func (s *service) releaseCase(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	raw, key, ok := readCaseCommand(c)
-	var reason *string
-	if !ok || c.Request.URL.RawQuery != "" || !decodeCreateObject(raw, map[string]createField{"reason": {target: &reason}}) ||
-		!validPrivateText(reason, 1000) || strings.TrimSpace(*reason) == "" {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.respondToAssignment(c, releaseOperation, key, strings.TrimSpace(*reason))
-}
-
-func (s *service) respondToAssignment(c *gin.Context, operation, key, reason string) {
-	id := caseUUID(c.Param("id"))
-	if !id.Valid {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	view, err := s.changeAssignment(c.Request, operation, key, assignmentCommand{CaseID: id, Reason: reason})
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	if view == nil {
-		c.Status(http.StatusNoContent)
-		return
-	}
-	c.JSON(http.StatusOK, view)
-}
-
-func (s *service) changeAssignment(request *http.Request, operation, key string, command assignmentCommand) (any, error) {
-	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
-	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		return nil, err
-	}
+func (s *service) applyAssignmentCommand(
+	ctx context.Context, tx pgx.Tx, actor pgtype.UUID, operation, key string, command assignmentCommand,
+) (pgtype.UUID, bool, error) {
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(request.WithContext(ctx), q)
-	if err != nil {
-		return nil, err
-	}
-	command.Version, err = casePatchVersion(request.Header.Values("If-Match"))
-	if err != nil {
-		return nil, err
-	}
+	var absent pgtype.UUID
 	if operation == claimOperation {
 		// The account and profile stay stable for the eligibility check.
 		_, err := q.LockResponderProfileStatus(ctx, actor)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
+			return absent, false, err
 		}
 	}
-	assignment, replayed, err := s.applyAssignmentCommand(ctx, q, actor, operation, key, command)
-	if err != nil {
-		return nil, err
-	}
-	view, err := assignmentResponse(ctx, q, actor, operation, command.CaseID, assignment, replayed)
-	if err != nil {
-		return nil, err
-	}
-	return view, tx.Commit(ctx)
-}
-
-func (s *service) applyAssignmentCommand(
-	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, operation, key string, command assignmentCommand,
-) (pgtype.UUID, bool, error) {
-	var absent pgtype.UUID
 	payload, err := json.Marshal(command)
 	if err != nil {
 		return absent, false, err
@@ -156,12 +79,22 @@ func (s *service) applyAssignmentCommand(
 	}
 	var assignment pgtype.UUID
 	if operation == claimOperation {
-		assignment, err = s.claimAssignment(ctx, q, actor, current, command, at)
+		claim := application.Claim{
+			Case:            domain.Case{Status: current.Status, Version: current.Version},
+			ExpectedVersion: command.Version, Responder: actor.Bytes,
+			Listed:         current.RegionEnabled && current.Visibility == "listed",
+			ReportsEnabled: s.cfg.ReportsEnabled,
+		}
+		id, err := claim.Execute(ctx, postgres.NewAssignments(tx, command.CaseID, at))
+		if err != nil {
+			return absent, false, assignmentProblem(err)
+		}
+		assignment = pgtype.UUID{Bytes: id, Valid: true}
 	} else {
 		assignment, err = performAssigneeRelease(ctx, q, actor, current, command, at)
-	}
-	if err != nil {
-		return absent, false, err
+		if err != nil {
+			return absent, false, err
+		}
 	}
 	err = q.RecordAssignmentRequest(ctx, sqlc.RecordAssignmentRequestParams{
 		AccountID: actor, Operation: operation, KeyDigest: keyDigest, CommandDigest: commandDigest,
@@ -203,52 +136,27 @@ func lockCaseForClaim(ctx context.Context, q *sqlc.Queries, id pgtype.UUID) (sql
 	return lockAssignmentCase(ctx, q, id)
 }
 
-func (s *service) claimAssignment(
-	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, current sqlc.LockCaseForAssignmentRow,
-	command assignmentCommand, at pgtype.Timestamptz,
-) (pgtype.UUID, error) {
-	var absent pgtype.UUID
-	if !current.RegionEnabled || current.Visibility != "listed" {
-		return absent, notFound
-	}
-	if current.Status != "open" && current.Status != "accepted" && current.Status != "in_progress" {
-		return absent, notFound
-	}
-	allowed, err := q.MayClaimCase(ctx, sqlc.MayClaimCaseParams{CaseID: command.CaseID, ResponderID: actor})
+// StaffAssignment is the staff channel's input after MFA, region checks,
+// idempotency replay and the account, profile, pair and case locks.
+type StaffAssignment struct {
+	CaseID, ActorID, ResponderID pgtype.UUID
+	Status                       string
+	Version, ExpectedVersion     int64
+	Replace                      bool
+}
+
+// AppointResponder participates in the staff audit transaction.
+func AppointResponder(ctx context.Context, tx pgx.Tx, input StaffAssignment) error {
+	at, err := sqlc.New(tx).CasePublicationClock(ctx)
 	if err != nil {
-		return absent, err
+		return err
 	}
-	if !allowed {
-		return absent, assignmentDenied
+	cmd := application.Appoint{
+		Case:            domain.Case{Status: input.Status, Version: input.Version},
+		ExpectedVersion: input.ExpectedVersion, Actor: input.ActorID.Bytes,
+		Responder: input.ResponderID.Bytes, Replace: input.Replace,
 	}
-	_, err = q.ReadActiveCaseAssignment(ctx, command.CaseID)
-	if err == nil {
-		return absent, alreadyAssigned
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return absent, err
-	}
-	if command.Version != current.Version {
-		return absent, versionConflict
-	}
-	if current.Status != "open" || current.Version == maximumCaseVersion {
-		return absent, transitionNotAllowed
-	}
-	if !s.cfg.ReportsEnabled {
-		return absent, readOnly
-	}
-	id, err := q.InsertCaseAssignment(ctx, sqlc.InsertCaseAssignmentParams{
-		CaseID: command.CaseID, ResponderID: actor, StartedAt: at,
-	})
-	if err != nil {
-		var conflict *pgconn.PgError
-		if errors.As(err, &conflict) && conflict.ConstraintName == "case_assignments_one_active" {
-			return absent, alreadyAssigned
-		}
-		return absent, err
-	}
-	err = recordAssignmentTransition(ctx, q, command.CaseID, id, actor, "accepted", "assigned", at, "case_assigned")
-	return id, err
+	return assignmentProblem(cmd.Execute(ctx, postgres.NewAssignments(tx, input.CaseID, at)))
 }
 
 func performAssigneeRelease(
@@ -261,7 +169,7 @@ func performAssigneeRelease(
 			(current.Status != "open" && current.Status != "accepted" && current.Status != "in_progress") {
 			return pgtype.UUID{}, notFound
 		}
-		return pgtype.UUID{}, assignmentDenied
+		return pgtype.UUID{}, ErrAssignmentDenied
 	}
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -269,7 +177,7 @@ func performAssigneeRelease(
 	if command.Version != current.Version {
 		return pgtype.UUID{}, versionConflict
 	}
-	if (current.Status != "accepted" && current.Status != "in_progress") || current.Version == maximumCaseVersion {
+	if (current.Status != "accepted" && current.Status != "in_progress") || current.Version == MaxVersion {
 		return pgtype.UUID{}, transitionNotAllowed
 	}
 	err = releaseAssignment(ctx, q, command.CaseID, a.ID, actor, command.Reason, at)
@@ -291,17 +199,11 @@ func releaseAssignmentWithNotices(ctx context.Context, q *sqlc.Queries, caseID, 
 	if n != 1 {
 		return caseAssignmentChanged
 	}
-	return recordAssignmentTransition(ctx, q, caseID, assignmentID, actor, "open", "assignment_released", at, notices...)
-}
-
-func recordAssignmentTransition(
-	ctx context.Context, q *sqlc.Queries, id, assignmentID, actor pgtype.UUID, status, eventType string, at pgtype.Timestamptz, notices ...string,
-) error {
-	if err := q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: id, Status: status, At: at}); err != nil {
+	if err := q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: caseID, Status: "open", At: at}); err != nil {
 		return err
 	}
 	event, err := q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
-		CaseID: id, AssignmentID: assignmentID, ActorID: actor, Type: eventType, Visibility: "public", At: at,
+		CaseID: caseID, AssignmentID: assignmentID, ActorID: actor, Type: "assignment_released", Visibility: "public", At: at,
 	})
 	if err != nil {
 		return err
@@ -311,10 +213,7 @@ func recordAssignmentTransition(
 			return err
 		}
 	}
-	if status == "open" {
-		return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
-	}
-	return nil
+	return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
 }
 
 func assignmentResponse(

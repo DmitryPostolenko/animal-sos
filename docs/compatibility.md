@@ -22,6 +22,7 @@ preserves the environment before additional tools were installed.
 | Firebase Apple | FirebaseMessaging13.1.1, exact SwiftPM pin | Simulator build, native configuration check and draft restart pass; no signed APNs/provider proof |
 | Play Billing | 9.1.0 | Android build and explicit disconnected-client check pass offline; store acceptance open |
 | StoreKit2 / StoreKitTest | Xcode27.2 SDK; local probe on iOS27.2 | Final local catalog/purchase/unfinished probe passes twice; first run returned no unfinished transaction; real-store recovery open |
+| golangci-lint / depguard | 2.16.0, Docker lint stage only | [Case import boundaries](adr/0004-case-module-boundaries.md) |
 | Go / Gin / pgx / sqlc | 1.27.3 / 1.12.0 / 5.12.0 / 1.31.1 | Native arm64 Docker builds, Go checks and query generation |
 | PostgreSQL / PostGIS | 18.6 / 3.6.4 | Pinned official amd64 image verified through emulation on the arm64 Docker Engine |
 | Node / React / TypeScript / Vite | 24.22.0 / 19.3.1 / 7.0.2 / 8.3.6 | Docker build and Chromium check of the admin shell |

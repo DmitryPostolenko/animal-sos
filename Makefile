@@ -15,6 +15,11 @@ db-migrate:
 db-seed:
 	$(COMPOSE) run --rm seed
 
+.PHONY: test-backend-race
+
+test-backend-race:
+	$(COMPOSE) run --rm --build -e CGO_ENABLED=1 backend-test go test -race ./...
+
 test-backend:
 	$(COMPOSE) run --rm --build backend-test
 

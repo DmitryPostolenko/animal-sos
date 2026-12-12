@@ -272,9 +272,10 @@ services:
 
   backend-lint:
     profiles: [tools]
+    network_mode: none
     build:
       context: ../backend
-      target: tooling
+      target: lint
     command:
       - /bin/sh
       - -ec
@@ -286,6 +287,8 @@ services:
         fi
         go vet ./...
         go mod verify
+        golangci-lint config verify
+        golangci-lint run ./internal/cases/internal/...
 
   migration-check:
     <<: *database-client

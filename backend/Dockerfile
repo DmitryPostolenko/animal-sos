@@ -7,6 +7,10 @@ COPY cmd ./cmd
 COPY internal ./internal
 CMD ["go", "test", "./..."]
 
+FROM tooling AS lint
+COPY --from=golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 /usr/bin/golangci-lint /usr/local/bin/
+COPY .golangci.yaml ./
+
 FROM tooling AS build
 RUN go build -trimpath -o /out/api ./cmd/api \
     && go build -trimpath -o /out/worker ./cmd/worker \
