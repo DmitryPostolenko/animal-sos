@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-056](plans/completed/053-case-read-models.md) — Staff case queries now use the transaction and current region scope. Mobile reads use separate projections for each audience.
+
 [ASOS-055](plans/completed/052-case-lifecycle.md) — The cases module owns lifecycle validation, milestone recording, terminal history and both writes of a merge.
 
 [ASOS-054](plans/completed/051-case-release.md) — Release decisions now belong to cases. One PostgreSQL adapter reopens the case and writes the release event, notices and dispatch.

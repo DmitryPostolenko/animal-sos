@@ -10,6 +10,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -143,7 +144,7 @@ func lifecycleResponse(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UU
 			return nil, err
 		}
 		if closed != nil && closed.AssignmentID == ref.AssignmentID {
-			return projectClosedCase(*closed), nil
+			return query.ProjectClosed(*closed), nil
 		}
 		if operation == completeCommand {
 			return nil, notFound

@@ -40,6 +40,12 @@ retry a recorded milestone before comparing the version. Staff must supply
 the current version even for repeated milestones. Check staff scope and MFA
 before calling the lifecycle coordinator and keep both merge locks until commit.
 
+Resolve the current grant before selecting a mobile projection. Keep public,
+eligible, participant and former assignee responses in `cases/internal/query`.
+An earlier receipt never grants access. Construct the staff case reader inside
+the transaction with current roles. Scope queries before paging and bind the
+cursor to the actor, roles and target. Audit the read before commit.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

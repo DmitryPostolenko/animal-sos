@@ -22,3 +22,17 @@ linters:
           allow:
             - context$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain$
+        case-read-adapters:
+          files:
+            - "**/internal/cases/internal/query/**.go"
+            - "**/internal/admin/internal/postgres/**.go"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - context$
+            - encoding/json$
+            - slices$
+            - time$
+            - github.com/jackc/pgx/v5
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/geo$
