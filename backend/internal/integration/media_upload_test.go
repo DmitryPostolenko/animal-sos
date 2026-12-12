@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/gin-gonic/gin"
 )
@@ -52,7 +52,7 @@ type mediaState struct {
 
 func newPhotoFixture(t *testing.T) photoFixture {
 	t.Helper()
-	store, err := platform.LocalMediaStoreFromEnv()
+	store, err := app.LocalMediaStoreFromEnv()
 	if err != nil {
 		t.Fatal("private local media fixture storage is unavailable")
 	}

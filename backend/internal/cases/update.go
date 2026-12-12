@@ -25,7 +25,7 @@ var (
 	caseAssignmentChanged = &caseProblem{status: http.StatusConflict, code: "CASE_ASSIGNMENT_CHANGED"}
 )
 
-func (s *service) update(c *gin.Context) {
+func (s *Handler) update(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	raw, key, ok := readCaseCommand(c)
@@ -48,7 +48,7 @@ func (s *service) update(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePatch, key string) (query.ParticipantCase, error) {
+func (s *Handler) patchCase(request *http.Request, id pgtype.UUID, patch casePatch, key string) (query.ParticipantCase, error) {
 	ctx := request.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -128,7 +128,7 @@ func (s *service) patchCase(request *http.Request, id pgtype.UUID, patch casePat
 	return result, nil
 }
 
-func (s *service) checkNewCasePatch(current sqlc.LockReporterCaseForUpdateRow, version int64, patch casePatch, now time.Time) error {
+func (s *Handler) checkNewCasePatch(current sqlc.LockReporterCaseForUpdateRow, version int64, patch casePatch, now time.Time) error {
 	if version != current.Version {
 		return versionConflict
 	}

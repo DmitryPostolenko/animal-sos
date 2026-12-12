@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
 )
 
 const (
@@ -58,7 +58,7 @@ func run() error {
 }
 
 func serve() error {
-	store, err := platform.LocalMediaStoreFromEnv()
+	store, err := app.LocalMediaStoreFromEnv()
 	if err != nil {
 		return errors.New("local media upload storage is unavailable")
 	}

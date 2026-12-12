@@ -2,7 +2,6 @@ package cases
 
 import (
 	"context"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
@@ -16,13 +15,11 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -31,59 +28,10 @@ const (
 	caseRequestKeyTTL = 24 * time.Hour
 )
 
-type Config struct {
-	ReportsEnabled  bool
-	TermsVersion    string
-	PrivacyVersion  string
-	UGCRulesVersion string
-	CreateKey       [32]byte
-	DeviceTokens    *notifications.DeviceTokenCodec
-}
-
 type createDigests struct {
 	key     []byte
 	command []byte
 	draft   []byte
-}
-
-type service struct {
-	db     *pgxpool.Pool
-	auth   *identity.Service
-	cfg    Config
-	cursor cipher.AEAD
-}
-
-func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, cfg Config) error {
-	s := &service{db: db, auth: auth, cfg: cfg}
-	cursor, err := newCaseCursor(s.digest("case-cursor-key-v1", nil))
-	if err != nil {
-		return err
-	}
-	s.cursor = cursor
-	api.GET("/cases", s.listPublic)
-	api.GET("/cases/possible-duplicates", s.listPossibleDuplicates)
-	api.POST("/cases/:id/follow", s.followCase)
-	api.DELETE("/cases/:id/follow", s.unfollowCase)
-	api.POST("/cases/:id/observations", s.addObservation)
-	api.POST("/cases/:id/claim", s.claimCase)
-	api.POST("/cases/:id/release", s.releaseCase)
-	api.POST("/cases", s.create)
-	api.GET("/cases/:id", s.getDetail)
-	api.GET("/cases/:id/events", s.listEvents)
-	api.GET("/cases/:id/messages", s.listCaseMessages)
-	api.POST("/cases/:id/messages", s.sendCaseMessage)
-	api.PATCH("/cases/:id", s.update)
-	api.POST("/devices", s.registerDevice)
-	api.DELETE("/devices/:id", s.unregisterDevice)
-	api.GET("/notifications", s.listNotifications)
-	api.GET("/notifications/:id", s.getNotification)
-	api.POST("/notifications/:id/read", s.markNotificationRead)
-	api.POST("/blocks", s.blockUser)
-	api.DELETE("/blocks/:user_id", s.unblockUser)
-	api.GET("/me/cases", s.listMine)
-	api.GET("/responder/cases", s.listResponderCases)
-	s.registerLifecycle(api)
-	return nil
 }
 
 type caseProblem struct {
@@ -106,7 +54,7 @@ var (
 	unavailable     = &caseProblem{status: 503, code: "PROVIDER_UNAVAILABLE"}
 )
 
-func (s *service) create(c *gin.Context) {
+func (s *Handler) create(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	command, key, valid := readCreate(c)
 	if !valid {
@@ -125,7 +73,7 @@ func (s *service) create(c *gin.Context) {
 	c.JSON(http.StatusCreated, result)
 }
 
-func (s *service) publish(request *http.Request, command createCommand, key string) (query.ParticipantCase, error) {
+func (s *Handler) publish(request *http.Request, command createCommand, key string) (query.ParticipantCase, error) {
 	payload, err := json.Marshal(command)
 	if err != nil {
 		return query.ParticipantCase{}, err
@@ -169,7 +117,7 @@ func (s *service) publish(request *http.Request, command createCommand, key stri
 	return result, nil
 }
 
-func (s *service) resolveCreate(
+func (s *Handler) resolveCreate(
 	ctx context.Context, tx pgx.Tx, queries *sqlc.Queries, author pgtype.UUID, command createCommand,
 	at pgtype.Timestamptz, digests createDigests,
 ) (pgtype.UUID, error) {
@@ -216,7 +164,7 @@ func (s *service) resolveCreate(
 	})
 }
 
-func (s *service) insertCase(
+func (s *Handler) insertCase(
 	ctx context.Context, tx pgx.Tx, queries *sqlc.Queries, author pgtype.UUID,
 	command createCommand, at pgtype.Timestamptz, digest []byte,
 ) (pgtype.UUID, error) {
@@ -320,7 +268,7 @@ func checkPublicationLimit(ctx context.Context, queries *sqlc.Queries, author pg
 	return &caseProblem{status: http.StatusTooManyRequests, code: "RATE_LIMITED", retryAfter: retry}
 }
 
-func (s *service) digest(purpose string, data []byte) []byte {
+func (s *Handler) digest(purpose string, data []byte) []byte {
 	mac := hmac.New(sha256.New, s.cfg.CreateKey[:])
 	mac.Write([]byte(purpose + "\x00"))
 	mac.Write(data)

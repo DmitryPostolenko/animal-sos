@@ -48,7 +48,7 @@ type publicCaseCursor struct {
 	DistanceM float64            `json:"distance_m,omitempty"`
 }
 
-func (s *service) listPublic(c *gin.Context) {
+func (s *Handler) listPublic(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	filter, limit, rawCursor, valid := parsePublicCaseQuery(c.Request.URL.RawQuery)
 	if !valid {
@@ -159,7 +159,7 @@ func publicBBoxArea(bounds [4]float64) float64 {
 	return earthRadiusM * earthRadiusM * (east - west) * (math.Sin(north) - math.Sin(south))
 }
 
-func (s *service) recentPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
+func (s *Handler) recentPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
 	rows, err := sqlc.New(s.db).ListRecentPublicCases(ctx, sqlc.ListRecentPublicCasesParams{
 		RegionID: filter.RegionID, AnimalType: filter.AnimalType, Situation: filter.Situation, Status: filter.Status,
 		AfterID: cursor.ID, AfterUpdatedAt: cursor.UpdatedAt, PageSize: int32(limit + 1),
@@ -183,7 +183,7 @@ func (s *service) recentPublicPage(ctx context.Context, filter publicCaseFilter,
 	return page, nil
 }
 
-func (s *service) spatialPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
+func (s *Handler) spatialPublicPage(ctx context.Context, filter publicCaseFilter, cursor publicCaseCursor, scope string, limit int) (casePage[query.PublicCase], error) {
 	rows, err := s.spatialPublicMatches(ctx, filter)
 	if err != nil {
 		return casePage[query.PublicCase]{}, err
@@ -224,7 +224,7 @@ func (s *service) spatialPublicPage(ctx context.Context, filter publicCaseFilter
 	return page, nil
 }
 
-func (s *service) spatialPublicMatches(ctx context.Context, filter publicCaseFilter) ([]sqlc.ListSpatialPublicCasesRow, error) {
+func (s *Handler) spatialPublicMatches(ctx context.Context, filter publicCaseFilter) ([]sqlc.ListSpatialPublicCasesRow, error) {
 	params := sqlc.ListSpatialPublicCasesParams{
 		RegionID: filter.RegionID, AnimalType: filter.AnimalType, Situation: filter.Situation, Status: filter.Status,
 		CenterLon: filter.Center.Lon, CenterLat: filter.Center.Lat, RadiusM: filter.RadiusM, CandidateLimit: PublicViewportMaxItems + 1,

@@ -509,6 +509,11 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Depends on ASOS-055. Keep scoped staff SQL and mobile case projections separate from request parsing. Preserve role-specific read access and replay filtering.
 - [Plan and verification](plans/completed/053-case-read-models.md)
 
+### ASOS-057 — Backend routing and startup
+
+- Depends on ASOS-056. Give the API, worker and media worker explicit entry points. Keep mobile route registration independent of case publication.
+- [Plan and verification](plans/completed/054-backend-composition.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

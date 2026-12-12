@@ -49,6 +49,19 @@ Domain and application code cannot open a transaction or send a notification.
    resurrect a private grant. Query projections remain separate from write
    decisions and use the existing database.
 
+## Process boundaries
+
+Each command selects one entry point in [app](../../backend/internal/app).
+API wiring calls the case, message, block, inbox and device registrations.
+The device handler receives the token codec directly. The other handlers
+share authenticated reads and cursor handling where they need them.
+
+The worker owns the deletion journal commands and builds its list of background
+tasks before listening. Delivery can be disabled independently of pruning.
+Only the media worker runs the image processor. [Platform](../../backend/internal/platform)
+starts jobs after binding the socket, cancels them on exit and waits for them
+before the application closes its database pool. Only the API probes the worker.
+
 ## Consequences
 
 The inner rules run without Gin or PostGIS. Docker integration tests cover
@@ -68,7 +81,7 @@ in-process message bus for synchronous commands.
 | [Case release and revocation](../plans/completed/051-case-release.md) | Separate reopen, handoff, suspension and terminal closure decisions from persistence | Revoke access, increment dispatch once where applicable, roll back on handoff failure |
 | [Lifecycle transitions and staff actions](../plans/completed/052-case-lifecycle.md) | Own milestones and outcomes in cases, leave role-specific cancellation and MFA in their channels | Same version conflicts, outcome history, scoped audit and merge rollback |
 | [Case queries and audience projections](../plans/completed/053-case-read-models.md) | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
-| Routing and startup | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
+| [Backend routing and startup](../plans/completed/054-backend-composition.md) | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
 
-Linked rows have an implementation and verification record. Introduce a package when it has an
-owner, a dependency boundary and an executable test.
+Each row links to its implementation and verification record. Keep the outer
+HTTP adapters in cases until another module needs a separate contract.

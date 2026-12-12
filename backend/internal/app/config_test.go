@@ -1,4 +1,4 @@
-package platform
+package app
 
 import (
 	"os"
@@ -14,7 +14,7 @@ func TestLoadConfig(t *testing.T) {
 
 	for _, tt := range []struct {
 		name        string
-		service     Service
+		service     role
 		environment string
 		databaseURL string
 		workerURL   string
@@ -117,7 +117,7 @@ func TestDeploymentBoundary(t *testing.T) {
 			}
 			for _, tc := range []struct {
 				name, value string
-				service     Service
+				service     role
 			}{
 				{"DATABASE_URL", dsn, Worker}, {"TRUSTED_PROXY_IPS", "0.0.0.0/0", API}, {"SMTP_MODE", "mailpit", API},
 				{"PUSH_MODE", "recording", Worker}, {"MEDIA_STORAGE_MODE", "local", API}, {"MEDIA_STORAGE_MODE", "local", MediaWorker},

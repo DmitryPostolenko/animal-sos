@@ -17,6 +17,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func (s *Handler) RegisterMessages(api *gin.RouterGroup) {
+	api.GET("/cases/:id/messages", s.listCaseMessages)
+	api.POST("/cases/:id/messages", s.sendCaseMessage)
+}
+
 const (
 	messageSendLimit  = 30
 	messageSendWindow = time.Minute
@@ -53,7 +58,7 @@ func readMessageCommand(c *gin.Context, caseID pgtype.UUID) (messageCommand, str
 	return command, key, valid
 }
 
-func (s *service) listCaseMessages(c *gin.Context) {
+func (s *Handler) listCaseMessages(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	params, limit, valid := readPageQuery(c.Request.URL.RawQuery, "after_cursor")
@@ -83,7 +88,7 @@ func (s *service) listCaseMessages(c *gin.Context) {
 	})
 }
 
-func (s *service) sendCaseMessage(c *gin.Context) {
+func (s *Handler) sendCaseMessage(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || c.Request.URL.RawQuery != "" {
@@ -115,7 +120,7 @@ func currentMessageGrant(
 	return grant, err
 }
 
-func (s *service) commitMessage(request *http.Request, key string, command messageCommand) (messaging.Message, error) {
+func (s *Handler) commitMessage(request *http.Request, key string, command messageCommand) (messaging.Message, error) {
 	ctx := request.Context()
 	var result messaging.Message
 	tx, err := s.db.Begin(ctx)
@@ -154,7 +159,7 @@ func (s *service) commitMessage(request *http.Request, key string, command messa
 	return result, tx.Commit(ctx)
 }
 
-func (s *service) persistCaseMessage(
+func (s *Handler) persistCaseMessage(
 	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, key string, command messageCommand,
 ) (messaging.Message, error) {
 	var result messaging.Message

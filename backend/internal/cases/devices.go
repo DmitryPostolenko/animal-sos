@@ -11,10 +11,25 @@ import (
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type deviceHandler struct {
+	db     *pgxpool.Pool
+	auth   *identity.Service
+	tokens *notifications.DeviceTokenCodec
+}
+
+func RegisterDevices(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, tokens *notifications.DeviceTokenCodec) {
+	s := &deviceHandler{db: db, auth: auth, tokens: tokens}
+	api.POST("/devices", s.registerDevice)
+	api.DELETE("/devices/:id", s.unregisterDevice)
+}
 
 var (
 	deviceLocalePattern  = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`)
@@ -60,7 +75,7 @@ func readDeviceRegistration(c *gin.Context) (deviceRegistration, bool) {
 	return cmd, valid
 }
 
-func (s *service) registerDevice(c *gin.Context) {
+func (s *deviceHandler) registerDevice(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	cmd, valid := readDeviceRegistration(c)
 	if !valid || c.Request.URL.RawQuery != "" {
@@ -77,9 +92,9 @@ func (s *service) registerDevice(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (s *service) bindDevice(request *http.Request, cmd deviceRegistration) (deviceBinding, error) {
+func (s *deviceHandler) bindDevice(request *http.Request, cmd deviceRegistration) (deviceBinding, error) {
 	var result deviceBinding
-	if s.cfg.DeviceTokens == nil {
+	if s.tokens == nil {
 		return result, unavailable
 	}
 	ctx := request.Context()
@@ -96,7 +111,7 @@ func (s *service) bindDevice(request *http.Request, cmd deviceRegistration) (dev
 	if cmd.deviceID != installation {
 		return result, installationMismatch
 	}
-	token, fingerprint := s.cfg.DeviceTokens.Seal(actor, installation, cmd.token)
+	token, fingerprint := s.tokens.Seal(actor, installation, cmd.token)
 	if err := q.LockPushTokenDigest(ctx, fingerprint); err != nil {
 		return result, err
 	}
@@ -119,7 +134,7 @@ func (s *service) bindDevice(request *http.Request, cmd deviceRegistration) (dev
 	return result, tx.Commit(ctx)
 }
 
-func (s *service) unregisterDevice(c *gin.Context) {
+func (s *deviceHandler) unregisterDevice(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {

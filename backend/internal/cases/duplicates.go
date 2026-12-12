@@ -36,7 +36,7 @@ func parseDuplicateSearch(raw string) (duplicateSearchFilter, int, string, bool)
 	return filter, limit, query.Get("cursor"), true
 }
 
-func (s *service) listPossibleDuplicates(c *gin.Context) {
+func (s *Handler) listPossibleDuplicates(c *gin.Context) {
 	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, _ pgtype.UUID) (any, error) {
 		filter, limit, rawCursor, valid := parseDuplicateSearch(c.Request.URL.RawQuery)
 		if !valid {

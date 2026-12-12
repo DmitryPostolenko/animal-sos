@@ -1,4 +1,4 @@
-package platform
+package app
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 )
 
 // reportMetrics emits bounded aggregate fields without reading payloads or identifiers.
-func reportMetrics(ctx context.Context, service Service, pool *pgxpool.Pool, logger *slog.Logger) {
+func reportMetrics(ctx context.Context, service role, pool *pgxpool.Pool, logger *slog.Logger) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {

@@ -3,9 +3,9 @@ package main
 import (
 	"os"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
 )
 
 func main() {
-	os.Exit(platform.Run(platform.MediaWorker))
+	os.Exit(app.RunMediaWorker(os.Args[1:]))
 }

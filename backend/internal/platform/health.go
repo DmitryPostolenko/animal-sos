@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -106,4 +107,28 @@ func httpReady(ctx context.Context, client *http.Client, endpoint string) bool {
 	// Drain small probe responses so the connection can be reused.
 	_, err = io.Copy(io.Discard, io.LimitReader(response.Body, 1024))
 	return err == nil && response.StatusCode == http.StatusOK
+}
+
+// LocalReady runs the container probe without opening another database pool.
+func LocalReady() bool {
+	client := readinessClient(3 * time.Second)
+	defer client.CloseIdleConnections()
+	return httpReady(context.Background(), client, "http://127.0.0.1:8080/readyz")
+}
+
+// NewRouter includes a downstream check only for processes that depend on the worker.
+func NewRouter(logger *slog.Logger, queries *sqlc.Queries, workerURL string, proxies []string) (*gin.Engine, func(), error) {
+	var check readinessCheck
+	closeIdle := func() {}
+	if workerURL != "" {
+		client := readinessClient(1500 * time.Millisecond)
+		closeIdle = client.CloseIdleConnections
+		check = func(ctx context.Context) bool { return httpReady(ctx, client, workerURL) }
+	}
+	router := healthRouter(logger, databaseCheck(queries), check)
+	if err := router.SetTrustedProxies(proxies); err != nil {
+		closeIdle()
+		return nil, nil, errors.New("failed to configure trusted proxy addresses")
+	}
+	return router, closeIdle, nil
 }

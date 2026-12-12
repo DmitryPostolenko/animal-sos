@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (s *service) readRequest(c *gin.Context, requiredAuth bool, read func(context.Context, *sqlc.Queries, pgtype.UUID) (any, error)) {
+func (s *Handler) readRequest(c *gin.Context, requiredAuth bool, read func(context.Context, *sqlc.Queries, pgtype.UUID) (any, error)) {
 	c.Header("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
@@ -40,7 +40,7 @@ func (s *service) readRequest(c *gin.Context, requiredAuth bool, read func(conte
 	c.JSON(http.StatusOK, result)
 }
 
-func (s *service) getDetail(c *gin.Context) {
+func (s *Handler) getDetail(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || c.Request.URL.RawQuery != "" {
@@ -52,7 +52,7 @@ func (s *service) getDetail(c *gin.Context) {
 	})
 }
 
-func (s *service) listMine(c *gin.Context) {
+func (s *Handler) listMine(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	params, limit, valid := readPageQuery(c.Request.URL.RawQuery, "scope")
 	scope := params.Get("scope")
@@ -69,7 +69,7 @@ func (s *service) listMine(c *gin.Context) {
 	})
 }
 
-func (s *service) listEvents(c *gin.Context) {
+func (s *Handler) listEvents(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	params, limit, valid := readPageQuery(c.Request.URL.RawQuery)

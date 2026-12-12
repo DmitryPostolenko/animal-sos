@@ -23,7 +23,7 @@ type assignmentCommand struct {
 	Reason  string      `json:"reason"`
 }
 
-func (s *service) applyAssignmentCommand(
+func (s *Handler) applyAssignmentCommand(
 	ctx context.Context, tx pgx.Tx, actor pgtype.UUID, operation, key string, command assignmentCommand,
 ) (pgtype.UUID, bool, error) {
 	q := sqlc.New(tx)
