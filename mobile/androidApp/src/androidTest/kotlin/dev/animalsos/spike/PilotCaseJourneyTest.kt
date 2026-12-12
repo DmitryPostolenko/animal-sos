@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -54,57 +55,108 @@ class PilotCaseJourneyTest {
     private val args get() = InstrumentationRegistry.getArguments()
 
     @Test
-    fun withdrawsContactOnAnOpenAssignment() {
+    fun checksContactConsentOnAnOpenAssignment() {
         val role = args.getString("pilotLiveContactRole")
         assumeTrue(role == "reporter" || role == "volunteer")
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
-        fun signal(stage: String, case: String) {
-            instrumentation.sendStatus(2, Bundle().apply {
-                putString("stream", "\nPILOT_CONTACT_$stage=$case\n")
-            })
-        }
+        val replacement = args.getString("pilotContactReplacement") == "true"
+        val directory = checkNotNull(context.getExternalFilesDir(null))
         signIn("demo-$role-${UUID.randomUUID()}@example.invalid", debugMail = true)
         if (role == "reporter") {
             finishReporterOnboarding()
             val case = publishCase("$Description ${UUID.randomUUID()}", loseReceipt = false)
-            val directory = checkNotNull(context.getExternalFilesDir(null))
-            fun waitForViewer(stage: String) {
-                val receipt = File(directory, "contact-$stage-$case")
-                compose.waitUntil(150_000L) { receipt.exists() }
-                check(receipt.delete())
-            }
-            signal("PUBLISHED", case)
-            waitForViewer("claimed")
-            openReportedFromList(case)
+            reportContactChanges(case, directory, replacement)
+        } else {
+            val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
+            observeContactChanges(case, directory, replacement)
+        }
+    }
+
+    private fun reportContactChanges(case: String, directory: File, replacement: Boolean) {
+        signalContact("PUBLISHED", case)
+        waitForContact(directory, "claimed", case)
+        openReportedFromList(case)
+        await("case_chat_input")
+        tap("case_edit", scroll = true)
+        shareDemoPhone()
+        waitForContact(directory, "visible", case)
+        tap("case_edit", scroll = true)
+        if (replacement) {
+            // Leave a valid but unsubmitted edit open while the first assignment ends.
+            fill("case_edit_phone", DemoPhone + "5")
+            await(hasTestTag("case_edit_share") and isEnabled())
+            signalContact("EDITING", case)
+            waitForContact(directory, "replaced", case)
+            await("case_edit")
             await("case_chat_input")
             tap("case_edit", scroll = true)
-            fill("case_edit_phone", DemoPhone)
-            tap("case_edit_share", scroll = true)
-            await("case_edit")
-            waitForViewer("visible")
-            tap("case_edit", scroll = true)
+            await("case_edit_phone")
+            check(manualFieldMatches("case_edit_phone", "")) { "An old contact edit survived replacement" }
+            node("case_edit_share").assertIsNotEnabled()
+            node("case_edit_remove_phone").assertExists()
+            shareDemoPhone()
+        } else {
             tap("case_edit_remove_phone", scroll = true)
             await("case_edit")
             tap("case_edit", scroll = true)
             await("case_edit_phone")
             node("case_edit_remove_phone").assertDoesNotExist()
-            return
+        }
+    }
+
+    private fun shareDemoPhone() {
+        fill("case_edit_phone", DemoPhone)
+        tap("case_edit_share", scroll = true)
+        await("case_edit")
+    }
+
+    private fun observeContactChanges(case: String, directory: File, replacement: Boolean) {
+        fun claimWithoutContact() {
+            finishResponderOnboarding()
+            tap("assignment_claim_$case", scroll = true)
+            await("assignment_release_reason")
+            compose.onNode(demoPhoneText()).assertDoesNotExist()
+            expectAssignedContact(case, visible = false)
         }
 
-        val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
-        finishResponderOnboarding()
-        tap("assignment_claim_$case", scroll = true)
-        await("case_chat_input")
-        expectAssignedContact(case, visible = false)
-        signal("CLAIMED", case)
+        claimWithoutContact()
+        signalContact("CLAIMED", case)
         // Stay on this detail. A manual refresh or navigation would mask a broken foreground poll.
         expectAssignedContact(case, visible = true)
         compose.onNode(demoPhoneText()).performScrollTo().assertIsDisplayed()
-        signal("VISIBLE", case)
-        expectAssignedContact(case, visible = false)
+        signalContact("VISIBLE", case)
+        if (!replacement) {
+            expectAssignedContact(case, visible = false)
+            return
+        }
+
+        waitForContact(directory, "editing", case)
+        fill("assignment_release_reason", "DEMO end of shift")
+        tap("assignment_release", scroll = true)
+        await(hasText("Assignment released") or hasText("Назначението е освободено"))
+        assertPublicOnly()
+        compose.onNode(demoPhoneText()).assertDoesNotExist()
+        node("assignment_release_reason").assertDoesNotExist()
+        signOut()
+        signIn("demo-replacement-${UUID.randomUUID()}@example.invalid", debugMail = true)
+        claimWithoutContact()
+        signalContact("REPLACED", case)
+        expectAssignedContact(case, visible = true)
+        compose.onNode(demoPhoneText()).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun waitForContact(directory: File, stage: String, case: String) {
+        val receipt = File(directory, "contact-$stage-$case")
+        compose.waitUntil(150_000L) { receipt.exists() }
+        check(receipt.delete())
+    }
+
+    private fun signalContact(stage: String, case: String) {
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("stream", "\nPILOT_CONTACT_$stage=$case\n")
+        })
     }
 
     private fun demoPhoneText() = SemanticsMatcher("shared demo contact") { node ->
@@ -2043,13 +2095,20 @@ class PilotCaseJourneyTest {
     }
 
     private fun finishResponderOnboarding(intentTag: String = "auth_pilot_both") {
-        tap(intentTag, scroll = true)
-        tap("responder_region_picker", scroll = true)
-        tap("responder_region_00000000-0000-4000-8000-000000000001", scroll = true)
-        fill("responder_latitude", "0.005")
-        fill("responder_longitude", "0.005")
-        fill("responder_radius", "2")
-        tap("auth_pilot_save", scroll = true)
+        // After an account switch the responder form may still be composed behind the dialog.
+        fun control(tag: String): SemanticsNodeInteraction {
+            val field = hasTestTag(tag) and hasAnyAncestor(hasTestTag("auth_panel"))
+            await(field)
+            return compose.onNode(field).performScrollTo()
+        }
+        control(intentTag).performClick()
+        control("responder_region_picker").performClick()
+        control("responder_region_00000000-0000-4000-8000-000000000001").performClick()
+        control("responder_latitude").performTextReplacement("0.005")
+        control("responder_longitude").performTextReplacement("0.005")
+        control("responder_radius").performTextReplacement("2")
+        control("auth_pilot_save").performClick()
+        compose.waitUntil(Timeout) { compose.onAllNodes(hasTestTag("auth_panel")).fetchSemanticsNodes().isEmpty() }
         await("responder_screen")
     }
 

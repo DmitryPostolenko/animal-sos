@@ -8,6 +8,10 @@ Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteri
 for individual scenarios. The Android trial in Bulgaria has a narrower scope
 than the full two-platform M0 gate.
 
+[ASOS-052](test-evidence/asos-052-contact-after-release.md) fixed a stale volunteer
+tab after account switching. A replacement saw the reopened case after
+registration. The reporter's previous contact grant did not transfer.
+
 [ASOS-051](test-evidence/asos-051-live-contact.md) verified on two Android
 emulators that removing a shared phone number updates the open volunteer
 detail while preserving the active assignment.

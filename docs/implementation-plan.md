@@ -480,6 +480,13 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Check AC-21 on two clients while the volunteer keeps the case open.
   [Execution plan](plans/completed/048-android-live-contact.md) · [Evidence](test-evidence/asos-051-live-contact.md)
 
+### ASOS-052 — Consent after an Android volunteer replacement
+
+- Depends on ASOS-018, ASOS-048 and ASOS-051.
+- Verify AC-10 for reporter contact access. Load the saved profile before
+  showing eligible cases when switching accounts on the volunteer tab.
+  [Execution plan](plans/completed/049-android-contact-after-release.md) · [Evidence](test-evidence/asos-052-contact-after-release.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
