@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-059](plans/completed/056-define-module-contracts.md) — The [dependency rules](adr/0006-module-contracts.md) and local architecture tests now track legacy imports and row results separately from the target structure.
+
 [ASOS-058](plans/completed/055-backend-module-boundaries.md) — All five production Go commands delegate to runners. The [module guide](adr/0005-backend-module-boundaries.md) maps eleven capabilities to their decisions, transaction boundaries and tests. Staff readiness checks and load scenarios have their own files.
 
 [ASOS-057](plans/completed/054-backend-composition.md) — API and worker assembly moved into `internal/app`. Each process now waits for its background jobs before closing the pool.
