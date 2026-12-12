@@ -158,7 +158,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-012 — Regions, geodata and reference contacts
 
 - Requirements: §1.4, §7, §15; FR-REPORT-02, AC-02/03/22. Depends on: ASOS-010, ASOS-011.
-- Files: backend/internal/geo/, backend/db/migrations/0004_regional_contacts.sql, backend/db/queries/geo.sql, admin/src/regions/, admin/src/contacts/.
+- Files: backend/internal/modules/geo/, backend/db/migrations/0004_regional_contacts.sql, backend/db/queries/geo.sql, admin/src/regions/, admin/src/contacts/.
 - Contract: config, regions, regional contacts, geo validation/search/reverse and staff directory operations; PostGIS geography, named lat/lon fields, public-point policy and pilot area limits.
 - Verification: swapped lon/lat, polygon and radius boundaries, unknown region, disabled area, geocoder timeout and expired contacts.
 - Done when: a location can be validated without a geocoder. Uncovered points return OUTSIDE_SERVICE_AREA. Publication enforces coverage. ASOS-015 connects it to mobile draft retention. DEMO contacts stay out of the public directory. See [regional evidence](test-evidence/asos-012-regional-coverage.md).
@@ -201,7 +201,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-017 — Responder profile and manual verification
 
 - Requirements: US-04, §3, §6; AC-08/26. Depends on: ASOS-014.
-- Files: backend/internal/responders/, backend/db/migrations/0008_responder_verification.sql, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responder/.
+- Files: backend/internal/modules/responders/, backend/db/migrations/0008_responder_verification.sql, admin/src/responders/, mobile/composeApp/src/commonMain/kotlin/animalsos/responder/.
 - Contract: application/profile/responder-cases and staff review. Verification is separate from capabilities, organization and availability. No background tracking.
 - Verification: no self-verification; reviewers are region-scoped; wildlife requires relevant capabilities; pausing does not revoke an existing assignment.
 - Done when: a responder application receives a scoped staff decision and the approved and available responder sees the pre-acceptance projection. See [verification evidence](test-evidence/asos-017-responder-verification.md).
@@ -547,6 +547,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-064 — Responders, regions and public configuration
 
 - Depends on ASOS-063. Move volunteer profile and verification decisions, geography, contacts and public configuration to their owners. Preserve coverage checks and specialist eligibility.
+- [Plan and verification](plans/completed/061-responder-geo-use-cases.md)
 
 ### ASOS-065 — Messaging and media
 

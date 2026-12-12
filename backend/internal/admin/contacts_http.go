@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )

@@ -1,20 +1,14 @@
 package application
 
-import (
-	"context"
+import "github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/domain"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/domain"
-)
-
-type CheckArea func(ctx context.Context, proposal bool) error
-
-// ValidateReview checks geography only when the decision would grant capabilities.
-func ValidateReview(ctx context.Context, review domain.Review, check CheckArea) error {
-	if err := review.Validate(); err != nil {
-		return err
-	}
-	if review.Outcome != "approved" {
+// AuthorizeReview runs after scope checks. Never start step-up for a self review.
+func AuthorizeReview(access domain.ReviewAccess, denySelf, stepUp func() error) error {
+	if !access.Protected {
 		return nil
 	}
-	return check(ctx, review.SelectedArea != nil)
+	if access.Self {
+		return denySelf()
+	}
+	return stepUp()
 }

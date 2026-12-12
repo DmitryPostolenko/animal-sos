@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 )
 
 type casePage[T any] struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -61,45 +60,4 @@ func LockApplicant(ctx context.Context, tx pgx.Tx, id pgtype.UUID, globalScope b
 func VerificationContact(ctx context.Context, tx pgx.Tx, id pgtype.UUID) pgx.Row {
 	return tx.QueryRow(ctx, `
 				SELECT verification_contact_type, verification_contact_value FROM public.responder_profiles WHERE user_id = $1`, id)
-}
-
-type UpdateResponderParams struct {
-	ID             pgtype.UUID
-	Outcome        string
-	Capabilities   []string
-	UsesProposal   bool
-	ClearsProposal bool
-}
-
-func UpdateResponder(ctx context.Context, tx pgx.Tx, p UpdateResponderParams) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `
-		UPDATE public.responder_profiles SET
-			verification_status = $2, approved_capabilities = $3, updated_at = statement_timestamp(),
-			area_center = CASE WHEN $4 THEN requested_area_center ELSE area_center END,
-			radius_m = CASE WHEN $4 THEN requested_radius_m ELSE radius_m END,
-			requested_area_id = CASE WHEN $5 THEN NULL ELSE requested_area_id END,
-			requested_area_center = CASE WHEN $5 THEN NULL ELSE requested_area_center END,
-			requested_radius_m = CASE WHEN $5 THEN NULL ELSE requested_radius_m END
-		WHERE user_id = $1`, p.ID, p.Outcome, p.Capabilities, p.UsesProposal, p.ClearsProposal)
-}
-
-type RecordReviewParams struct {
-	ID           pgtype.UUID
-	ActorID      pgtype.UUID
-	Reason       string
-	Outcome      string
-	Capabilities []string
-}
-
-func RecordReview(ctx context.Context, tx pgx.Tx, p RecordReviewParams) pgx.Row {
-	return tx.QueryRow(ctx, `
-		INSERT INTO public.responder_reviews (responder_id, reviewer_id, reason, outcome, approved_capabilities)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, reviewer_id, reviewed_at, reason, outcome, approved_capabilities`, p.ID, p.ActorID, p.Reason, p.Outcome, p.Capabilities)
-}
-
-func Review(ctx context.Context, tx pgx.Tx, id pgtype.UUID, responderID pgtype.UUID, actorID pgtype.UUID) pgx.Row {
-	return tx.QueryRow(ctx, `
-		SELECT id, reviewer_id, reviewed_at, reason, outcome, approved_capabilities
-		FROM public.responder_reviews WHERE id = $1 AND responder_id = $2 AND reviewer_id = $3`, id, responderID, actorID)
 }

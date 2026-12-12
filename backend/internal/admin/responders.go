@@ -9,8 +9,8 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	verification "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -63,18 +63,9 @@ type responderReviewCommand struct {
 	ApprovedAreaRequestID *string  `json:"approved_area_request_id"`
 }
 
-type responderReviewRecord struct {
-	ID                   pgtype.UUID `json:"id"`
-	ReviewerID           pgtype.UUID `json:"reviewer_id"`
-	ReviewedAt           time.Time   `json:"reviewed_at"`
-	Reason               string      `json:"reason"`
-	Outcome              string      `json:"outcome"`
-	ApprovedCapabilities []string    `json:"approved_capabilities"`
-}
-
 type responderReviewResult struct {
-	Responder staffResponderDetail  `json:"responder"`
-	Review    responderReviewRecord `json:"review"`
+	Responder staffResponderDetail `json:"responder"`
+	Review    verification.Review  `json:"review"`
 }
 
 func validResponderStatus(status string) bool {
@@ -160,7 +151,8 @@ func (s *Service) withStaffResponder(
 		denyMissing := func() error {
 			return denyDirectory(ctx, tx, actor, "responder", "Responder unavailable in current staff scope", errStaffNotFound)
 		}
-		lock := write && actor.AccountID != id
+		access := domain.ReviewAccess{Protected: write, Self: actor.AccountID == id}
+		lock := access.LockApplicant()
 		if lock {
 			// Mobile updates lock their account before the responder profile.
 			// NOWAIT also prevents two staff members reviewing each other from deadlocking.
@@ -180,86 +172,26 @@ func (s *Service) withStaffResponder(
 		if err != nil {
 			return err
 		}
-		if write {
-			if actor.AccountID == id {
-				return denyDirectory(ctx, tx, actor, "responder", "Self-verification is not allowed", errAccessDenied)
-			}
-			if err := requireDirectoryStepUp(ctx, tx, actor, "responder"); err != nil {
-				return err
-			}
+
+		if err := application.AuthorizeReview(access, func() error {
+			return denyDirectory(ctx, tx, actor, "responder", "Self-verification is not allowed", errAccessDenied)
+		}, func() error { return requireDirectoryStepUp(ctx, tx, actor, "responder") }); err != nil {
+			return err
 		}
 		return apply(ctx, tx, actor, responder)
 	})
 }
 
-func validateResponderDecision(
-	ctx context.Context, tx pgx.Tx, responder staffResponderDetail, command responderReviewCommand,
-) error {
-
-	review := domain.Review{Status: responder.VerificationStatus, Outcome: command.Outcome, SelectedArea: command.ApprovedAreaRequestID,
-		HasCurrentArea: responder.AreaCenter != nil && responder.RadiusM != nil, Requested: responder.RequestedCapabilities, Approved: command.ApprovedCapabilities}
-	if responder.RequestedArea != nil {
-		review.ProposedArea = responder.RequestedArea.ID.String()
+func (r staffResponderDetail) applicant() verification.Applicant {
+	in := verification.Applicant{ID: value.ID(r.ID), Region: value.ID(r.RegionID), Status: r.VerificationStatus, Requested: r.RequestedCapabilities}
+	if r.AreaCenter != nil && r.RadiusM != nil {
+		in.Current = &verification.Area{Lat: r.AreaCenter.Lat, Lon: r.AreaCenter.Lon, Radius: int32(*r.RadiusM)}
 	}
-	err := application.ValidateReview(ctx, review, func(ctx context.Context, useProposal bool) error {
-		center, radius := responder.AreaCenter, responder.RadiusM
-		if useProposal {
-			center, radius = &responder.RequestedArea.AreaCenter, &responder.RequestedArea.RadiusM
-		}
-		_, err := sqlc.New(tx).ValidateResponderArea(ctx, sqlc.ValidateResponderAreaParams{
-			RegionID: responder.RegionID, RadiusM: int32(*radius), Lon: center.Lon, Lat: center.Lat,
-		})
-		return err
-	})
-	switch {
-	case errors.Is(err, domain.ErrTransition):
-		return errResponderReviewConflict
-	case errors.Is(err, domain.ErrArea), errors.Is(err, pgx.ErrNoRows):
-		return errResponderAreaConflict
-	case errors.Is(err, domain.ErrCapability):
-		return errInvalidInput
+	if area := r.RequestedArea; area != nil {
+		in.ProposalID = value.ID(area.ID)
+		in.Proposal = &verification.Area{Lat: area.AreaCenter.Lat, Lon: area.AreaCenter.Lon, Radius: int32(area.RadiusM)}
 	}
-	return err
-}
-
-func applyResponderDecision(
-	ctx context.Context, tx pgx.Tx, actorID, id pgtype.UUID, command responderReviewCommand,
-) (responderReviewRecord, error) {
-	var record responderReviewRecord
-	capabilities := command.ApprovedCapabilities
-	if capabilities == nil {
-		capabilities = []string{}
-	}
-	usesProposal := command.ApprovedAreaRequestID != nil
-	clearsProposal := usesProposal || command.Outcome == "rejected"
-	_, err := postgres.UpdateResponder(ctx, tx, postgres.UpdateResponderParams{
-		ID:             id,
-		Outcome:        command.Outcome,
-		Capabilities:   capabilities,
-		UsesProposal:   usesProposal,
-		ClearsProposal: clearsProposal,
-	})
-	if err != nil {
-		return record, err
-	}
-	return scanResponderReview(postgres.RecordReview(ctx, tx, postgres.RecordReviewParams{
-		ID:           id,
-		ActorID:      actorID,
-		Reason:       command.Reason,
-		Outcome:      command.Outcome,
-		Capabilities: capabilities,
-	}))
-}
-
-func readResponderReview(ctx context.Context, tx pgx.Tx, id, responderID, actorID pgtype.UUID) (responderReviewRecord, error) {
-	return scanResponderReview(postgres.Review(ctx, tx, id, responderID, actorID))
-}
-
-func scanResponderReview(row pgx.Row) (responderReviewRecord, error) {
-	var result responderReviewRecord
-	err := row.Scan(&result.ID, &result.ReviewerID, &result.ReviewedAt, &result.Reason, &result.Outcome, &result.ApprovedCapabilities)
-	result.ReviewedAt = result.ReviewedAt.UTC()
-	return result, err
+	return in
 }
 
 func (s *Service) readResponderDetail(
@@ -321,32 +253,32 @@ func (s *Service) recordResponderReview(
 			if err != nil {
 				return err
 			}
+
 			result.Responder = responder
+			reviews := s.verify(tx)
 			if replayID.Valid {
-				result.Review, err = readResponderReview(ctx, tx, replayID, responder.ID, actor.AccountID)
+				result.Review, err = reviews.Lookup(ctx, value.ID(replayID), value.ID(responder.ID), value.ID(actor.AccountID))
 				return err
 			}
-			if err := validateResponderDecision(ctx, tx, responder, command); err != nil {
-				return err
-			}
-			result.Review, err = applyResponderDecision(ctx, tx, actor.AccountID, responder.ID, command)
-			if err != nil {
-				return err
-			}
-			if err := s.caseOps(tx).RevokeIncompatible(ctx, value.ID(responder.ID), value.ID(actor.AccountID)); err != nil {
+			result.Review, err = reviews.Decide(ctx, responder.applicant(), verification.Decision{
+				Actor: value.ID(actor.AccountID), Outcome: command.Outcome, Reason: command.Reason,
+				Selected: command.ApprovedAreaRequestID, Approved: command.ApprovedCapabilities,
+			})
+			switch {
+			case errors.Is(err, verification.ErrTransition):
+				return errResponderReviewConflict
+			case errors.Is(err, verification.ErrArea):
+				return errResponderAreaConflict
+			case errors.Is(err, verification.ErrCapability):
+				return errInvalidInput
+			case err != nil:
 				return err
 			}
 			result.Responder, err = readStaffResponder(ctx, tx, scopeDirectory(actor.Roles), responder.ID, false)
 			if err != nil {
 				return err
 			}
-			if err := sqlc.New(tx).RecordResponderDecisionNotice(ctx, sqlc.RecordResponderDecisionNoticeParams{
-				ReviewID: result.Review.ID, RecipientID: responder.ID,
-				CreatedAt: pgtype.Timestamptz{Time: result.Review.ReviewedAt, Valid: true},
-			}); err != nil {
-				return err
-			}
-			return request.record(ctx, tx, result.Review.ID, auditEntry{
+			return request.record(ctx, tx, pgtype.UUID(result.Review.ID), auditEntry{
 				ActorID: actor.AccountID, TargetID: responder.ID, RegionID: responder.RegionID,
 				Action: "change_status", TargetType: "responder", Reason: "Responder verification outcome: " + command.Outcome,
 			})

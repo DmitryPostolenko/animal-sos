@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"
@@ -263,21 +264,31 @@ func (f fixture) testSpatialPolicies(t *testing.T, regionID string, point geo.Po
 		{point: far, radius: 2000, within: true},
 		{point: far, radius: 2001},
 	} {
-		within, err := geo.WithinRegionRadius(f.ctx, f.db, id, point, tc.point, tc.radius)
+		within, err := regions.Spatial(f.db).Within(f.ctx, value.ID(id), point, tc.point, tc.radius)
 		if err != nil || within != tc.within {
 			t.Fatalf("unexpected PostGIS result at radius %d meters", tc.radius)
 		}
 	}
-	projected, err := geo.ProjectPublicPoint(f.ctx, f.db, id, point, false)
+	projected, err := regions.Spatial(f.db).PublicPoint(f.ctx, value.ID(id), point, false)
 	if err != nil || projected == nil || *projected == point || !projected.Valid() {
 		t.Fatal("regional projection exposed the exact point or returned an invalid point")
 	}
 	sameCell := geo.Point{Lat: point.Lat + 0.000001, Lon: point.Lon + 0.000001}
-	projectedAgain, err := geo.ProjectPublicPoint(f.ctx, f.db, id, sameCell, false)
+	projectedAgain, err := regions.Spatial(f.db).PublicPoint(f.ctx, value.ID(id), sameCell, false)
 	if err != nil || projectedAgain == nil || *projectedAgain != *projected {
 		t.Fatal("nearby points in the same privacy grid cell exposed different projections")
 	}
-	sensitive, err := geo.ProjectPublicPoint(f.ctx, f.db, id, point, true)
+	// The synthetic region starts at longitude 20. The nearest kilometre
+	// grid point is just west of its boundary.
+	edge := geo.Point{Lat: 10.25, Lon: 20.0001}
+	spatial := regions.Spatial(f.db)
+	if _, err := spatial.Region(f.ctx, edge, value.ID(id)); err != nil {
+		t.Fatal("edge fixture outside coverage")
+	}
+	if p, err := spatial.PublicPoint(f.ctx, value.ID(id), edge, false); err != nil || p != nil {
+		t.Fatal("projected point escaped coverage")
+	}
+	sensitive, err := regions.Spatial(f.db).PublicPoint(f.ctx, value.ID(id), point, true)
 	if err != nil || sensitive != nil {
 		t.Fatal("a sensitive location produced a public point")
 	}
@@ -341,7 +352,7 @@ func (f staffAuthFixture) testRegionalProviderTimeout(t *testing.T, regionID str
 
 	provider := &waitingGeocoder{}
 	router := gin.New()
-	geo.New(f.db, func(context.Context, identity.Credentials) (value.ID, error) {
+	regions.New(f.db, func(context.Context, identity.Credentials) (value.ID, error) {
 		return value.ID(account), nil
 	}, [32]byte{}, provider).Register(router.Group("/api/v1"))
 	post := func(path string, body map[string]any) response {

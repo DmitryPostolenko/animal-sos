@@ -69,3 +69,45 @@ deletion bind proof verification to the same transaction as their own writes.
 | Issue web or mobile erasure proof | command.Send.Deletion | TestSendChallenge |
 | Verify erasure proof | command.Deletion.Verify | TestErasureProof |
 | Prune expired identity records | command.Prune | TestRetention |
+
+## Responders
+
+[Profile operations](../backend/internal/modules/responders/internal/application)
+use the authenticated account and the latest state on replay. The staff
+directory supplies a locked profile to the [verification contract](../backend/internal/modules/responders/contract).
+The decision, case handoff, notice, receipt and audit share one transaction.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /responders/application | command.Profiles.Apply | TestProfileChanges |
+| POST /me/pilot-onboarding | command.Profiles.Onboard | TestEnrollmentAndReplay |
+| GET /me/responder-profile | query.Profile.Read | TestProfile |
+| PATCH /me/responder-profile | command.Profiles.Patch | TestProfileChanges |
+| Decide on a locked application | command.Verification.Decide | TestVerification, TestApprovalRechecksOnlyTheAuthorizedArea |
+| Retrieve a staff review receipt | command.Verification.Lookup | TestVerification |
+
+## Geo
+
+[Coverage, directory and location queries](../backend/internal/modules/geo/internal/application/query)
+use the [geo contract](../backend/internal/modules/geo/contract). The same
+projection applies to publication and staff visibility changes.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| GET /regions | query.Directory.Regions | TestDirectoryCursors |
+| GET /regional-contacts | query.Directory.Contacts | TestDirectoryCursors |
+| POST /geo/validate | query.Coverage.Region | TestPublicArea |
+| POST /geo/search | query.Locations.Search | TestLocationQuota, TestGeocodingRequiresValidAndCoveredSuggestions |
+| POST /geo/reverse | query.Locations.Reverse | TestLocationQuota, TestGeocodingRequiresValidAndCoveredSuggestions |
+| Project a public point | query.Coverage.PublicPoint | TestPublicArea |
+| Check regional proximity | query.Coverage.Within | TestPublicArea |
+| Validate a responder area | query.Coverage.ValidArea | TestPublicArea |
+
+## Public configuration
+
+[Settings](../backend/internal/modules/publicconfig/internal/application/query)
+combine runtime feature switches with enabled coverage.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| GET /config | query.Service.Load | TestReportsAndMediaRequireCoverage |

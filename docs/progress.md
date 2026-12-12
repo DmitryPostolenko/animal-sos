@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-064](plans/completed/061-responder-geo-use-cases.md) — [Responders](backend-operation-map.md#responders), [geo](backend-operation-map.md#geo) and public configuration own ten routes. A failed decision notice rolls back approval. A projected point outside coverage is suppressed. Both cases passed on PostGIS.
+
 [ASOS-063](plans/completed/060-identity-use-cases.md) — [Identity](backend-operation-map.md#identity) owns mobile sign-in, session rotation, profile, proof checks and retention. All consumers now use bound operations. The local race, contract and integration suites passed.
 
 [ASOS-062](plans/completed/059-case-use-cases.md) — [Cases](backend-operation-map.md#cases) owns 19 routes and the shared appointment, lifecycle and revocation commands. Docker integration, race and the 50-client workload passed. Chat, inbox and device registration still await migration.
