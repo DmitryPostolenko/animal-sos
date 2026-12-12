@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-063](plans/completed/060-identity-use-cases.md) — [Identity](backend-operation-map.md#identity) owns mobile sign-in, session rotation, profile, proof checks and retention. All consumers now use bound operations. The local race, contract and integration suites passed.
+
 [ASOS-062](plans/completed/059-case-use-cases.md) — [Cases](backend-operation-map.md#cases) owns 19 routes and the shared appointment, lifecycle and revocation commands. Docker integration, race and the 50-client workload passed. Chat, inbox and device registration still await migration.
 
 [ASOS-061](plans/completed/058-backend-platform.md) — Process settings, HTTP errors and the transaction runner are shared. Mobile and staff authentication use the runner. ASOS-062 starts the migration of case operations.

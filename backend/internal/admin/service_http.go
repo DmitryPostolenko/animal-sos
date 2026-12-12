@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
@@ -77,7 +76,7 @@ func setStaffCookie(c *gin.Context, name, token string, expires time.Time) {
 }
 
 func staffStrings(c *gin.Context, keys ...string) (map[string]string, bool) {
-	return identity.ReadStringObject(c, keys...)
+	return httpapi.ReadStringObject(c, keys...)
 }
 
 func (s *Service) credentials(c *gin.Context) staffCredentials {

@@ -23,8 +23,8 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/gin-gonic/gin"
 )
@@ -436,13 +436,9 @@ func testMediaReadOnly(t *testing.T) {
 	}
 	var requestKey [32]byte
 	copy(requestKey[:], raw)
-	auth, err := identity.New(f.db, identity.Config{})
-	if err != nil {
-		t.Fatal("read-only media fixture auth is unavailable")
-	}
 	router := gin.New()
 	api := router.Group("/api/v1")
-	media.New(f.db, auth, f.store, requestKey, false).Register(api)
+	media.New(f.db, identity.Access, f.store, requestKey, false).Register(api)
 	publicconfig.Register(api, sqlc.New(f.db), f.terms, f.privacy, f.ugcRules, false, true)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)

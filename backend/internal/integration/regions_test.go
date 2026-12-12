@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -339,8 +341,8 @@ func (f staffAuthFixture) testRegionalProviderTimeout(t *testing.T, regionID str
 
 	provider := &waitingGeocoder{}
 	router := gin.New()
-	geo.New(f.db, func(*gin.Context) (pgtype.UUID, bool) {
-		return account, true
+	geo.New(f.db, func(context.Context, identity.Credentials) (value.ID, error) {
+		return value.ID(account), nil
 	}, [32]byte{}, provider).Register(router.Group("/api/v1"))
 	post := func(path string, body map[string]any) response {
 		payload, err := json.Marshal(body)

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -109,7 +109,7 @@ func (s *Service) create(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
-	u, err := s.reserve(ctx, identity.CredentialsFrom(c.Request), id, key, cmd)
+	u, err := s.reserve(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id, key, cmd)
 	if err != nil {
 		fail(c, err)
 		return
@@ -131,7 +131,7 @@ func (s *Service) complete(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 45*time.Second)
 	defer cancel()
-	state, err := s.bind(ctx, identity.CredentialsFrom(c.Request), id, key)
+	state, err := s.bind(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id, key)
 	if err != nil {
 		fail(c, err)
 		return

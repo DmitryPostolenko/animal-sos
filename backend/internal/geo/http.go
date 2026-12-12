@@ -13,12 +13,20 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/domain"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type activeAccount func(*gin.Context) (pgtype.UUID, bool)
+func (s *Service) requireAccount(c *gin.Context) (pgtype.UUID, bool) {
+	actor, err := s.account(c.Request.Context(), identity.Bearer(c.Request.Header.Values("Authorization")))
+	if err != nil {
+		httpapi.WriteAuthFailure(c, err)
+		return pgtype.UUID{}, false
+	}
+	return pgtype.UUID(actor), true
+}
 
 func (s *Service) Register(routes *gin.RouterGroup) {
 	routes = routes.Group("", func(c *gin.Context) {
@@ -52,7 +60,7 @@ func (s *Service) validate(c *gin.Context) {
 }
 
 func (s *Service) search(c *gin.Context) {
-	account, ok := s.account(c)
+	account, ok := s.requireAccount(c)
 	if !ok {
 		return
 	}
@@ -77,7 +85,7 @@ func (s *Service) search(c *gin.Context) {
 }
 
 func (s *Service) reverse(c *gin.Context) {
-	account, ok := s.account(c)
+	account, ok := s.requireAccount(c)
 	if !ok {
 		return
 	}

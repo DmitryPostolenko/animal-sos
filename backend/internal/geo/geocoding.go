@@ -8,6 +8,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/application"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -15,13 +16,13 @@ import (
 type Service struct {
 	db              sqlc.DBTX
 	queries         *sqlc.Queries
-	account         activeAccount
+	account         identity.ActiveAccount
 	cursorKey       [32]byte
 	provider        Geocoder
 	providerTimeout time.Duration
 }
 
-func New(db sqlc.DBTX, account activeAccount, cursorKey [32]byte, provider Geocoder) *Service {
+func New(db sqlc.DBTX, account identity.ActiveAccount, cursorKey [32]byte, provider Geocoder) *Service {
 	return &Service{db: db, queries: sqlc.New(db), account: account, cursorKey: cursorKey, provider: provider, providerTimeout: 1500 * time.Millisecond}
 }
 

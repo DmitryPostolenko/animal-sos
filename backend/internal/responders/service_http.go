@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
@@ -49,7 +49,7 @@ func (s *Service) profile(c *gin.Context, status int, action operation) {
 	c.Header("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	result, err := s.runProfile(ctx, identity.CredentialsFrom(c.Request), action)
+	result, err := s.runProfile(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), action)
 	if err != nil {
 		writeProblem(c, err)
 		return

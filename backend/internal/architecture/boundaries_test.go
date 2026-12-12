@@ -187,12 +187,15 @@ func TestModuleBoundaries(t *testing.T) {
 			}
 		}
 	})
+	targets := []string{modules + "cases", modules + "identity"}
 	for module := range migration {
+		if module != "cases" {
+			targets = append(targets, root+module)
+		}
+	}
+	for _, module := range targets {
 		for _, layer := range []string{"domain", "application"} {
-			target := root + module + "/internal/" + layer
-			if module == "cases" {
-				target = modules + "cases/internal/" + layer
-			}
+			target := module + "/internal/" + layer
 			if !used[target] {
 				t.Errorf("%s: missing integration of %s", module, layer)
 			}

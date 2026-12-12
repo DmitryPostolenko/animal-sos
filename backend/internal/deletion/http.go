@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/deletion/internal/transport/http"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Service) Register(api *gin.RouterGroup, auth *identity.Service) {
+func (s *Service) Register(api *gin.RouterGroup, auth Proofs) {
 	routes := api.Group("", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
@@ -24,31 +26,36 @@ func (s *Service) Register(api *gin.RouterGroup, auth *identity.Service) {
 	routes.POST("/me/deletion-request", s.confirm(auth, true))
 }
 
-func challenge(auth *identity.Service, mobile bool) gin.HandlerFunc {
+func challenge(auth Proofs, mobile bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		receipt, err := auth.RequestDeletionChallenge(c, mobile)
+		receipt, err := transport.Challenge(c, mobile, auth.Start)
 		if err != nil {
-			identity.WriteProblem(c, err)
+			httpapi.WriteAuthFailure(c, err)
 			return
 		}
 		c.JSON(http.StatusAccepted, receipt)
 	}
 }
 
-func (s *Service) confirm(auth *identity.Service, mobile bool) gin.HandlerFunc {
+func (s *Service) confirm(auth Proofs, mobile bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id, code, err := identity.ReadDeletionConfirmation(c)
+		id, code, err := transport.ReadDeletionConfirmation(c)
 		if err != nil {
-			identity.WriteProblem(c, err)
+			httpapi.WriteAuthFailure(c, err)
 			return
 		}
 
-		receipt, err := s.confirmProof(c.Request.Context(), identity.CredentialsFrom(c.Request), c.Request.Header.Values("X-Device-ID"), c.ClientIP(), auth, mobile, id, code)
+		in, err := transport.Request(c, mobile)
+		if err != nil {
+			httpapi.WriteAuthFailure(c, err)
+			return
+		}
+		receipt, err := s.confirmProof(c.Request.Context(), in, auth, id, code)
 		switch {
 		case errors.Is(err, ErrNotDeletable):
-			identity.DenyDeletionProof(c)
+			httpapi.WriteAuthFailure(c, identity.ErrChallenge)
 		case err != nil:
-			identity.WriteProblem(c, err)
+			httpapi.WriteAuthFailure(c, err)
 		default:
 			c.JSON(http.StatusAccepted, receipt)
 		}

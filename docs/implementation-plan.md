@@ -132,7 +132,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-009 — Email authentication and mobile session
 
 - Requirements: §9.1, §14.1; AC-01/26. Depends on: ASOS-002, ASOS-004, ASOS-008.
-- Files: backend/internal/identity/, backend/db/migrations/0002_identity.sql, backend/db/queries/identity.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/auth/, SecureSessionStore platform adapters.
+- Files: backend/internal/modules/identity/, backend/db/migrations/0002_identity.sql, backend/db/queries/identity.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/auth/, SecureSessionStore platform adapters.
 - Contract: challenge/verify/refresh/logout, logout-all, GET/PATCH me; HMAC OTP, rate limits, rotating opaque tokens, reuse detection and safe retry; Terms/Privacy versions.
 - Verification: expiry, attempts and resend, neutral response, refresh replay and races, account suspension and preservation of a draft through login. No secrets in logs.
 - Done when: a real local code from Mailpit creates a session; tokens are stored only in secure platform storage and users cannot grant themselves roles or verification.
@@ -140,7 +140,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-010 — Staff MFA, regional permissions and audit
 
 - Requirements: §3, §9.1–2, §15; AC-26/34. Depends on: ASOS-009.
-- Files: backend/cmd/admin-bootstrap/main.go, backend/internal/admin/, backend/internal/identity/staff_sessions.go, backend/db/migrations/0003_staff_audit.sql, admin/src/auth/, admin/src/audit/.
+- Files: backend/cmd/admin-bootstrap/main.go, backend/internal/admin/, backend/internal/admin/session.go, backend/db/migrations/0003_staff_audit.sql, admin/src/auth/, admin/src/audit/.
 - Contract: admin auth and MFA routes from Appendix A; HttpOnly Secure SameSite cookies, CSRF, step-up, role assignment and regional scope. The public API does not assign initial permissions.
 - Verification: bootstrap with the owner of the specified email address, MFA enrollment and verification, logout, CSRF, access from another region, revoked role and safe audit.
 - Done when: the staff shell works through a protected session without a permanent bootstrap bypass. A real initial admin email is required before creating a staff account outside tests.
@@ -295,7 +295,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-028 — Account deletion and retention
 
 - Requirements: §9.3–4, §14.2; AC-27/28 in part. Depends on: ASOS-027, ASOS-024.
-- Files: backend/internal/deletion/, backend/internal/identity/deletion.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
+- Files: backend/internal/deletion/, backend/internal/modules/identity/internal/application/command/proofs.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
 - Contract: deletion requires fresh authentication. The public web request page uses its own user authentication. Revoke sessions and tokens immediately, remove the assignment and create a safe task for the operator. Implement cleanup and a separate deletion and revocation journal for restore.
 - Verification: active case reported or claimed by the user, retries, late media worker, outbound jobs, event payload, logging, TTL and ledger exceptions.
 - Done when: deletion does not require closing a case or contacting support. The job and deadlines are observable. Full restore evidence is ASOS-032.
@@ -542,6 +542,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-063 — Identity and sessions
 
 - Depends on ASOS-062. Migrate sign-in, rotation, replay, revocation, acceptance and account access. Cover committed denials and key reuse without PostgreSQL.
+- [Plan and verification](plans/completed/060-identity-use-cases.md)
 
 ### ASOS-064 — Responders, regions and public configuration
 

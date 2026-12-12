@@ -3,7 +3,7 @@ package app
 import (
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 

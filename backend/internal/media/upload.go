@@ -7,9 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/postgres"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -34,7 +33,8 @@ func (s *Service) withSession(ctx context.Context, credentials identity.Credenti
 	if _, err = postgres.SetMediaTimeout(ctx, tx); err != nil {
 		return err
 	}
-	owner, family, err := s.auth.ActiveSessionInTx(ctx, credentials, sqlc.New(tx))
+	session, err := s.auth(tx).Session(ctx, credentials)
+	owner, family := pgtype.UUID(session.Account), pgtype.UUID(session.Family)
 	if err != nil {
 		return err
 	}

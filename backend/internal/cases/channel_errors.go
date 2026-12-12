@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -33,7 +33,7 @@ func caseFailure(err error) *caseProblem {
 	var problem *caseProblem
 	if !errors.As(err, &problem) {
 		var pgErr *pgconn.PgError
-		if status, code, retry := identity.Problem(err); status != 0 {
+		if status, code, retry := httpapi.AuthFailure(err); status != 0 {
 			problem = &caseProblem{status: status, code: code, retryAfter: retry}
 		} else if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 			problem = inProgress

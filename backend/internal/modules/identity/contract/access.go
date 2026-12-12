@@ -2,14 +2,11 @@ package contract
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"strings"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
-
-var ErrRequired = errors.New("account authentication required")
 
 // Credentials records malformed attempts separately from anonymous requests.
 type Credentials struct {
@@ -26,7 +23,7 @@ func Bearer(values []string) Credentials {
 	c := Credentials{supplied: len(values) != 0}
 	if len(values) == 1 {
 		scheme, token, ok := strings.Cut(values[0], " ")
-		if ok && strings.EqualFold(scheme, "Bearer") && tokenPattern.MatchString(token) {
+		if ok && strings.EqualFold(scheme, "Bearer") && ValidToken(token) {
 			c.token = token
 		}
 	}
@@ -34,3 +31,5 @@ func Bearer(values []string) Credentials {
 }
 
 type ActiveAccount func(context.Context, Credentials) (value.ID, error)
+
+func ValidToken(token string) bool { return tokenPattern.MatchString(token) }

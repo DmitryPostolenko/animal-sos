@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -54,7 +54,8 @@ func (s *Handler) commitMessage(ctx context.Context, credentials identity.Creden
 		return result, err
 	}
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
+	accountID, err := s.auth(tx).Account(ctx, credentials)
+	actor := pgtype.UUID(accountID)
 	if err != nil {
 		return result, err
 	}

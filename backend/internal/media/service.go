@@ -7,7 +7,9 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,13 +19,13 @@ const maxUploadBytes int64 = 10 << 20
 
 type Service struct {
 	db            *pgxpool.Pool
-	auth          *identity.Service
+	auth          func(pgx.Tx) identity.Access
 	store         ObjectStore
 	key           [32]byte
 	writesEnabled bool
 }
 
-func New(db *pgxpool.Pool, auth *identity.Service, store ObjectStore, key [32]byte, writesEnabled bool) *Service {
+func New(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, store ObjectStore, key [32]byte, writesEnabled bool) *Service {
 	return &Service{db: db, auth: auth, store: store, key: key, writesEnabled: writesEnabled}
 }
 
@@ -73,7 +75,7 @@ func uploadFailure(err error) *problem {
 	var p *problem
 	if !errors.As(err, &p) {
 		var pgErr *pgconn.PgError
-		if status, code, retry := identity.Problem(err); status != 0 {
+		if status, code, retry := httpapi.AuthFailure(err); status != 0 {
 			p = &problem{status, code, retry}
 		} else if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 			p = &problem{409, "REQUEST_IN_PROGRESS", 2}

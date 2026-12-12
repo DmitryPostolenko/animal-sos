@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation/internal/domain"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
@@ -25,7 +25,7 @@ func readCommand(c *gin.Context, operation string) (command, bool) {
 	if operation == "submit" {
 		fields = append(fields, "target_type", "target_id", "reason")
 	}
-	body, ok := identity.ReadStringObjectLimit(c, 16<<10, fields...)
+	body, ok := httpapi.ReadStringObjectLimit(c, 16<<10, fields...)
 	if !ok || c.Request.URL.RawQuery != "" {
 		return cmd, false
 	}
@@ -58,7 +58,7 @@ func (s *Service) handle(operation string) gin.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 		defer cancel()
-		out, err := s.submit(ctx, identity.CredentialsFrom(c.Request), operation, keys[0], cmd)
+		out, err := s.submit(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), operation, keys[0], cmd)
 		if err != nil {
 			fail(c, err)
 			return

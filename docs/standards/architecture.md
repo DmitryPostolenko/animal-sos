@@ -28,6 +28,13 @@ directly for writes that must survive a rejection, such as a consumed
 verification attempt. Other failures abort the transaction. Never store the
 transaction context in a job or pass it to a goroutine.
 
+For a protected operation bind the [identity contract](../../backend/internal/modules/identity/contract)
+to the same transaction as the write. An earlier bearer check is insufficient.
+Use the bound session or installation when a grant belongs to a device. The
+[identity operations](../backend-operation-map.md#identity) own credentials,
+rate reservations and the decision to retain a failed proof attempt. Deliver
+email only after committing the reservation.
+
 Read environment settings in `platform/config` and construct pools in
 `platform`. Keep recovery separate from serving. Pass only the relevant
 settings into provider constructors. Send sanitized error codes through
