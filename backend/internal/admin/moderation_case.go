@@ -152,7 +152,7 @@ func applyCaseModeration(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, item
 		return err
 	}
 	if release {
-		if err = cases.ReleaseCaseLifecycle(ctx, q, item.ID, assignment.ID, actor, "case_visibility_moderated", at); err != nil {
+		if err = cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor, cases.VisibilityModerated, at); err != nil {
 			return err
 		}
 	}

@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-054](plans/completed/051-case-release.md) — Release decisions now belong to cases. One PostgreSQL adapter reopens the case and writes the release event, notices and dispatch.
+
 Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteria)
 for individual scenarios. The Android trial in Bulgaria has a narrower scope
 than the full two-platform M0 gate.

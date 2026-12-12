@@ -77,25 +77,27 @@ func (s *service) applyAssignmentCommand(
 	if err != nil {
 		return absent, false, err
 	}
-	var assignment pgtype.UUID
+	state := domain.Case{Status: current.Status, Version: current.Version}
+	listed := current.RegionEnabled && current.Visibility == "listed"
+	store := postgres.NewAssignments(tx, command.CaseID, at)
+	var id domain.ID
 	if operation == claimOperation {
 		claim := application.Claim{
-			Case:            domain.Case{Status: current.Status, Version: current.Version},
-			ExpectedVersion: command.Version, Responder: actor.Bytes,
-			Listed:         current.RegionEnabled && current.Visibility == "listed",
-			ReportsEnabled: s.cfg.ReportsEnabled,
+			Case: state, ExpectedVersion: command.Version, Responder: actor.Bytes,
+			Listed: listed, ReportsEnabled: s.cfg.ReportsEnabled,
 		}
-		id, err := claim.Execute(ctx, postgres.NewAssignments(tx, command.CaseID, at))
-		if err != nil {
-			return absent, false, assignmentProblem(err)
-		}
-		assignment = pgtype.UUID{Bytes: id, Valid: true}
+		id, err = claim.Execute(ctx, store)
 	} else {
-		assignment, err = performAssigneeRelease(ctx, q, actor, current, command, at)
-		if err != nil {
-			return absent, false, err
+		release := application.Release{
+			Case: state, ExpectedVersion: command.Version, Actor: actor.Bytes,
+			Listed: listed, Reason: command.Reason,
 		}
+		id, err = release.Execute(ctx, store)
 	}
+	if err != nil {
+		return absent, false, assignmentProblem(err)
+	}
+	assignment := pgtype.UUID{Bytes: id, Valid: true}
 	err = q.RecordAssignmentRequest(ctx, sqlc.RecordAssignmentRequestParams{
 		AccountID: actor, Operation: operation, KeyDigest: keyDigest, CommandDigest: commandDigest,
 		CaseID: command.CaseID, AssignmentID: assignment,
@@ -157,63 +159,6 @@ func AppointResponder(ctx context.Context, tx pgx.Tx, input StaffAssignment) err
 		Responder: input.ResponderID.Bytes, Replace: input.Replace,
 	}
 	return assignmentProblem(cmd.Execute(ctx, postgres.NewAssignments(tx, input.CaseID, at)))
-}
-
-func performAssigneeRelease(
-	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, current sqlc.LockCaseForAssignmentRow,
-	command assignmentCommand, at pgtype.Timestamptz,
-) (pgtype.UUID, error) {
-	a, err := q.ReadActiveCaseAssignment(ctx, command.CaseID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && a.ResponderID != actor) {
-		if !current.RegionEnabled || current.Visibility != "listed" ||
-			(current.Status != "open" && current.Status != "accepted" && current.Status != "in_progress") {
-			return pgtype.UUID{}, notFound
-		}
-		return pgtype.UUID{}, ErrAssignmentDenied
-	}
-	if err != nil {
-		return pgtype.UUID{}, err
-	}
-	if command.Version != current.Version {
-		return pgtype.UUID{}, versionConflict
-	}
-	if (current.Status != "accepted" && current.Status != "in_progress") || current.Version == MaxVersion {
-		return pgtype.UUID{}, transitionNotAllowed
-	}
-	err = releaseAssignment(ctx, q, command.CaseID, a.ID, actor, command.Reason, at)
-	return a.ID, err
-}
-
-func releaseAssignment(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason string, at pgtype.Timestamptz) error {
-	return releaseAssignmentWithNotices(ctx, q, caseID, assignmentID, actor, reason, at, "case_assignment_released")
-}
-
-// The caller holds the case row lock, which serializes changes to the active assignment.
-func releaseAssignmentWithNotices(ctx context.Context, q *sqlc.Queries, caseID, assignmentID, actor pgtype.UUID, reason string, at pgtype.Timestamptz, notices ...string) error {
-	n, err := q.EndCaseAssignment(ctx, sqlc.EndCaseAssignmentParams{
-		ID: assignmentID, EndedAt: at, EndReason: pgtype.Text{String: reason, Valid: true},
-	})
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return caseAssignmentChanged
-	}
-	if err := q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: caseID, Status: "open", At: at}); err != nil {
-		return err
-	}
-	event, err := q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
-		CaseID: caseID, AssignmentID: assignmentID, ActorID: actor, Type: "assignment_released", Visibility: "public", At: at,
-	})
-	if err != nil {
-		return err
-	}
-	for _, notice := range notices {
-		if err := q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: notice, At: at}); err != nil {
-			return err
-		}
-	}
-	return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
 }
 
 func assignmentResponse(

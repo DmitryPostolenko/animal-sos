@@ -145,19 +145,6 @@ func ReopenCaseLifecycle(ctx context.Context, q *sqlc.Queries, id, actor pgtype.
 	return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
 }
 
-// ReleaseCaseLifecycle is the staff entry point for the common release transaction.
-func ReleaseCaseLifecycle(ctx context.Context, q *sqlc.Queries, id, assignment, actor pgtype.UUID, reason string, at pgtype.Timestamptz) error {
-	return releaseAssignment(ctx, q, id, assignment, actor, reason, at)
-}
-
-// ReleaseCaseForBlock reopens a case and queues an operator notice while the caller holds the case lock.
-func ReleaseCaseForBlock(ctx context.Context, q *sqlc.Queries, id, assignment, actor pgtype.UUID, at pgtype.Timestamptz) error {
-	if err := releaseAssignmentWithNotices(ctx, q, id, assignment, actor, "participant_block", at, "operator_case_blocked"); err != nil {
-		return err
-	}
-	return q.QueueAssignmentHandoff(ctx, id)
-}
-
 func lifecycleText(value string) pgtype.Text {
 	return pgtype.Text{String: value, Valid: value != ""}
 }

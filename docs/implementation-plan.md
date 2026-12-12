@@ -494,6 +494,11 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   replacement, audit and replay semantics. Enforce the inner import boundary.
 - [Execution plan](plans/completed/050-case-assignment-boundaries.md) · [Decision and migration order](adr/0004-case-module-boundaries.md) · [Evidence](test-evidence/asos-053-case-assignment.md)
 
+### ASOS-054 — Case release and revocation
+
+- Depends on ASOS-053. Keep responder release and operational revocation in the case module. Preserve private access checks and regional handoff.
+- [Plan and verification](plans/completed/051-case-release.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

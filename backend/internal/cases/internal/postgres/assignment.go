@@ -19,8 +19,8 @@ type Assignments struct {
 	at     pgtype.Timestamptz
 }
 
-// NewAssignments requires a transaction, never a pool. The account, profile,
-// interaction pair and case must already be locked in that order.
+// NewAssignments requires the transaction holding the case lock. Award
+// callers also lock account, profile and interaction pair before the case.
 func NewAssignments(tx pgx.Tx, caseID pgtype.UUID, at pgtype.Timestamptz) Assignments {
 	return Assignments{q: sqlc.New(tx), caseID: caseID, at: at}
 }
@@ -50,14 +50,11 @@ func (s Assignments) Award(ctx context.Context, award application.Award) (domain
 		// Replacement has two events but only one case revision. Never reopen
 		// the case or enqueue dispatch between the grants.
 		previous := uuid(award.Previous.ID)
-		n, err := s.q.EndCaseAssignment(ctx, sqlc.EndCaseAssignmentParams{
-			ID: previous, EndedAt: s.at, EndReason: pgtype.Text{String: "staff_reassignment", Valid: true},
-		})
-		if err != nil {
+		if err := s.end(ctx, previous, "staff_reassignment"); err != nil {
+			if errors.Is(err, domain.ErrGrantChanged) {
+				return domain.ID{}, errors.New("locked staff assignment missing")
+			}
 			return domain.ID{}, err
-		}
-		if n != 1 {
-			return domain.ID{}, errors.New("locked staff assignment missing")
 		}
 		if err := s.notice(ctx, previous, actor, "assignment_released", "case_assignment_released"); err != nil {
 			return domain.ID{}, err

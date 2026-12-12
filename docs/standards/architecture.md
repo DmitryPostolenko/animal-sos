@@ -29,6 +29,12 @@ worker over the Compose network. The admin shell serves static assets and proxie
 under its own origin. The local API uses Mailpit for mobile and staff email
 codes and reads independent auth keys from a Compose volume mounted read-only.
 
+For releases, keep user-supplied reasons independent of operational effects.
+Use the typed revocation cause from the initiating module. Blocks and loss of
+eligibility require different notices. Visibility moderation queues its own
+handoff after the visibility change. A replacement or terminal closure must
+never go through the release path.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

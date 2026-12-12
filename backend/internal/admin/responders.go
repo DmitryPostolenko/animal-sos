@@ -347,7 +347,7 @@ func (s *Service) reviewResponder(c *gin.Context) {
 			if err != nil {
 				return err
 			}
-			if err := cases.RevokeIncompatibleResponderAssignments(ctx, sqlc.New(tx), responder.ID, actor.AccountID); err != nil {
+			if err := cases.RevokeIncompatibleResponderAssignments(ctx, tx, responder.ID, actor.AccountID); err != nil {
 				return err
 			}
 			result.Responder, err = readStaffResponder(ctx, tx, scopeDirectory(actor.Roles), responder.ID, false)
