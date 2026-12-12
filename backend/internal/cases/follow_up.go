@@ -5,13 +5,12 @@ import (
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -31,64 +30,6 @@ type witnessReceipt struct {
 	ID        pgtype.UUID `json:"id"`
 	CaseID    pgtype.UUID `json:"case_id"`
 	CreatedAt time.Time   `json:"created_at"`
-}
-
-func (s *Handler) followCase(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	key, valid := readCaseKey(c)
-	if !id.Valid || !valid || !emptyCaseCommand(c.Request) {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	if _, err := s.writeFollowUp(c.Request, id, key, nil, false); err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
-}
-
-func (s *Handler) unfollowCase(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	if !id.Valid || !emptyCaseCommand(c.Request) {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	if _, err := s.writeFollowUp(c.Request, id, "", nil, true); err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
-}
-
-func emptyCaseCommand(request *http.Request) bool {
-	if request.URL.RawQuery != "" || request.ContentLength > 0 {
-		return false
-	}
-	body, err := io.ReadAll(io.LimitReader(request.Body, 1))
-	return err == nil && len(body) == 0
-}
-
-func (s *Handler) addObservation(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	raw, key, valid := readCaseCommand(c)
-	if !id.Valid || !valid || c.Request.URL.RawQuery != "" {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	observation, valid := parseObservation(raw)
-	if !valid {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	result, err := s.writeFollowUp(c.Request, id, key, &observation, false)
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, result)
 }
 
 func parseObservation(raw []byte) (observationCommand, bool) {
@@ -113,21 +54,20 @@ func parseObservation(raw []byte) (observationCommand, bool) {
 	return command, valid && (len(command.Observations) > 0 || command.PrivateNote != nil)
 }
 
-func (s *Handler) writeFollowUp(
-	request *http.Request, id pgtype.UUID, key string, observation *observationCommand, remove bool,
+func (s *Handler) writeFollowUp(ctx context.Context, credentials identity.Credentials, id pgtype.UUID, key string, observation *observationCommand, remove bool,
 ) (witnessReceipt, error) {
-	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return witnessReceipt{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
+	if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 		return witnessReceipt{}, err
 	}
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(request.WithContext(ctx), q)
+	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
 	if err != nil {
 		return witnessReceipt{}, err
 	}

@@ -3,12 +3,11 @@ package media
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -38,18 +37,15 @@ type currentMedia struct {
 func resolveMedia(ctx context.Context, tx pgx.Tx, actor, id pgtype.UUID) (currentMedia, error) {
 	var item currentMedia
 	var caseID pgtype.UUID
-	err := tx.QueryRow(ctx, `SELECT c.id FROM public.cases c JOIN public.case_media m ON m.case_id=c.id
-        WHERE m.id=$1 FOR SHARE OF c`, id).Scan(&caseID)
+	err := postgres.ReadCaseAccess(ctx, tx, id).Scan(&caseID)
 	if err != nil {
 		return item, concealMissing(err)
 	}
-	err = tx.QueryRow(ctx, `SELECT coalesce(processed_key,''), coalesce(preview_key,'') FROM public.case_media
-        WHERE id=$1 AND case_id=$2 FOR SHARE`, id, caseID).Scan(&item.processed, &item.preview)
+	err = postgres.ReadMediaAccess(ctx, tx, id, caseID).Scan(&item.processed, &item.preview)
 	if err != nil {
 		return item, concealMissing(err)
 	}
-	err = tx.QueryRow(ctx, `SELECT processing_state,assignment_id,warning_required,stream_required
-        FROM public.mobile_case_media($1,$2) WHERE id=$3`, actor, caseID, id).
+	err = postgres.ReadMobileMedia(ctx, tx, actor, caseID, id).
 		Scan(&item.state, &item.assignment, &item.warning, &item.stream)
 	return item, concealMissing(err)
 }
@@ -72,19 +68,30 @@ func (m currentMedia) derivative(rendition string) (string, error) {
 	return key, nil
 }
 
-func (s *service) openMedia(c *gin.Context) {
-	id, ok := mediaID(c)
-	var acknowledged *bool
-	rendition := "processed"
-	if !ok || !readFields(c, map[string]any{"acknowledge_warning": &acknowledged, "rendition": &rendition}) ||
-		acknowledged == nil || (rendition != "processed" && rendition != "preview") {
-		fail(c, invalid)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
-	defer cancel()
+func (s *Service) streamKey(ctx context.Context, credentials identity.Credentials, id pgtype.UUID) (string, error) {
+	var key string
+	err := s.withSession(ctx, credentials, func(tx pgx.Tx, actor, family pgtype.UUID) error {
+		item, err := resolveMedia(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if item.state != "ready" || !item.stream {
+			return missing
+		}
+		var rendition string
+		err = postgres.ReadGrant(ctx, tx, family, id, item.assignment).Scan(&rendition)
+		if err != nil {
+			return concealMissing(err)
+		}
+		key, err = item.derivative(rendition)
+		return err
+	})
+	return key, err
+}
+
+func (s *Service) authorizeOpen(ctx context.Context, credentials identity.Credentials, id pgtype.UUID, rendition string, acknowledged bool) (accessDescriptor, error) {
 	out := accessDescriptor{ContentType: "image/jpeg"}
-	err := s.withSession(c.Request.WithContext(ctx), func(tx pgx.Tx, actor, family pgtype.UUID) error {
+	err := s.withSession(ctx, credentials, func(tx pgx.Tx, actor, family pgtype.UUID) error {
 		item, err := resolveMedia(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -92,7 +99,7 @@ func (s *service) openMedia(c *gin.Context) {
 		if item.state != "ready" {
 			return mediaNotReady
 		}
-		if item.warning && !*acknowledged {
+		if item.warning && !acknowledged {
 			return warningRequired
 		}
 		key, err := item.derivative(rendition)
@@ -110,12 +117,14 @@ func (s *service) openMedia(c *gin.Context) {
 		}
 		// A stream URL identifies exactly one session-held rendition. Concurrent
 		// opens cannot silently replace a still-live choice with a different one.
-		tag, err := tx.Exec(ctx, `INSERT INTO public.mobile_media_grants AS g
-            (family_id,media_id,assignment_id,rendition,warning_acknowledged,expires_at) VALUES($1,$2,$3,$4,$5,$6)
-            ON CONFLICT (family_id,media_id) DO UPDATE SET assignment_id=excluded.assignment_id,
-            rendition=excluded.rendition,warning_acknowledged=excluded.warning_acknowledged,expires_at=excluded.expires_at
-            WHERE g.expires_at<=clock_timestamp() OR (g.assignment_id IS NOT DISTINCT FROM excluded.assignment_id
-            AND g.rendition=excluded.rendition)`, family, id, item.assignment, rendition, *acknowledged, out.Expires)
+		tag, err := postgres.GrantMedia(ctx, tx, postgres.GrantMediaParams{
+			Family:       family,
+			ID:           id,
+			Assignment:   item.assignment,
+			Rendition:    rendition,
+			Acknowledged: acknowledged,
+			Expires:      out.Expires,
+		})
 		if err != nil {
 			return err
 		}
@@ -126,87 +135,13 @@ func (s *service) openMedia(c *gin.Context) {
 		out.StreamPath = "/api/v1/media/" + id.String() + "/stream"
 		return nil
 	})
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	return out, err
 }
 
-func emptyBody(c *gin.Context) bool {
-	data, err := io.ReadAll(io.LimitReader(c.Request.Body, 1))
-	return err == nil && len(data) == 0
-}
-
-func (s *service) streamMedia(c *gin.Context) {
-	id, ok := mediaID(c)
-	if !ok || !emptyBody(c) {
-		fail(c, invalid)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
-	defer cancel()
-	r := c.Request.WithContext(ctx)
-	key, err := s.streamKey(r, id)
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	data, err := s.store.Read(ctx, key, derivativeLimit(key))
-	if err != nil {
-		fail(c, concealMissing(err))
-		return
-	}
-	// Storage can be slow. Recheck the current grant before returning bytes
-	// without holding the account or case locks through the storage read.
-	currentKey, err := s.streamKey(r, id)
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	if currentKey != key {
-		fail(c, missing)
-		return
-	}
-	c.Header("X-Content-Type-Options", "nosniff")
-	c.Data(http.StatusOK, "image/jpeg", data)
-}
-
-func (s *service) streamKey(r *http.Request, id pgtype.UUID) (string, error) {
-	ctx := r.Context()
-	var key string
-	err := s.withSession(r, func(tx pgx.Tx, actor, family pgtype.UUID) error {
-		item, err := resolveMedia(ctx, tx, actor, id)
-		if err != nil {
-			return err
-		}
-		if item.state != "ready" || !item.stream {
-			return missing
-		}
-		var rendition string
-		err = tx.QueryRow(ctx, `SELECT rendition FROM public.mobile_media_grants WHERE family_id=$1 AND media_id=$2
-            AND assignment_id IS NOT DISTINCT FROM $3::uuid AND warning_acknowledged AND expires_at>clock_timestamp()
-            FOR SHARE`, family, id, item.assignment).Scan(&rendition)
-		if err != nil {
-			return concealMissing(err)
-		}
-		key, err = item.derivative(rendition)
-		return err
-	})
-	return key, err
-}
-
-func (s *service) deleteMedia(c *gin.Context) {
-	id, ok := mediaID(c)
-	if !ok || !emptyBody(c) {
-		fail(c, invalid)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
-	defer cancel()
-	err := s.authorized(c.Request.WithContext(ctx), func(tx pgx.Tx, actor pgtype.UUID) error {
+func (s *Service) remove(ctx context.Context, credentials identity.Credentials, id pgtype.UUID) error {
+	return s.authorized(ctx, credentials, func(tx pgx.Tx, actor pgtype.UUID) error {
 		var caseID pgtype.UUID
-		err := tx.QueryRow(ctx, `SELECT case_id FROM public.case_media WHERE id=$1 AND owner_id=$2`, id, actor).Scan(&caseID)
+		err := postgres.LockDeletionCase(ctx, tx, id, actor).Scan(&caseID)
 		if err != nil {
 			return concealMissing(err)
 		}
@@ -214,7 +149,7 @@ func (s *service) deleteMedia(c *gin.Context) {
 			return err
 		}
 		var state string
-		err = tx.QueryRow(ctx, `SELECT processing_state FROM public.case_media WHERE id=$1 AND case_id=$2 AND owner_id=$3 FOR UPDATE`, id, caseID, actor).Scan(&state)
+		err = postgres.LockDeletionMedia(ctx, tx, id, caseID, actor).Scan(&state)
 		if err != nil {
 			return concealMissing(err)
 		}
@@ -225,12 +160,7 @@ func (s *service) deleteMedia(c *gin.Context) {
 			return readOnly
 		}
 		// The media fence clears the lease and derivative keys and schedules cleanup in this transaction.
-		_, err = tx.Exec(ctx, `UPDATE public.case_media SET processing_state='deleted' WHERE id=$1`, id)
+		_, err = postgres.DeleteMedia(ctx, tx, id)
 		return err
 	})
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }

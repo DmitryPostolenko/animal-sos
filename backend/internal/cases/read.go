@@ -6,6 +6,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -159,4 +160,52 @@ func (s *Handler) readEvents(ctx context.Context, q *sqlc.Queries, id, actor pgt
 		View string `json:"view"`
 		casePage[query.SafeEvent]
 	}{View: view, casePage: casePage[query.SafeEvent]{Items: items, NextCursor: next}}, nil
+}
+
+type authorizedRead func(context.Context, *sqlc.Queries, pgtype.UUID) (any, error)
+
+func (s *Handler) readAuthorized(ctx context.Context, credentials identity.Credentials, requiredAuth bool, read authorizedRead) (any, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	q := sqlc.New(tx)
+	var actor pgtype.UUID
+	if requiredAuth || credentials.Supplied() {
+		actor, err = s.auth.ActiveAccountInTx(ctx, credentials, q)
+		if err != nil {
+			return nil, err
+		}
+	}
+	result, err := read(ctx, q, actor)
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *Handler) detailQuery(id pgtype.UUID) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+		return readCaseDetail(ctx, q, id, actor)
+	}
+}
+
+func (s *Handler) ownCasesQuery(scope, token string, limit int) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+
+		if scope == "accepted" {
+			return s.acceptedCasePage(ctx, q, actor, token, limit)
+		}
+		return s.participantPage(ctx, q, actor, scope, token, limit)
+	}
+}
+
+func (s *Handler) eventsQuery(id pgtype.UUID, token string, limit int) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+		return s.readEvents(ctx, q, id, actor, token, limit)
+	}
 }

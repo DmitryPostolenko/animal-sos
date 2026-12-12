@@ -442,7 +442,7 @@ func testMediaReadOnly(t *testing.T) {
 	}
 	router := gin.New()
 	api := router.Group("/api/v1")
-	media.Register(api, f.db, auth, f.store, requestKey, false)
+	media.New(f.db, auth, f.store, requestKey, false).Register(api)
 	publicconfig.Register(api, sqlc.New(f.db), f.terms, f.privacy, f.ugcRules, false, true)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)

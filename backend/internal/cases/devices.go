@@ -5,30 +5,24 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type deviceHandler struct {
+type DeviceHandler struct {
 	db     *pgxpool.Pool
 	auth   *identity.Service
 	tokens *notifications.DeviceTokenCodec
 }
 
-func RegisterDevices(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, tokens *notifications.DeviceTokenCodec) {
-	s := &deviceHandler{db: db, auth: auth, tokens: tokens}
-	api.POST("/devices", s.registerDevice)
-	api.DELETE("/devices/:id", s.unregisterDevice)
+func NewDeviceHandler(db *pgxpool.Pool, auth *identity.Service, tokens *notifications.DeviceTokenCodec) *DeviceHandler {
+	return &DeviceHandler{db: db, auth: auth, tokens: tokens}
 }
 
 var (
@@ -53,58 +47,18 @@ type deviceBinding struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
-func readDeviceRegistration(c *gin.Context) (deviceRegistration, bool) {
-	raw, ok := readPrivateCaseJSON(c)
-	var cmd deviceRegistration
-	var deviceID string
-	if !ok || !decodeCreateObject(raw, map[string]createField{
-		"device_id":      {target: &deviceID},
-		"platform":       {target: &cmd.platform},
-		"locale":         {target: &cmd.locale},
-		"provider_token": {target: &cmd.token},
-	}) {
-		return cmd, false
-	}
-	cmd.deviceID = caseUUID(deviceID)
-	tokenLength := utf8.RuneCountInString(cmd.token)
-	valid := cmd.deviceID.Valid && (cmd.platform == "android" || cmd.platform == "ios") &&
-		len(cmd.locale) <= 35 && deviceLocalePattern.MatchString(cmd.locale) &&
-		tokenLength > 0 && tokenLength <= 4096 && !strings.ContainsFunc(cmd.token, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r)
-	})
-	return cmd, valid
-}
-
-func (s *deviceHandler) registerDevice(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	cmd, valid := readDeviceRegistration(c)
-	if !valid || c.Request.URL.RawQuery != "" {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
-	result, err := s.bindDevice(c.Request.WithContext(ctx), cmd)
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (s *deviceHandler) bindDevice(request *http.Request, cmd deviceRegistration) (deviceBinding, error) {
+func (s *DeviceHandler) bindDevice(ctx context.Context, credentials identity.Credentials, cmd deviceRegistration) (deviceBinding, error) {
 	var result deviceBinding
 	if s.tokens == nil {
 		return result, unavailable
 	}
-	ctx := request.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	actor, family, installation, err := s.auth.ActiveInstallationInTx(request, q)
+	actor, family, installation, err := s.auth.ActiveInstallationInTx(ctx, credentials, q)
 	if err != nil {
 		return result, err
 	}
@@ -134,23 +88,14 @@ func (s *deviceHandler) bindDevice(request *http.Request, cmd deviceRegistration
 	return result, tx.Commit(ctx)
 }
 
-func (s *deviceHandler) unregisterDevice(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
+func (s *DeviceHandler) unbindDevice(ctx context.Context, credentials identity.Credentials, id pgtype.UUID) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		writeCaseProblem(c, err)
-		return
+		return err
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(c.Request.WithContext(ctx), q)
+	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
 	if err == nil {
 		var count int64
 		count, err = q.DisableOwnedPushDevice(ctx, sqlc.DisableOwnedPushDeviceParams{ID: id, AccountID: actor})
@@ -161,9 +106,5 @@ func (s *deviceHandler) unregisterDevice(c *gin.Context) {
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
+	return err
 }

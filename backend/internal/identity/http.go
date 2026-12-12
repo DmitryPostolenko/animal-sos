@@ -8,26 +8,15 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/mail"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
-)
-
-var (
-	localePattern     = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`)
-	uuidPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	codePattern       = regexp.MustCompile(`^[0-9]{6}$`)
-	tokenPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{43,256}$`)
-	attemptKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 )
 
 func (s *Service) Register(parent *gin.RouterGroup) {
@@ -160,19 +149,7 @@ func (s *Service) handlePolicyAcceptance(c *gin.Context) {
 		writeError(c, errInvalidInput)
 		return
 	}
-	ctx := c.Request.Context()
-	err := s.transact(ctx, func(q *sqlc.Queries) error {
-		account, err := s.ActiveAccountInTx(c.Request, q)
-		if err != nil {
-			return err
-		}
-		if terms != s.cfg.TermsVersion || privacy != s.cfg.PrivacyVersion {
-			return errDocumentsStale
-		}
-		return q.RecordIdentityDocuments(ctx, sqlc.RecordIdentityDocumentsParams{
-			AccountID: account, TermsVersion: terms, PrivacyVersion: privacy, AcceptedAt: now(),
-		})
-	})
+	err := s.acceptPolicy(c.Request.Context(), CredentialsFrom(c.Request), terms, privacy)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -196,36 +173,6 @@ func writeError(c *gin.Context, err error) {
 	}})
 }
 
-// ActiveAccountInTx holds the current account lock through the caller's work.
-func (s *Service) ActiveAccountInTx(request *http.Request, queries *sqlc.Queries) (pgtype.UUID, error) {
-	accountID, _, err := s.ActiveSessionInTx(request, queries)
-	return accountID, err
-}
-
-// ActiveSessionInTx authenticates the bearer and returns the current session family.
-func (s *Service) ActiveSessionInTx(request *http.Request, q *sqlc.Queries) (pgtype.UUID, pgtype.UUID, error) {
-	token, ok := bearerToken(request)
-	if !ok {
-		return pgtype.UUID{}, pgtype.UUID{}, errAuthRequired
-	}
-	return activeAccess(request.Context(), q, token)
-}
-
-// ActiveInstallationInTx authenticates the session and its current bound installation.
-func (s *Service) ActiveInstallationInTx(request *http.Request, q *sqlc.Queries) (accountID, familyID, deviceID pgtype.UUID, err error) {
-	ctx := request.Context()
-	accountID, familyID, err = s.ActiveSessionInTx(request, q)
-	if err == nil {
-		deviceID, err = q.ReadActiveInstallation(ctx, sqlc.ReadActiveInstallationParams{
-			FamilyID: familyID, AccountID: accountID,
-		})
-		if isMissing(err) {
-			err = nil
-		}
-	}
-	return accountID, familyID, deviceID, err
-}
-
 // RequireActiveAccount validates a mobile bearer session and writes a safe denial.
 func (s *Service) RequireActiveAccount(c *gin.Context) (pgtype.UUID, bool) {
 	request := c.Request
@@ -234,26 +181,12 @@ func (s *Service) RequireActiveAccount(c *gin.Context) (pgtype.UUID, bool) {
 		writeError(c, errAuthRequired)
 		return pgtype.UUID{}, false
 	}
-	var account pgtype.UUID
-	err := s.transact(request.Context(), func(q *sqlc.Queries) error {
-		var err error
-		account, _, err = activeAccess(request.Context(), q, token)
-		return err
-	})
+	account, err := s.authenticate(request.Context(), token)
 	if err != nil {
 		writeError(c, err)
 		return pgtype.UUID{}, false
 	}
 	return account, true
-}
-
-func bearerToken(request *http.Request) (string, bool) {
-	values := request.Header.Values("Authorization")
-	if len(values) != 1 {
-		return "", false
-	}
-	scheme, token, found := strings.Cut(values[0], " ")
-	return token, found && strings.EqualFold(scheme, "Bearer") && tokenPattern.MatchString(token)
 }
 
 func readProfilePatch(c *gin.Context) (profilePatch, bool) {
@@ -327,49 +260,19 @@ func ReadStringObjectLimit(c *gin.Context, maxBytes int64, allowed ...string) (m
 	return result, err == io.EOF
 }
 
-func allowedField(field string, allowed []string) bool {
-	for _, name := range allowed {
-		if field == name {
-			return true
-		}
-	}
-	return false
-}
-
-func NormalizeEmail(input string) (string, bool) {
-	if strings.ContainsFunc(input, unicode.IsControl) {
+func bearerToken(request *http.Request) (string, bool) {
+	values := request.Header.Values("Authorization")
+	if len(values) != 1 {
 		return "", false
 	}
-	value := strings.ToLower(strings.TrimSpace(input))
-	if len(value) == 0 || len(value) > 254 || strings.ContainsFunc(value, func(r rune) bool { return r > unicode.MaxASCII }) {
-		return "", false
-	}
-	address, err := mail.ParseAddress(value)
-	return value, err == nil && address.Address == value
+	scheme, token, found := strings.Cut(values[0], " ")
+	return token, found && strings.EqualFold(scheme, "Bearer") && tokenPattern.MatchString(token)
 }
 
-func validLocale(value string) bool { return len(value) <= 35 && localePattern.MatchString(value) }
-
-func validVersion(value string) bool {
-	return value != "" && utf8.RuneCountInString(value) <= 80
-}
-
-func parseUUID(value string) pgtype.UUID {
-	var id pgtype.UUID
-	if uuidPattern.MatchString(value) {
-		_ = id.Scan(value)
+func CredentialsFrom(request *http.Request) Credentials {
+	token, ok := bearerToken(request)
+	if !ok {
+		token = ""
 	}
-	return id
-}
-
-func optionalUUIDHeader(values []string) (pgtype.UUID, bool) {
-	switch len(values) {
-	case 0:
-		return pgtype.UUID{}, true
-	case 1:
-		id := parseUUID(values[0])
-		return id, id.Valid
-	default:
-		return pgtype.UUID{}, false
-	}
+	return Credentials{supplied: len(request.Header.Values("Authorization")) != 0, token: token}
 }

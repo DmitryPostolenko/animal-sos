@@ -7,39 +7,27 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig/internal/application"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Register exposes the current document versions and the local stack's service status.
-func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVersion, ugcRulesVersion string, allowReports, allowMedia bool) {
+func Register(routes gin.IRoutes, queries application.Regions[pgtype.UUID], termsVersion, privacyVersion, ugcRulesVersion string, allowReports, allowMedia bool) {
 	routes.GET("/config", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
-		regions, err := queries.ListEnabledRegionIDs(ctx)
+		regions, status, err := application.Load(ctx, queries, allowReports, allowMedia)
 		if err != nil {
 			geo.WriteUnavailable(c)
 			return
 		}
-		if regions == nil {
-			regions = []pgtype.UUID{}
-		}
-		reportsEnabled := allowReports && len(regions) > 0
-		mode := "read_only"
-		var message *string
-		if reportsEnabled {
-			mode = "normal"
-		} else {
-			key := "service.read_only"
-			message = &key
-		}
 		c.JSON(http.StatusOK, gin.H{
 			"flags": gin.H{
-				"reports_enabled":          reportsEnabled,
-				"media_upload_enabled":     allowMedia && reportsEnabled,
+				"reports_enabled":          status.Reports,
+				"media_upload_enabled":     status.Media,
 				"support_one_time_enabled": false,
 				"support_monthly_enabled":  false,
 				"geocoding_enabled":        false,
@@ -58,8 +46,8 @@ func Register(routes gin.IRoutes, queries *sqlc.Queries, termsVersion, privacyVe
 			"enabled_region_ids":  regions,
 			"terms_version":       termsVersion,
 			"privacy_version":     privacyVersion,
-			"service_mode":        mode,
-			"service_message_key": message,
+			"service_mode":        status.Mode,
+			"service_message_key": status.MessageKey,
 			"ugc_rules_version":   ugcRulesVersion,
 		})
 	})

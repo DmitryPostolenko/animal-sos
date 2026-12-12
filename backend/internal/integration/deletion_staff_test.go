@@ -32,6 +32,12 @@ func TestStaffDeletionIntegration(t *testing.T) {
 	staff.staffLifecycleCommand(path, body, administrator, key, 2).want(t, 204)
 	wantError(t, f.api(http.MethodGet, chat.path, nil, chat.reporter.access, ""), 404, "NOT_FOUND")
 	wantError(t, chat.list(chat.assignee, ""), 404, "NOT_FOUND")
+	var recorded bool
+	err := f.db.QueryRow(f.ctx, `SELECT count(*)=1 AND bool_and(actor_id IS NOT DISTINCT FROM $2::uuid)
+ FROM public.case_events WHERE case_id=$1 AND type='assignment_released'`, chat.item.ID, id).Scan(&recorded)
+	if err != nil || !recorded {
+		t.Fatal("staff deletion must retain the acting administrator on exactly one release")
+	}
 	if f.operatorTaskCount(t, chat.item.ID, "assignment_handoff") != 1 ||
 		f.operatorTaskCount(t, chat.item.ID, "account_deletion_review") != 1 {
 		t.Fatal("case deletion failed to record the operator handoff")

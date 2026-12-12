@@ -7,7 +7,6 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -36,9 +35,9 @@ func parseDuplicateSearch(raw string) (duplicateSearchFilter, int, string, bool)
 	return filter, limit, query.Get("cursor"), true
 }
 
-func (s *Handler) listPossibleDuplicates(c *gin.Context) {
-	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, _ pgtype.UUID) (any, error) {
-		filter, limit, rawCursor, valid := parseDuplicateSearch(c.Request.URL.RawQuery)
+func (s *Handler) duplicateQuery(raw string) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, _ pgtype.UUID) (any, error) {
+		filter, limit, rawCursor, valid := parseDuplicateSearch(raw)
 		if !valid {
 			return nil, invalidInput
 		}
@@ -69,5 +68,5 @@ func (s *Handler) listPossibleDuplicates(c *gin.Context) {
 				row.ObservedAt, row.UpdatedAt, true, row.Lon, row.Lat, row.PublicArea))
 		}
 		return page, nil
-	})
+	}
 }

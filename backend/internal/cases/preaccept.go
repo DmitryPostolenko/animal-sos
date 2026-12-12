@@ -5,7 +5,6 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -14,16 +13,9 @@ type responderCasePage[T any] struct {
 	casePage[T]
 }
 
-func (s *Handler) listResponderCases(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	params, limit, valid := readPageQuery(c.Request.URL.RawQuery, "scope")
-	scope := params.Get("scope")
-	if !valid || (scope != "eligible" && scope != "active") {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		token := params.Get("cursor")
+func (s *Handler) responderQuery(scope, token string, limit int) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+
 		if scope == "active" {
 			return s.participantPage(ctx, q, actor, scope, token, limit)
 		}
@@ -52,5 +44,5 @@ func (s *Handler) listResponderCases(c *gin.Context) {
 			page.Items = append(page.Items, query.ProjectEligible(row))
 		}
 		return page, nil
-	})
+	}
 }

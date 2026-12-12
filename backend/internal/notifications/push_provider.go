@@ -13,25 +13,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/domain"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
 
-// PushMessage contains only fields approved for the provider; the device token
-// is a separate target and is never retained by the recording transport.
-type PushMessage struct {
-	NotificationID, CaseID, Type, Locale string
-	ExpiresAt                            time.Time
-}
-
-type PushResult struct {
-	Code       string
-	RetryAfter time.Duration
-}
-
-type PushProvider interface {
-	Send(context.Context, string, PushMessage) PushResult
-}
+type PushMessage = domain.PushMessage
+type PushResult = domain.PushResult
+type PushProvider = application.PushProvider
 
 type RecordingPushProvider struct {
 	mu       sync.Mutex

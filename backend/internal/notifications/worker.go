@@ -2,12 +2,12 @@ package notifications
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,7 +15,7 @@ import (
 
 const (
 	workerBatchSize = 16
-	maxAttempts     = 5
+	maxAttempts     = domain.MaxAttempts
 	leaseSeconds    = 30
 )
 
@@ -177,8 +177,5 @@ func deliverEvent(ctx context.Context, q *sqlc.Queries, job sqlc.ClaimNotificati
 // Stable per-job jitter spreads retries across the second half of each
 // exponential window. Bounded arithmetic also handles restored legacy rows.
 func retryDelayMillis(id pgtype.UUID, attempt int32) int32 {
-	window := int32(1000) << (min(max(attempt, 1), 7) - 1)
-	half := min(window, 60000) / 2
-	seed := binary.BigEndian.Uint32(id.Bytes[:4])
-	return half + int32(seed%uint32(half+1))
+	return domain.RetryDelayMillis(id.Bytes, attempt)
 }

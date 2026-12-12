@@ -7,16 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -54,26 +51,7 @@ var (
 	unavailable     = &caseProblem{status: 503, code: "PROVIDER_UNAVAILABLE"}
 )
 
-func (s *Handler) create(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	command, key, valid := readCreate(c)
-	if !valid {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
-	c.Request = c.Request.WithContext(ctx)
-
-	result, err := s.publish(c.Request, command, key)
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, result)
-}
-
-func (s *Handler) publish(request *http.Request, command createCommand, key string) (query.ParticipantCase, error) {
+func (s *Handler) publish(ctx context.Context, credentials identity.Credentials, command createCommand, key string) (query.ParticipantCase, error) {
 	payload, err := json.Marshal(command)
 	if err != nil {
 		return query.ParticipantCase{}, err
@@ -83,7 +61,6 @@ func (s *Handler) publish(request *http.Request, command createCommand, key stri
 		command: s.digest("case-create-http-command-v1", payload),
 		draft:   s.digest("case-create-draft-command-v1", payload),
 	}
-	ctx := request.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return query.ParticipantCase{}, err
@@ -91,11 +68,11 @@ func (s *Handler) publish(request *http.Request, command createCommand, key stri
 	defer tx.Rollback(ctx)
 	// A concurrent request can finish and become a replay. Bound lock waits
 	// so a client can retry the same command when another transaction runs long.
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
+	if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 		return query.ParticipantCase{}, err
 	}
 	queries := sqlc.New(tx)
-	author, err := s.auth.ActiveAccountInTx(request, queries)
+	author, err := s.auth.ActiveAccountInTx(ctx, credentials, queries)
 	if err != nil {
 		return query.ParticipantCase{}, err
 	}
@@ -282,7 +259,7 @@ func nullableText(text *string) pgtype.Text {
 	return pgtype.Text{String: *text, Valid: true}
 }
 
-func writeCaseProblem(c *gin.Context, err error) {
+func caseFailure(err error) *caseProblem {
 	var problem *caseProblem
 	if !errors.As(err, &problem) {
 		var pgErr *pgconn.PgError
@@ -294,13 +271,5 @@ func writeCaseProblem(c *gin.Context, err error) {
 			problem = unavailable
 		}
 	}
-	var retry *int
-	if problem.retryAfter > 0 {
-		retry = &problem.retryAfter
-		c.Header("Retry-After", strconv.Itoa(*retry))
-	}
-	c.JSON(problem.status, gin.H{"error": gin.H{
-		"code": problem.code, "message_key": "errors." + strings.ToLower(problem.code),
-		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retry,
-	}})
+	return problem
 }

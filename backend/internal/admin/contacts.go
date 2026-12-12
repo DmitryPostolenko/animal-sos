@@ -1,11 +1,9 @@
 package admin
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -13,8 +11,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -89,14 +87,6 @@ func (t *contactTime) UnmarshalJSON(data []byte) error {
 	return err
 }
 
-const (
-	contactIsCurrent    = "(verified_at <= statement_timestamp() AND expires_at > statement_timestamp())"
-	staffContactColumns = `
-		id, region_id, category, capabilities, organization_name, name, phone, url, hours,
-		verified_at, expires_at, CASE WHEN ` + contactIsCurrent + ` THEN 'current' ELSE 'expired' END,
-		is_demo, removed_at IS NOT NULL`
-)
-
 var (
 	formattedPhone = regexp.MustCompile(`^\+[0-9() .-]{6,39}$`)
 	e164Phone      = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
@@ -116,22 +106,18 @@ func validContactCapabilities(capabilities []string) bool {
 	return true
 }
 
-func (s *Service) listContacts(c *gin.Context) {
-	listDirectory(s, c, "contact", readStaffContactPage, func(contact staffContact) pgtype.UUID { return contact.ID })
-}
-
 func readStaffContactPage(
 	ctx context.Context, tx pgx.Tx, scope directoryScope, filters directoryFilters, after pgtype.UUID, limit int,
 ) ([]staffContact, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT `+staffContactColumns+` FROM public.regional_contacts
-		WHERE removed_at IS NULL
-		  AND ($1::boolean OR region_id = ANY($2::uuid[]))
-		  AND ($3::uuid IS NULL OR region_id = $3)
-		  AND ($4::text = '' OR category = $4)
-		  AND ($5::text = '' OR `+contactIsCurrent+` = ($5 = 'current'))
-		  AND ($6::uuid IS NULL OR id > $6)
-		ORDER BY id LIMIT $7`, scope.global, scope.regions, filters.RegionID, filters.Category, filters.Status, after, limit)
+	rows, err := postgres.ContactPage(ctx, tx, postgres.ContactPageParams{
+		GlobalScope: scope.global,
+		Regions:     scope.regions,
+		RegionID:    filters.RegionID,
+		Category:    filters.Category,
+		Status:      filters.Status,
+		After:       after,
+		Limit:       limit,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -162,90 +148,6 @@ func scanStaffContact(row pgx.Row) (staffContactRow, error) {
 	return contact, nil
 }
 
-func readContactCommand(c *gin.Context, operation string) (contactCommand, bool) {
-	var command contactCommand
-	details := []string{"category", "capabilities", "organization_name", "name", "phone", "url", "hours", "verified_at", "expires_at"}
-	nullable := []string{"organization_name", "name", "phone", "url"}
-	required, optional := []string{"reason"}, details
-	switch operation {
-	case "create_contact":
-		required, optional = append(append(required, "region_id"), details...), nil
-	case "remove_contact":
-		required, optional = append(required, "confirm"), nil
-	}
-	if !readDirectoryObject(c, 8192, required, optional, nullable, &command) {
-		return command, false
-	}
-	var valid bool
-	command.Reason, valid = cleanDirectoryText(command.Reason, 500)
-	if !valid {
-		return command, false
-	}
-	if operation == "create_contact" {
-		regionID := readUUID(command.RegionID)
-		if !regionID.Valid {
-			return command, false
-		}
-		command.RegionID = regionID.String()
-	} else {
-		command.ID = readUUID(c.Param("id"))
-		if !command.ID.Valid {
-			return command, false
-		}
-	}
-	if operation == "remove_contact" {
-		return command, command.Confirm
-	}
-	if operation == "update_contact" &&
-		command.Category == nil && command.Capabilities == nil && !command.OrganizationName.Present && !command.Name.Present &&
-		!command.Phone.Present && !command.URL.Present && command.Hours == nil && command.VerifiedAt == nil && command.ExpiresAt == nil {
-		return command, false
-	}
-	if command.Category != nil && !geo.ValidContactCategory(*command.Category) {
-		return command, false
-	}
-	if command.Capabilities != nil {
-		if !validContactCapabilities(*command.Capabilities) {
-			return command, false
-		}
-		slices.Sort(*command.Capabilities)
-	}
-	if command.Hours != nil {
-		if !geo.ValidHours(*command.Hours) {
-			return command, false
-		}
-		slices.SortFunc(*command.Hours, func(a, b geo.Interval) int {
-			if a.DayOfWeek != b.DayOfWeek {
-				return cmp.Compare(a.DayOfWeek, b.DayOfWeek)
-			}
-			return cmp.Compare(a.OpensAt, b.OpensAt)
-		})
-	}
-	for _, name := range []*optionalContactText{&command.Name, &command.OrganizationName} {
-		if name.Value != nil {
-			*name.Value, valid = cleanDirectoryText(*name.Value, 120)
-			if !valid {
-				return command, false
-			}
-		}
-	}
-	if command.Phone.Value != nil {
-		phone := *command.Phone.Value
-		if !formattedPhone.MatchString(phone) {
-			return command, false
-		}
-		phone = phoneSpacing.Replace(phone)
-		if !e164Phone.MatchString(phone) {
-			return command, false
-		}
-		*command.Phone.Value = phone
-	}
-	if command.URL.Value != nil && !validContactURL(*command.URL.Value) {
-		return command, false
-	}
-	return command, true
-}
-
 func validContactURL(value string) bool {
 	if len(value) > 2048 || !strings.HasPrefix(value, "https://") || strings.ContainsAny(value, "?#") ||
 		strings.ContainsFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
@@ -253,77 +155,6 @@ func validContactURL(value string) bool {
 	}
 	u, err := url.Parse(value)
 	return err == nil && u.Hostname() != "" && u.User == nil
-}
-
-func (s *Service) changeContact(operation string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		command, ok := readContactCommand(c, operation)
-		if !ok {
-			writeStaffError(c, errInvalidInput)
-			return
-		}
-		request, err := s.newDirectoryRequest(c, operation, command.ID, command)
-		if err != nil {
-			writeStaffError(c, err)
-			return
-		}
-
-		ctx := c.Request.Context()
-		var result staffContact
-		err = s.tx(ctx, func(tx pgx.Tx) error {
-			actor, err := s.fullStaff(c, tx, true)
-			if err != nil {
-				return err
-			}
-			scope := scopeDirectory(actor.Roles)
-			contact, err := resolveContactCommand(ctx, tx, actor, scope, operation, command)
-			if err != nil {
-				return err
-			}
-			replayID, err := request.replay(ctx, tx, actor.AccountID)
-			if err != nil {
-				return err
-			}
-			if replayID.Valid {
-				result, err = replayContact(ctx, tx, scope, operation, replayID, contact)
-				return err
-			}
-			if contact.removed {
-				return errStaffNotFound
-			}
-			reason := "Manual contact update"
-			switch operation {
-			case "remove_contact":
-				reason = "Manual contact removal"
-				err = removeStaffContact(ctx, tx, contact.ID)
-			default:
-				if operation == "create_contact" {
-					reason = "Manual contact creation"
-				}
-				contact, err = saveStaffContact(ctx, tx, contact, command)
-			}
-			if err != nil {
-				return err
-			}
-			result = contact.staffContact
-			return request.record(ctx, tx, result.ID, auditEntry{
-				ActorID: actor.AccountID, Action: "change_config", TargetType: "contact",
-				TargetID: result.ID, RegionID: result.RegionID, Reason: reason,
-			})
-		})
-		if err != nil {
-			writeStaffError(c, err)
-			return
-		}
-		switch operation {
-		case "create_contact":
-			c.JSON(http.StatusCreated, result)
-		case "remove_contact":
-			c.Status(http.StatusNoContent)
-		default:
-			c.JSON(http.StatusOK, result)
-		}
-	}
 }
 
 func resolveContactCommand(
@@ -335,7 +166,7 @@ func resolveContactCommand(
 		if !scope.allows(region) {
 			return contact, denyDirectory(ctx, tx, actor, "contact", "Contact region outside staff scope", errAccessDenied)
 		}
-		err := tx.QueryRow(ctx, "SELECT id FROM public.service_regions WHERE id = $1 FOR KEY SHARE", region).Scan(&contact.RegionID)
+		err := postgres.CheckContactRegion(ctx, tx, region).Scan(&contact.RegionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = errStaffNotFound
 		}
@@ -356,9 +187,7 @@ func resolveContactCommand(
 }
 
 func readStaffContact(ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID) (staffContactRow, error) {
-	return scanStaffContact(tx.QueryRow(ctx, `
-		SELECT `+staffContactColumns+` FROM public.regional_contacts
-		WHERE id = $1 AND ($2::boolean OR region_id = ANY($3::uuid[])) FOR UPDATE`, id, scope.global, scope.regions))
+	return scanStaffContact(postgres.LockContact(ctx, tx, id, scope.global, scope.regions))
 }
 
 func replayContact(
@@ -414,7 +243,7 @@ func saveStaffContact(ctx context.Context, tx pgx.Tx, current staffContactRow, c
 		return contact, errInvalidInput
 	}
 	var now time.Time
-	if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	if err := postgres.ContactTime(ctx, tx).Scan(&now); err != nil {
 		return contact, err
 	}
 	if contact.VerifiedAt.After(now) {
@@ -422,20 +251,33 @@ func saveStaffContact(ctx context.Context, tx pgx.Tx, current staffContactRow, c
 	}
 	contact.IsDemo = contact.IsDemo || demoContactName(contact.individualName) || demoContactName(contact.OrganizationName)
 	if !contact.ID.Valid {
-		return scanStaffContact(tx.QueryRow(ctx, `
-			INSERT INTO public.regional_contacts
-				(region_id, category, capabilities, organization_name, name, phone, url, hours, verified_at, expires_at, is_demo)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+staffContactColumns,
-			contact.RegionID, contact.Category, contact.Capabilities, contact.OrganizationName, contact.individualName,
-			contact.Phone, contact.URL, contact.Hours, contact.VerifiedAt, contact.ExpiresAt, contact.IsDemo))
+		return scanStaffContact(postgres.InsertContact(ctx, tx, postgres.InsertContactParams{
+			RegionID:         contact.RegionID,
+			Category:         contact.Category,
+			Capabilities:     contact.Capabilities,
+			OrganizationName: contact.OrganizationName,
+			IndividualName:   contact.individualName,
+			Phone:            contact.Phone,
+			URL:              contact.URL,
+			Hours:            contact.Hours,
+			VerifiedAt:       contact.VerifiedAt,
+			ExpiresAt:        contact.ExpiresAt,
+			IsDemo:           contact.IsDemo,
+		}))
 	}
-	return scanStaffContact(tx.QueryRow(ctx, `
-		UPDATE public.regional_contacts
-		SET category = $2, capabilities = $3, organization_name = $4, name = $5, phone = $6, url = $7,
-			hours = $8, verified_at = $9, expires_at = $10, is_demo = $11
-		WHERE id = $1 RETURNING `+staffContactColumns, contact.ID, contact.Category, contact.Capabilities,
-		contact.OrganizationName, contact.individualName, contact.Phone, contact.URL, contact.Hours,
-		contact.VerifiedAt, contact.ExpiresAt, contact.IsDemo))
+	return scanStaffContact(postgres.UpdateContact(ctx, tx, postgres.UpdateContactParams{
+		ID:               contact.ID,
+		Category:         contact.Category,
+		Capabilities:     contact.Capabilities,
+		OrganizationName: contact.OrganizationName,
+		IndividualName:   contact.individualName,
+		Phone:            contact.Phone,
+		URL:              contact.URL,
+		Hours:            contact.Hours,
+		VerifiedAt:       contact.VerifiedAt,
+		ExpiresAt:        contact.ExpiresAt,
+		IsDemo:           contact.IsDemo,
+	}))
 }
 
 func contactDetailsChanged(before, after staffContactRow) bool {
@@ -454,10 +296,58 @@ func demoContactName(name *string) bool {
 }
 
 func removeStaffContact(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
-	_, err := tx.Exec(ctx, `
-		UPDATE public.regional_contacts
-		SET removed_at = statement_timestamp(), name = NULL, organization_name = NULL, phone = NULL, url = NULL,
-			capabilities = '{}'::text[], hours = '[]'::jsonb
-		WHERE id = $1`, id)
+	_, err := postgres.RemoveContact(ctx, tx, id)
 	return err
+}
+
+func (s *Service) saveContact(
+	ctx context.Context,
+	credentials staffCredentials,
+	operation string,
+	command contactCommand,
+	request directoryRequest,
+) (staffContact, error) {
+	var result staffContact
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		actor, err := s.fullStaff(ctx, credentials, tx, true)
+		if err != nil {
+			return err
+		}
+		scope := scopeDirectory(actor.Roles)
+		contact, err := resolveContactCommand(ctx, tx, actor, scope, operation, command)
+		if err != nil {
+			return err
+		}
+		replayID, err := request.replay(ctx, tx, actor.AccountID)
+		if err != nil {
+			return err
+		}
+		if replayID.Valid {
+			result, err = replayContact(ctx, tx, scope, operation, replayID, contact)
+			return err
+		}
+		if contact.removed {
+			return errStaffNotFound
+		}
+		reason := "Manual contact update"
+		switch operation {
+		case "remove_contact":
+			reason = "Manual contact removal"
+			err = removeStaffContact(ctx, tx, contact.ID)
+		default:
+			if operation == "create_contact" {
+				reason = "Manual contact creation"
+			}
+			contact, err = saveStaffContact(ctx, tx, contact, command)
+		}
+		if err != nil {
+			return err
+		}
+		result = contact.staffContact
+		return request.record(ctx, tx, result.ID, auditEntry{
+			ActorID: actor.AccountID, Action: "change_config", TargetType: "contact",
+			TargetID: result.ID, RegionID: result.RegionID, Reason: reason,
+		})
+	})
+	return result, err
 }

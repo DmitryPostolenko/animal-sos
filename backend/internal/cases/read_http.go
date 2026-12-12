@@ -5,34 +5,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (s *Handler) readRequest(c *gin.Context, requiredAuth bool, read func(context.Context, *sqlc.Queries, pgtype.UUID) (any, error)) {
+func (s *Handler) readRequest(c *gin.Context, requiredAuth bool, read authorizedRead) {
 	c.Header("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	defer tx.Rollback(ctx)
-	q := sqlc.New(tx)
-	var actor pgtype.UUID
-	if requiredAuth || len(c.Request.Header.Values("Authorization")) > 0 {
-		actor, err = s.auth.ActiveAccountInTx(c.Request.WithContext(ctx), q)
-		if err != nil {
-			writeCaseProblem(c, err)
-			return
-		}
-	}
-	result, err := read(ctx, q, actor)
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
+	result, err := s.readAuthorized(ctx, identity.CredentialsFrom(c.Request), requiredAuth, read)
 	if err != nil {
 		writeCaseProblem(c, err)
 		return
@@ -47,9 +28,7 @@ func (s *Handler) getDetail(c *gin.Context) {
 		writeCaseProblem(c, invalidInput)
 		return
 	}
-	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		return readCaseDetail(ctx, q, id, actor)
-	})
+	s.readRequest(c, false, s.detailQuery(id))
 }
 
 func (s *Handler) listMine(c *gin.Context) {
@@ -60,13 +39,7 @@ func (s *Handler) listMine(c *gin.Context) {
 		writeCaseProblem(c, invalidInput)
 		return
 	}
-	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		token := params.Get("cursor")
-		if scope == "accepted" {
-			return s.acceptedCasePage(ctx, q, actor, token, limit)
-		}
-		return s.participantPage(ctx, q, actor, scope, token, limit)
-	})
+	s.readRequest(c, true, s.ownCasesQuery(scope, params.Get("cursor"), limit))
 }
 
 func (s *Handler) listEvents(c *gin.Context) {
@@ -77,7 +50,5 @@ func (s *Handler) listEvents(c *gin.Context) {
 		writeCaseProblem(c, invalidInput)
 		return
 	}
-	s.readRequest(c, false, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		return s.readEvents(ctx, q, id, actor, params.Get("cursor"), limit)
-	})
+	s.readRequest(c, false, s.eventsQuery(id, params.Get("cursor"), limit))
 }

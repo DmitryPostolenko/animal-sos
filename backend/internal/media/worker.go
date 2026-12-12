@@ -6,6 +6,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,7 +21,7 @@ type mediaJob struct {
 	attempts                           int
 }
 
-const maxAttempts = 4
+const maxAttempts = domain.MaxAttempts
 
 // ProcessNext runs one recoverable processing attempt. All object I/O and
 // decoding run outside the database transactions that claim and publish it.
@@ -40,11 +43,7 @@ func claim(ctx context.Context, db *pgxpool.Pool) (job mediaJob, found bool, err
 		return job, false, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT m.id,m.case_id,m.owner_id,m.upload_id,m.source_key,m.attempts,u.content_type,u.byte_size
-        FROM public.case_media m JOIN public.media_upload_sessions u ON u.id=m.upload_id
-        WHERE (m.processing_state='queued' AND m.available_at<=clock_timestamp())
-           OR (m.processing_state='processing' AND m.lease_until<=clock_timestamp())
-        ORDER BY m.available_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED`).
+	err = postgres.ClaimMedia(ctx, tx).
 		Scan(&job.id, &job.caseID, &job.owner, &job.uploadID, &job.source, &job.attempts, &job.mime, &job.size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job, false, nil
@@ -53,7 +52,7 @@ func claim(ctx context.Context, db *pgxpool.Pool) (job mediaJob, found bool, err
 		return job, false, err
 	}
 	if job.attempts >= maxAttempts {
-		_, err = tx.Exec(ctx, `UPDATE public.case_media SET processing_state='failed',lease_until=NULL,lease_token=NULL WHERE id=$1`, job.id)
+		_, err = postgres.FailExhaustedJob(ctx, tx, job.id)
 		if err != nil {
 			return job, true, err
 		}
@@ -68,8 +67,7 @@ func claim(ctx context.Context, db *pgxpool.Pool) (job mediaJob, found bool, err
 		}
 	}
 	job.attempts++
-	_, err = tx.Exec(ctx, `UPDATE public.case_media SET attempts=$2,lease_token=$3,lease_until=clock_timestamp()+interval '60 seconds',
-        processing_state='processing' WHERE id=$1`, job.id, job.attempts, job.token)
+	_, err = postgres.LeaseMedia(ctx, tx, job.id, job.attempts, job.token)
 	if err != nil {
 		return job, true, err
 	}
@@ -77,25 +75,8 @@ func claim(ctx context.Context, db *pgxpool.Pool) (job mediaJob, found bool, err
 }
 
 func (j mediaJob) derive(ctx context.Context, store ObjectStore, processor Processor) error {
-	source, err := store.Read(ctx, j.source, j.size)
-	if err != nil {
-		return err
-	}
-	if int64(len(source)) != j.size {
-		return ErrInvalidImage
-	}
-	output, err := processor.Process(ctx, source, j.mime)
-	if err != nil {
-		return err
-	}
-	if output.ContentType != "image/jpeg" || len(output.Processed) == 0 || len(output.Processed) > processedLimit ||
-		len(output.Preview) == 0 || len(output.Preview) > previewLimit {
-		return ErrInvalidImage
-	}
-	if err = store.PutImmutable(ctx, j.processed, output.ContentType, output.Processed); err != nil {
-		return err
-	}
-	return store.PutImmutable(ctx, j.preview, output.ContentType, output.Preview)
+	photo := application.Photo{Source: j.source, Processed: j.processed, Preview: j.preview, MIME: j.mime, Size: j.size}
+	return photo.Derive(ctx, store, processor)
 }
 
 func (j mediaJob) finish(ctx context.Context, db *pgxpool.Pool, success, permanent bool) error {
@@ -105,31 +86,30 @@ func (j mediaJob) finish(ctx context.Context, db *pgxpool.Pool, success, permane
 	}
 	defer tx.Rollback(ctx)
 	var accountOK, caseOK, moderationOK bool
-	err = tx.QueryRow(ctx, `SELECT status='active' FROM public.identity_accounts WHERE id=$1 FOR SHARE`, j.owner).Scan(&accountOK)
+	err = postgres.LockOwner(ctx, tx, j.owner).Scan(&accountOK)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	err = tx.QueryRow(ctx, `SELECT author_id=$2 AND closed_at IS NULL AND visibility<>'hidden' FROM public.cases
-        WHERE id=$1 FOR SHARE`, j.caseID, j.owner).Scan(&caseOK)
+	err = postgres.LockCase(ctx, tx, j.caseID, j.owner).Scan(&caseOK)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	err = tx.QueryRow(ctx, `SELECT m.moderation_state<>'blocked' AND u.attached_id=m.id FROM public.case_media m
-        JOIN public.media_upload_sessions u ON u.id=m.upload_id WHERE m.id=$1 AND m.case_id=$2 AND m.owner_id=$3 AND u.id=$4
-        AND m.processing_state='processing' AND m.lease_token=$5 AND m.lease_until>clock_timestamp() FOR UPDATE OF m,u`,
-		j.id, j.caseID, j.owner, j.uploadID, j.token).Scan(&moderationOK)
+	err = postgres.LockMedia(ctx, tx, postgres.LockMediaParams{
+		ID:       j.id,
+		CaseID:   j.caseID,
+		Owner:    j.owner,
+		UploadID: j.uploadID,
+		Token:    j.token,
+	}).Scan(&moderationOK)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	state := "queued"
+	state := domain.Completion{OwnerActive: accountOK, CaseActive: caseOK, Allowed: moderationOK, Success: success, Permanent: permanent, Attempts: j.attempts}.State()
 	var processed, preview *string
-	switch {
-	case !accountOK || !caseOK || !moderationOK:
-		state = "failed"
-	case success:
+	if state == "ready" {
 		if err = retainObject(ctx, tx, j.processed, 0); err != nil {
 			return err
 		}
@@ -137,13 +117,15 @@ func (j mediaJob) finish(ctx context.Context, db *pgxpool.Pool, success, permane
 			return err
 		}
 		processed, preview = &j.processed, &j.preview
-		state = "ready"
-	case permanent || j.attempts >= maxAttempts:
-		state = "failed"
 	}
-	tag, err := tx.Exec(ctx, `UPDATE public.case_media SET processing_state=$2,processed_key=$3,preview_key=$4,
-        lease_token=NULL,lease_until=NULL,available_at=clock_timestamp()+make_interval(secs=>$5)
-        WHERE id=$1 AND lease_token=$6 AND lease_until>clock_timestamp()`, j.id, state, processed, preview, j.attempts*3, j.token)
+	tag, err := postgres.CompleteMedia(ctx, tx, postgres.CompleteMediaParams{
+		ID:           j.id,
+		State:        state,
+		Processed:    processed,
+		Preview:      preview,
+		RetrySeconds: j.attempts * 3,
+		Token:        j.token,
+	})
 	if err != nil {
 		return err
 	}
@@ -158,11 +140,7 @@ func (j mediaJob) finish(ctx context.Context, db *pgxpool.Pool, success, permane
 func CleanupNext(ctx context.Context, db *pgxpool.Pool, store ObjectStore) (bool, error) {
 	token := newID()
 	var key string
-	err := db.QueryRow(ctx, `WITH due AS (SELECT object_key FROM public.media_object_cleanup
-        WHERE greatest(delete_after,write_until)<=clock_timestamp() ORDER BY greatest(delete_after,write_until),object_key
-        LIMIT 1 FOR UPDATE SKIP LOCKED)
-        UPDATE public.media_object_cleanup o SET delete_after=clock_timestamp()+interval '1 minute',cleanup_token=$1
-        FROM due WHERE o.object_key=due.object_key RETURNING o.object_key`, token).Scan(&key)
+	err := postgres.ClaimCleanup(ctx, db, token).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -175,11 +153,7 @@ func CleanupNext(ctx context.Context, db *pgxpool.Pool, store ObjectStore) (bool
 	if err != nil && !errors.Is(err, ErrObjectMissing) {
 		return true, err
 	}
-	_, err = db.Exec(ctx, `WITH removed AS (
-        DELETE FROM public.media_object_cleanup WHERE object_key=$1 AND cleanup_token=$2
-        AND (sweep_until IS NULL OR sweep_until<=clock_timestamp()) RETURNING object_key)
-        UPDATE public.media_object_cleanup SET delete_after=least(sweep_until,clock_timestamp()+interval '1 hour'),cleanup_token=NULL
-        WHERE object_key=$1 AND cleanup_token=$2 AND sweep_until>clock_timestamp()`, key, token)
+	_, err = postgres.ReleaseObject(ctx, db, key, token)
 	return true, err
 }
 
@@ -211,22 +185,20 @@ func RunWorker(ctx context.Context, db *pgxpool.Pool, logger *slog.Logger, store
 }
 
 func prune(ctx context.Context, db *pgxpool.Pool) error {
-	if _, err := db.Exec(ctx, `DELETE FROM public.mobile_media_grants WHERE expires_at<=clock_timestamp()`); err != nil {
+	if _, err := postgres.PruneGrants(ctx, db); err != nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, `DELETE FROM public.staff_media_grants WHERE expires_at<=clock_timestamp()`); err != nil {
+	if _, err := postgres.PruneStaffGrants(ctx, db); err != nil {
 		return err
 	}
-	_, err := db.Exec(ctx, `DELETE FROM public.media_completion_keys WHERE expires_at<=clock_timestamp()`)
+	_, err := postgres.PruneKeys(ctx, db)
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `DELETE FROM public.media_upload_sessions WHERE attached_id IS NULL AND
-        created_at<=clock_timestamp()-interval '24 hours'`)
+	_, err = postgres.PruneUploads(ctx, db)
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `DELETE FROM public.case_media m USING public.cases c WHERE m.case_id=c.id
-        AND c.closed_at<=clock_timestamp()-interval '90 days'`)
+	_, err = postgres.PruneMedia(ctx, db)
 	return err
 }

@@ -80,8 +80,8 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
-	responders.Register(routes, pool, auth, caseKey)
-	moderation.Register(routes, pool, auth, caseKey)
+	responders.New(pool, auth, caseKey).Register(routes)
+	moderation.New(pool, auth, caseKey).Register(routes)
 	handler, err := cases.NewHandler(pool, auth, cases.Config{
 		ReportsEnabled: cfg.reportsEnabled, TermsVersion: identityCfg.TermsVersion,
 		PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: ugcRules, CreateKey: caseKey,
@@ -93,7 +93,7 @@ func configureAPI(_ context.Context, p *process) error {
 	handler.RegisterMessages(routes)
 	handler.RegisterBlocks(routes)
 	handler.RegisterInbox(routes)
-	cases.RegisterDevices(routes, pool, auth, deviceCodec)
+	cases.NewDeviceHandler(pool, auth, deviceCodec).RegisterDevices(routes)
 	if mediaStore != nil {
 		mediaKey, err := readIdentityKey("MEDIA_REQUEST_KEY")
 		if err != nil {
@@ -102,7 +102,7 @@ func configureAPI(_ context.Context, p *process) error {
 		if mediaKey == caseKey || mediaKey == staffKey || mediaKey == identityCfg.OTPKey || mediaKey == identityCfg.ReplayKey || mediaKey == deviceKey {
 			return errors.New("media request key must be distinct")
 		}
-		media.Register(routes, pool, auth, mediaStore, mediaKey, cfg.reportsEnabled)
+		media.New(pool, auth, mediaStore, mediaKey, cfg.reportsEnabled).Register(routes)
 	}
 	publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, ugcRules, cfg.reportsEnabled, mediaStore != nil)
 	return nil

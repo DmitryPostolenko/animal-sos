@@ -1,0 +1,29 @@
+package application
+
+import (
+	"context"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo/internal/domain"
+	"testing"
+	"time"
+)
+
+type suggestions []domain.Result
+
+func (s suggestions) Search(context.Context, string, string, domain.Bounds, int) ([]domain.Result, error) {
+	return s, nil
+}
+func (s suggestions) Reverse(context.Context, domain.Point, string) (*domain.Result, error) {
+	return &s[0], nil
+}
+func TestGeocodingRequiresValidAndCoveredSuggestions(t *testing.T) {
+	provider := suggestions{{Label: "Outside", ProviderRef: "a"}, {Label: "Invalid"}, {Label: "Inside", ProviderRef: "b", Point: domain.Point{Lat: 1}}}
+	checks := 0
+	s := Suggestions{Provider: provider, Timeout: time.Second, Covers: func(_ context.Context, p domain.Point) (bool, error) { checks++; return p.Lat > 0, nil }}
+	list, err := s.Search(t.Context(), "demo", "en", domain.Bounds{})
+	if err != nil || len(list) != 1 || list[0].ProviderRef != "b" || checks != 2 {
+		t.Error("incorrect search filtering")
+	}
+	if r, err := s.Reverse(t.Context(), domain.Point{}, "en"); err != nil || r != nil {
+		t.Error("returned an out-of-region suggestion")
+	}
+}

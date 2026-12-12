@@ -3,11 +3,11 @@ package responders
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders/internal/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -51,16 +51,6 @@ func readPilotOnboarding(raw []byte) (pilotOnboarding, bool) {
 	}
 }
 
-func (s *service) onboard(c *gin.Context) {
-	raw, key, ok := readCommand(c)
-	command, valid := readPilotOnboarding(raw)
-	if !ok || !valid {
-		writeProblem(c, invalidInput)
-		return
-	}
-	s.profile(c, http.StatusOK, s.replayable("pilot_onboarding", key, command, command.apply))
-}
-
 func (command pilotOnboarding) apply(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) error {
 	current, err := q.LockResponderProfileStatus(ctx, actor)
 	hasProfile := err == nil
@@ -68,38 +58,42 @@ func (command pilotOnboarding) apply(ctx context.Context, q *sqlc.Queries, actor
 		return err
 	}
 
+	store := enrollmentStore{q: q, actor: actor, command: command}
+	request := domain.Enrollment{Intent: command.Intent, HasArea: command.AreaCenter != nil, Availability: command.Availability}
+	err = application.Onboard(ctx, store, request, hasProfile, current.VerificationStatus)
 	switch {
-	case command.Intent == "request_help":
-		if hasProfile {
-			paused := "paused"
-			if err := q.UpdateResponderPreferences(ctx, sqlc.UpdateResponderPreferencesParams{
-				UserID: actor, Availability: optionalText(&paused),
-			}); err != nil {
-				return err
-			}
-		}
-	case !hasProfile:
-		if command.AreaCenter == nil {
-			return invalidInput
-		}
-		if err := validateArea(ctx, q, command.RegionID, *command.AreaCenter, *command.RadiusM); err != nil {
-			return err
-		}
-		if err := q.EnrollOrdinaryResponder(ctx, sqlc.EnrollOrdinaryResponderParams{
-			UserID: actor, RegionID: command.RegionID, Lon: command.AreaCenter.Lon, Lat: command.AreaCenter.Lat,
-			RadiusM: pgtype.Int4{Int32: *command.RadiusM, Valid: true}, Availability: *command.Availability,
-		}); err != nil {
-			return err
-		}
-	case command.AreaCenter != nil:
-		// Enrollment never replaces a current or staff-reviewed service area.
+	case errors.Is(err, application.ErrAreaRequired):
+		return invalidInput
+	case errors.Is(err, application.ErrAreaConflict):
 		return applicationConflict
-	case command.Availability != nil && current.VerificationStatus != "suspended":
-		if err := q.UpdateResponderPreferences(ctx, sqlc.UpdateResponderPreferencesParams{
-			UserID: actor, Availability: optionalText(command.Availability),
-		}); err != nil {
-			return err
-		}
 	}
-	return q.RecordPilotUsageIntent(ctx, sqlc.RecordPilotUsageIntentParams{AccountID: actor, UsageIntent: command.Intent})
+	return err
+}
+
+type enrollmentStore struct {
+	q       *sqlc.Queries
+	actor   pgtype.UUID
+	command pilotOnboarding
+}
+
+func (s enrollmentStore) Enroll(ctx context.Context) error {
+	command := s.command
+	if command.AreaCenter == nil || command.RadiusM == nil || command.Availability == nil {
+		return invalidInput
+	}
+	if err := validateArea(ctx, s.q, command.RegionID, *command.AreaCenter, *command.RadiusM); err != nil {
+		return err
+	}
+	return s.q.EnrollOrdinaryResponder(ctx, sqlc.EnrollOrdinaryResponderParams{
+		UserID: s.actor, RegionID: command.RegionID, Lon: command.AreaCenter.Lon, Lat: command.AreaCenter.Lat,
+		RadiusM: pgtype.Int4{Int32: *command.RadiusM, Valid: true}, Availability: *command.Availability,
+	})
+}
+
+func (s enrollmentStore) SetAvailability(ctx context.Context, state string) error {
+	return s.q.UpdateResponderPreferences(ctx, sqlc.UpdateResponderPreferencesParams{UserID: s.actor, Availability: optionalText(&state)})
+}
+
+func (s enrollmentStore) RecordIntent(ctx context.Context, intent string) error {
+	return s.q.RecordPilotUsageIntent(ctx, sqlc.RecordPilotUsageIntentParams{AccountID: s.actor, UsageIntent: intent})
 }

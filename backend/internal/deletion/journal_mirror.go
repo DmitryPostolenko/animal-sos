@@ -3,6 +3,7 @@ package deletion
 import (
 	"context"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion/internal/postgres"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -12,8 +13,7 @@ func (s *Service) FlushJournal(ctx context.Context) (int, error) {
 	const batchSize = 50
 	var count int
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id,kind,target_id,job_id,recorded_at FROM public.privacy_journal_entries
-			WHERE mirrored_at IS NULL ORDER BY recorded_at,id LIMIT $1 FOR UPDATE SKIP LOCKED`, batchSize)
+		rows, err := postgres.PendingEntries(ctx, tx, batchSize)
 		if err != nil {
 			return err
 		}
@@ -35,7 +35,7 @@ func (s *Service) FlushJournal(ctx context.Context) (int, error) {
 			if err = s.journal.Write(item); err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, "UPDATE public.privacy_journal_entries SET mirrored_at=clock_timestamp() WHERE id=$1", item.ID); err != nil {
+			if _, err = postgres.MarkMirrored(ctx, tx, item.ID); err != nil {
 				return err
 			}
 		}

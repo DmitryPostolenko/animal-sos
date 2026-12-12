@@ -43,7 +43,7 @@ func (p *preferences) UnmarshalJSON(raw []byte) error {
 	return decodeObject(raw, (*fields)(p), "", "new_case_push")
 }
 
-type application struct {
+type profileApplication struct {
 	DisplayName      string      `json:"display_name"`
 	OrganizationName *string     `json:"organization_name"`
 	Contact          contact     `json:"verification_contact"`
@@ -62,30 +62,30 @@ type profilePatch struct {
 	Preferences  *preferences `json:"notification_preferences"`
 }
 
-func readApplication(raw []byte) (application, bool) {
+func readApplication(raw []byte) (profileApplication, bool) {
 	var payload struct {
 		RegionID string `json:"region_id"`
-		*application
+		*profileApplication
 	}
-	var command application
-	payload.application = &command
+	var command profileApplication
+	payload.profileApplication = &command
 	if decodeObject(raw, &payload, "organization_name", "display_name", "organization_name",
 		"verification_contact", "region_id", "area_center", "radius_m", "animal_types", "requested_capabilities", "availability") != nil ||
 		!uuidPattern.MatchString(payload.RegionID) || command.RegionID.Scan(payload.RegionID) != nil ||
 		command.AreaCenter == nil || !validRadius(command.RadiusM) ||
 		!validAvailability(command.Availability) || !normalizeValues(command.AnimalTypes, validAnimal) ||
 		!normalizeValues(command.Capabilities, geo.ValidCapability) {
-		return application{}, false
+		return profileApplication{}, false
 	}
 	command.DisplayName = strings.TrimSpace(command.DisplayName)
 	command.Contact.Value = strings.TrimSpace(command.Contact.Value)
 	if !validText(command.DisplayName, 80) || !validContact(command.Contact) {
-		return application{}, false
+		return profileApplication{}, false
 	}
 	if command.OrganizationName != nil {
 		trimmed := strings.TrimSpace(*command.OrganizationName)
 		if !validText(trimmed, 120) {
-			return application{}, false
+			return profileApplication{}, false
 		}
 		command.OrganizationName = &trimmed
 	}

@@ -8,7 +8,6 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
 )
 
 func (s *Service) Register(api *gin.RouterGroup, auth *identity.Service) {
@@ -44,29 +43,12 @@ func (s *Service) confirm(auth *identity.Service, mobile bool) gin.HandlerFunc {
 			return
 		}
 
-		ctx := c.Request.Context()
-		var receipt Receipt
-		var denial error
-		err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-			account, err := auth.VerifyDeletionInTx(c, tx, mobile, id, code)
-			if err != nil {
-				if status, _, _ := identity.Problem(err); status >= 400 && status < 500 {
-					// Commit failed proof attempts and rate reservations before replying.
-					denial = err
-					return nil
-				}
-				return err
-			}
-			receipt, err = s.StartAccountTx(ctx, tx, account)
-			return err
-		})
+		receipt, err := s.confirmProof(c.Request.Context(), identity.CredentialsFrom(c.Request), c.Request.Header.Values("X-Device-ID"), c.ClientIP(), auth, mobile, id, code)
 		switch {
 		case errors.Is(err, ErrNotDeletable):
 			identity.DenyDeletionProof(c)
 		case err != nil:
 			identity.WriteProblem(c, err)
-		case denial != nil:
-			identity.WriteProblem(c, denial)
 		default:
 			c.JSON(http.StatusAccepted, receipt)
 		}

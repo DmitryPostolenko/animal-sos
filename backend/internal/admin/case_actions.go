@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/jackc/pgx/v5"
@@ -114,9 +115,7 @@ func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal
 	}
 	// Preserve the case scope check before replay and recheck scope under the case row lock.
 	var caseScoped bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM public.cases WHERE id=$1 AND ($2::boolean OR region_id=ANY($3::uuid[]))
-	)`, id, scope.global, scope.regions).Scan(&caseScoped)
+	err = postgres.CheckCaseScope(ctx, tx, id, scope.global, scope.regions).Scan(&caseScoped)
 	if err != nil {
 		return false, pgtype.UUID{}, err
 	}
@@ -138,14 +137,14 @@ func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal
 // Resolve scope again after the profile lock when a region change raced the first read.
 func lockStaffCandidate(ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID) (bool, error) {
 	var candidate pgtype.UUID
-	err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponderProfile+" FOR SHARE OF a NOWAIT", id, scope.global, scope.regions).Scan(&candidate)
+	err := postgres.LockCandidateAccount(ctx, tx, id, scope.global, scope.regions).Scan(&candidate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	err = tx.QueryRow(ctx, "SELECT p.user_id"+scopedResponderProfile+" FOR UPDATE OF p", id, scope.global, scope.regions).Scan(&candidate)
+	err = postgres.LockCandidateProfile(ctx, tx, id, scope.global, scope.regions).Scan(&candidate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

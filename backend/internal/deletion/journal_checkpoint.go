@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -47,7 +48,7 @@ func (s *Service) SealCheckpoint(ctx context.Context) ([]byte, error) {
 	}
 	var result []byte
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "LOCK TABLE public.privacy_journal_entries IN SHARE MODE"); err != nil {
+		if _, err := postgres.LockJournal(ctx, tx); err != nil {
 			return err
 		}
 		records, err := s.journal.Records()
@@ -58,7 +59,7 @@ func (s *Service) SealCheckpoint(ctx context.Context) ([]byte, error) {
 			return err
 		}
 		var at time.Time
-		if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&at); err != nil {
+		if err := postgres.JournalTime(ctx, tx).Scan(&at); err != nil {
 			return err
 		}
 		digest, err := journalDigest(records)
@@ -78,14 +79,7 @@ func (s *Service) SealCheckpoint(ctx context.Context) ([]byte, error) {
 
 func verifySourceJournal(ctx context.Context, tx pgx.Tx, records []JournalRecord) error {
 	var missingJob bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT FROM public.deletion_jobs j
-		LEFT JOIN public.privacy_journal_entries p ON p.job_id=j.id
-			AND p.target_id=coalesce(j.account_id,j.case_id)
-			AND p.kind=CASE WHEN j.account_id IS NOT NULL THEN 'delete_account' ELSE 'delete_case' END
-			AND p.recorded_at=j.requested_at
-		WHERE p.id IS NULL
-	)`).Scan(&missingJob)
+	err := postgres.VerifyJobs(ctx, tx).Scan(&missingJob)
 	if err != nil {
 		return err
 	}
@@ -110,8 +104,7 @@ func verifySourceJournal(ctx context.Context, tx pgx.Tx, records []JournalRecord
 		}
 		byID[record.ID] = record
 	}
-	rows, err := tx.Query(ctx, `SELECT id,kind,target_id,job_id,recorded_at,mirrored_at IS NOT NULL
-		FROM public.privacy_journal_entries`)
+	rows, err := postgres.VerifyEntries(ctx, tx)
 	if err != nil {
 		return err
 	}

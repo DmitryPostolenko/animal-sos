@@ -1,0 +1,82 @@
+# ADR 0005 — Module boundaries and process entry points
+
+Accepted 2026-12-12 for ASOS-058. Extends [the case design](0004-case-module-boundaries.md).
+
+## Problem
+
+Some commands owned certificate creation, database setup and CLI behavior.
+Handlers also mixed request parsing with locks, authorization, SQL and response
+writing. The assignment path already had a private domain and application
+layer. The other capabilities lacked a consistent place for their decisions.
+
+## Decision
+
+Keep one Go module and one database. Group by business capability. API and
+worker processes choose which capabilities to start. They share implementations
+without calling one another over HTTP to run a local use case.
+
+- Each production [command](../../backend/cmd) forwards process arguments
+  and standard streams to one [runner](../../backend/internal/app). Runners
+  construct dependencies, handle shutdown and return an exit status.
+  [Platform](../../backend/internal/platform) owns technical facilities such
+  as local TLS, pool configuration, health probes and the lock timeout.
+- The outer capability package exposes the API used by other capabilities.
+  A transport file decodes the request, captures credentials and preconditions,
+  passes a context and input values, and renders the result. Authorization
+  still runs against current data inside the operation. An absent bearer and
+  a supplied invalid bearer must remain distinguishable on optional reads.
+- A transaction coordinator opens or joins the transaction, acquires locks,
+  checks access and binds the store to the transaction. It owns the receipt,
+  audit, projection and commit. Keep database-only work inside the transaction.
+  Preserve the deliberate commit of rejected proof attempts and refresh
+  revocations. Roll back infrastructure failures.
+- The private application package defines use cases and the operations they
+  need. Use plain values for pure reads and narrow interfaces or functions
+  when a use case needs I/O. The domain owns rules over values. Neither layer
+  receives a web context, a database connection or a generated database row.
+- Use generated sqlc queries where available. Keep handwritten SQL in
+  the capability's private PostgreSQL adapter. Only the shared transaction
+  setting lives in `platform/dbtx`. Go enforces the nested `internal` import
+  boundary between capabilities.
+
+## Where to change a decision
+
+| Capability | Application operation | Decision or invariant |
+|---|---|---|
+| [Cases](../../backend/internal/cases/internal/application) | Claim, appoint, release and progress | One primary responder. A replacement and a release have different effects |
+| [Identity](../../backend/internal/identity/internal/application/refresh.go) | Refresh a session | An identical retry may replay. A different use of a consumed credential revokes the family |
+| [Responders](../../backend/internal/responders/internal/application/enroll.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
+| [Admin](../../backend/internal/admin/internal/application/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
+| [Geo](../../backend/internal/geo/internal/application/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
+| [Public configuration](../../backend/internal/publicconfig/internal/application/status.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
+| [Messaging](../../backend/internal/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
+| [Moderation](../../backend/internal/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
+| [Media](../../backend/internal/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |
+| [Notifications](../../backend/internal/notifications/internal/application/delivery.go) | Deliver to a current target | Skip failed token lookup and expired deliveries. Bound worker retries |
+| [Deletion](../../backend/internal/deletion/internal/application/cleanup.go) | Advance a leased cleanup job | Finish erasure and wait for pending object cleanup before completion |
+
+## Example change
+
+For a new approval rule, start with a failing test in
+[admin's application package](../../backend/internal/admin/internal/application).
+Express the transition in the [review policy](../../backend/internal/admin/internal/domain).
+Keep the staff session, fresh step-up, region locks, replay and audit in the
+[staff coordinator](../../backend/internal/admin/responders.go). Update the
+[PostGIS scenario](../../backend/internal/integration/responder_verification_test.go)
+when a state transition or access rule changes.
+
+## Consequences and checks
+
+The outer package still depends on pgx and sqlc. Some PostgreSQL helpers
+return rows scanned by the coordinator, and some wire values use pgtype.
+Transport separation within that package is a file convention checked by
+[architecture tests](../../backend/internal/architecture/boundaries_test.go).
+A package import check alone cannot verify lock order, transaction atomicity,
+or which fields are safe to return. Run the [Docker integration scenarios](../../scripts/ci-integration.sh)
+for changes involving persistence or permissions.
+
+The [load driver](../../backend/tests/load) keeps its database fixtures, HTTP
+client, measurements and workload outside its entry file. The staff web
+[entry point](../../admin/src/main.tsx) mounts the application. The
+[operations panel](../../admin/src/operations/ReadinessPanel.tsx) owns polling
+and cancellation, and its HTTP adapter checks the response before display.

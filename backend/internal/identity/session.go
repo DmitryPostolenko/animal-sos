@@ -2,20 +2,16 @@ package identity
 
 import (
 	"context"
-	"crypto/hmac"
 	"encoding/json"
-	"time"
+	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity/internal/domain"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type sessionPair struct {
-	AccessToken      string    `json:"access_token"`
-	AccessExpiresAt  time.Time `json:"access_expires_at"`
-	RefreshToken     string    `json:"refresh_token"`
-	RefreshExpiresAt time.Time `json:"refresh_expires_at"`
-}
+type sessionPair = application.SessionPair
 
 func issueSession(
 	ctx context.Context, q *sqlc.Queries, familyID pgtype.UUID, at pgtype.Timestamptz,
@@ -63,20 +59,12 @@ func (s *Service) refresh(ctx context.Context, token, attemptKey string) (sessio
 			return err
 		}
 		at := now()
-		if parent.RevokedAt.Valid || !at.Time.Before(parent.RefreshExpiresAt.Time) {
+		grant := domain.Refresh{Revoked: parent.RevokedAt.Valid, Consumed: parent.ConsumedAt.Valid, ExpiresAt: parent.RefreshExpiresAt.Time, AttemptDigest: parent.AttemptDigest}
+		store := refreshStore{service: s, queries: q, parent: parent, attempt: attemptDigest, at: at}
+		result, err = application.Refresh(ctx, store, grant.Decide(at.Time, attemptDigest))
+		if errors.Is(err, application.ErrInvalidRefresh) {
 			return errRefreshInvalid
 		}
-		if parent.ConsumedAt.Valid {
-			if !hmac.Equal(parent.AttemptDigest, attemptDigest) {
-				if err := revokeFamily(ctx, q, parent.FamilyID, at); err != nil {
-					return err
-				}
-				return errRefreshInvalid
-			}
-			result, err = s.replaySession(ctx, q, parent, attemptDigest, at)
-			return err
-		}
-		result, err = s.rotateSession(ctx, q, parent, attemptDigest, at)
 		return err
 	})
 	return result, err
@@ -194,4 +182,24 @@ func activeAccess(ctx context.Context, q *sqlc.Queries, token string) (pgtype.UU
 		return pgtype.UUID{}, pgtype.UUID{}, errAuthRequired
 	}
 	return accountID, familyID, err
+}
+
+type refreshStore struct {
+	service *Service
+	queries *sqlc.Queries
+	parent  sqlc.LockIdentityRefreshRow
+	attempt []byte
+	at      pgtype.Timestamptz
+}
+
+func (r refreshStore) Rotate(ctx context.Context) (sessionPair, error) {
+	return r.service.rotateSession(ctx, r.queries, r.parent, r.attempt, r.at)
+}
+
+func (r refreshStore) Replay(ctx context.Context) (sessionPair, error) {
+	return r.service.replaySession(ctx, r.queries, r.parent, r.attempt, r.at)
+}
+
+func (r refreshStore) Revoke(ctx context.Context) error {
+	return revokeFamily(ctx, r.queries, r.parent.FamilyID, r.at)
 }

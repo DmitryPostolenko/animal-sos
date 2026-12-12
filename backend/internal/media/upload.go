@@ -5,10 +5,11 @@ import (
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -20,21 +21,20 @@ type upload struct {
 	expires                time.Time
 }
 
-func (s *service) authorized(r *http.Request, run func(pgx.Tx, pgtype.UUID) error) error {
-	return s.withSession(r, func(tx pgx.Tx, actor, _ pgtype.UUID) error { return run(tx, actor) })
+func (s *Service) authorized(ctx context.Context, credentials identity.Credentials, run func(pgx.Tx, pgtype.UUID) error) error {
+	return s.withSession(ctx, credentials, func(tx pgx.Tx, actor, _ pgtype.UUID) error { return run(tx, actor) })
 }
 
-func (s *service) withSession(r *http.Request, run func(pgx.Tx, pgtype.UUID, pgtype.UUID) error) error {
-	ctx := r.Context()
+func (s *Service) withSession(ctx context.Context, credentials identity.Credentials, run func(pgx.Tx, pgtype.UUID, pgtype.UUID) error) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SET LOCAL lock_timeout='2000ms'"); err != nil {
+	if _, err = postgres.SetMediaTimeout(ctx, tx); err != nil {
 		return err
 	}
-	owner, family, err := s.auth.ActiveSessionInTx(r, sqlc.New(tx))
+	owner, family, err := s.auth.ActiveSessionInTx(ctx, credentials, sqlc.New(tx))
 	if err != nil {
 		return err
 	}
@@ -47,8 +47,7 @@ func (s *service) withSession(r *http.Request, run func(pgx.Tx, pgtype.UUID, pgt
 // Account, case, then attachment is the common lock order for final authorization.
 func reporterCase(ctx context.Context, tx pgx.Tx, id, owner pgtype.UUID) (bool, error) {
 	var active bool
-	err := tx.QueryRow(ctx, `SELECT closed_at IS NULL FROM public.cases WHERE id=$1 AND author_id=$2 AND visibility <> 'hidden'
-        AND (closed_at IS NULL OR closed_at > clock_timestamp() - interval '90 days') FOR UPDATE`, id, owner).Scan(&active)
+	err := postgres.LockReporterCase(ctx, tx, id, owner).Scan(&active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, missing
 	}
@@ -58,9 +57,7 @@ func reporterCase(ctx context.Context, tx pgx.Tx, id, owner pgtype.UUID) (bool, 
 func checkQuota(ctx context.Context, tx pgx.Tx, caseID pgtype.UUID, extraCount int, extraBytes int64) error {
 	var count int
 	var size int64
-	err := tx.QueryRow(ctx, `SELECT count(*),coalesce(sum(u.byte_size),0)::bigint FROM public.media_upload_sessions u
-        LEFT JOIN public.case_media m ON m.upload_id=u.id WHERE u.case_id=$1 AND
-        ((u.attached_id IS NULL AND u.expires_at>clock_timestamp()) OR m.processing_state <> 'deleted')`, caseID).Scan(&count, &size)
+	err := postgres.CheckQuota(ctx, tx, caseID).Scan(&count, &size)
 	if err != nil {
 		return err
 	}
@@ -71,26 +68,24 @@ func checkQuota(ctx context.Context, tx pgx.Tx, caseID pgtype.UUID, extraCount i
 }
 
 // ActiveAccountInTx serializes this owner's upload counters across all cases.
-func (s *service) rate(ctx context.Context, tx pgx.Tx, owner pgtype.UUID, operation string, limit int) error {
+func (s *Service) rate(ctx context.Context, tx pgx.Tx, owner pgtype.UUID, operation string, limit int) error {
 	scope := s.digest("media-rate-"+operation, owner.Bytes[:])
 	var count int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.identity_rate_events WHERE scope_key=$1
-        AND created_at>clock_timestamp()-interval '1 minute'`, scope).Scan(&count); err != nil {
+	if err := postgres.CountRateEvents(ctx, tx, scope).Scan(&count); err != nil {
 		return err
 	}
 	if count >= limit {
 		return slowDown
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO public.identity_rate_events(scope_key,created_at) VALUES($1,clock_timestamp())`, scope)
+	_, err := postgres.ReserveRate(ctx, tx, scope)
 	return err
 }
 
-func (s *service) reserve(r *http.Request, caseID pgtype.UUID, key string, cmd command) (u upload, err error) {
-	ctx := r.Context()
+func (s *Service) reserve(ctx context.Context, credentials identity.Credentials, caseID pgtype.UUID, key string, cmd command) (u upload, err error) {
 	keyHash := s.digest("media-create-key", []byte(key))
 	body, _ := json.Marshal(cmd)
 	digest := s.digest("media-create-command", append(caseID.Bytes[:16:16], body...))
-	err = s.authorized(r, func(tx pgx.Tx, owner pgtype.UUID) error {
+	err = s.authorized(ctx, credentials, func(tx pgx.Tx, owner pgtype.UUID) error {
 		active, err := reporterCase(ctx, tx, caseID, owner)
 		if err != nil {
 			return err
@@ -103,8 +98,7 @@ func (s *service) reserve(r *http.Request, caseID pgtype.UUID, key string, cmd c
 		}
 		var stored []byte
 		var live bool
-		err = tx.QueryRow(ctx, `SELECT id,quarantine_key,expires_at,command_digest,expires_at>clock_timestamp()
-            FROM public.media_upload_sessions WHERE owner_id=$1 AND create_key=$2`, owner, keyHash).Scan(&u.id, &u.raw, &u.expires, &stored, &live)
+		err = postgres.ReadUpload(ctx, tx, owner, keyHash).Scan(&u.id, &u.raw, &u.expires, &stored, &live)
 		if err == nil {
 			if !hmac.Equal(digest, stored) {
 				return reused
@@ -124,15 +118,21 @@ func (s *service) reserve(r *http.Request, caseID pgtype.UUID, key string, cmd c
 			return err
 		}
 		u.raw = "quarantine/" + newID().String()
-		err = tx.QueryRow(ctx, `INSERT INTO public.media_upload_sessions
-            (case_id,owner_id,create_key,command_digest,content_type,byte_size,sensitivity,suspected_cruelty,quarantine_key,expires_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,date_trunc('second',clock_timestamp())+interval '10 minutes')
-            RETURNING id,expires_at`, caseID, owner, keyHash, digest, cmd.ContentType, cmd.ByteSize, cmd.Sensitivity, cmd.SuspectedCruelty, u.raw).Scan(&u.id, &u.expires)
+		err = postgres.InsertUpload(ctx, tx, postgres.InsertUploadParams{
+			CaseID:           caseID,
+			Owner:            owner,
+			KeyHash:          keyHash,
+			Digest:           digest,
+			ContentType:      cmd.ContentType,
+			ByteSize:         cmd.ByteSize,
+			Sensitivity:      cmd.Sensitivity,
+			SuspectedCruelty: cmd.SuspectedCruelty,
+			Raw:              u.raw,
+		}).Scan(&u.id, &u.expires)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until,sweep_until,owner_id,case_id)
-            VALUES($1,$2::timestamptz+interval '1 minute',$2,$2::timestamptz+interval '48 hours',$3,$4)`, u.raw, u.expires, owner, caseID)
+		_, err = postgres.ScheduleCleanup(ctx, tx, u.raw, u.expires, owner, caseID)
 		return err
 	})
 	return
@@ -144,11 +144,10 @@ type completion struct {
 	state    State
 }
 
-func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, error) {
-	ctx := r.Context()
+func (s *Service) bind(ctx context.Context, credentials identity.Credentials, id pgtype.UUID, key string) (State, error) {
 	k := s.digest("media-complete-key", []byte(key))
 	b := completion{snapshot: "accepted/" + newID().String()}
-	err := s.authorized(r, func(tx pgx.Tx, owner pgtype.UUID) error {
+	err := s.authorized(ctx, credentials, func(tx pgx.Tx, owner pgtype.UUID) error {
 		if err := b.inspect(ctx, tx, id, owner, k); err != nil {
 			return err
 		}
@@ -189,7 +188,7 @@ func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, erro
 
 	// Quarantine can be overwritten as soon as Read returns. Only this immutable
 	// candidate is eligible for attachment, and competing unused candidates expire.
-	err = s.authorized(r, func(tx pgx.Tx, owner pgtype.UUID) error {
+	err = s.authorized(ctx, credentials, func(tx pgx.Tx, owner pgtype.UUID) error {
 		if err := b.inspect(ctx, tx, id, owner, k); err != nil {
 			return err
 		}
@@ -203,13 +202,18 @@ func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, erro
 			if err := retainObject(ctx, tx, b.snapshot, 24*time.Hour); err != nil {
 				return err
 			}
-			err := tx.QueryRow(ctx, `INSERT INTO public.case_media(upload_id,case_id,owner_id,source_key,sensitivity)
-                VALUES($1,$2,$3,$4,$5) RETURNING id,processing_state,moderation_state,sensitivity`, id, b.caseID, owner, b.snapshot, b.sensitivity).
+			err := postgres.CreateMedia(ctx, tx, postgres.CreateMediaParams{
+				ID:          id,
+				CaseID:      b.caseID,
+				Owner:       owner,
+				Snapshot:    b.snapshot,
+				Sensitivity: b.sensitivity,
+			}).
 				Scan(&b.state.ID, &b.state.ProcessingState, &b.state.ModerationState, &b.state.Sensitivity)
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, `UPDATE public.media_upload_sessions SET attached_id=$2 WHERE id=$1`, id, b.state.ID); err != nil {
+			if _, err = postgres.FinalizeUpload(ctx, tx, id, b.state.ID); err != nil {
 				return err
 			}
 		}
@@ -219,7 +223,7 @@ func (s *service) bind(r *http.Request, id pgtype.UUID, key string) (State, erro
 }
 
 func (b *completion) inspect(ctx context.Context, tx pgx.Tx, id, owner pgtype.UUID, k []byte) error {
-	err := tx.QueryRow(ctx, `SELECT case_id FROM public.media_upload_sessions WHERE id=$1 AND owner_id=$2`, id, owner).Scan(&b.caseID)
+	err := postgres.LockUpload(ctx, tx, id, owner).Scan(&b.caseID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return missing
 	}
@@ -231,8 +235,7 @@ func (b *completion) inspect(ctx context.Context, tx pgx.Tx, id, owner pgtype.UU
 		return err
 	}
 	var live, attached bool
-	err = tx.QueryRow(ctx, `SELECT quarantine_key,content_type,byte_size,sensitivity,expires_at>clock_timestamp(),attached_id IS NOT NULL
-        FROM public.media_upload_sessions WHERE id=$1 AND case_id=$2 AND owner_id=$3 FOR UPDATE`, id, b.caseID, owner).
+	err = postgres.ReadCompletion(ctx, tx, id, b.caseID, owner).
 		Scan(&b.raw, &b.mime, &b.size, &b.sensitivity, &live, &attached)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return missing
@@ -240,7 +243,7 @@ func (b *completion) inspect(ctx context.Context, tx pgx.Tx, id, owner pgtype.UU
 	if err != nil {
 		return err
 	}
-	err = tx.QueryRow(ctx, `SELECT id,processing_state,moderation_state,sensitivity FROM public.case_media WHERE upload_id=$1 FOR UPDATE`, id).
+	err = postgres.CompletedMedia(ctx, tx, id).
 		Scan(&b.state.ID, &b.state.ProcessingState, &b.state.ModerationState, &b.state.Sensitivity)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -252,8 +255,7 @@ func (b *completion) inspect(ctx context.Context, tx pgx.Tx, id, owner pgtype.UU
 		return missing
 	}
 	var other bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.media_completion_keys WHERE owner_id=$1 AND key_digest=$2
-        AND upload_id<>$3 AND expires_at>clock_timestamp())`, owner, k, id).Scan(&other); err != nil {
+	if err = postgres.ReadCompletionKey(ctx, tx, owner, k, id).Scan(&other); err != nil {
 		return err
 	}
 	if other {
@@ -271,10 +273,9 @@ func (b *completion) inspect(ctx context.Context, tx pgx.Tx, id, owner pgtype.UU
 	return nil
 }
 
-func (s *service) recordKey(ctx context.Context, tx pgx.Tx, owner, id pgtype.UUID, key []byte) error {
+func (s *Service) recordKey(ctx context.Context, tx pgx.Tx, owner, id pgtype.UUID, key []byte) error {
 	var recorded bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.media_completion_keys WHERE owner_id=$1
-        AND key_digest=$2 AND upload_id=$3 AND expires_at>clock_timestamp())`, owner, key, id).Scan(&recorded); err != nil {
+	if err := postgres.ExistingKey(ctx, tx, owner, key, id).Scan(&recorded); err != nil {
 		return err
 	}
 	if recorded {
@@ -284,23 +285,18 @@ func (s *service) recordKey(ctx context.Context, tx pgx.Tx, owner, id pgtype.UUI
 		return err
 	}
 
-	_, err := tx.Exec(ctx, `INSERT INTO public.media_completion_keys(owner_id,key_digest,upload_id) VALUES($1,$2,$3)
-        ON CONFLICT(owner_id,key_digest) DO UPDATE SET upload_id=excluded.upload_id,expires_at=excluded.expires_at
-        WHERE media_completion_keys.expires_at<=clock_timestamp()`, owner, key, id)
+	_, err := postgres.RecordCompletionKey(ctx, tx, owner, key, id)
 	return err
 }
 
 func stageObject(ctx context.Context, tx pgx.Tx, key string, owner, caseID pgtype.UUID) error {
-	_, err := tx.Exec(ctx, `INSERT INTO public.media_object_cleanup(object_key,delete_after,write_until,owner_id,case_id)
-        VALUES($1,clock_timestamp()+interval '5 minutes',clock_timestamp()+interval '5 minutes',$2,$3)`, key, owner, caseID)
+	_, err := postgres.StageObject(ctx, tx, key, owner, caseID)
 	return err
 }
 
 // A zero lifetime keeps the derivative until the owning media is removed.
 func retainObject(ctx context.Context, tx pgx.Tx, key string, lifetime time.Duration) error {
-	tag, err := tx.Exec(ctx, `UPDATE public.media_object_cleanup SET delete_after=coalesce(
-        clock_timestamp()+make_interval(secs=>NULLIF($2::integer,0)), 'infinity'::timestamptz)
-        WHERE object_key=$1 AND cleanup_token IS NULL AND write_until>clock_timestamp()`, key, int(lifetime/time.Second))
+	tag, err := postgres.RetainObject(ctx, tx, key, int(lifetime/time.Second))
 	if err != nil {
 		return err
 	}

@@ -285,10 +285,11 @@ services:
           printf 'Go files require formatting:\n%s\n' "$$unformatted"
           exit 1
         fi
+        go test -count=1 ./internal/architecture
         go vet ./...
         go mod verify
         golangci-lint config verify
-        golangci-lint run ./internal/cases/internal/... ./internal/admin/internal/... ./internal/platform/...
+        golangci-lint run ./internal/... ./cmd/...
 
   migration-check:
     <<: *database-client
@@ -396,6 +397,7 @@ services:
 
   sqlc:
     profiles: [tools]
+    network_mode: none
     image: sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537
     working_dir: /src
     volumes:

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications/internal/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -51,20 +53,12 @@ func ProcessPushJob(ctx context.Context, pool *pgxpool.Pool, codec *DeviceTokenC
 		return true, err
 	default:
 		token, err := codec.Open(target.AccountID, target.DeviceID, target.TokenCipher)
-		if err != nil {
-			result.Code = "TOKEN_UNAVAILABLE"
-			break
-		}
 		message := PushMessage{NotificationID: target.NotificationID.String(), Type: target.Type,
 			Locale: target.Locale, ExpiresAt: job.ExpiresAt.Time}
 		if target.CaseID.Valid {
 			message.CaseID = target.CaseID.String()
 		}
-		if time.Until(message.ExpiresAt) < time.Second {
-			result.Code = "EXPIRED"
-			break
-		}
-		result = provider.Send(ctx, token, message)
+		result = application.Deliver(ctx, provider, message, token, err)
 	}
 	outcome, code, delay := pushOutcome(job, result)
 	return true, q.FinishPushJob(ctx, sqlc.FinishPushJobParams{ID: job.ID, LeaseToken: job.LeaseToken,
@@ -72,26 +66,5 @@ func ProcessPushJob(ctx context.Context, pool *pgxpool.Pool, codec *DeviceTokenC
 }
 
 func pushOutcome(job sqlc.ClaimNextPushJobRow, result PushResult) (string, string, time.Duration) {
-	switch result.Code {
-	case "ACCEPTED", "RECORDED":
-		return "done", "", 0
-	case "EXPIRED", "STALE_TARGET":
-		return "superseded", result.Code, 0
-	case "TRANSIENT", "THROTTLED", "PROVIDER_AUTH", "TOKEN_UNAVAILABLE":
-		if job.Attempts >= maxAttempts {
-			return "failed", result.Code, 0
-		}
-		base := 10 * time.Second
-		if result.Code == "THROTTLED" {
-			base = time.Minute
-		}
-		window := base << (min(max(job.Attempts, 1), maxAttempts) - 1)
-		jitter := time.Duration(retryDelayMillis(job.ID, job.Attempts)) * time.Millisecond
-		return "pending", result.Code, max(window+jitter, result.RetryAfter)
-	case "UNREGISTERED":
-		return "failed", result.Code, 0
-	default:
-		// Adapter-supplied error descriptions are never persisted.
-		return "failed", "PROVIDER_REJECTED", 0
-	}
+	return domain.PushOutcome(job.ID.Bytes, job.Attempts, result)
 }
