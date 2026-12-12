@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
 )
@@ -86,25 +85,4 @@ func (s *service) changeAssignment(request *http.Request, operation, key string,
 		return nil, err
 	}
 	return view, tx.Commit(ctx)
-}
-
-func assignmentProblem(err error) error {
-	switch err {
-	case domain.ErrGrantChanged:
-		return caseAssignmentChanged
-	case domain.ErrHidden:
-		return notFound
-	case domain.ErrIneligible:
-		return ErrAssignmentDenied
-	case domain.ErrAssigned:
-		return alreadyAssigned
-	case domain.ErrVersion:
-		return versionConflict
-	case domain.ErrTransition:
-		return transitionNotAllowed
-	case domain.ErrReadOnly:
-		return readOnly
-	default:
-		return err
-	}
 }

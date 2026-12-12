@@ -3,7 +3,6 @@ package admin
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -56,15 +55,15 @@ func readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, erro
 	if action == "merge" && (cmd.TargetVersion < 1 || cmd.TargetVersion > maxStaffCaseVersion) {
 		return cmd, errInvalidInput
 	}
-	if action == "cancel" && !slices.Contains([]string{"duplicate", "mistake", "withdrawn", "policy_violation", "other"}, cmd.CancelReason) {
+	if action == "cancel" && !cases.ValidStaffCancellation(cmd.CancelReason) {
 		return cmd, errInvalidInput
 	}
-	if action == "progress" && !slices.Contains([]string{"departed", "arrived", "animal_located", "animal_secured", "specialist_requested", "handover_recorded"}, cmd.Event) {
+	if action == "progress" && !cases.ValidMilestone(cmd.Event) {
 		return cmd, errInvalidInput
 	}
 	if action == "complete" {
 		cmd.Note = strings.TrimSpace(cmd.Note)
-		if !slices.Contains([]string{"assistance_provided", "handed_over", "not_found", "resolved_without_intervention", "deceased", "other"}, cmd.Outcome) ||
+		if !cases.ValidOutcome(cmd.Outcome) ||
 			cmd.Note == "" || strings.ContainsRune(cmd.Note, 0) || utf8.RuneCountInString(cmd.Note) > 1000 {
 			return cmd, errInvalidInput
 		}

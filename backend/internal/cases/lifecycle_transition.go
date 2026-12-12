@@ -3,23 +3,14 @@ package cases
 import (
 	"context"
 	"errors"
-	"slices"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-type LifecycleProgress struct {
-	CaseID, AssignmentID, ActorID pgtype.UUID
-	Event, Status                 string
-	At                            pgtype.Timestamptz
-}
-
-type LifecycleClosure struct {
-	CaseID, AssignmentID, ActorID, DuplicateOfID pgtype.UUID
-	Outcome, Note, CancelReason, EndReason       string
-	At                                           pgtype.Timestamptz
-}
 
 // ExpectedCaseVersion validates the version header shared by mobile and staff case actions.
 func ExpectedCaseVersion(values []string) (int64, error) { return casePatchVersion(values) }
@@ -33,118 +24,103 @@ func LifecycleProblem(err error) (int, string) {
 	return 0, ""
 }
 
-func validMilestone(event string) bool {
-	return slices.Contains([]string{"departed", "arrived", "animal_located", "animal_secured", "specialist_requested", "handover_recorded"}, event)
+func ValidMilestone(event string) bool {
+	_, err := domain.Progress("", event)
+	return err == nil
 }
 
-func validCaseOutcome(outcome string) bool {
-	return slices.Contains([]string{"assistance_provided", "handed_over", "not_found", "resolved_without_intervention", "deceased", "other"}, outcome)
+func ValidOutcome(outcome string) bool { return domain.ValidOutcome(outcome) }
+
+func ValidStaffCancellation(reason string) bool {
+	_, err := domain.Cancel(reason, "", true)
+	return err == nil
 }
 
-func validReporterCancelReason(reason string) bool {
-	return slices.Contains([]string{"duplicate", "mistake", "withdrawn", "other"}, reason)
+type LockedCase struct {
+	ID                       pgtype.UUID
+	Status                   string
+	Version, ExpectedVersion int64
 }
 
-// RecordLifecycleProgress appends a milestone while the caller holds the case lock.
-func RecordLifecycleProgress(ctx context.Context, q *sqlc.Queries, command LifecycleProgress) error {
-	if !command.AssignmentID.Valid || (command.Status != "accepted" && command.Status != "in_progress") {
+type StaffLifecycle struct {
+	Source, Target                                     LockedCase
+	Actor                                              pgtype.UUID
+	Action, Event, Outcome, Note, CancelReason, Reason string
+}
+
+// ApplyStaffLifecycle runs after staff authorization, replay checks and
+// ordered row locks. The caller records the audit and receipt before commit.
+func ApplyStaffLifecycle(ctx context.Context, tx pgx.Tx, cmd StaffLifecycle) error {
+	q := sqlc.New(tx)
+	source, target := cmd.Source, cmd.Target
+	active, err := q.ReadActiveCaseAssignment(ctx, source.ID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	state := domain.Case{Status: source.Status, Version: source.Version}
+	other := domain.Case{Status: target.Status, Version: target.Version}
+	if err := state.CheckStaffAction(cmd.Action, active.ID.Valid, source.ExpectedVersion, other, target.ExpectedVersion); err != nil {
+		return caseDomainProblem(err)
+	}
+	at, err := q.CasePublicationClock(ctx)
+	if err != nil {
+		return err
+	}
+	store := postgres.NewLifecycle(tx, source.ID, cmd.Actor, active.ID, at)
+	var closure domain.Closure
+	var duplicate pgtype.UUID
+	switch cmd.Action {
+	case "release":
+		return releaseLocked(ctx, tx, source.ID, active.ID, cmd.Actor, domain.RequestedRelease(cmd.Reason), at)
+	case "progress":
+		return caseDomainProblem(application.RecordProgress(ctx, store, state, source.ExpectedVersion, cmd.Event))
+	case "reopen":
+		return store.Reopen(ctx)
+	case "merge":
+		closure, err = domain.Cancel("duplicate", "", true)
+		duplicate = target.ID
+	case "cancel":
+		closure, err = domain.Cancel(cmd.CancelReason, "", true)
+	case "complete":
+		closure, err = domain.Complete(cmd.Outcome, cmd.Note)
+	default:
 		return transitionNotAllowed
 	}
-	if !validMilestone(command.Event) {
-		return invalidInput
-	}
-	recorded, err := q.ReadCaseMilestone(ctx, sqlc.ReadCaseMilestoneParams{AssignmentID: command.AssignmentID, Type: command.Event})
-	if err != nil || recorded {
-		return err
-	}
-	status, visibility := command.Status, "participant"
-	if command.Event == "departed" || command.Event == "arrived" {
-		status, visibility = "in_progress", "public"
-	}
-	if err := q.ApplyLifecycleProgress(ctx, sqlc.ApplyLifecycleProgressParams{CaseID: command.CaseID, Status: status, At: command.At}); err != nil {
-		return err
-	}
-	event, err := q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
-		CaseID: command.CaseID, ActorID: command.ActorID, Type: command.Event,
-		AssignmentID: command.AssignmentID, Visibility: visibility, At: command.At,
-	})
 	if err != nil {
-		return err
+		return caseDomainProblem(err)
 	}
-	return q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: "case_progress", At: command.At})
+	closure.EndReason = cmd.Action
+	if err := store.Close(ctx, closure, duplicate); err != nil {
+		return caseDomainProblem(err)
+	}
+	if cmd.Action != "merge" {
+		return nil
+	}
+	return postgres.NewLifecycle(tx, target.ID, cmd.Actor, pgtype.UUID{}, at).TouchMergeTarget(ctx, target.Status)
 }
-
-// CloseCaseLifecycle ends the active assignment and records the terminal event under the case lock.
-func CloseCaseLifecycle(ctx context.Context, q *sqlc.Queries, command LifecycleClosure) error {
-	completes := command.Outcome != ""
-	if completes {
-		if !validCaseOutcome(command.Outcome) || command.CancelReason != "" || command.Note == "" {
-			return invalidInput
-		}
-	} else if !validReporterCancelReason(command.CancelReason) && command.CancelReason != "policy_violation" {
-		return invalidInput
-	}
-	status := "cancelled"
-	if completes {
-		status = "completed"
-	}
-	if command.AssignmentID.Valid {
-		reason := command.EndReason
-		if reason == "" {
-			reason = status
-		}
-		count, err := q.EndCaseAssignment(ctx, sqlc.EndCaseAssignmentParams{
-			ID: command.AssignmentID, EndedAt: command.At, EndReason: lifecycleText(reason),
-		})
-		if err != nil {
-			return err
-		}
-		if count != 1 {
-			return caseAssignmentChanged
-		}
-	}
-	eventInput := sqlc.InsertLifecycleEventParams{
-		CaseID: command.CaseID, ActorID: command.ActorID, Type: status,
-		AssignmentID: command.AssignmentID, Visibility: "public", PrivateNote: lifecycleText(command.Note), At: command.At,
-	}
-	change := sqlc.ApplyLifecycleClosureParams{
-		CaseID: command.CaseID, AssignmentID: command.AssignmentID, DuplicateOfID: command.DuplicateOfID,
-		Status: status, At: command.At, Outcome: lifecycleText(command.Outcome),
-		CancelReason: lifecycleText(command.CancelReason),
-	}
-	if completes {
-		change.OutcomeNote = lifecycleText(command.Note)
-		eventInput.Outcome = change.Outcome
-	}
-	event, err := q.InsertLifecycleEvent(ctx, eventInput)
-	if err != nil {
-		return err
-	}
-	change.EventID = event
-	if err := q.ApplyLifecycleClosure(ctx, change); err != nil {
-		return err
-	}
-	if err := q.ResolveQueuedCaseReviews(ctx, command.CaseID); err != nil {
-		return err
-	}
-	return q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: "case_" + status, At: command.At})
-}
-
-// ReopenCaseLifecycle clears terminal grants and starts a new dispatch generation.
-func ReopenCaseLifecycle(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, at pgtype.Timestamptz) error {
-	if err := q.ApplyLifecycleReopen(ctx, sqlc.ApplyLifecycleReopenParams{CaseID: id, At: at}); err != nil {
-		return err
-	}
-	if err := q.ResolveQueuedCaseReviews(ctx, id); err != nil {
-		return err
-	}
-	event, err := q.InsertAssignmentEvent(ctx, sqlc.InsertAssignmentEventParams{CaseID: id, ActorID: actor, Type: "reopened", At: at})
-	if err != nil {
-		return err
-	}
-	return q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: at})
-}
-
 func lifecycleText(value string) pgtype.Text {
 	return pgtype.Text{String: value, Valid: value != ""}
+}
+
+func caseDomainProblem(err error) error {
+	switch err {
+	case domain.ErrGrantChanged:
+		return caseAssignmentChanged
+	case domain.ErrInvalid:
+		return invalidInput
+	case domain.ErrHidden:
+		return notFound
+	case domain.ErrIneligible:
+		return ErrAssignmentDenied
+	case domain.ErrAssigned:
+		return alreadyAssigned
+	case domain.ErrVersion:
+		return versionConflict
+	case domain.ErrTransition:
+		return transitionNotAllowed
+	case domain.ErrReadOnly:
+		return readOnly
+	default:
+		return err
+	}
 }

@@ -95,7 +95,7 @@ func (s *service) applyAssignmentCommand(
 		id, err = release.Execute(ctx, store)
 	}
 	if err != nil {
-		return absent, false, assignmentProblem(err)
+		return absent, false, caseDomainProblem(err)
 	}
 	assignment := pgtype.UUID{Bytes: id, Valid: true}
 	err = q.RecordAssignmentRequest(ctx, sqlc.RecordAssignmentRequestParams{
@@ -158,7 +158,7 @@ func AppointResponder(ctx context.Context, tx pgx.Tx, input StaffAssignment) err
 		ExpectedVersion: input.ExpectedVersion, Actor: input.ActorID.Bytes,
 		Responder: input.ResponderID.Bytes, Replace: input.Replace,
 	}
-	return assignmentProblem(cmd.Execute(ctx, postgres.NewAssignments(tx, input.CaseID, at)))
+	return caseDomainProblem(cmd.Execute(ctx, postgres.NewAssignments(tx, input.CaseID, at)))
 }
 
 func assignmentResponse(

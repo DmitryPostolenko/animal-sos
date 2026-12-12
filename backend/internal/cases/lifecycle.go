@@ -5,12 +5,12 @@ import (
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"strings"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -40,121 +40,11 @@ type caseReviewReceipt struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
-func (s *service) registerLifecycle(api *gin.RouterGroup) {
-	api.POST("/cases/:id/progress", s.handleLifecycle(progressCommand))
-	api.POST("/cases/:id/complete", s.handleLifecycle(completeCommand))
-	api.POST("/cases/:id/cancel", s.handleLifecycle(cancelCommand))
-	api.POST("/cases/:id/reopen-request", s.handleLifecycle(reopenRequestCommand))
-}
-
-func (s *service) handleLifecycle(operation string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		raw, key, ok := readCaseCommand(c)
-		id := caseUUID(c.Param("id"))
-		if !ok || !id.Valid || c.Request.URL.RawQuery != "" {
-			writeCaseProblem(c, invalidInput)
-			return
-		}
-		command, valid := parseLifecycleCommand(raw, operation)
-		if !valid {
-			writeCaseProblem(c, invalidInput)
-			return
-		}
-		command.CaseID = id
-		view, err := s.changeLifecycle(c.Request, operation, key, command)
-		if err != nil {
-			writeCaseProblem(c, err)
-			return
-		}
-		if _, isReceipt := view.(caseReviewReceipt); isReceipt {
-			c.JSON(http.StatusAccepted, view)
-			return
-		}
-		c.JSON(http.StatusOK, view)
-	}
-}
-
-func parseLifecycleCommand(raw []byte, operation string) (lifecycleCommand, bool) {
-	var command lifecycleCommand
-	var note *string
-	switch operation {
-	case progressCommand:
-		valid := decodeCreateObject(raw, map[string]createField{"event": {target: &command.Event}})
-		return command, valid && validMilestone(command.Event)
-	case completeCommand:
-		if !decodeCreateObject(raw, map[string]createField{
-			"outcome":      {target: &command.Outcome},
-			"outcome_note": {target: &note},
-		}) || !validCaseOutcome(command.Outcome) {
-			return command, false
-		}
-	case cancelCommand:
-		if !decodeCreateObject(raw, map[string]createField{
-			"cancel_reason": {target: &command.Reason},
-			"note":          {target: &note, optional: true},
-		}) || !validReporterCancelReason(command.Reason) || (command.Reason == "other" && note == nil) {
-			return command, false
-		}
-	case reopenRequestCommand:
-		if !decodeCreateObject(raw, map[string]createField{
-			"reason": {target: &command.Reason}, "note": {target: &note},
-		}) || (command.Reason != "help_still_needed" && command.Reason != "outcome_incorrect") {
-			return command, false
-		}
-	}
-	if note != nil {
-		command.Note = strings.TrimSpace(*note)
-		if !validPrivateText(note, 1000) || command.Note == "" {
-			return command, false
-		}
-	}
-	return command, true
-}
-
-func (s *service) changeLifecycle(request *http.Request, operation, key string, command lifecycleCommand) (any, error) {
-	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
-	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		return nil, err
-	}
-	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(request.WithContext(ctx), q)
-	if err != nil {
-		return nil, err
-	}
-	command.Version, err = casePatchVersion(request.Header.Values("If-Match"))
-	if err != nil {
-		return nil, err
-	}
-	current, err := lockAssignmentCase(ctx, q, command.CaseID)
-	if err != nil {
-		return nil, err
-	}
-	at, err := q.CasePublicationClock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	ref, err := s.recordLifecycleCommand(ctx, q, current, actor, operation, key, command, at)
-	if err != nil {
-		return nil, err
-	}
-	view, err := lifecycleResponse(ctx, q, command.CaseID, actor, operation, ref)
-	if err != nil {
-		return nil, err
-	}
-	return view, tx.Commit(ctx)
-}
-
 func (s *service) recordLifecycleCommand(
-	ctx context.Context, q *sqlc.Queries, current sqlc.LockCaseForAssignmentRow, actor pgtype.UUID,
+	ctx context.Context, tx pgx.Tx, current sqlc.LockCaseForAssignmentRow, actor pgtype.UUID,
 	operation, key string, command lifecycleCommand, at pgtype.Timestamptz,
 ) (lifecycleReference, error) {
+	q := sqlc.New(tx)
 	var ref lifecycleReference
 	payload, err := json.Marshal(command)
 	if err != nil {
@@ -177,7 +67,7 @@ func (s *service) recordLifecycleCommand(
 	if !s.cfg.ReportsEnabled {
 		return ref, readOnly
 	}
-	ref, err = applyMobileLifecycle(ctx, q, current, actor, operation, command, at)
+	ref, err = applyMobileLifecycle(ctx, tx, current, actor, operation, command, at)
 	if err != nil {
 		return ref, err
 	}
@@ -190,16 +80,17 @@ func (s *service) recordLifecycleCommand(
 }
 
 func applyMobileLifecycle(
-	ctx context.Context, q *sqlc.Queries, current sqlc.LockCaseForAssignmentRow, actor pgtype.UUID,
+	ctx context.Context, tx pgx.Tx, current sqlc.LockCaseForAssignmentRow, actor pgtype.UUID,
 	operation string, command lifecycleCommand, at pgtype.Timestamptz,
 ) (lifecycleReference, error) {
+	q := sqlc.New(tx)
 	var ref lifecycleReference
 	grant, err := currentCaseGrant(ctx, q, command.CaseID, actor)
 	if err != nil {
 		return ref, err
 	}
-	assigned := current.Status == "accepted" || current.Status == "in_progress"
-	terminal := current.Status == "completed" || current.Status == "cancelled"
+	state := domain.Case{Status: current.Status, Version: current.Version}
+	assigned := state.Assigned()
 	assigneeAction := operation == progressCommand || (operation == completeCommand && assigned)
 	if assigneeAction {
 		if !assigned || !grant.AssignmentID.Valid {
@@ -209,74 +100,36 @@ func applyMobileLifecycle(
 	} else if !grant.Reporter {
 		return ref, ErrAssignmentDenied
 	}
+	store := postgres.NewLifecycle(tx, command.CaseID, actor, ref.AssignmentID, at)
 	if operation == progressCommand {
-		recorded, err := q.ReadCaseMilestone(ctx, sqlc.ReadCaseMilestoneParams{AssignmentID: ref.AssignmentID, Type: command.Event})
-		if err != nil || recorded {
-			return ref, err
-		}
+		return ref, caseDomainProblem(application.RecordProgress(ctx, store, state, command.Version, command.Event))
 	}
-	if current.Version != command.Version {
-		return ref, versionConflict
+	if err := state.CheckVersion(command.Version); err != nil {
+		return ref, caseDomainProblem(err)
 	}
-	if current.Version == MaxVersion {
+	if state.Terminal() != (operation == reopenRequestCommand) {
 		return ref, transitionNotAllowed
 	}
-	closure := LifecycleClosure{
-		CaseID: command.CaseID, AssignmentID: ref.AssignmentID, ActorID: actor,
-		Outcome: command.Outcome, Note: command.Note, At: at,
-	}
+	var closure domain.Closure
 	switch operation {
-	case progressCommand:
-		return ref, RecordLifecycleProgress(ctx, q, LifecycleProgress{
-			CaseID: command.CaseID, AssignmentID: ref.AssignmentID, ActorID: actor,
-			Event: command.Event, Status: current.Status, At: at,
-		})
 	case completeCommand:
-		if terminal {
-			return ref, transitionNotAllowed
-		}
-		return ref, CloseCaseLifecycle(ctx, q, closure)
+		closure, err = domain.Complete(command.Outcome, command.Note)
 	case cancelCommand:
-		if terminal {
-			return ref, transitionNotAllowed
+		if assigned {
+			ref.ReviewID, err = store.QueueReview(ctx, command.Version, "cancel_requested", command.Reason, command.Note)
+			return ref, err
 		}
-		if !assigned {
-			closure.CancelReason = command.Reason
-			return ref, CloseCaseLifecycle(ctx, q, closure)
-		}
-		ref.ReviewID, err = queueLifecycleReview(ctx, q, actor, command, "cancel_requested", at)
+		closure, err = domain.Cancel(command.Reason, command.Note, false)
 	case reopenRequestCommand:
-		if !terminal {
-			return ref, transitionNotAllowed
-		}
-		ref.ReviewID, err = queueLifecycleReview(ctx, q, actor, command, "reopen_requested", at)
+		ref.ReviewID, err = store.QueueReview(ctx, command.Version, "reopen_requested", command.Reason, command.Note)
+		return ref, err
+	default:
+		return ref, transitionNotAllowed
 	}
-	return ref, err
-}
-
-func queueLifecycleReview(
-	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, command lifecycleCommand, kind string, at pgtype.Timestamptz,
-) (pgtype.UUID, error) {
-	found, err := q.FindCaseReview(ctx, sqlc.FindCaseReviewParams{
-		CaseID: command.CaseID, ReporterID: actor, CaseVersion: command.Version, Type: kind,
-	})
-	if err == nil || !errors.Is(err, pgx.ErrNoRows) {
-		return found, err
-	}
-	id, err := q.CreateCaseReview(ctx, sqlc.CreateCaseReviewParams{
-		CaseID: command.CaseID, ReporterID: actor, CaseVersion: command.Version, Type: kind,
-		Reason: command.Reason, Note: lifecycleText(command.Note), CreatedAt: at,
-	})
 	if err != nil {
-		return id, err
+		return ref, caseDomainProblem(err)
 	}
-	event, err := q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
-		CaseID: command.CaseID, ActorID: actor, Type: kind, Visibility: "staff", At: at,
-	})
-	if err != nil {
-		return id, err
-	}
-	return id, q.EnqueueAssignmentNotice(ctx, sqlc.EnqueueAssignmentNoticeParams{EventID: event, Kind: "case_" + kind, At: at})
+	return ref, caseDomainProblem(store.Close(ctx, closure, pgtype.UUID{}))
 }
 
 func lifecycleResponse(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, operation string, ref lifecycleReference) (any, error) {

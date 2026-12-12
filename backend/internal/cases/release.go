@@ -9,11 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// ReleaseCaseLifecycle runs after staff scope, version and assignment checks.
-func ReleaseCaseLifecycle(ctx context.Context, tx pgx.Tx, id, assignment, actor pgtype.UUID, reason string, at pgtype.Timestamptz) error {
-	return releaseLocked(ctx, tx, id, assignment, actor, domain.RequestedRelease(reason), at)
-}
-
 type Revocation = domain.Revocation
 
 const (
@@ -26,7 +21,7 @@ const (
 func RevokeAssignment(ctx context.Context, tx pgx.Tx, id, assignment, actor pgtype.UUID, cause Revocation, at pgtype.Timestamptz) error {
 	change, err := cause.Release()
 	if err != nil {
-		return assignmentProblem(err)
+		return caseDomainProblem(err)
 	}
 	return releaseLocked(ctx, tx, id, assignment, actor, change, at)
 }
@@ -36,5 +31,5 @@ func releaseLocked(ctx context.Context, tx pgx.Tx, id, assignment, actor pgtype.
 		return caseAssignmentChanged
 	}
 	store := postgres.NewAssignments(tx, id, at)
-	return assignmentProblem(store.Release(ctx, assignment.Bytes, actor.Bytes, change))
+	return caseDomainProblem(store.Release(ctx, assignment.Bytes, actor.Bytes, change))
 }

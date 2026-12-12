@@ -499,6 +499,11 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Depends on ASOS-053. Keep responder release and operational revocation in the case module. Preserve private access checks and regional handoff.
 - [Plan and verification](plans/completed/051-case-release.md)
 
+### ASOS-055 — Lifecycle transitions and staff actions
+
+- Depends on ASOS-054. Give cases one vocabulary and one write path for progress, closure, reopen and merge. Retain staff MFA and reporter-only review requests.
+- [Plan and verification](plans/completed/052-case-lifecycle.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
