@@ -20,7 +20,7 @@ func TestCredentialPresenceIsIndependentOfValidity(t *testing.T) {
 			req.Header.Add("Authorization", h)
 		}
 		current := CredentialsFrom(req)
-		if current.Supplied() != (len(test.headers) > 0) || (current.token != "") != test.valid {
+		if current.Supplied() != (len(test.headers) > 0) || (current.Token() != "") != test.valid {
 			t.Error("unexpected credential state")
 		}
 	}

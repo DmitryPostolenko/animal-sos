@@ -1,6 +1,9 @@
 # ADR 0004 — Case module boundaries
 
-Accepted 2026-12-12 for ASOS-053.
+Accepted 2026-12-12 for ASOS-053. The package layout below describes that
+revision. [ADR 0006](0006-module-contracts.md) supersedes the layout. The
+[case operation map](../backend-operation-map.md#cases) identifies the
+current commands and queries. The assignment invariants still apply.
 
 ## Problem
 
@@ -13,7 +16,7 @@ would check eligibility for the wrong account and lose the operator's identity.
 
 Organize by business capability first. Keep one Go module, one PostgreSQL
 database and separate API and worker entry points. Use explicit constructors.
-Within [cases](../../backend/internal/cases), keep these responsibilities local.
+Within [cases](../../backend/internal/modules/cases), keep these responsibilities local.
 
 | Package | Responsibility | Allowed dependencies |
 |---|---|---|

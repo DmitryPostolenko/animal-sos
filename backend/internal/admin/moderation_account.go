@@ -7,8 +7,9 @@ import (
 	"slices"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -73,7 +74,7 @@ type moderationHandoff struct {
 	Version  int64
 }
 
-func suspendAccountCoordination(ctx context.Context, tx pgx.Tx, actor staffPrincipal, target pgtype.UUID) error {
+func (s *Service) suspendAccountCoordination(ctx context.Context, tx pgx.Tx, actor staffPrincipal, target pgtype.UUID) error {
 	rows, err := postgres.CoordinatedCases(ctx, tx, target)
 	if err != nil {
 		return err
@@ -102,7 +103,7 @@ func suspendAccountCoordination(ctx context.Context, tx pgx.Tx, actor staffPrinc
 			return err
 		}
 		if assignment.ID.Valid {
-			if err := cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor.AccountID, cases.ParticipantSuspended, at); err != nil {
+			if err := s.caseOps(tx).Revoke(ctx, value.ID(item.ID), value.ID(assignment.ID), value.ID(actor.AccountID), cases.ParticipantSuspended, at.Time); err != nil {
 				return err
 			}
 		} else if err := q.QueueAssignmentHandoff(ctx, item.ID); err != nil {
@@ -263,7 +264,7 @@ func (s *Service) updateAccountStatus(
 		}
 		if command.Status != result.Status {
 			if command.Status == "suspended" {
-				if err = suspendAccountCoordination(ctx, tx, actor, id); err != nil {
+				if err = s.suspendAccountCoordination(ctx, tx, actor, id); err != nil {
 					return err
 				}
 			}

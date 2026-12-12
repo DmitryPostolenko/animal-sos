@@ -8,8 +8,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -21,11 +19,6 @@ const (
 type casePage[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"next_cursor"`
-}
-
-type casePagePosition struct {
-	ID        pgtype.UUID        `json:"id"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 func newCaseCursor(key []byte) (cipher.AEAD, error) {

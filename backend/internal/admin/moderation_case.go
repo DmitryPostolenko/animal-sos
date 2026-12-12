@@ -6,14 +6,15 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func applyCaseModeration(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, item lockedStaffCase, action string) error {
+func (s *Service) applyCaseModeration(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, item lockedStaffCase, action string) error {
 	var visibility, state, animal, situation string
 	var point geo.Point
 	err := postgres.ReadCaseModeration(ctx, tx, item.ID).
@@ -61,7 +62,7 @@ func applyCaseModeration(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, item
 		return err
 	}
 	if release {
-		if err = cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor, cases.VisibilityModerated, at); err != nil {
+		if err = s.caseOps(tx).Revoke(ctx, value.ID(item.ID), value.ID(assignment.ID), value.ID(actor), cases.VisibilityModerated, at.Time); err != nil {
 			return err
 		}
 	}
@@ -136,7 +137,7 @@ func (s *Service) applyVisibility(
 			if entry.Version != version {
 				return staffCaseVersionConflict
 			}
-			if err = applyCaseModeration(ctx, tx, actor.AccountID, entry, command.Action); err != nil {
+			if err = s.applyCaseModeration(ctx, tx, actor.AccountID, entry, command.Action); err != nil {
 				return err
 			}
 			if err = request.record(ctx, tx, id, auditEntry{ActorID: actor.AccountID, TargetID: id,

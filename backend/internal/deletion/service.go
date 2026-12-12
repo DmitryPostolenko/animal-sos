@@ -4,6 +4,8 @@ package deletion
 import (
 	"time"
 
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -11,12 +13,13 @@ import (
 const cleanupWindow = 30 * 24 * time.Hour
 
 type Service struct {
+	caseOps func(pgx.Tx) cases.Revoker
 	db      *pgxpool.Pool
 	journal *Journal
 }
 
-func New(db *pgxpool.Pool, journal *Journal) *Service {
-	return &Service{db: db, journal: journal}
+func New(db *pgxpool.Pool, journal *Journal, bind func(pgx.Tx) cases.Revoker) *Service {
+	return &Service{caseOps: bind, db: db, journal: journal}
 }
 
 type Receipt struct {

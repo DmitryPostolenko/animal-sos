@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -28,7 +29,7 @@ func (s *Service) ActiveAccountInTx(ctx context.Context, credentials Credentials
 
 // ActiveSessionInTx authenticates the bearer and returns the current session family.
 func (s *Service) ActiveSessionInTx(ctx context.Context, credentials Credentials, q *sqlc.Queries) (pgtype.UUID, pgtype.UUID, error) {
-	token := credentials.token
+	token := credentials.Token()
 	if token == "" {
 		return pgtype.UUID{}, pgtype.UUID{}, errAuthRequired
 	}
@@ -49,14 +50,7 @@ func (s *Service) ActiveInstallationInTx(ctx context.Context, credentials Creden
 	return accountID, familyID, deviceID, err
 }
 
-// Credentials preserves the distinction between anonymous and malformed
-// access. Only a single well-formed bearer can authenticate a session.
-type Credentials struct {
-	supplied bool
-	token    string
-}
-
-func (c Credentials) Supplied() bool { return c.supplied }
+type Credentials = contract.Credentials
 
 func allowedField(field string, allowed []string) bool {
 	for _, name := range allowed {

@@ -114,7 +114,7 @@ func (s *Service) VerifyDeletionInTx(ctx context.Context, credentials Credential
 	}
 	var token string
 	if mobile {
-		token = credentials.token
+		token = credentials.Token()
 		if token == "" {
 			return pgtype.UUID{}, errAuthRequired
 		}

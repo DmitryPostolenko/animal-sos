@@ -13,6 +13,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,6 +35,8 @@ var (
 )
 
 type Service struct {
+	caseOps      func(pgx.Tx) cases.StaffOperations
+	caseRules    cases.Rules
 	db           *pgxpool.Pool
 	email        *identity.Service
 	origin       string
@@ -41,8 +44,8 @@ type Service struct {
 	factorCipher cipher.AEAD
 }
 
-func New(db *pgxpool.Pool, email *identity.Service, origin string, key [32]byte) (*Service, error) {
-	s := &Service{db: db, email: email, origin: origin, key: key}
+func New(db *pgxpool.Pool, email *identity.Service, origin string, key [32]byte, bind func(pgx.Tx) cases.StaffOperations, rules cases.Rules) (*Service, error) {
+	s := &Service{caseOps: bind, caseRules: rules, db: db, email: email, origin: origin, key: key}
 	block, err := aes.NewCipher(s.staffDigest("staff-factor-encryption", nil))
 	if err != nil {
 		return nil, err

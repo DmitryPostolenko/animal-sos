@@ -16,7 +16,7 @@ type footprint struct{ ginFiles, databaseFiles, rowReturns int }
 
 var migration = map[string]footprint{
 	"admin":         {22, 35, 85},
-	"cases":         {15, 26, 0},
+	"cases":         {6, 8, 0}, // Messages, inbox and devices only.
 	"deletion":      {1, 8, 18},
 	"geo":           {2, 4, 0},
 	"identity":      {3, 9, 0},
@@ -79,7 +79,7 @@ func TestLegacyFootprint(t *testing.T) {
 		}
 		module := parts[1]
 		switch module {
-		case "app", "architecture", "integration", "modules", "platform", "requestmeta":
+		case "app", "architecture", "integration", "modules", "platform", "requestmeta", "value":
 			return
 		}
 		if _, exists := migration[module]; !exists {
@@ -118,6 +118,9 @@ const modules = root + "modules/"
 // Module roots wire their own packages. Only contract packages may cross
 // capabilities. No private layer can import its own composition root.
 func allowed(module, layer, pkg string) bool {
+	if pkg == root+"value" {
+		return true
+	}
 	if strings.HasPrefix(pkg, modules) {
 		owner, sub, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
 		if owner != module {
@@ -221,6 +224,13 @@ func TestTargetPackages(t *testing.T) {
 		pkg := root + strings.TrimPrefix(dir, "internal/")
 		for dep := range inspectImports(file) {
 			graph[pkg] = append(graph[pkg], dep)
+		}
+		if dir == "internal/value" {
+			for dep := range inspectImports(file) {
+				if !pureDependency("", "domain", dep) {
+					t.Errorf("%s: shared value depends on %s", name, dep)
+				}
+			}
 		}
 		if !strings.HasPrefix(name, "internal/modules/") {
 			return

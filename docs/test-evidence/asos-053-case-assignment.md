@@ -46,7 +46,9 @@ audit through the API. No device or browser UI was exercised.
 
 In a disposable lint container only, add a file importing `net/http` to the
 domain, one importing `database/sql` in a nested domain package and one
-importing pgx to the application. Run `golangci-lint run ./internal/cases/internal/...`.
+importing pgx to the application. The ASOS-053 check ran against the original
+case package. To reproduce after ASOS-062, run
+`golangci-lint run ./internal/modules/cases/internal/...` in the lint container.
 The original nested-only pattern missed the direct files. The final rules
 rejected all three imports. The positive checks ran without the probe files.
 

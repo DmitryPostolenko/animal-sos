@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig/internal/application"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"

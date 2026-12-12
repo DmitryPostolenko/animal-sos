@@ -4,18 +4,18 @@ import (
 	"crypto/cipher"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Config struct {
-	ReportsEnabled  bool
-	TermsVersion    string
-	PrivacyVersion  string
-	UGCRulesVersion string
-	CreateKey       [32]byte
+	LockForMessage func(pgx.Tx) contract.LockForMessage
+	ReportsEnabled bool
+	CreateKey      [32]byte
 }
 
-// Handler shares authenticated reads and signed cursors across case routes.
+// Handler serves messages and inbox requests during their migration.
 type Handler struct {
 	db     *pgxpool.Pool
 	auth   *identity.Service

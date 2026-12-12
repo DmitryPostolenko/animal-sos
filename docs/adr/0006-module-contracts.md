@@ -37,6 +37,12 @@ Keep HTTP status, headers and wire DTOs in transport. Keep driver rows out of
 contracts, including reads. A read may project from SQL directly to an
 application result without reconstructing an aggregate.
 
+Use [value](../../backend/internal/value) for shared identifiers. Keep that
+package free of drivers, I/O and business decisions. Convert identifiers to
+database types in adapters. Exchange plain projections and operations through
+module contracts. The [operation map](../backend-operation-map.md) links the
+migrated routes to their application tests.
+
 ## Transaction and module ownership
 
 Use a Unit of Work for atomic changes. A command specifies the work to

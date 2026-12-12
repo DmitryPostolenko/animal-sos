@@ -17,7 +17,8 @@ COPY --from=golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2
 COPY .golangci.yaml ./
 
 FROM tooling AS build
-RUN go build -trimpath -o /out/api ./cmd/api \
+RUN --mount=type=cache,id=animal-sos-go-build,target=/root/.cache/go-build \
+    go build -trimpath -o /out/api ./cmd/api \
     && go build -trimpath -o /out/worker ./cmd/worker \
     && go build -trimpath -o /out/admin-bootstrap ./cmd/admin-bootstrap \
     && go build -trimpath -o /out/media-upload ./cmd/media-upload \

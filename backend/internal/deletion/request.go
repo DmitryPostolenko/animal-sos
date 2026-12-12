@@ -7,9 +7,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -62,7 +63,7 @@ func (s *Service) startAccount(ctx context.Context, tx pgx.Tx, account pgtype.UU
 	queries := sqlc.New(tx)
 	for _, item := range items {
 		if item.Authored || item.Assigned {
-			if err = releaseCoordination(ctx, tx, queries, account, item, at); err != nil {
+			if err = s.releaseCoordination(ctx, tx, queries, account, item, at); err != nil {
 				return Receipt{}, err
 			}
 		}
@@ -109,7 +110,7 @@ func (s *Service) startCase(ctx context.Context, tx pgx.Tx, id, actor pgtype.UUI
 		return err
 	}
 	at := pgtype.Timestamptz{Time: result.RequestedAt, Valid: true}
-	if err = releaseCoordination(ctx, tx, sqlc.New(tx), actor, item, at); err != nil {
+	if err = s.releaseCoordination(ctx, tx, sqlc.New(tx), actor, item, at); err != nil {
 		return err
 	}
 	if err = trackMedia(ctx, tx, result.ID, pgtype.UUID{}, id); err != nil {
@@ -188,13 +189,13 @@ func (s *Service) createJob(ctx context.Context, tx pgx.Tx, kind string, account
 	return record, result, err
 }
 
-func releaseCoordination(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, actor pgtype.UUID, item deletionCase, at pgtype.Timestamptz) error {
+func (s *Service) releaseCoordination(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, actor pgtype.UUID, item deletionCase, at pgtype.Timestamptz) error {
 	assignment, err := q.ReadActiveCaseAssignment(ctx, item.ID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	if assignment.ID.Valid {
-		if err = cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor, cases.DeletionRequested, at); err != nil {
+		if err = s.caseOps(tx).Revoke(ctx, value.ID(item.ID), value.ID(assignment.ID), value.ID(actor), cases.DeletionRequested, at.Time); err != nil {
 			return err
 		}
 	}

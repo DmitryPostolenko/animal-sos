@@ -13,6 +13,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -191,7 +192,7 @@ func (f fixture) testDeletionProofRollback(t *testing.T) {
 	}
 	router := gin.New()
 	// This fixture has its own proof key and deliberately unavailable journal.
-	deletion.New(f.db, nil).Register(router.Group(""), auth)
+	deletion.New(f.db, nil, cases.Revocations).Register(router.Group(""), auth)
 	server := httptest.NewServer(router)
 	defer server.Close()
 
