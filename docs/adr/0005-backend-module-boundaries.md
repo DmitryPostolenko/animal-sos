@@ -52,7 +52,7 @@ without calling one another over HTTP to run a local use case.
 | [Messaging](../../backend/internal/modules/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
 | [Moderation](../../backend/internal/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
 | [Media](../../backend/internal/modules/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |
-| [Notifications](../../backend/internal/notifications/internal/application/delivery.go) | Deliver to a current target | Skip failed token lookup and expired deliveries. Bound worker retries |
+| [Notifications](../../backend/internal/modules/notifications/internal/application/delivery.go) | Deliver to a current target | Skip failed token lookup and expired deliveries. Bound worker retries |
 | [Deletion](../../backend/internal/deletion/internal/application/cleanup.go) | Advance a leased cleanup job | Finish erasure and wait for pending object cleanup before completion |
 
 ## Example change

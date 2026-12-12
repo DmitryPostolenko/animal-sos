@@ -1,0 +1,153 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
+)
+
+const (
+	BatchSize    = 16
+	maxAttempts  = domain.MaxAttempts
+	leaseSeconds = 30
+)
+
+var ErrLeaseLost = errors.New("notification lease expired")
+
+// Claim only inbox work. Staff reviews and operator handoffs have their own consumers.
+var inboxJobKinds = []string{
+	"evaluate_case_dispatch", "evaluate_case_response", "case_assigned", "case_assignment_released", "case_message",
+	"case_progress", "case_location_changed", "case_updated", "case_completed", "case_cancelled",
+}
+
+type Lease struct {
+	ID, EventID, LeaseToken value.ID
+	Attempts                int32
+}
+
+type Event struct {
+	Kind, EventType, Urgency                     string
+	CaseID                                       value.ID
+	DispatchGeneration                           int32
+	Evaluated, ResponseSignaled, CurrentDispatch bool
+	SourceAt                                     time.Time
+	DueAt                                        *time.Time
+}
+
+type Queue interface {
+	Claim(ctx context.Context, kinds []string, limit, attempts, seconds int32) ([]Lease, error)
+	Retry(ctx context.Context, item Lease, attempts, delay int32) error
+	Moderation(ctx context.Context, limit int) (int, error)
+}
+
+type Delivery interface {
+	Responses
+	Event(context.Context, Lease) (Event, error)
+	Notify(context.Context, value.ID, string) (bool, error)
+	Finish(context.Context, Lease, string) (bool, error)
+}
+
+type Outbox struct {
+	Queue      Queue
+	Work       application.Work[Delivery]
+	Thresholds ResponseThresholds
+}
+
+func (s Outbox) Claim(ctx context.Context, limit int32) ([]Lease, error) {
+	return s.Queue.Claim(ctx, inboxJobKinds, min(max(limit, 0), BatchSize), maxAttempts, leaseSeconds)
+}
+
+func (s Outbox) Moderation(ctx context.Context) (int, error) {
+	return s.Queue.Moderation(ctx, BatchSize)
+}
+
+// Each lease owns a separate transaction. Always evaluate stalled cases
+// after the batch, even if a prior event scheduled a retry.
+func (s Outbox) Process(ctx context.Context) (int, error) {
+	items, err := s.Claim(ctx, BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	var batchErr error
+	for _, item := range items {
+		if ctx.Err() != nil {
+			return len(items), ctx.Err()
+		}
+		if err := s.Deliver(ctx, item); err != nil {
+			retryErr := s.Queue.Retry(ctx, item, maxAttempts, domain.RetryDelayMillis(item.ID.Bytes, item.Attempts))
+			batchErr = errors.Join(batchErr, err, retryErr)
+		}
+	}
+	return len(items), errors.Join(batchErr, s.Stalled(ctx))
+}
+
+func (s Outbox) Deliver(ctx context.Context, item Lease) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := s.Work(ctx, func(ctx context.Context, r Delivery) error {
+		event, err := r.Event(ctx, item)
+		if err != nil {
+			return err
+		}
+		current, err := s.deliver(ctx, r, item, event)
+		if err != nil {
+			return err
+		}
+		status := "done"
+		if !current {
+			status = "superseded"
+		}
+		done, err := r.Finish(ctx, item, status)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return ErrLeaseLost
+		}
+		return nil
+	})
+	if errors.Is(err, ErrLeaseLost) {
+		return nil
+	}
+	return err
+}
+
+func (s Outbox) deliver(ctx context.Context, r Delivery, item Lease, event Event) (bool, error) {
+
+	switch event.Kind {
+	case "evaluate_case_dispatch":
+		if !event.CurrentDispatch {
+			return false, nil
+		}
+		if event.Evaluated {
+			return true, nil
+		}
+		return true, s.dispatch(ctx, r, item.EventID, event)
+	case "evaluate_case_response":
+		if !event.CurrentDispatch || event.DueAt == nil {
+			return false, nil
+		}
+		// A restored acknowledged job cannot issue a second, different signal if eligibility changed later.
+		if event.ResponseSignaled {
+			return true, nil
+		}
+		return true, evaluate(ctx, r, event)
+	}
+
+	noticeType := "case_status_changed"
+	switch event.Kind {
+	case "case_assigned":
+		noticeType = "responder_assigned"
+	case "case_assignment_released":
+		noticeType = "responder_released"
+	case "case_message":
+		noticeType = "case_message_received"
+	case "case_location_changed":
+		noticeType = "case_location_changed"
+	}
+	return r.Notify(ctx, item.ID, noticeType)
+}

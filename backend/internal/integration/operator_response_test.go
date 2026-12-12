@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 )
 
 func TestOperatorResponseIntegration(t *testing.T) {
@@ -126,7 +126,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		f.assignmentCommand(path+"/claim", nil, responder.access, newID(t), 1).want(t, http.StatusOK)
 		f.exec(t, "UPDATE public.cases SET updated_at=clock_timestamp()-interval '16 minutes' WHERE id=$1", item.ID)
 		for range 2 {
-			if _, err := notifications.ProcessBatch(f.ctx, f.db); err != nil {
+			if _, err := notifications.Outbox(f.db).Process(f.ctx); err != nil {
 				t.Fatalf("could not check stale assignment activity: %v", err)
 			}
 		}

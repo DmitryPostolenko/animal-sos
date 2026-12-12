@@ -243,7 +243,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-022 — Worker, in-app inbox and retries
 
 - Requirements: §6.3; AC-15/17. Depends on: ASOS-019, ASOS-011.
-- Files: backend/internal/notifications/, backend/internal/platform/jobs/, backend/db/migrations/0013_in_app_notifications.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/notifications/.
+- Files: backend/internal/modules/notifications/, backend/internal/platform/retention/, backend/db/migrations/0013_in_app_notifications.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/notifications/.
 - Contract: leases, SKIP LOCKED, backoff/jitter, deduplication and dead-letter handling. Persist notifications independently of push. GET notifications/read.
 - Verification: kill after lease acquisition and after the side effect, lease expiry, duplicate job, stale dispatch generation, and cancellation or closure before processing.
 - Done when: inbox entries are neither lost nor duplicated. External calls run outside the database lock. Document at-least-once semantics.
@@ -251,7 +251,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-023 — Device registry, FCM/APNs and deep links
 
 - Requirements: §6.2–3, §14; AC-16/17/35. Depends on: ASOS-005, ASOS-022, ASOS-021.
-- Files: backend/internal/cases/devices.go, backend/internal/notifications/push_worker.go, backend/db/migrations/0014_device_push.sql, mobile platform push adapters and deep-link router.
+- Files: backend/internal/modules/notifications/internal/application/command/device.go, backend/internal/modules/notifications/internal/application/job/push.go, backend/db/migrations/0014_device_push.sql, mobile platform push adapters and deep-link router.
 - Contract: POST/DELETE devices, token refresh and unbinding on logout, safe payload, TTL by event type and eligibility check before sending.
 - Verification: foreground, background and cold start on both platforms, late push, revoked token, denied permission and inaccessible or deleted case detail.
 - Done when: the deep link fetches current data. Provider acceptance is not shown as reading the notification or dispatch. Send real notifications only in an authorized test environment.
@@ -259,7 +259,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-024 — No-response flow and staff queues
 
 - Requirements: US-06, §6, §15; AC-13/14. Depends on: ASOS-023, ASOS-017.
-- Files: backend/internal/notifications/escalation.go, backend/db/migrations/0015_operator_tasks.sql, admin/src/operations/, response_state and regional contacts on the case screen.
+- Files: backend/internal/modules/notifications/internal/application/job/response.go, backend/db/migrations/0015_operator_tasks.sql, admin/src/operations/, response_state and regional contacts on the case screen.
 - Contract: no-candidates and no-response are separate from case status; configurable 15/60-minute thresholds; contacts, stale jobs and manual requeue.
 - Verification: fake clock plus real database for deadlines, already claimed case, no qualified candidates, pause, expired contact and job retry.
 - Done when: the operator sees the problem and the reporter gets a truthful status and reference information. Radius and capabilities do not expand automatically.
@@ -557,6 +557,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-066 — Notifications, outbox and background delivery
 
 - Depends on ASOS-065. Separate devices, inbox, dispatch, queue leasing, provider calls and delivery results. Keep external I/O outside the business transaction.
+- [Plan and verification](plans/completed/063-delivery-use-cases.md)
 
 ### ASOS-067 — Staff, moderation and deletion
 
