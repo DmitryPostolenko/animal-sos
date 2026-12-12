@@ -487,12 +487,15 @@ internal fun <T : Any> DraftChoice(
     key: (T) -> String,
     onChange: (T) -> Unit,
     emptyLabel: StringResource = title,
+    inlineTitle: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DraftHeading(stringResource(title))
-        ActionButton(stringResource(current?.let(label) ?: emptyLabel), tag) {
+        val heading = stringResource(title)
+        val value = stringResource(current?.let(label) ?: emptyLabel)
+        if (!inlineTitle) DraftHeading(heading)
+        ActionButton(if (inlineTitle) "$heading · $value" else value, tag) {
             focus.clearFocus()
             open = true
         }

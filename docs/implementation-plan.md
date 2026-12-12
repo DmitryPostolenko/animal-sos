@@ -467,6 +467,13 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Verify AC-22 when public points overlap and the user combines viewport and
   animal filters. [Execution plan](plans/completed/046-android-nearby-filters.md) · [Evidence](test-evidence/asos-049-android-nearby.md)
 
+### ASOS-050 — Accessible Nearby filter values
+
+- Depends on ASOS-048, ASOS-049 and the local portion of ASOS-029.
+- Check AC-33 at 200% font size. Include the category in each filter action and
+  verify selection and reset in English and Bulgarian.
+  [Execution plan](plans/completed/047-nearby-filter-accessibility.md) · [Evidence](test-evidence/asos-050-nearby-accessibility.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
