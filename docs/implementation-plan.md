@@ -519,6 +519,47 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Depends on ASOS-057. Isolate capability rules, transport and persistence. Check command delegation and import boundaries across the backend. Keep readiness checks and load scenarios out of entry files.
 - [Plan and verification](plans/completed/055-backend-module-boundaries.md)
 
+### ASOS-059 — Architecture and module contracts
+
+- Depends on ASOS-058. Define package dependencies, capability ownership and measurable migration criteria. Check the initial inventory and negative examples in Docker.
+- [Plan and verification](plans/completed/056-define-module-contracts.md)
+
+### ASOS-060 — Backend development tooling
+
+- Depends on ASOS-059. Pin and exercise local lint, mock generation, commit checks and SQL validation. Supply versioned opt-in Git hooks and consistent Make targets.
+
+### ASOS-061 — Configuration, Unit of Work and HTTP infrastructure
+
+- Depends on ASOS-060. Centralize typed configuration, HTTP responses and transaction handling. Test commit, rollback, cancellation, committed denials and nested work.
+
+### ASOS-062 — Cases module
+
+- Depends on ASOS-061. Move case publication, reads, assignment, lifecycle, follow-up and blocking to independent use cases with typed repositories and thin transports. Preserve existing projections and atomic writes.
+
+### ASOS-063 — Identity and sessions
+
+- Depends on ASOS-062. Migrate sign-in, rotation, replay, revocation, acceptance and account access. Cover committed denials and key reuse without PostgreSQL.
+
+### ASOS-064 — Responders, regions and public configuration
+
+- Depends on ASOS-063. Move volunteer profile and verification decisions, geography, contacts and public configuration to their owners. Preserve coverage checks and specialist eligibility.
+
+### ASOS-065 — Messaging and media
+
+- Depends on ASOS-064. Give messaging ownership of reads and sends. Separate media upload, access and processing. Exercise denial, retries and revocation through ports.
+
+### ASOS-066 — Notifications, outbox and background delivery
+
+- Depends on ASOS-065. Separate devices, inbox, dispatch, queue leasing, provider calls and delivery results. Keep external I/O outside the business transaction.
+
+### ASOS-067 — Staff, moderation and deletion
+
+- Depends on ASOS-066. Move staff authentication, scope and audit, reporting, moderation, erasure and recovery to their owners. Replace remaining private cross-module calls with contracts.
+
+### ASOS-068 — Final module and integration audit
+
+- Depends on ASOS-067. Remove migration exceptions. Audit every operation and worker against the independent test inventory. Enforce dependencies, run the full local suite and verify concurrent claims and load.
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

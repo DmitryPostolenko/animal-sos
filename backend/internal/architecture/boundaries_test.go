@@ -150,7 +150,7 @@ func checkFile(name string, file *ast.File) string {
 			return "HTTP and persistence in one file"
 		}
 	}
-	if strings.HasSuffix(dir, "/internal/postgres") || dir == "internal/platform/dbtx" {
+	if strings.HasSuffix(dir, "/internal/postgres") || strings.HasSuffix(dir, "/internal/infrastructure/postgres") || dir == "internal/platform/dbtx" {
 		return ""
 	}
 	var violation string
@@ -187,7 +187,7 @@ func TestModuleBoundaries(t *testing.T) {
 			}
 		}
 	})
-	for _, module := range []string{"admin", "cases", "deletion", "geo", "identity", "media", "messaging", "moderation", "notifications", "publicconfig", "responders"} {
+	for module := range migration {
 		for _, layer := range []string{"domain", "application"} {
 			if !used[root+module+"/internal/"+layer] {
 				t.Errorf("%s: missing integration of %s", module, layer)

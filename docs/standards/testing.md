@@ -72,6 +72,15 @@ make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
 
+### Backend dependency checks
+
+Run `make backend-lint` to exercise positive and negative package examples.
+For the initial inventory, run
+`docker compose -f infra/compose.dev.yaml run --rm --build backend-test go test -count=1 -v ./internal/architecture`.
+The [module rules](../adr/0006-module-contracts.md) separate the checks on
+new packages from the remaining legacy counts. A migrated use case needs
+a database-free behavior test plus appropriate Docker integration coverage.
+
 ### Pilot operations
 
 Run the load and failure checks separately. Both use disposable Docker projects.

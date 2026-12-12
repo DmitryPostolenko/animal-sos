@@ -3,27 +3,23 @@
 ## Backend
 
 Use a modular Go/Gin monolith. The API and worker can run in separate processes.
-[ADR 0005](../adr/0005-backend-module-boundaries.md) maps each implemented
-capability to its decisions and transaction owner. Keep process entry points
-in cmd limited to calling internal/app. Shared infrastructure lives in
-internal/platform. Keep the staff web entry point limited to mounting React.
+[ADR 0006](../adr/0006-module-contracts.md) defines module ownership,
+dependency rules and migration acceptance. The earlier
+[module inventory](../adr/0005-backend-module-boundaries.md) describes
+the starting implementation. Keep production commands limited to delegating
+to internal/app. Keep the staff web entry point limited to mounting React.
 
-A handler parses the request and calls the use case. The use case enforces
-current permissions, business rules and transaction boundaries. Persistence uses
-pgx/sqlc. HTTP DTOs and database rows do not automatically become domain APIs.
-Use explicit constructors for dependency injection. Avoid generic repository
-and framework layers.
+Under backend/internal/modules, give each capability an explicit public
+contract and private domain, application, infrastructure and transport
+packages. Composition roots bind concrete dependencies. A transport receives
+only its operations. Keep HTTP and database types out of use cases. Keep
+driver-specific results and scanning inside infrastructure. Use narrow
+interfaces at the consuming operation. A query returns a typed read model.
 
-Keep Gin and HTTP requests out of database files. Pass credentials, context
-and preconditions into coordinators. They call generated queries and private
-PostgreSQL adapters. Define decisions in internal/domain and workflows in
-internal/application within each capability.
-
-Group new code by capability. See [ADR 0004](../adr/0004-case-module-boundaries.md)
-for the assignment path. Keep the domain independent of I/O, define narrow
-ports at the application consumer and implement persistence in the module's
-PostgreSQL adapter. A second channel must reuse the award command boundary.
-Pass the caller's transaction explicitly. Never commit a nested award.
+The application owns the scope of the Unit of Work. Infrastructure supplies
+transaction-bound implementations. See [ADR 0004](../adr/0004-case-module-boundaries.md)
+for the assignment invariants. A second channel must reuse the award command.
+Never commit a nested award.
 
 One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
 retries are separate from external calls. External delivery is at least once.
