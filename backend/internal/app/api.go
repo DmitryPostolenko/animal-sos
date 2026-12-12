@@ -3,18 +3,18 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
@@ -54,13 +54,18 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
-	staff, err := admin.New(pool, admin.EmailProofs{Start: auth.StartStaff, Bind: auth.Staff}, access.StaffOrigin, access.StaffKey, admin.Dependencies{
-		Cases: cases.Bind, Rules: cases.Rules(), Coverage: geo.Bind, Verify: volunteers.Bind, Messages: chat.Staff,
+	staffRoutes, err := staff.New(pool, access.StaffOrigin, access.StaffKey, staff.Dependencies{
+		Start: auth.StartStaff, Rules: cases.Rules(), Media: mediaStore,
+		Bindings: staff.Bindings{
+			Proofs: auth.Staff, Lifecycle: cases.Bind, Coverage: geo.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
+			Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
+			Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
+		},
 	})
 	if err != nil {
 		return errors.New("failed to initialize staff identity")
 	}
-	staff.Register(routes, mediaStore, erasure)
+	staffRoutes.Register(routes)
 	erasure.Register(routes, deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
 	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
 	volunteers.Register(routes)

@@ -52,7 +52,7 @@ linters:
             - github.com/DmitryPostolenko/animal-sos/backend/internal/value$
         case-read-adapters:
           files:
-            - "**/internal/admin/internal/postgres/**.go"
+            - "**/internal/modules/cases/internal/infrastructure/postgres/staff/**.go"
             - "!$test"
           list-mode: strict
           allow:
@@ -63,10 +63,25 @@ linters:
             - github.com/jackc/pgx/v5
             - github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/value$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx$
+        platform-db:
+          files:
+            - "**/internal/platform/dbtx/**.go"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/jackc/pgx/v5$
+            - github.com/jackc/pgx/v5/pgconn$
+            - github.com/jackc/pgx/v5/pgtype$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/value$
         platform:
           files:
             - "**/internal/platform/**.go"
             - "**/internal/platform/**/*.go"
+            - "!**/internal/platform/dbtx/**.go"
             - "!$test"
           list-mode: strict
           allow:

@@ -140,7 +140,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-010 — Staff MFA, regional permissions and audit
 
 - Requirements: §3, §9.1–2, §15; AC-26/34. Depends on: ASOS-009.
-- Files: backend/cmd/admin-bootstrap/main.go, backend/internal/admin/, backend/internal/admin/session.go, backend/db/migrations/0003_staff_audit.sql, admin/src/auth/, admin/src/audit/.
+- Files: backend/cmd/admin-bootstrap/main.go, backend/internal/modules/staff/, backend/internal/modules/staff/internal/application/session.go, backend/db/migrations/0003_staff_audit.sql, admin/src/auth/, admin/src/audit/.
 - Contract: admin auth and MFA routes from Appendix A; HttpOnly Secure SameSite cookies, CSRF, step-up, role assignment and regional scope. The public API does not assign initial permissions.
 - Verification: bootstrap with the owner of the specified email address, MFA enrollment and verification, logout, CSRF, access from another region, revoked role and safe audit.
 - Done when: the staff shell works through a protected session without a permanent bootstrap bypass. A real initial admin email is required before creating a staff account outside tests.
@@ -217,7 +217,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-019 — Transitions, outcomes and operator coordination
 
 - Requirements: INV-05/06/11, §5; AC-11/12/36. Depends on: ASOS-018, ASOS-016.
-- Files: backend/internal/modules/cases/internal/application/command/lifecycle.go, backend/db/migrations/0010_case_outcomes.sql, backend/internal/admin/case_actions.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
+- Files: backend/internal/modules/cases/internal/application/command/lifecycle.go, backend/db/migrations/0010_case_outcomes.sql, backend/internal/modules/staff/internal/application/case_actions.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
 - Contract: progress/complete/cancel/reopen-request/events; staff assign/release/reopen/merge. Expected version, reason, outcome_note and audit are mandatory where applicable.
 - Verification: allowed transition matrix, repeated progress, closure releases the assignment, handover does not imply the animal was rescued, and the reporter cannot overwrite the responder's outcome.
 - Done when: the complete open → accepted → in_progress → completed flow works, with reasons for release/cancellation and a limited post-closure summary. Merge keeps case histories independent. See [case outcomes evidence](test-evidence/asos-019-case-outcomes.md).
@@ -233,7 +233,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-021 — Blocking between two users and revoking access
 
 - Requirements: §8.5, §9.2; AC-23/21. Depends on: ASOS-020.
-- Files: backend/internal/moderation/blocks.go, block assignment schema migration, backend/tests/integration/block_assignment_test.go, mobile block action.
+- Files: backend/internal/modules/cases/internal/application/command/blocks.go, block assignment schema migration, backend/tests/integration/block_assignment_test.go, mobile block action.
 - Contract: POST/DELETE blocks. Remove the active assignment atomically, return the case to open and persist the operator event and new dispatch generation.
 - Verification: block/claim/message races, delayed delivery of a blocked message, idempotency and old media or session permissions.
 - Done when: direct communication stops and the SOS remains available for alternative help. Unblocking does not restore the old assignment by itself.
@@ -277,7 +277,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-026 — Authorized access and mobile media viewer
 
 - Requirements: INV-10, §3, §8.4; AC-21/34. Depends on: ASOS-025, ASOS-018, ASOS-021.
-- Files: backend/db/migrations/0017_media_access.sql, backend/internal/{media/access,admin/media}.go, admin/src/cases/CasePhotos.tsx, mobile/composeApp/src/commonMain/kotlin/animalsos/media/, Android and iOS photo adapters.
+- Files: backend/db/migrations/0017_media_access.sql, backend/internal/modules/media/internal/application/command/open.go, backend/internal/modules/staff/internal/application/media.go, admin/src/cases/CasePhotos.tsx, mobile/composeApp/src/commonMain/kotlin/animalsos/media/, Android and iOS photo adapters.
 - Contract: media access/delete, short GET up to 60 seconds, authenticated stream for extreme content or staff access, explicit reveal, HEIC → JPEG/PNG before upload and no public original or cache.
 - Verification: preaccept eligibility, revoked assignment, another region, hidden/deleted media, expired URL, cache clearing and photo permissions on Android and iOS.
 - Done when: the public map never shows photos. Restricted content stays behind an opaque placeholder. Account for the remaining TTL of any URL already issued.
@@ -285,7 +285,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-027 — Reports, moderator decisions and queue UI
 
 - Requirements: §8.5, §15; AC-23/24/34. Depends on: ASOS-026, ASOS-020, ASOS-021.
-- Files: backend/db/migrations/0018_reports.sql, backend/db/migrations/0019_moderation.sql, backend/internal/moderation/, backend/internal/admin/moderation_*.go, admin/src/moderation/, and shared mobile moderation screens.
+- Files: backend/db/migrations/0018_reports.sql, backend/db/migrations/0019_moderation.sql, backend/internal/modules/moderation/, backend/internal/modules/staff/internal/application/moderation_*.go, admin/src/moderation/, and shared mobile moderation screens.
 - Contract: reports on a case, media, message or user; staff hide/restrict/remove/warn/suspend; reason and audit, safe response to the reporting user and a way to appeal an incorrect decision.
 - Verification: one report does not close a case, out-of-region access, CSRF/step-up and correct coordination after account suspension.
 - Done when: an operator can address a violation while keeping help available. Audit decisions and access to raw content.
@@ -295,7 +295,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-028 — Account deletion and retention
 
 - Requirements: §9.3–4, §14.2; AC-27/28 in part. Depends on: ASOS-027, ASOS-024.
-- Files: backend/internal/deletion/, backend/internal/modules/identity/internal/application/command/proofs.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
+- Files: backend/internal/modules/deletion/, backend/internal/modules/identity/internal/application/command/proofs.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
 - Contract: deletion requires fresh authentication. The public web request page uses its own user authentication. Revoke sessions and tokens immediately, remove the assignment and create a safe task for the operator. Implement cleanup and a separate deletion and revocation journal for restore.
 - Verification: active case reported or claimed by the user, retries, late media worker, outbound jobs, event payload, logging, TTL and ledger exceptions.
 - Done when: deletion does not require closing a case or contacting support. The job and deadlines are observable. Full restore evidence is ASOS-032.
@@ -562,6 +562,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-067 — Staff, moderation and deletion
 
 - Depends on ASOS-066. Move staff authentication, scope and audit, reporting, moderation, erasure and recovery to their owners. Replace remaining private cross-module calls with contracts.
+- [Plan and verification](plans/completed/064-staff-use-cases.md)
 
 ### ASOS-068 — Final module and integration audit
 

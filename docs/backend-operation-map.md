@@ -3,8 +3,8 @@
 Read this alongside [ADR 0006](adr/0006-module-contracts.md). Routes are
 relative to their API group. Each row names a use case in the owning module
 and an executable example using in-memory collaborators. Integration tests
-add transport, SQL, locking and isolation coverage. The inventory grows as
-each capability moves out of the legacy packages.
+add transport, SQL, locking and isolation coverage. A route appears under the
+module that executes its use case, even when another module registers it.
 
 ## Cases
 
@@ -66,7 +66,8 @@ deletion bind proof verification to the same transaction as their own writes.
 | Issue staff proof | command.Send.Staff | TestSendChallenge |
 | Verify staff proof | command.Staff.Verify | TestStaffProofs |
 | Reserve a factor attempt | command.Staff.ReserveFactor | TestStaffProofs |
-| Issue web or mobile erasure proof | command.Send.Deletion | TestSendChallenge |
+| POST /account-deletion/email/challenge | command.Send.Deletion | TestSendChallenge |
+| POST /me/deletion-request/challenge | command.Send.Deletion | TestSendChallenge |
 | Verify erasure proof | command.Deletion.Verify | TestErasureProof |
 | Prune expired identity records | command.Prune | TestRetention |
 
@@ -167,6 +168,110 @@ provider call. Moderation notices stay in the private inbox.
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Send a current push target | job.Push.Next | TestPush |
+
+## Staff
+
+[Staff operations](../backend/internal/modules/staff/internal/application)
+check the session, permissions, region, step-up and replay in the same unit
+of work as a protected change. The staff route prefix is included below.
+Case reads use separate projections for detail, history and candidates.
+Content access checks the grant again after storage returns the bytes.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /admin/auth/email/challenge | application.Sessions.Challenge | TestStaffSessions |
+| POST /admin/auth/email/verify | application.Sessions.AdvanceEmailChallenge | TestStaffSessions |
+| POST /admin/auth/mfa/enroll | application.Sessions.BeginEnrollment | TestStaffSessions |
+| POST /admin/auth/mfa/verify | application.Sessions.VerifySecondFactor | TestStaffSessions, TestRecoveryLength |
+| POST /admin/auth/step-up | application.Sessions.RefreshStepUp | TestStaffSessions |
+| POST /admin/auth/logout | application.Sessions.EndSession | TestStaffSessions |
+| GET /admin/me | application.Sessions.CurrentPrincipal | TestStaffSessions |
+| GET /admin/audit | application.Grants.AuditLog | TestRoleChangesAndAudit, TestStaffAuditFilters |
+| POST /admin/staff/:user_id/roles | application.Grants.ApplyRoleChange | TestRoleChangesAndAudit |
+| DELETE /admin/staff/:user_id/roles/:role_id | application.Grants.ApplyRoleChange | TestRoleChangesAndAudit |
+| GET /admin/regions | application.Directory.ListRegions | TestStaffDirectory |
+| POST /admin/regions | application.Directory.SaveRegion | TestStaffDirectory |
+| PATCH /admin/regions/:id | application.Directory.SaveRegion | TestStaffDirectory |
+| GET /admin/contacts | application.Directory.ListContacts | TestStaffDirectory |
+| POST /admin/contacts | application.Directory.SaveContact | TestStaffDirectory, TestStaffContactInputs |
+| PATCH /admin/contacts/:id | application.Directory.SaveContact | TestStaffDirectory, TestStaffContactInputs |
+| DELETE /admin/contacts/:id | application.Directory.SaveContact | TestStaffDirectory, TestStaffContactInputs |
+| GET /admin/responders | application.Profiles.ListResponders | TestStaffVerification |
+| GET /admin/responders/:id | application.Profiles.ReadResponderDetail | TestStaffVerification |
+| POST /admin/responders/:id/contact | application.Profiles.ReadVerificationContact | TestStaffVerification |
+| POST /admin/responders/:id/review | application.Profiles.RecordResponderReview | TestStaffVerification |
+| GET /admin/cases | application.Casework.ListCases | TestStaffCases |
+| GET /admin/cases/:id | application.Casework.InspectCase | TestStaffCases |
+| GET /admin/cases/:id/events | application.Casework.InspectCase | TestStaffCases |
+| GET /admin/cases/:id/assignment-candidates | application.Casework.InspectCase | TestStaffCases |
+| POST /admin/cases/:id/messages/access | application.Casework.CaseMessages | TestStaffCases |
+| POST /admin/cases/:id/assign | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/release | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/progress | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/complete | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/cancel | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/reopen | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/compare | application.Casework.ApplyCaseAction | TestStaffCases |
+| POST /admin/cases/:id/merge | application.Casework.ApplyCaseAction | TestStaffCases |
+| GET /admin/operator-tasks | application.Operations.ListTasks | TestStaffQueues |
+| POST /admin/operator-tasks/:id/resolve | application.Operations.UpdateQueue | TestStaffQueues |
+| GET /admin/jobs | application.Operations.ListJobs | TestStaffQueues |
+| POST /admin/jobs/:id/requeue | application.Operations.UpdateQueue | TestStaffQueues |
+| GET /admin/operations | application.Operations.OperationsSummary | TestStaffQueues |
+| GET /admin/reports | application.Reviews.ListReports | TestStaffReports |
+| GET /admin/reports/:id | application.Reviews.ReportDetail | TestStaffReports |
+| POST /admin/reports/:id/decision | application.Reviews.ApplyReportAction | TestStaffReports |
+| POST /admin/reports/:id/appeal/decision | application.Reviews.ApplyReportAction | TestStaffReports |
+| POST /admin/reports/:id/reply | application.Reviews.ApplyReportAction | TestStaffReports |
+| POST /admin/cases/:id/moderation | application.Moderation.ApplyVisibility | TestContentModeration |
+| POST /admin/messages/:id/moderation | application.Moderation.ReviewMessage | TestContentModeration |
+| GET /admin/media | application.Moderation.ListMedia | TestContentModeration |
+| POST /admin/media/:id/decision | application.Moderation.ReviewMedia | TestContentModeration |
+| GET /admin/users/:id | application.Moderation.ModerationAccountDetail | TestAccountModeration |
+| GET /admin/users/:id/blocks | application.Moderation.ModerationBlocks | TestAccountModeration |
+| POST /admin/users/:id/contact | application.Moderation.ModerationContact | TestAccountModeration |
+| POST /admin/users/:id/status | application.Moderation.UpdateAccountStatus | TestAccountModeration |
+| POST /admin/users/:id/warn | application.Moderation.IssueWarning | TestAccountModeration |
+| POST /admin/media/:id/access | application.Media.GrantMediaAccess | TestStaffMedia |
+| GET /admin/media/:id/stream | application.Media.Stream | TestStaffMedia |
+| GET /admin/deletion-jobs | application.Deletion.ListDeletions | TestStaffErasure |
+| POST /admin/users/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
+| POST /admin/cases/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
+| Bootstrap the initial administrator | application.Bootstrap.Grant | TestOwnerBootstrap |
+
+## Moderation
+
+[Report submission](../backend/internal/modules/moderation/internal/application)
+checks current access before returning a receipt. The staff application uses
+[moderation decisions](../backend/internal/modules/moderation/contract/decisions.go)
+and separate account, content and report ports for staff actions.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /reports | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
+| POST /reports/:id/appeal | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
+
+## Deletion
+
+The [deletion routes](../backend/internal/modules/deletion/internal/transport/http/routes.go)
+delegate both email challenges directly to the identity operation listed
+above. [Confirmation and maintenance](../backend/internal/modules/deletion/internal/application)
+keep proof consumption and intake atomic. An account cleanup attempt erases
+at most one authored case before yielding its lease. The worker checks the
+deletion marker and waits for object cleanup before completing the job.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /account-deletion/request | application.Confirmation.Confirm | TestProofBeforeDeletion |
+| POST /me/deletion-request | application.Confirmation.Confirm | TestProofBeforeDeletion |
+| Start account erasure | application.Intake.StartAccount | TestDeletionIntake |
+| Start case erasure | application.Intake.StartCase | TestDeletionIntake |
+| Process the next cleanup job | application.Worker.ProcessCleanup | TestCleanupWorker, TestCleanupResumesWithoutEarlyCompletion, TestCleanupAuthorization |
+| Prune audit and expired cases | application.Worker.PruneRetention | TestCleanupWorker |
+| Flush committed journal records | application.Maintenance.FlushJournal | TestPrivacyRecovery, TestFlushJournal |
+| Replay journal entries | application.Maintenance.ReplayJournal | TestPrivacyRecovery |
+| Seal a recovery checkpoint | application.Maintenance.SealCheckpoint | TestPrivacyRecovery |
+| Verify and replay a checkpoint | application.Maintenance.ReplayCheckpoint | TestPrivacyRecovery |
 
 ## Scheduled retention
 

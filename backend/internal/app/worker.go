@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/retention"
 )
@@ -36,7 +36,7 @@ func configureWorker(ctx context.Context, p *process) error {
 	erasure := deletion.New(pool, journal, cases.Revocations)
 	sweep := retention.Sweep{
 		func(ctx context.Context) error { return identity.Prune(ctx, pool) },
-		func(ctx context.Context) error { return admin.Prune(ctx, pool) },
+		func(ctx context.Context) error { return staff.Prune(ctx, pool) },
 		func(ctx context.Context) error { return moderation.Prune(ctx, pool) },
 		geo.Retention(pool), cases.Retention(pool), responders.Retention(pool), notifications.Retention(pool),
 	}

@@ -14,11 +14,7 @@ import (
 // Counts cover transport files, database-facing files and exported row returns.
 type footprint struct{ ginFiles, databaseFiles, rowReturns int }
 
-var migration = map[string]footprint{
-	"admin":      {22, 35, 83},
-	"deletion":   {1, 8, 18},
-	"moderation": {1, 2, 15},
-}
+var migration = map[string]footprint{}
 
 func inspectImports(file *ast.File) map[string]string {
 	imports := make(map[string]string)
@@ -138,6 +134,10 @@ func allowed(module, layer, pkg string) bool {
 	}
 	switch layer {
 	case "domain", "contract", "application":
+		if layer == "application" && (pkg == "encoding/base64" || pkg == "encoding/base32" || pkg == "net/url") {
+			// Cursor and digest codecs, query strings and URL syntax only.
+			return true
+		}
 		if pkg == "net/mail" {
 			// Parse mailbox syntax for sign-in, staff and erasure. No SMTP client.
 			return module == "identity" && layer == "contract"

@@ -2,6 +2,9 @@
 
 Accepted 2026-12-12 for ASOS-058. Extends [the case design](0004-case-module-boundaries.md).
 
+[ADR 0006](0006-module-contracts.md) supersedes this placement convention.
+The decision below describes the original migration. Links point to current code.
+
 ## Problem
 
 Some commands owned certificate creation, database setup and CLI behavior.
@@ -50,27 +53,26 @@ without calling one another over HTTP to run a local use case.
 | [Geo](../../backend/internal/modules/geo/internal/application/query/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
 | [Public configuration](../../backend/internal/modules/publicconfig/internal/application/query/settings.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
 | [Messaging](../../backend/internal/modules/messaging/internal/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |
-| [Moderation](../../backend/internal/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
+| [Moderation](../../backend/internal/modules/moderation/internal/application/reports.go) | Submit a report or appeal | Check authorization before looking up an earlier receipt |
 | [Media](../../backend/internal/modules/media/internal/application/processing.go) | Produce image variants | Validate size and output. Recheck current access before marking the job ready |
 | [Notifications](../../backend/internal/modules/notifications/internal/application/delivery.go) | Deliver to a current target | Skip failed token lookup and expired deliveries. Bound worker retries |
-| [Deletion](../../backend/internal/deletion/internal/application/cleanup.go) | Advance a leased cleanup job | Finish erasure and wait for pending object cleanup before completion |
+| [Deletion](../../backend/internal/modules/deletion/internal/application/cleanup.go) | Advance a leased cleanup job | Finish erasure and wait for pending object cleanup before completion |
 
 ## Example change
 
 For a new approval rule, start with a failing test in
-[admin's application package](../../backend/internal/admin/internal/application).
-Express the transition in the [review policy](../../backend/internal/admin/internal/domain).
+[the staff application](../../backend/internal/modules/staff/internal/application).
+Express the transition in the [review policy](../../backend/internal/modules/staff/internal/domain).
 Keep the staff session, fresh step-up, region locks, replay and audit in the
-[staff coordinator](../../backend/internal/admin/responders.go). Update the
+[staff coordinator](../../backend/internal/modules/staff/internal/application/responders.go). Update the
 [PostGIS scenario](../../backend/internal/integration/responder_verification_test.go)
 when a state transition or access rule changes.
 
 ## Consequences and checks
 
-The outer package still depends on pgx and sqlc. Some PostgreSQL helpers
-return rows scanned by the coordinator, and some wire values use pgtype.
-Transport separation within that package is a file convention checked by
-[architecture tests](../../backend/internal/architecture/boundaries_test.go).
+At this stage, some coordinators still scanned driver rows and shared a
+package with the handlers. The [module rules](../../backend/internal/architecture/modules_test.go)
+now check separate packages and the transport dependency graph.
 A package import check alone cannot verify lock order, transaction atomicity,
 or which fields are safe to return. Run the [Docker integration scenarios](../../scripts/ci-integration.sh)
 for changes involving persistence or permissions.
