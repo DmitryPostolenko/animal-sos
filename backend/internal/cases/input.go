@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -19,26 +17,8 @@ import (
 const maxCreateBytes = 32 << 10
 
 var (
-	idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
-	caseUUIDPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	caseUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
-
-func readCaseKey(c *gin.Context) (string, bool) {
-	keys := c.Request.Header.Values("Idempotency-Key")
-	if len(keys) != 1 || !idempotencyKeyPattern.MatchString(keys[0]) {
-		return "", false
-	}
-	return keys[0], true
-}
-
-func readCaseCommand(c *gin.Context) (json.RawMessage, string, bool) {
-	key, valid := readCaseKey(c)
-	if !valid {
-		return nil, "", false
-	}
-	raw, valid := readPrivateCaseJSON(c)
-	return raw, key, valid
-}
 
 func readPrivateCaseJSON(c *gin.Context) (json.RawMessage, bool) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
@@ -58,13 +38,6 @@ func caseUUID(value string) pgtype.UUID {
 		_ = id.Scan(value)
 	}
 	return id
-}
-
-func validPrivateText(text *string, maxLength int) bool {
-	return text == nil || (utf8.RuneCountInString(*text) <= maxLength &&
-		!strings.ContainsFunc(*text, func(r rune) bool {
-			return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
-		}))
 }
 
 func validUnicodeEscapes(raw []byte) bool {

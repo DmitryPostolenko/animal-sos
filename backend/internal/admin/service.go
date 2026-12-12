@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	verification "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"regexp"
 	"time"
@@ -43,6 +44,7 @@ type EmailProofs struct {
 }
 
 type Dependencies struct {
+	Messages func(pgx.Tx) messaging.StaffHistory
 	Cases    func(pgx.Tx) cases.StaffOperations
 	Rules    cases.Rules
 	Coverage func(pgx.Tx) geo.Coverage
@@ -50,6 +52,7 @@ type Dependencies struct {
 }
 
 type Service struct {
+	messages     func(pgx.Tx) messaging.StaffHistory
 	coverage     func(pgx.Tx) geo.Coverage
 	verify       func(pgx.Tx) verification.Verification
 	caseOps      func(pgx.Tx) cases.StaffOperations
@@ -62,7 +65,7 @@ type Service struct {
 }
 
 func New(db *pgxpool.Pool, email EmailProofs, origin string, key [32]byte, deps Dependencies) (*Service, error) {
-	s := &Service{caseOps: deps.Cases, caseRules: deps.Rules, coverage: deps.Coverage, verify: deps.Verify, db: db, email: email, origin: origin, key: key}
+	s := &Service{messages: deps.Messages, caseOps: deps.Cases, caseRules: deps.Rules, coverage: deps.Coverage, verify: deps.Verify, db: db, email: email, origin: origin, key: key}
 	block, err := aes.NewCipher(s.staffDigest("staff-factor-encryption", nil))
 	if err != nil {
 		return nil, err

@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-065](plans/completed/062-messaging-media-use-cases.md) — [Messaging](backend-operation-map.md#messaging) and [media](backend-operation-map.md#media) now own their HTTP operations. Chat replay checks the current grant. Stream reads recheck access after storage I/O and stale worker leases cannot publish derivatives. Docker integration and race checks passed.
+
 [ASOS-064](plans/completed/061-responder-geo-use-cases.md) — [Responders](backend-operation-map.md#responders), [geo](backend-operation-map.md#geo) and public configuration own ten routes. A failed decision notice rolls back approval. A projected point outside coverage is suppressed. Both cases passed on PostGIS.
 
 [ASOS-063](plans/completed/060-identity-use-cases.md) — [Identity](backend-operation-map.md#identity) owns mobile sign-in, session rotation, profile, proof checks and retention. All consumers now use bound operations. The local race, contract and integration suites passed.

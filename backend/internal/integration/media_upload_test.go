@@ -22,9 +22,10 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/gin-gonic/gin"
 )
@@ -159,7 +160,7 @@ func (f photoFixture) completeUpload(t *testing.T, upload, access, key string) m
 
 func (f photoFixture) processPhoto(t *testing.T, proc media.Processor) {
 	t.Helper()
-	processed, err := media.ProcessNext(f.ctx, f.db, f.store, proc)
+	processed, err := media.NewWorker(f.db, f.store, proc).Process.Next(f.ctx)
 	if err != nil || !processed {
 		t.Fatalf("media job did not process as expected: %v", err)
 	}
@@ -348,7 +349,7 @@ func testMediaDeletionAndFailure(t *testing.T) {
 		SET write_until=statement_timestamp()-interval '1 day', delete_after=statement_timestamp()-interval '1 day',
 		    sweep_until=NULL WHERE object_key=$1`, accepted)
 	for range 8 {
-		cleaned, err := media.CleanupNext(f.ctx, f.db, f.store)
+		cleaned, err := media.NewWorker(f.db, f.store, media.NewVipsProcessor()).Cleanup.Next(f.ctx)
 		if err != nil {
 			t.Fatalf("private object cleanup failed: %v", err)
 		}
@@ -356,7 +357,7 @@ func testMediaDeletionAndFailure(t *testing.T) {
 			break
 		}
 	}
-	if _, err := f.store.Read(f.ctx, accepted, 10<<20); !errors.Is(err, media.ErrObjectMissing) {
+	if _, err := f.store.Read(f.ctx, accepted, 10<<20); !errors.Is(err, objects.ErrObjectMissing) {
 		t.Fatal("cleanup left a deleted accepted source in private storage")
 	}
 	current := decode[publishedCase](t, f.api(http.MethodGet, "/cases/"+id, nil, owner, ""), http.StatusOK)
@@ -370,7 +371,7 @@ func (f photoFixture) duringDecode(t *testing.T, change func()) {
 	gate := heldPhotoProcessor{started: make(chan struct{}), resume: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, err := media.ProcessNext(f.ctx, f.db, f.store, gate)
+		_, err := media.NewWorker(f.db, f.store, gate).Process.Next(f.ctx)
 		done <- err
 	}()
 	select {

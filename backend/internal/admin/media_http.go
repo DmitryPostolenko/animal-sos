@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Service) registerMedia(routes *gin.RouterGroup, store media.ObjectStore) {
+func (s *Service) registerMedia(routes *gin.RouterGroup, store media.Reader) {
 	routes.POST("/media/:id/access", s.requestMediaAccess)
 	routes.GET("/media/:id/stream", func(c *gin.Context) { s.streamMedia(c, store) })
 }
@@ -53,7 +53,7 @@ func (s *Service) requestMediaAccess(c *gin.Context) {
 		"expires_at": target.expiresAt.UTC(), "content_type": target.contentType})
 }
 
-func (s *Service) streamMedia(c *gin.Context, store media.ObjectStore) {
+func (s *Service) streamMedia(c *gin.Context, store media.Reader) {
 	id := readUUID(c.Param("id"))
 	tokens := c.Request.Header.Values("X-Staff-Media-Grant")
 	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 ||

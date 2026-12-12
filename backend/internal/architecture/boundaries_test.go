@@ -187,7 +187,7 @@ func TestModuleBoundaries(t *testing.T) {
 			}
 		}
 	})
-	targets := []string{modules + "cases", modules + "identity", modules + "responders", modules + "geo", modules + "publicconfig"}
+	targets := []string{modules + "cases", modules + "media", modules + "messaging", modules + "identity", modules + "responders", modules + "geo", modules + "publicconfig"}
 	for module := range migration {
 		if module != "cases" {
 			targets = append(targets, root+module)

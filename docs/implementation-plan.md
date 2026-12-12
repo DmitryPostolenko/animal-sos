@@ -225,7 +225,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-020 — Private text chat
 
 - Requirements: §3, §13, §14.2; AC-21/25. Depends on: ASOS-019.
-- Files: backend/internal/messaging/, message schema migration, mobile/composeApp/src/commonMain/kotlin/animalsos/messaging/.
+- Files: backend/internal/modules/messaging/, message schema migration, mobile/composeApp/src/commonMain/kotlin/animalsos/messaging/.
 - Contract: GET/POST messages, client_message_id, cursor(sent_at,id), foreground polling, plain text and no chat body in outbox.
 - Verification: retry after timeout, equal timestamps, reassignment, closure or backgrounding, forbidden access and staff reading only for a justified task with audit.
 - Done when: a repeated command creates only one message. A former responder cannot read or send messages. A local message draft is not sent after access is revoked.
@@ -269,7 +269,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-025 — Private upload and verified derivative
 
 - Requirements: §8.1–3, §12; AC-18–20. Depends on: ASOS-022, ASOS-010.
-- Files: backend/internal/media/, backend/db/migrations/0016_media.sql, backend/internal/integration/media_upload_test.go, backend/Dockerfile and infra/compose.dev.yaml.
+- Files: backend/internal/modules/media/, backend/db/migrations/0016_media.sql, backend/internal/integration/media_upload_test.go, backend/Dockerfile and infra/compose.dev.yaml.
 - Start with a small libvips build spike using fixtures, then implement upload session → private quarantine → idempotent completion → immutable final object. Enforce format, byte, pixel and resource limits. Strip EXIF after correcting orientation.
 - Verification: corrupted file, invalid magic bytes, limit violations, quarantine overwrite after completion, another user's upload and account or case deletion during processing.
 - Done when: media failure does not change the core SOS, the verified final object cannot be replaced and the raw object expires by TTL. R2 proof is separate from a local S3-compatible or fake adapter.
@@ -552,6 +552,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-065 — Messaging and media
 
 - Depends on ASOS-064. Give messaging ownership of reads and sends. Separate media upload, access and processing. Exercise denial, retries and revocation through ports.
+- [Plan and verification](plans/completed/062-messaging-media-use-cases.md)
 
 ### ASOS-066 — Notifications, outbox and background delivery
 

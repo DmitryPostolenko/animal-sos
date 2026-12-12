@@ -222,7 +222,7 @@ services:
     build:
       context: ../backend
       target: media-tooling
-    command: ["go", "test", "-v", "./internal/media"]
+    command: ["go", "test", "-v", "./internal/modules/media/internal/infrastructure/..."]
     user: "65532:65532"
     environment:
       <<: *backend-environment

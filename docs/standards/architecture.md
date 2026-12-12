@@ -77,6 +77,18 @@ An earlier receipt never grants access. Construct the staff case reader inside
 the transaction with current roles. Scope queries before paging and bind the
 cursor to the actor, roles and target. Audit the read before commit.
 
+Keep participant history and staff history under
+[messaging](../backend-operation-map.md#messaging). The case lock, current
+grant, dual replay keys, event, outbox entry and message share a transaction.
+Bind a staff cursor to the operator, roles, region, case and read purpose.
+
+Use [media operations](../backend-operation-map.md#media) for upload and
+stream access. Copy a source to immutable storage between transactions.
+Recheck ownership and the upload before attaching it. Recheck session,
+assignment and current rendition after reading a protected stream. Keep
+object I/O outside worker lease transactions. Losing the lease at completion
+must roll back retention of both variants.
+
 Keep process wiring in `internal/app` and shared HTTP and database startup
 in `internal/platform`. Register messages, blocks, inbox and devices explicitly.
 Give device token storage only to handlers and jobs that need it. A worker

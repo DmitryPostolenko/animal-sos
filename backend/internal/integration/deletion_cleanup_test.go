@@ -6,8 +6,9 @@ import (
 	"testing"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,21 +139,21 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err := store.PutImmutable(f.ctx, late, "image/jpeg", []byte("DEMO private object")); err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := media.CleanupNext(f.ctx, db, store); err != nil || worked {
+	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || worked {
 		t.Fatal("sweep ignored an unfinished write window")
 	}
 	f.exec(t, `UPDATE public.media_object_cleanup SET write_until=now(),delete_after=now() WHERE object_key=$1`, late)
-	if worked, err := media.CleanupNext(f.ctx, db, store); err != nil || !worked {
+	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
 		t.Fatal("object sweep did not delete the late candidate")
 	}
-	if _, err := store.Read(f.ctx, late, 100); !errors.Is(err, media.ErrObjectMissing) {
+	if _, err := store.Read(f.ctx, late, 100); !errors.Is(err, objects.ErrObjectMissing) {
 		t.Fatal("late private object survived physical deletion")
 	}
 	f.exec(t, `UPDATE public.deletion_jobs SET available_at=now() WHERE id=$1`, job)
 	tickCleanup(t, f, service)
 	assertCleanupDB(t, f, "completed while an unattributed legacy object still awaited cleanup", `SELECT completed_at IS NULL FROM public.deletion_jobs WHERE id=$1`, job)
 	f.exec(t, `UPDATE public.media_object_cleanup SET write_until=now(),delete_after=now() WHERE object_key=$1`, legacy)
-	if worked, err := media.CleanupNext(f.ctx, db, store); err != nil || !worked {
+	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
 		t.Fatal("legacy object sweep did not finish")
 	}
 	f.exec(t, `UPDATE public.deletion_jobs SET available_at=now() WHERE id=$1`, job)
