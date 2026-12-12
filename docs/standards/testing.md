@@ -148,6 +148,10 @@ mobile/composeApp/schemas/. Preserve stored drafts through versioned migrations.
 The [mobile publication evidence](../test-evidence/asos-015-mobile-publication.md)
 records the opt-in Android and iOS scenarios and their disposable Docker setup.
 
+For foreground contact withdrawal, run `scripts/android-live-contact.py` with
+Python 3 and two dedicated debug emulators. The [reproduction steps](../test-evidence/asos-051-live-contact.md#reproduction)
+cover the Docker seed, APKs and required order of the device arguments.
+
 For native messaging compilation and unconfigured startup, use the Android
 instrumentation and hosted XCTest commands in [push evidence](../test-evidence/p0-push.md).
 Provider registration and delivery require separate configured-device evidence.

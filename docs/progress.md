@@ -8,6 +8,10 @@ Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteri
 for individual scenarios. The Android trial in Bulgaria has a narrower scope
 than the full two-platform M0 gate.
 
+[ASOS-051](test-evidence/asos-051-live-contact.md) verified on two Android
+emulators that removing a shared phone number updates the open volunteer
+detail while preserving the active assignment.
+
 [ASOS-050](test-evidence/asos-050-nearby-accessibility.md) made the category
 and value part of each Nearby filter button. English and Bulgarian passed
 the Android large-text checks. Physical screen reader checks remain open.
