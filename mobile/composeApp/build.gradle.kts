@@ -53,6 +53,8 @@ kotlin {
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.compose.ui.test)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

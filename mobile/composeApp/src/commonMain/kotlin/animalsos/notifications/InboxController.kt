@@ -28,6 +28,7 @@ internal data class InboxState(
     val issue: InboxIssue? = null,
     val openedCase: OpenedInboxCase? = null,
     val cached: Boolean = false,
+    val refreshedAt: Instant? = null,
 )
 
 internal sealed interface InboxIssue {
@@ -97,7 +98,7 @@ internal class InboxController(
                     if (preview != null) {
                         expire(session, preview.storedAt)
                         InboxState(ownerId, items = preview.items.safePreviews(), loaded = true,
-                            cached = true, issue = InboxIssue.Page(false))
+                            cached = true, refreshedAt = preview.storedAt, issue = InboxIssue.Page(false))
                     } else InboxState(ownerId, issue = InboxIssue.Page(false))
                 }
                 else -> {
@@ -117,7 +118,10 @@ internal class InboxController(
                 session.canReadDiskPreview = true
                 accessCache { write(ownerId, preview.items, preview.storedAt) }
             }
-            applyTo(session) { it.copy(items = entries, nextCursor = page.nextCursor, loaded = true, cached = false) }
+            applyTo(session) {
+                it.copy(items = entries, nextCursor = page.nextCursor, loaded = true, cached = false,
+                    refreshedAt = session.preview?.storedAt)
+            }
         }
     }
 
@@ -196,7 +200,7 @@ internal class InboxController(
             currentCoroutineContext().ensureActive()
             if (visibleSession !== session || currentOwner() != ownerId) return@request
             val target = caseTarget(ownerId, entry)
-            applyTo(session) { it.copy(items = listOf(entry), loaded = true, openedCase = target) }
+            applyTo(session) { it.copy(items = listOf(entry), loaded = true, openedCase = target, refreshedAt = now()) }
         }
     }
 

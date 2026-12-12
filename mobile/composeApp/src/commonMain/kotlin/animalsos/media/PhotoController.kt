@@ -18,6 +18,7 @@ internal data class PhotoUiState(
     val enabled: Boolean = false,
     val upload: UploadStep = UploadStep.Idle,
     val failure: Boolean = false,
+    val quotaReached: Boolean = false,
     val sensitivity: Sensitivity = Sensitivity.Unknown,
     val opening: String? = null,
     val visible: OpenedPhoto? = null,
@@ -69,7 +70,7 @@ internal class PhotoController(
     }
 
     fun pick(source: PhotoSource) {
-        if (!current() || !activeCase || !state.value.enabled || state.value.upload != UploadStep.Idle) return
+        if (!current() || !activeCase || !state.value.enabled || state.value.quotaReached || state.value.upload != UploadStep.Idle) return
         val nativePicker = picker ?: return
         val expected = ++generation
         mutable.value = mutable.value.copy(upload = UploadStep.Choosing, failure = false)
@@ -126,7 +127,12 @@ internal class PhotoController(
                 throw e
             } catch (e: Exception) {
                 if (selection !== selected || !current()) return@launch
-                if (e is AuthApiError && e.status in setOf(401, 403, 404)) {
+                if (e is AuthApiError && e.status == 409 && e.code == "MEDIA_QUOTA_EXCEEDED") {
+                    // The visible list cannot tell us how many upload slots remain.
+                    finishSelection()
+                    mutable.value = mutable.value.copy(quotaReached = true)
+                    refresh()
+                } else if (e is AuthApiError && e.status in setOf(401, 403, 404)) {
                     finishSelection()
                     refresh()
                 } else {
@@ -142,6 +148,11 @@ internal class PhotoController(
                 }
             }
         }
+    }
+
+    fun retryAfterQuota() {
+        if (!current() || !activeCase || !state.value.quotaReached) return
+        mutable.value = mutable.value.copy(quotaReached = false)
     }
 
     fun discardSelection() {
@@ -197,7 +208,10 @@ internal class PhotoController(
             try {
                 api.remove(owner, photo.id)
                 currentCoroutineContext().ensureActive()
-                if (current()) refresh()
+                if (current()) {
+                    mutable.value = mutable.value.copy(quotaReached = false)
+                    refresh()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

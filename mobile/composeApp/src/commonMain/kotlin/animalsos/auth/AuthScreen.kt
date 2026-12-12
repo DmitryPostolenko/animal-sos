@@ -43,6 +43,7 @@ import animalsos.help.PolicyDialog
 import animalsos.policy.PolicyCatalog
 import animalsos.report.ActionButton
 import animalsos.resources.*
+import animalsos.time.localTimestamp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -202,7 +203,7 @@ private fun AuthPanel(
             }
             AuthStage.Guest, AuthStage.DeletionCleanup -> {
                 state.deletionReceipt?.let { receipt ->
-                    AuthText(stringResource(Res.string.auth_delete_due, receipt.cleanupDueAt.toString()))
+                    AuthText(stringResource(Res.string.auth_delete_due, localTimestamp(receipt.cleanupDueAt, now)))
                     if (receipt.exceptions.isEmpty()) AuthText(stringResource(Res.string.auth_delete_no_exceptions))
                     if (RetentionException.MandatoryPaymentRecords in receipt.exceptions) {
                         AuthText(stringResource(Res.string.auth_delete_financial_exception))

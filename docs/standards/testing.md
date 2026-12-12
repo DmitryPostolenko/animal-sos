@@ -172,6 +172,11 @@ simulator for the unsigned simulator build and shared/native Kotlin tests. Overr
 `ANIMAL_SOS_IOS_SIMULATOR` with an installed simulator UDID if needed.
 Physical-device, store and provider checks remain separate.
 
+For pilot UI changes, build both test APKs with `:androidApp:assembleDebugAndroidTest`
+and `:composeApp:assembleAndroidDeviceTest`. See the
+[readiness checks](../test-evidence/asos-048-pilot-readiness.md) for device
+test selectors and fixture boundaries. An APK build proves compilation only.
+
 ### Continuous integration
 
 Run the applicable checks locally before merging a pull request. The optional

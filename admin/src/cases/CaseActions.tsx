@@ -3,6 +3,7 @@ import { DeletionForm } from "../deletion/DeletionForm";
 import { CommandForm, field, ReasonInput, reason, uuidPattern } from "../regional/CoverageFields";
 import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
+import { AssignmentForm } from "./AssignmentForm";
 import { type CaseDetail, CaseFacts, words } from "./Cases";
 
 const titles = {
@@ -58,7 +59,8 @@ export function CaseActions({
       />
     ) : null;
   if (action === "compare") return <Compare detail={detail} refresh={refresh} close={() => setAction(null)} {...session} />;
-  const title = action === "assign" && detail.assignment ? "Replace responder" : titles[action];
+  if (action === "assign") return <AssignmentForm detail={detail} refresh={refresh} close={() => setAction(null)} {...session} />;
+  const title = titles[action];
   return (
     <CommandForm
       id="case-action"
@@ -69,11 +71,7 @@ export function CaseActions({
       onSaved={refresh}
       onCancel={(needsRefresh) => (needsRefresh ? refresh() : setAction(null))}
       readCommand={(data) => {
-        const body: Record<string, string | boolean> = { reason: reason(data) };
-        if (action === "assign") {
-          body.responder_id = field(data, "responder_id");
-          if (detail.assignment) body.replace_active_assignment = true;
-        }
+        const body: Record<string, string> = { reason: reason(data) };
         if (action === "progress") body.event = field(data, "event");
         if (action === "cancel") body.cancel_reason = field(data, "cancel_reason");
         if (action === "complete") {
@@ -86,16 +84,9 @@ export function CaseActions({
           method: "POST",
           body,
           version: detail.version,
-          accessDeniedMessage: action === "assign" ? "Check that the responder is eligible for this case and that you have access to assign them." : undefined,
         };
       }}
     >
-      {action === "assign" && (
-        <label>
-          Eligible responder ID
-          <input name="responder_id" pattern={uuidPattern} required />
-        </label>
-      )}
       {action === "progress" && (
         <Choice
           name="event"

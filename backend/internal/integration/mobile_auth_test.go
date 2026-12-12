@@ -83,6 +83,9 @@ func TestMobileAuthIntegration(t *testing.T) {
 		string(settings["service_mode"]) != "\"read_only\"" {
 		t.Fatal("public config did not return the current development policy")
 	}
+	if os.Getenv("ASOS_SHARED_SIGNIN") == "1" {
+		t.Run("shared ingress enforces the standard group allowance including resends", f.testSharedSignIn)
+	}
 	t.Run("Mailpit sign-in, neutral challenge, policy and profile", f.testSignIn)
 	t.Run("a signed-in user renews current policy versions without changing sessions", f.testPolicyRenewal)
 	t.Run("resend invalidates the prior code and stops at the address limit", f.testResend)
@@ -186,6 +189,32 @@ func (f fixture) testSignIn(t *testing.T) {
 		}
 	}
 	wantError(t, f.verify(first.ID, code, ""), 401, "AUTH_CHALLENGE_INVALID")
+}
+
+// This probe runs first on a disposable stack, before the larger fixture limits.
+func (f fixture) testSharedSignIn(t *testing.T) {
+	var empty bool
+	if err := f.db.QueryRow(f.ctx, "SELECT NOT EXISTS (SELECT 1 FROM identity_rate_events)").Scan(&empty); err != nil || !empty {
+		t.Fatal("shared sign-in probe needs an unused rate ledger")
+	}
+	email := demoEmail(t)
+	first := assertChallenge(t, f.requestChallenge(email, ""))
+	f.ageChallenge(t, first.ID, "-61 seconds")
+	resent := assertChallenge(t, f.requestChallenge(email, ""))
+	for range 28 {
+		assertChallenge(t, f.requestChallenge(demoEmail(t), ""))
+	}
+	limited := f.requestChallenge(demoEmail(t), "")
+	wantError(t, limited, http.StatusTooManyRequests, "RATE_LIMITED")
+	if seconds, err := strconv.Atoi(limited.header.Get("Retry-After")); err != nil || seconds < 1 || seconds > 3600 {
+		t.Fatal("group limit must communicate the remaining wait")
+	}
+	// Age just this synthetic client address. Keep the email-specific limits.
+	f.exec(t, `UPDATE identity_rate_events SET created_at=created_at-interval '61 minutes'
+		WHERE scope_key IN (SELECT r.scope_key FROM identity_rate_events r JOIN identity_challenges c
+			ON r.created_at=c.created_at AND r.scope_key<>c.email_key WHERE c.id=$1)`, resent.ID)
+	assertChallenge(t, f.requestChallenge(demoEmail(t), ""))
+	wantError(t, f.requestChallenge(email, ""), http.StatusTooManyRequests, "RATE_LIMITED")
 }
 
 func (f fixture) testResend(t *testing.T) {

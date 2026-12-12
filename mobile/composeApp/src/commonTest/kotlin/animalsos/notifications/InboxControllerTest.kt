@@ -103,21 +103,26 @@ class InboxControllerTest {
                 }
             }
         }
-        val inbox = InboxController(api, backgroundScope) { "owner" }
+        val time = Instant.parse("2026-11-25T10:00:00Z")
+        val inbox = InboxController(api, backgroundScope, now = { time + testScheduler.currentTime.milliseconds }) { "owner" }
         inbox.show("owner")
         runCurrent()
         assertEquals(listOf(first), inbox.state.value.items)
+        assertEquals(time, inbox.state.value.refreshedAt)
+        advanceTimeBy(30_000)
 
         inbox.load("owner", append = true)
         runCurrent()
         assertEquals(InboxIssue.Page(append = false), inbox.state.value.issue)
         assertEquals(listOf(first.copy(caseId = null)), inbox.state.value.items)
         assertTrue(inbox.state.value.cached)
+        assertEquals(time, inbox.state.value.refreshedAt)
         assertNull(inbox.state.value.nextCursor)
 
         inbox.load("owner", append = true)
         runCurrent()
         assertEquals(listOf(first.copy(caseId = null), next), inbox.state.value.items)
+        assertEquals(time + 30.seconds, inbox.state.value.refreshedAt)
         assertNull(inbox.state.value.nextCursor)
 
         inbox.load("owner")
@@ -150,6 +155,7 @@ class InboxControllerTest {
         runCurrent()
         val state = inbox.state.value
         assertTrue(state.cached)
+        assertEquals(time - InboxCacheTtl + 1.seconds, state.refreshedAt)
         assertEquals(old.copy(caseId = null, reportId = null, reportReply = null), state.items.single())
         inbox.openCase("owner", old.id)
         inbox.markRead("owner", old.id)
@@ -158,6 +164,7 @@ class InboxControllerTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertTrue(inbox.state.value.items.isEmpty())
+        assertNull(inbox.state.value.refreshedAt)
         denied = true
         inbox.load("owner")
         runCurrent()

@@ -96,6 +96,8 @@ import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
 import animalsos.resources.case_tab_report
 import animalsos.resources.inbox_title
+import animalsos.time.LocalDisplayTick
+import animalsos.time.displayTick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -287,6 +289,7 @@ fun App(
         LocalLocationProvider provides locationProvider,
         LocalComplaints provides controller.complaints,
         LocalAppForeground provides controller.appForeground,
+        LocalDisplayTick provides displayTick(controller.appForeground),
         LocalExternalNavigation provides rememberExternalNavigation(),
     ) {
         AppContent(controller, mapMode, nearbyMapMode)

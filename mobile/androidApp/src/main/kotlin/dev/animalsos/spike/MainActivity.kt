@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
         app.pushRegistration.askPermission = askPermission
         openNotification(intent)
         enableEdgeToEdge()
-        val modes = deploymentMapModes(intent)
+        val modes = app.deploymentMapModes(intent)
         val controller = (application as AnimalSosApplication).appController
         val locationProvider = deviceLocation ?: ManualOnlyLocationProvider
         setContent {

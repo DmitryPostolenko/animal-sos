@@ -226,6 +226,9 @@ private fun AssignmentDetail(
                 )
             }
         }
+        detail.reporterIsNearby?.let { nearby ->
+            BrowserText(stringResource(if (nearby) Res.string.reporter_here else Res.string.reporter_away))
+        }
         participant.reporterPhone?.let { BrowserText(stringResource(Res.string.assignment_reporter_phone, it)) }
         if (!state.recovering) {
             CaseLifecycleActions(detail.summary.status, reporter = false) { controller.act(ownerId, list, it) }

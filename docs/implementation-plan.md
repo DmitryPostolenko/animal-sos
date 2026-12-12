@@ -453,6 +453,14 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   restored assignment access and the first captured frames on return after moderation.
   [Execution plan](plans/completed/044-android-photo-lifecycle.md)
 
+### ASOS-048 — Pilot readiness review fixes
+
+- Depends on ASOS-012–028, ASOS-032/033 and ASOS-038–047.
+- Support updates to published reports, map filters and overlapping markers,
+  localized timestamps, photo recovery, staff assignment selection and bounded
+  background work. Test shared ingress budgets and measure the pilot workload.
+  [Execution plan](plans/completed/045-pilot-readiness.md) · [Evidence](test-evidence/asos-048-pilot-readiness.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.
@@ -472,7 +480,7 @@ ASOS-002 added the mobile Gradle wrapper and Xcode project. ASOS-007 added the
 Go module and checked `make dev-up`, `make db-migrate`, `make test-backend`
 and `make admin-check` with Docker. ASOS-008 added and verified `make contract-check`.
 See the [testing standards](standards/testing.md) for commands and evidence.
-CI and the remaining integration and lint targets follow in ASOS-011.
+ASOS-011 provides local integration and lint checks. Remote execution is manual.
 
 For each task, save the date, commit and file state, environment, command, result and limitations in docs/test-evidence/. Keep device evidence separate from build, sandbox separate from store approval and fake adapters separate from provider proof. Do not repeat a passing check on unchanged behavior without a reason.
 
@@ -589,8 +597,6 @@ Official pages were reviewed on 2026-11-06. They establish the need for checks b
 - [Room KMP setup](https://developer.android.com/kotlin/multiplatform/room) requires platform database builders and KSP target setup. The example at the time used an alpha dependency; do not automatically adopt its version as the selected stable stack.
 - [Compose compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html) ties compatibility to Kotlin, Gradle, AGP and Xcode. A documented version list does not replace Android and iOS build and device evidence.
 
-Refine the calendar estimate after ASOS-001–006; the working SDK matrix, access and physical devices are still unknown. Task numbers describe the breakdown and do not promise one task per day.
-
-**Next task: ASOS-011.** Add reproducible checks and CI for the local API,
-admin and mobile foundations. MapTiler, native GPS, configured push
-and store acceptance remain open. P0 is not fully passed.
+The initial estimate predates the device rehearsals. Use the [current progress
+and next steps](progress.md#next-steps) and [M0 matrix](test-evidence/m0-acceptance.md)
+for remaining work. Task numbers describe scope rather than release approval.

@@ -29,6 +29,67 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class CaseBrowserControllerTest {
     @Test
+    fun editsAreBoundToTheVisibleVersionAndRetryTheSameMoveAfterALostReply() = runTest {
+        val initial = syntheticCase("moving")
+        val point = GeoPoint(0.5, 0.5)
+        var shown = initial.copy(version = 1L, reporterIsNearby = true)
+        val calls = mutableListOf<Pair<Long, String>>()
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?) = shown
+            override suspend fun editCase(
+                ownerId: String, caseId: String, version: Long, key: String, edit: ReporterEdit,
+            ): CaseDetail {
+                calls += version to key
+                if (calls.size == 1) {
+                    shown = shown.copy(exactPoint = (edit as ReporterEdit.Move).point, version = 2)
+                    error("DEMO lost response")
+                }
+                if (calls.size == 2) assertEquals(point, (edit as ReporterEdit.Move).point)
+                if (calls.size == 3) {
+                    shown = shown.copy(version = 3, assignmentId = "replacement")
+                    throw AuthApiError(409, "VERSION_CONFLICT", null)
+                }
+                return shown
+            }
+        }
+        var keys = 0
+        val controller = CaseBrowserController(api, backgroundScope) { (++keys).toString() }
+        controller.onSessionChanged("owner")
+        controller.loadOwnerCase("owner", "moving")
+        runCurrent()
+        fun submit(edit: ReporterEdit, version: Long = 1) {
+            controller.editOwnerCase("owner", "moving", version, edit)
+        }
+        controller.editOwnerCase("other", "moving", 1, ReporterEdit.Nearby(false))
+        submit(ReporterEdit.SharePhone("incorrect", "+1234"))
+        submit(ReporterEdit.Nearby(false), 9)
+        submit(ReporterEdit.Move(point))
+        submit(ReporterEdit.Nearby(false))
+        runCurrent()
+        val pending = assertNotNull(controller.ownerCase.value)
+        assertTrue(pending.canRetry)
+        assertEquals(point, pending.value?.exactPoint)
+        controller.retryOwnerAction("owner")
+        runCurrent()
+        assertEquals(listOf(1L to "1", 1L to "1"), calls)
+        shown = shown.copy(summary = shown.summary.copy(status = CaseStatus.Accepted), assignmentId = "first")
+        controller.loadOwnerCase("owner", "moving", refresh = true)
+        runCurrent()
+        submit(ReporterEdit.SharePhone("other", "+1234"), 2)
+        submit(ReporterEdit.SharePhone("first", "+1234"), 2)
+        runCurrent()
+        val conflict = assertNotNull(controller.ownerCase.value)
+        assertEquals(animalsos.responder.ResponderIssue.Conflict, conflict.issue)
+        assertFalse(conflict.canRetry)
+        assertEquals("replacement", conflict.value?.assignmentId)
+        submit(ReporterEdit.SharePhone("first", "+1234"), 3)
+        submit(ReporterEdit.Nearby(false), 2)
+        controller.retryOwnerAction("owner")
+        runCurrent()
+        assertEquals(3, calls.size)
+    }
+
+    @Test
     fun ownerChangeClearsPublishedDetailAndDiscardsOutstandingPrivateReads() = runTest {
         val oldCase = syntheticCase("first-case")
         val newCase = syntheticCase("second-case")
@@ -170,7 +231,7 @@ class CaseBrowserControllerTest {
     fun publicSelectionUsesGuestDetailEvenForSignedInOwner() = runTest {
         val selected = syntheticCase("public-case")
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?) =
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters) =
                 CasesPage(listOf(selected.summary), null)
 
             override suspend fun detail(caseId: String, ownerId: String?): CaseDetail {
@@ -289,7 +350,7 @@ class CaseBrowserControllerTest {
         var detailReads = 0
         var offline = false
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
                 listReads++
                 if (offline) error("Offline")
                 return CasesPage(listOf(item.summary), null)
@@ -347,7 +408,7 @@ class CaseBrowserControllerTest {
         val oldAppend = CompletableDeferred<CasesPage>()
         val requests = mutableListOf<Pair<CaseViewport?, String?>>()
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
                 requests += viewport to cursor
                 return when {
                     viewport == null -> CasesPage(listOf(broad), "broad-cursor")
@@ -393,7 +454,7 @@ class CaseBrowserControllerTest {
         val requests = mutableListOf<Pair<CaseViewport?, String?>>()
         var revision = 1
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
                 requests += viewport to cursor
                 return if (cursor == null) {
                     CasesPage(listOf(syntheticCase("first-$revision").summary), "next-$revision")
@@ -458,7 +519,7 @@ class CaseBrowserControllerTest {
         }
         var failure: Exception? = IllegalStateException("Offline")
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
                 failure?.let { throw it }
                 return CasesPage(listOf(if (viewport == null) fresh else local), null)
             }
@@ -514,7 +575,7 @@ class CaseBrowserControllerTest {
         }
         var denied = false
         val api = object : StubCaseApi() {
-            override suspend fun nearby(viewport: CaseViewport?, cursor: String?): CasesPage {
+            override suspend fun nearby(viewport: CaseViewport?, cursor: String?, filters: NearbyFilters): CasesPage {
                 if (denied) throw AuthApiError(403, null, null)
                 error("Offline")
             }

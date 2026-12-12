@@ -14,7 +14,7 @@ internal fun AnimalSosApplication.createDeploymentController() = createAndroidAp
     photoPicker = photoPicker,
 )
 
-internal fun deploymentMapModes(intent: Intent) = DeploymentMapModes(
+internal fun AnimalSosApplication.deploymentMapModes(intent: Intent) = DeploymentMapModes(
     report = if (intent.getBooleanExtra("simulate_map_failure", false)) MapPreviewMode.StyleFailure else MapPreviewMode.Demo,
 )
 

@@ -27,7 +27,7 @@ internal fun JsonObject.toAssignmentView(ownerId: String, caseId: String): Assig
     val view = if (keys == participantFields) {
         verifyAssignee(ownerId)
         val detail = toParticipantDetail()
-        val phone = nullableString("reporter_phone")?.also { require(phonePattern.matches(it)) }
+        val phone = nullableString("reporter_phone")?.also { require(validReporterPhone(it)) }
         val reporterId = caseUuid(string("reporter_id"))
         AssignmentView(detail.summary.toAssignmentEntry(), AssignedCase(detail, phone, reporterId))
     } else if (keys == eligibleCaseFields) {
@@ -75,4 +75,3 @@ private val participantFields = publicCaseFields + setOf(
 private val assignmentFields = setOf("id", "responder_id", "responder_display_name", "organization_id", "started_at")
 private val closedCaseFields = setOf("id", "status", "closed_at", "outcome", "cancel_reason")
 private val activeAssignmentStatuses = setOf(CaseStatus.Accepted.wire, CaseStatus.InProgress.wire)
-private val phonePattern = Regex("""\+[1-9][0-9]{1,14}""")

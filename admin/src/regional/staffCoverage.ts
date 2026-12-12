@@ -20,7 +20,9 @@ export type CoverageSession = { csrf: string; onSessionExpired: () => void };
 type Page<T> = { items: T[]; next_cursor: string | null };
 type PageView<T> = { kind: "loading" } | { kind: "loaded"; page: Page<T> } | { kind: "failed"; message: string };
 
-export function useStaffPages<T>(path: string, onSessionExpired: () => void, enabled = true) {
+type PageOptions = { enabled?: boolean; version?: number };
+
+export function useStaffPages<T>(path: string, onSessionExpired: () => void, { enabled = true, version }: PageOptions = {}) {
   const [query, setQuery] = useState({ filters: "", cursor: null as string | null });
   const [view, setView] = useState<PageView<T>>({ kind: "loading" });
 
@@ -36,7 +38,7 @@ export function useStaffPages<T>(path: string, onSessionExpired: () => void, ena
 
     async function fetchPage() {
       try {
-        const response = await staffRequest(params.size ? `${path}?${params}` : path, { signal: controller.signal });
+        const response = await staffRequest(params.size ? `${path}?${params}` : path, { signal: controller.signal, version });
         const page: Page<T> = await response.json();
         if (!controller.signal.aborted) {
           setView({ kind: "loaded", page });
@@ -55,7 +57,7 @@ export function useStaffPages<T>(path: string, onSessionExpired: () => void, ena
 
     void fetchPage();
     return () => controller.abort();
-  }, [enabled, onSessionExpired, path, query]);
+  }, [enabled, onSessionExpired, path, query, version]);
 
   function load(filters = query.filters, cursor: string | null = null) {
     setView({ kind: "loading" });

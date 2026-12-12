@@ -114,14 +114,19 @@ class LocalEmailSignInTest {
     private fun node(tag: String) = compose.onNodeWithTag(tag)
 }
 
-internal fun localMailpitCode(address: String, port: Int): String {
+internal fun localMailpitCode(address: String, port: Int): String = localMailpitMessage(address, port, null).code
+
+internal fun localMailpitMessage(address: String, port: Int, previousId: String?): PilotMailpitMessage {
     val encoded = URLEncoder.encode("to:$address", Charsets.UTF_8.name())
     repeat(30) {
         val messages = mailpit(port, "/api/v1/search?query=$encoded").optJSONArray("messages")
         if (messages != null && messages.length() > 0) {
             val id = messages.getJSONObject(0).getString("ID")
-            val body = mailpit(port, "/api/v1/message/$id").getString("Text")
-            return checkNotNull(Regex("\\b[0-9]{6}\\b").find(body)?.value) { "Mailpit code missing" }
+            if (id != previousId) {
+                val body = mailpit(port, "/api/v1/message/$id").getString("Text")
+                val code = checkNotNull(Regex("\\b[0-9]{6}\\b").find(body)?.value) { "Mailpit code missing" }
+                return PilotMailpitMessage(id, code)
+            }
         }
         Thread.sleep(500)
     }

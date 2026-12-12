@@ -1,0 +1,7 @@
+<resources>
+    <string name="photo_processing">Processing photo…</string>
+    <string name="photo_processing_failed">This photo could not be processed.</string>
+    <string name="photo_replace_failed">This photo could not be processed. Remove it, then choose another photo.</string>
+    <string name="photo_limit_reached">This case has reached its photo limit. Remove a photo if possible, or try again later. The case is still available.</string>
+    <string name="photo_try_again">Try adding a photo again</string>
+</resources>

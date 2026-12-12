@@ -105,6 +105,7 @@ services:
     command: ["/api"]
     environment:
       <<: *backend-environment
+      API_DB_POOL_CAP: "${ANIMAL_SOS_API_DB_POOL_CAP:-4}"
       WORKER_READY_URL: http://worker:8080/readyz
       AUTH_OTP_KEY_FILE: /run/auth-keys/otp
       AUTH_REPLAY_KEY_FILE: /run/auth-keys/replay

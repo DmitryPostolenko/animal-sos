@@ -420,6 +420,15 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	wantError(t, f.admin.staff(http.MethodGet, targetPath, nil, staff, ""), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, f.admin.staff(http.MethodGet, "/cases?region_id="+other.regionID, nil, staff, ""), http.StatusForbidden, "ACCESS_DENIED")
 
+	t.Run("candidate reads require a session, case scope and current version", func(t *testing.T) {
+		read := f.admin.assignmentCandidates
+		wantError(t, read(staffCredentials{}, source.ID, 1, ""), http.StatusUnauthorized, "AUTH_REQUIRED")
+		wantError(t, read(staff, target.ID, 1, ""), http.StatusNotFound, "NOT_FOUND")
+		wantError(t, read(staff, source.ID, 0, ""), http.StatusPreconditionRequired, "VERSION_REQUIRED")
+		wantError(t, read(staff, source.ID, 2, ""), http.StatusConflict, "VERSION_CONFLICT")
+		wantError(t, read(staff, source.ID, 1, "?region_id="+f.regionID), http.StatusBadRequest, "VALIDATION_FAILED")
+	})
+
 	assign := map[string]string{"responder_id": assignee.id, "reason": "DEMO appoint a qualified responder"}
 	assignKey := newID(t)
 	f.admin.expireRegionalStepUp(t, staff)
@@ -511,6 +520,7 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	}
 	assertLifecycleSummary(t, f.api(http.MethodGet, sourcePath, nil, assignee.access, ""), source.ID, "cancelled", "", "duplicate")
 	assertLifecycleClosingEvent(t, f.api(http.MethodGet, sourcePath+"/events", nil, assignee.access, ""), afterSource.closingEvent, "cancelled")
+	wantError(t, f.admin.assignmentCandidates(staff, source.ID, afterSource.version, ""), http.StatusConflict, "TRANSITION_NOT_ALLOWED")
 	var reviewState string
 	if err := f.db.QueryRow(f.ctx, "SELECT state FROM public.case_review_requests WHERE id = $1", reviewID).Scan(&reviewState); err != nil || reviewState != "resolved" {
 		t.Fatal("closing the duplicate did not resolve the queued review")
@@ -564,7 +574,11 @@ func (f responderTestFixture) testStaffReplacement(
 	t.Helper()
 	path := "/cases/" + item.ID
 	before := f.readLifecycleFacts(t, item.ID)
-	command := map[string]any{"responder_id": replacement.id, "reason": "DEMO coordinator confirmed shift change"}
+	list := candidatePage(t, f.admin.assignmentCandidates(staff, item.ID, before.version, ""))
+	if len(list.Items) != 1 || caseString(list.Items[0], "responder_id") != replacement.id || list.Next != nil {
+		t.Fatal("replacement candidates did not exclude the current responder")
+	}
+	command := map[string]any{"responder_id": caseString(list.Items[0], "responder_id"), "reason": "DEMO coordinator confirmed shift change"}
 	key := newID(t)
 	wantError(t, f.admin.staffLifecycleCommand(path+"/assign", command, staff, key, before.version), http.StatusConflict, "CASE_ALREADY_ASSIGNED")
 	f.assertLifecycleFacts(t, item.ID, before)

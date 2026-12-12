@@ -1,71 +1,32 @@
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { StaffConsole } from "../src/auth/StaffConsole";
+import { expect, it, vi } from "vitest";
 import { AccountDeletionPage } from "../src/public/AccountDeletionPage";
+import {
+  caseDetail,
+  caseID,
+  clickButton,
+  container,
+  demoMfaCode,
+  demoRegionId,
+  demoSessionCsrf,
+  expectPost,
+  fetchMock,
+  find,
+  page,
+  renderConsole,
+  requests,
+  responderId,
+  root,
+  sessionResponse,
+  submit,
+} from "./staffFixtures";
 
 const demoEmail = "demo-staff@example.invalid";
 const demoEmailCode = "123456";
 const demoRejectedMfaCode = "000000";
-const demoMfaCode = "654321";
 const demoChallengeId = "demo-challenge";
 const demoEmailCsrf = "demo-email-csrf";
 const demoPendingCsrf = "demo-pending-csrf";
-const demoSessionCsrf = "demo-session-csrf";
-
-const fetchMock = vi.fn<typeof fetch>();
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("fetch", fetchMock.mockReset());
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-});
-
-async function renderConsole() {
-  await act(async () => root.render(<StaffConsole />));
-}
-
-async function submit(inputId: string, value: string) {
-  const input = container.querySelector<HTMLInputElement>(inputId);
-  if (!input?.form) {
-    throw new Error("Expected a staff sign-in field with a form");
-  }
-  input.value = value;
-  const form = input.form;
-  await act(async () => form.requestSubmit());
-}
-
-async function clickButton(label: string) {
-  const button = Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === label);
-  if (!button) {
-    throw new Error(`Expected the "${label}" button`);
-  }
-  await act(async () => button.click());
-}
-
-function expectPost(index: number, path: string, csrf: string | null, body?: object) {
-  const [url, request] = fetchMock.mock.calls[index];
-  expect(url).toBe(`/api/v1/admin${path}`);
-  expect(request).toMatchObject({
-    method: "POST",
-    body: JSON.stringify(body),
-    cache: "no-store",
-    credentials: "same-origin",
-    redirect: "error",
-  });
-  expect(new Headers(request?.headers).get("X-CSRF-Token")).toBe(csrf);
-}
-
 it("requires MFA before opening the staff session and sends each step's CSRF proof", async () => {
   const now = Date.now();
   const expiresAt = new Date(now + 60_000).toISOString();
@@ -131,7 +92,6 @@ it("offers a retry when the session cannot be checked and exposes sign-in after 
   expect(container.querySelector("#staff-email")).toBeInstanceOf(HTMLInputElement);
 });
 
-const demoRegionId = "00000000-0000-4000-8000-000000000001";
 const secondRegionId = "00000000-0000-4000-8000-000000000002";
 const demoContactId = "00000000-0000-4000-8000-000000000003";
 const demoRegion = {
@@ -167,31 +127,6 @@ const demoContact = {
   verification_status: "expired",
   is_demo: true,
 };
-
-function sessionResponse(role: "admin" | "moderator") {
-  return Response.json({
-    user_id: "demo-staff-id",
-    roles: [{ role, region_id: role === "admin" ? null : demoRegionId }],
-    expires_at: new Date(Date.now() + 60_000).toISOString(),
-    csrf_token: demoSessionCsrf,
-  });
-}
-
-function page<T>(items: T[], next_cursor: string | null = null) {
-  return Response.json({ items, next_cursor });
-}
-
-function find<T extends HTMLElement>(selector: string): T {
-  const element = container.querySelector<T>(selector);
-  if (!element) {
-    throw new Error(`Expected ${selector}`);
-  }
-  return element;
-}
-
-function requests(path: string, method: string) {
-  return fetchMock.mock.calls.flatMap(([url, request]) => (url === `/api/v1/admin${path}` && request?.method === method ? [request] : []));
-}
 
 it("paginates regions and retries an unconfirmed region change with the original command and key", async () => {
   const regionPath = `/regions/${secondRegionId}`;
@@ -330,7 +265,6 @@ it("limits regional controls for a moderator and verifies contact edits and conf
   expect(container.textContent).toContain("No contacts found.");
 });
 
-const responderId = "7bafd3c5-b234-44d3-ad84-d461c70e482a";
 const proposalId = "62054d3d-eff9-4dce-ad2a-5cdc164e9750";
 const responderPath = `/responders/${responderId}`;
 const verificationContact = "demo-responder@example.invalid";
@@ -489,54 +423,7 @@ it("closes a disclosed contact when leaving the responder workspace", async () =
   expect(container.textContent).not.toContain(verificationContact);
 });
 
-const caseID = "00000000-0000-4000-8000-000000000019";
 const mainCaseID = "00000000-0000-4000-8000-000000000020";
-const caseDetail = {
-  id: caseID,
-  region_id: demoRegionId,
-  status: "accepted",
-  version: 4,
-  animal_type: "dog",
-  situation: "injured",
-  urgency: "standard",
-  observations: ["visible_injury"],
-  observed_at: "2026-11-24T03:00:00Z",
-  description: "DEMO private observation",
-  assignment: { responder_id: responderItem.id, responder_display_name: "DEMO current assignee" },
-  review_requests: [{ id: "DEMO request", type: "cancel_requested", reason: "mistake", note: "DEMO review note", created_at: "2026-11-24T03:10:00Z" }],
-};
-
-it("explains an assignment denial without disclosing the responder's status", async () => {
-  const path = `/cases/${caseID}`;
-  const unassigned = { ...caseDetail, status: "open", assignment: null };
-  const denied = () => Response.json({ error: { code: "ACCESS_DENIED" } }, { status: 403 });
-  let stepUpAllowed = false;
-  fetchMock.mockImplementation(async (url) => {
-    if (url === "/api/v1/admin/me") return sessionResponse("moderator");
-    if (url === "/api/v1/admin/audit" || url === `/api/v1/admin${path}/events`) return page([]);
-    if (url === "/api/v1/admin/cases") return page([{ ...unassigned, assigned: false }]);
-    if (url === `/api/v1/admin${path}`) return Response.json(unassigned);
-    if (url === "/api/v1/admin/auth/step-up") return stepUpAllowed ? new Response(null, { status: 204 }) : denied();
-    if (url === `/api/v1/admin${path}/assign`) return denied();
-    throw new Error(`Unexpected request ${url}`);
-  });
-
-  await renderConsole();
-  await clickButton("Case coordination");
-  await clickButton(caseID);
-  await clickButton("Assign responder");
-  find<HTMLInputElement>("[name=responder_id]").value = responderItem.id;
-  find<HTMLTextAreaElement>("#case-action-reason").value = "DEMO regional coordination";
-  await submit("#case-action-code", demoMfaCode);
-  expect(requests(`${path}/assign`, "POST")).toHaveLength(0);
-  expect(find('[role="alert"]').textContent).toBe("Your current staff access does not allow this request.");
-
-  stepUpAllowed = true;
-  await submit("#case-action-code", demoMfaCode);
-  expect(requests(`${path}/assign`, "POST")).toHaveLength(1);
-  expect(find('[role="alert"]').textContent).toBe("Check that the responder is eligible for this case and that you have access to assign them.");
-});
-
 it("submits a concrete handover with fresh proof and replays the same version and key after a lost response", async () => {
   let attempts = 0;
   const path = `/cases/${caseID}`;

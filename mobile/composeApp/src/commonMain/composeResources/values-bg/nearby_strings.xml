@@ -1,0 +1,12 @@
+<resources>
+    <string name="nearby_public_notice">Маркерите показват приблизителни публични местоположения. Докоснете число, за да изберете случай.</string>
+    <string name="nearby_osm_credit">© Сътрудници на OpenStreetMap</string>
+    <string name="nearby_marker_count">Случаи при този маркер · %1$d</string>
+    <string name="nearby_choose_case">Изберете случай · %1$d при този маркер</string>
+    <string name="nearby_filters">Филтриране на случаите</string>
+    <string name="nearby_hide_filters">Скриване на филтрите</string>
+    <string name="nearby_clear_filters">Изчистване на филтрите за случаи</string>
+    <string name="nearby_status">Статус</string>
+    <string name="nearby_situation">Ситуация</string>
+    <string name="nearby_any">Всички</string>
+</resources>

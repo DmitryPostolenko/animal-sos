@@ -6,7 +6,6 @@
     <string name="photo_open">Отвори снимката</string>
     <string name="photo_ack_open">Разбирам. Отвори снимката</string>
     <string name="photo_failed">Действието със снимката не успя.</string>
-    <string name="photo_not_ready">Снимката не е достъпна за преглед</string>
     <string name="photo_remove">Премахни снимката</string>
     <string name="photo_confirm_remove">Потвърди премахването на снимката</string>
     <string name="photo_cancel">Отказ</string>

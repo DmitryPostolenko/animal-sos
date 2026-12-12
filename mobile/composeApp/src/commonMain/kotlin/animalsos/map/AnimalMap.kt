@@ -16,9 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import animalsos.location.GeoBounds
 import animalsos.location.GeoPoint
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.interaction.ClickEvent
@@ -28,6 +25,8 @@ import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.StyleLoadState
 import org.maplibre.compose.map.rememberMapState
+import org.maplibre.compose.overlay.MapOverlay
+import org.maplibre.compose.overlay.include
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
@@ -35,11 +34,7 @@ import org.maplibre.compose.util.VisibleBounds
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
-import org.maplibre.spatialk.geojson.Feature
-import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.wrapped
-
-enum class MapPreviewMode { Demo, StyleFailure, Manual }
 
 enum class MapStatus { Loading, Ready, Unavailable }
 
@@ -54,7 +49,7 @@ fun AnimalMap(
     modifier: Modifier = Modifier,
     recenterPoint: GeoPoint? = null,
     publicPins: List<PublicCasePin> = emptyList(),
-    onPublicPinSelected: (String) -> Unit = {},
+    onPublicPinsSelected: (List<String>) -> Unit = {},
     recenterRequest: Int = 0,
     onViewportChanged: ((GeoBounds?) -> Unit)? = null,
     initialBounds: GeoBounds? = null,
@@ -62,20 +57,11 @@ fun AnimalMap(
     // Do not let saved UI state retain exact map positions.
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
         val style = when (mode) {
+            is MapPreviewMode.Configured -> BaseStyle.Uri(mode.styleUrl)
             MapPreviewMode.Demo -> demoStyle
             MapPreviewMode.StyleFailure -> failedStyle
             MapPreviewMode.Manual -> return@CompositionLocalProvider
         }
-        val pins = remember(publicPins) {
-            FeatureCollection(publicPins.map { pin ->
-                Feature(
-                    geometry = Point(longitude = pin.approximatePoint.lon, latitude = pin.approximatePoint.lat),
-                    properties = buildJsonObject { put("case_id", pin.caseId) },
-                )
-            })
-        }
-        val pinFeatures by rememberUpdatedState(pins)
-        val selectPublicPin by rememberUpdatedState(onPublicPinSelected)
         val state = rememberMapState(baseStyle = style, initialCameraPosition = demoCamera) {
             if (point != null) {
                 val source = rememberGeoJsonSource(
@@ -88,27 +74,6 @@ fun AnimalMap(
                     radius = const(8.dp),
                     strokeColor = const(Color.White),
                     strokeWidth = const(2.dp),
-                )
-            }
-            if (pinFeatures.isNotEmpty()) {
-                val source = rememberGeoJsonSource(GeoJsonData.Features(pinFeatures))
-                CircleLayer(
-                    id = "public-cases",
-                    source = source,
-                    color = const(Color(0xFF1D5D6F)),
-                    radius = const(8.dp),
-                    strokeColor = const(Color.White),
-                    strokeWidth = const(2.dp),
-                    hitPadding = 10.dp,
-                    onClick = { features ->
-                        val caseId = features.firstOrNull()?.properties?.get("case_id")?.jsonPrimitive?.content
-                        if (caseId == null) {
-                            ClickResult.Pass
-                        } else {
-                            selectPublicPin(caseId)
-                            ClickResult.Consume
-                        }
-                    },
                 )
             }
         }
@@ -170,7 +135,13 @@ fun AnimalMap(
                     }
                 }
             },
-        )
+        ) {
+            if (status == MapStatus.Ready && publicPins.isNotEmpty()) {
+                PublicCaseMarkers(state, publicPins, onPublicPinsSelected)
+            }
+            include(MapOverlay.Default)
+        }
+        if (mode is MapPreviewMode.Configured && !mode.rehearsal) MapCredits()
     }
 }
 
@@ -190,7 +161,7 @@ private val demoCamera = CameraPosition(
 )
 
 // DEMO only: synthetic grid lines for checking gestures, unrelated to actual streets or terrain.
-private val demoStyle = BaseStyle.Json(
+internal val demoStyle = BaseStyle.Json(
     """
     {
       "version": 8,

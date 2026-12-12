@@ -100,10 +100,12 @@ fun LocationPicker(
         if (mapMode == MapPreviewMode.Manual) {
             BasicText(stringResource(Res.string.map_manual_notice), style = TextStyle(color = Body, fontSize = 14.sp))
         } else {
-            BasicText(
-                stringResource(Res.string.map_demo_notice),
-                style = TextStyle(color = Body, fontSize = 14.sp),
-            )
+            if (mapMode !is MapPreviewMode.Configured || mapMode.rehearsal) {
+                BasicText(
+                    stringResource(Res.string.map_demo_notice),
+                    style = TextStyle(color = Body, fontSize = 14.sp),
+                )
+            }
             if (mapStatus != MapStatus.Unavailable) {
                 AnimalMap(
                     point = selection.point,

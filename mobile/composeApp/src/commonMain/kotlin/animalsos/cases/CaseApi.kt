@@ -9,10 +9,12 @@ import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
 import kotlin.time.Instant
 
-internal interface CaseApi : CaseLifecycleApi {
+internal interface CaseApi : CaseLifecycleApi, ReporterEdits {
     suspend fun configuration(): CaseConfiguration
     suspend fun publish(draft: Draft): CaseDetail
-    suspend fun nearby(viewport: CaseViewport? = null, cursor: String? = null): CasesPage
+    suspend fun nearby(
+        viewport: CaseViewport? = null, cursor: String? = null, filters: NearbyFilters = NearbyFilters(),
+    ): CasesPage
     suspend fun reported(ownerId: String, cursor: String? = null): CasesPage
     suspend fun detail(caseId: String, ownerId: String? = null): CaseDetail
     suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String? = null): CasesPage
@@ -38,6 +40,20 @@ internal enum class CaseStatus(val wire: String) {
     Completed("completed"),
     Cancelled("cancelled"),
     Unknown("unknown"),
+}
+
+internal val publicStatuses = listOf(CaseStatus.Open, CaseStatus.Accepted, CaseStatus.InProgress)
+
+internal data class NearbyFilters(
+    val animal: DraftAnimal? = null,
+    val status: CaseStatus? = null,
+    val situation: DraftSituation? = null,
+) {
+    init {
+        require(status == null || status in publicStatuses)
+    }
+
+    val empty: Boolean get() = animal == null && status == null && situation == null
 }
 
 internal enum class CaseResponseState(val wire: String) {
@@ -69,6 +85,8 @@ internal data class CaseDetail(
     val outcomeNote: String? = null,
     val assignmentId: String? = null,
     val assignedResponderId: String? = null,
+    val reporterIsNearby: Boolean? = null,
+    val hasReporterPhone: Boolean = false,
     val regionId: String? = null,
     val responseState: CaseResponseState? = null,
     val photos: List<animalsos.media.Photo> = emptyList(),

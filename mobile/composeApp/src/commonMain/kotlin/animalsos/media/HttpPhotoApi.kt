@@ -78,7 +78,7 @@ internal class HttpPhotoApi(
 
     override suspend fun complete(owner: String, ticketId: String, key: String) {
         sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            cases.request("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
+            cases.request<Unit>("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
                 expectedStatus = HttpStatusCode.Accepted, token = token, idempotencyKey = caseUuid(key)) { it.toPhoto() }
         }
     }

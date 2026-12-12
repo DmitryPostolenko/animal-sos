@@ -155,3 +155,8 @@ Hosted pilot capacity, provider behavior, cost and real device accessibility and
 permissions remain open. The local drill uses Mailpit and disabled external
 integrations. See [service incidents and thresholds](../runbooks/provider-failure.md)
 and [mobile device evidence](m0-device-scenarios.md).
+
+## Subsequent measurements
+
+See [ASOS-048](asos-048-pilot-readiness.md) for a separate run with an API pool cap.
+The earlier measurements above retain their original configuration and limits.

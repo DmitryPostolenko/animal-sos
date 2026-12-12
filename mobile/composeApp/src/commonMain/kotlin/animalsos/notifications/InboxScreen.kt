@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import animalsos.report.ActionButton
 import animalsos.resources.*
+import animalsos.time.localTimestamp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,6 +62,9 @@ internal fun InboxScreen(
                 ActionButton(stringResource(Res.string.case_refresh), "inbox_refresh", enabled) { controller.load(ownerId) }
                 if (state.working || state.ownerId != ownerId) BrowserText(stringResource(Res.string.case_loading))
                 if (state.cached) BrowserText(stringResource(Res.string.case_cached_notice), Modifier.testTag("inbox_cached"))
+                state.refreshedAt?.let {
+                    BrowserText(stringResource(Res.string.last_refreshed_at, localTimestamp(it)), Modifier.testTag("inbox_refreshed_at"))
+                }
                 if (state.loaded && state.items.isEmpty()) BrowserText(stringResource(Res.string.inbox_empty))
             }
         }
@@ -134,7 +138,7 @@ private fun InboxCard(
             AppealAction(ownerId, entry.reportId)
         }
         BrowserText(stringResource(if (entry.isRead) Res.string.inbox_read else Res.string.inbox_unread))
-        BrowserText(entry.createdAt.toString().take(16).replace('T', ' ') + " UTC")
+        BrowserText(localTimestamp(entry.createdAt), Modifier.testTag("inbox_created_at"))
 
         if (cached) return@Column
         when (issue) {

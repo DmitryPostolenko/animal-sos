@@ -15,6 +15,7 @@ import animalsos.location.GeoPoint
 import animalsos.location.LocationResult
 import animalsos.media.HttpPhotoApi
 import animalsos.media.Photo
+import animalsos.media.PhotoState
 import animalsos.media.Sensitivity
 import animalsos.moderation.ComplaintReason
 import animalsos.moderation.ComplaintSubject
@@ -56,6 +57,33 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class HttpCaseApiTest {
+    @Test
+    fun reporterEditsSendOnlyTheConfirmedFieldsWithTheOriginalVersion() = runTest {
+        val received = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            assertEquals("/api/v1/cases/$caseId", request.url.encodedPath)
+            assertEquals(HttpMethod.Patch, request.method)
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("\"4\"", request.headers[HttpHeaders.IfMatch])
+            assertEquals(caseId, request.headers["Idempotency-Key"])
+            received.add(request.body.toByteArray().decodeToString())
+            respond(assignee(ownerId, otherOwner))
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val result = caseApi(client).editCase(ownerId, caseId, 4L, caseId, ReporterEdit.Move(GeoPoint(0.5, 0.5)))
+            assertEquals(true, result.reporterIsNearby)
+            assertEquals(draftId, result.assignmentId)
+        }
+        assertEquals(parseObject("""{"location":{"lat":0.5,"lon":0.5,"source":"manual","confirmed":true}}"""),
+            parseObject(received.single()))
+        assertEquals(parseObject("""{"reporter_is_nearby":false}"""), ReporterEdit.Nearby(false).toPatch())
+        assertEquals(parseObject("""{"contact_sharing":{"share_with_assignee":false,"phone":null}}"""),
+            ReporterEdit.ClearPhone.toPatch())
+        assertEquals(parseObject("""{"contact_sharing":{"share_with_assignee":true,"phone":"+1234","assignment_id":"$draftId"}}"""),
+            ReporterEdit.SharePhone(draftId, "+1234").toPatch())
+        assertFailsWith<IllegalArgumentException> { ReporterEdit.SharePhone(draftId, "1234") }
+    }
+
     @Test
     fun moderationUsesTheCurrentOwnerAndValidatesTheReceiptBeforeSuccess() = runTest {
         var requests = 0
@@ -188,6 +216,11 @@ class HttpCaseApiTest {
             assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
             when (request.url.encodedPath) {
                 "/api/v1/cases" -> {
+                    if (request.url.parameters.names().isEmpty()) return@MockEngine respond("""{"items":[],"next_cursor":null}""")
+                    assertEquals(setOf("bbox", "cursor", "animal_type", "status", "situation"), request.url.parameters.names())
+                    assertEquals("dog", request.url.parameters["animal_type"])
+                    assertEquals("open", request.url.parameters["status"])
+                    assertEquals("injured", request.url.parameters["situation"])
                     assertEquals("22.0,11.0,22.5,11.5", request.url.parameters["bbox"])
                     assertEquals("opaque cursor/+?", request.url.parameters["cursor"])
                     respond("""{"items":[${summary()}],"next_cursor":"another_cursor"}""")
@@ -202,7 +235,11 @@ class HttpCaseApiTest {
         }
         HttpClient(engine) { configureAuthClient() }.use { client ->
             val api = caseApi(client)
-            val page = api.nearby(CaseViewport(22.0, 11.0, 22.5, 11.5), "opaque cursor/+?")
+            assertTrue(api.nearby().items.isEmpty())
+            val page = api.nearby(
+                CaseViewport(22.0, 11.0, 22.5, 11.5), "opaque cursor/+?",
+                NearbyFilters(DraftAnimal.Dog, CaseStatus.Open, DraftSituation.Injured),
+            )
             assertEquals(GeoPoint(11.2, 22.3), page.items.single().approximatePoint)
             assertEquals("another_cursor", page.nextCursor)
             val detail = api.detail(caseId)
@@ -965,7 +1002,7 @@ class HttpCaseApiTest {
 
     @Test
     fun photoAccessFetchesOnlyTheGrantedObjectOrExactAuthenticatedStream() = runTest {
-        val photo = Photo(draftId, warning = true, ready = true)
+        val photo = Photo(draftId, warning = true, state = PhotoState.Ready)
         var kind = "signed_get"
         var streamPath = "/api/v1/media/$draftId/stream"
         var expires = "2026-11-24T12:01:00Z"

@@ -51,6 +51,26 @@ func TestLoadConfig(t *testing.T) {
 	}
 }
 
+func TestPilotPoolCap(t *testing.T) {
+	t.Setenv("DATABASE_URL_FILE", "")
+	t.Setenv("DATABASE_URL", "postgres://demo@db/animal_sos")
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("WORKER_READY_URL", "http://worker:8080/readyz")
+	for _, value := range []string{"", "-1", "0", "large", "2147483648"} {
+		t.Setenv("API_DB_POOL_CAP", value)
+		if _, err := loadConfig(API); err == nil {
+			t.Fatal("invalid database cap accepted")
+		}
+	}
+	t.Setenv("API_DB_POOL_CAP", "4")
+	if cfg, err := loadConfig(API); err != nil || cfg.apiPoolCap != 4 {
+		t.Fatal("API concurrency cap missing")
+	}
+	if cfg, err := loadConfig(Worker); err != nil || cfg.apiPoolCap != 0 {
+		t.Fatal("worker inherited API cap")
+	}
+}
+
 func TestResponseThresholds(t *testing.T) {
 	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "")
 	t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "")

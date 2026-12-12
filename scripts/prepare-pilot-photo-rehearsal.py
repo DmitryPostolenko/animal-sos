@@ -54,6 +54,8 @@ def main() -> None:
         ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin", "local.properties"),
     )
 
+    with (scratch / "gradle.properties").open("a", encoding="utf-8") as properties:
+        properties.write("\nanimalSosPilotMapStyle=rehearsal\n")
     release = scratch / "androidApp/src/release"
     raw = release / "res/raw"
     xml = release / "res/xml"

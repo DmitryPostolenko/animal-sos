@@ -92,6 +92,7 @@ services:
     command: ["/api"]
     environment:
       <<: *backend-env
+      API_DB_POOL_CAP: "${ANIMAL_SOS_API_DB_POOL_CAP:-4}"
       WORKER_READY_URL: http://worker:8080/readyz
       TRUSTED_PROXY_IPS: "${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.2,${ANIMAL_SOS_INGRESS_PREFIX:?set a free private subnet prefix}.3"
       STAFF_ADMIN_ORIGIN: "https://${ANIMAL_SOS_ADMIN_HOST:?set the admin hostname}"

@@ -67,3 +67,19 @@ traffic after an outage. Use the [service incident runbook](provider-failure.md)
 for degradation and alert thresholds and [credential rotation](key-rotation.md)
 for planned changes or exposure. Repeat the local pilot profile on the intended
 host before using its measurements for capacity decisions.
+
+## Capacity and retention
+
+Compose sets `ANIMAL_SOS_API_DB_POOL_CAP` to four by default. This is a
+per-API-process ceiling, with any lower connection-string maximum preserved.
+Keep pool minimums within the ceiling. Budget separately for workers, migrations
+and other API replicas. Check pool waits, timeouts, database CPU and p95
+latencies on the deployment host before changing the ceiling. Compare both
+profiles described in [ASOS-048](../test-evidence/asos-048-pilot-readiness.md).
+
+The worker processes at most 16 overdue cases per scheduled retention pass.
+Monitor `retention_cases_due` and `oldest_retention_overdue_seconds` with the
+worker heartbeat. Investigate a rising count or a lag above five minutes during
+the rehearsal. Check locks, worker availability and private object cleanup.
+Agree the operational alert threshold against the approved retention window
+before staging. Explicit account and case deletions use their own queue.
