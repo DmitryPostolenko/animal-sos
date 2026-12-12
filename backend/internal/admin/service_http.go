@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -50,18 +48,7 @@ func writeStaffError(c *gin.Context, err error) {
 	if !errors.As(err, &problem) {
 		problem = &staffProblem{status: 503, code: "PROVIDER_UNAVAILABLE"}
 	}
-	var retry *int
-	if problem.retryAfter > 0 {
-		retry = &problem.retryAfter
-		c.Header("Retry-After", strconv.Itoa(*retry))
-	}
-	c.JSON(problem.status, gin.H{"error": gin.H{
-		"code":                problem.code,
-		"message_key":         "errors." + strings.ToLower(problem.code),
-		"request_id":          requestmeta.ID(c),
-		"field_errors":        []any{},
-		"retry_after_seconds": retry,
-	}})
+	httpapi.Problem(c, problem.status, problem.code, problem.retryAfter)
 }
 
 func (s *Service) sameOrigin(c *gin.Context) bool {

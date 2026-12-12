@@ -230,7 +230,8 @@ func TestTargetPackages(t *testing.T) {
 		}
 	})
 	for pkg := range graph {
-		if !strings.HasPrefix(pkg, modules) || !strings.Contains(pkg+"/", "/internal/transport/") {
+		transport := strings.HasPrefix(pkg, modules) && strings.Contains(pkg+"/", "/internal/transport/")
+		if !transport && pkg != root+"platform/http" && pkg != root+"requestmeta" {
 			continue
 		}
 		if route := graph.databasePath(pkg, make(map[string]bool)); route != nil {

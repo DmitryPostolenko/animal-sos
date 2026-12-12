@@ -150,19 +150,19 @@ var (
 	applicationConflict = &apiProblem{409, "RESPONDER_APPLICATION_CONFLICT"}
 )
 
-func profileFailure(err error) (*apiProblem, *int) {
+func profileFailure(err error) (*apiProblem, int) {
 	var p *apiProblem
-	var retryAfter *int
+	var retryAfter int
 	if !errors.As(err, &p) {
 		var pgErr *pgconn.PgError
 		if status, code, retry := identity.Problem(err); status != 0 {
 			p = &apiProblem{status, code}
 			if retry > 0 {
-				retryAfter = &retry
+				retryAfter = retry
 			}
 		} else if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 			retry := 2
-			retryAfter = &retry
+			retryAfter = retry
 			p = &apiProblem{409, "REQUEST_IN_PROGRESS"}
 		} else {
 			p = &apiProblem{503, "PROVIDER_UNAVAILABLE"}

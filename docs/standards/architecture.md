@@ -21,6 +21,18 @@ transaction-bound implementations. See [ADR 0004](../adr/0004-case-module-bounda
 for the assignment invariants. A second channel must reuse the award command.
 Never commit a nested award.
 
+Bind a command's ports inside the infrastructure callback passed to
+`platform/unitofwork.Run`. Pass its context to synchronous collaborators on
+the same pool. The outer call alone can commit. Return a denial marker
+directly for writes that must survive a rejection, such as a consumed
+verification attempt. Other failures abort the transaction. Never store the
+transaction context in a job or pass it to a goroutine.
+
+Read environment settings in `platform/config` and construct pools in
+`platform`. Keep recovery separate from serving. Pass only the relevant
+settings into provider constructors. Send sanitized error codes through
+`platform/http` and preserve the route's cache and authorization policy.
+
 One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
 retries are separate from external calls. External delivery is at least once.
 History does not replace current state or turn the app into an event-sourced system.

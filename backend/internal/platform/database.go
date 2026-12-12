@@ -9,6 +9,14 @@ import (
 )
 
 func NewPool(ctx context.Context, databaseURL string, poolCap int32) (*pgxpool.Pool, error) {
+	return newPool(ctx, databaseURL, poolCap, time.Second)
+}
+
+// MaintenancePool preserves the configured connection timeout for offline commands.
+func MaintenancePool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+	return newPool(ctx, databaseURL, 0, 0)
+}
+func newPool(ctx context.Context, databaseURL string, poolCap int32, timeout time.Duration) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, errors.New("database configuration is invalid")
@@ -20,7 +28,9 @@ func NewPool(ctx context.Context, databaseURL string, poolCap int32) (*pgxpool.P
 		}
 		poolConfig.MaxConns = poolCap
 	}
-	poolConfig.ConnConfig.ConnectTimeout = time.Second
+	if timeout > 0 {
+		poolConfig.ConnConfig.ConnectTimeout = timeout
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, errors.New("failed to initialize database pool")

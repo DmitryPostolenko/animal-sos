@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-061](plans/completed/058-backend-platform.md) — Process settings, HTTP errors and the transaction runner are shared. Mobile and staff authentication use the runner. ASOS-062 starts the migration of case operations.
+
 [ASOS-060](plans/completed/057-backend-tooling.md) — Docker lint, mock generation, SQL validation and optional Git hooks are documented in the [local tools guide](standards/testing.md#local-development-tools).
 
 [ASOS-059](plans/completed/056-define-module-contracts.md) — The [dependency rules](adr/0006-module-contracts.md) and local architecture tests now track legacy imports and row results separately from the target structure.

@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/app/internal/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // reportMetrics emits bounded aggregate fields without reading payloads or identifiers.
-func reportMetrics(ctx context.Context, service role, pool *pgxpool.Pool, logger *slog.Logger) {
+func reportMetrics(ctx context.Context, service config.Role, pool *pgxpool.Pool, logger *slog.Logger) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
@@ -20,7 +21,7 @@ func reportMetrics(ctx context.Context, service role, pool *pgxpool.Pool, logger
 		case <-ticker.C:
 			stat := pool.Stat()
 			logger.Info("database_pool", "active", stat.AcquiredConns(), "idle", stat.IdleConns(), "limit", stat.MaxConns(), "acquire_waits", stat.EmptyAcquireCount())
-			if service == Worker {
+			if service == config.Worker {
 				probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 				err := reportWorkload(probe, pool, logger)
 				cancel()

@@ -10,7 +10,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
 func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
@@ -21,7 +21,7 @@ func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Usage: admin-bootstrap --email <owner-address>")
 		return 1
 	}
-	databaseURL, err := platform.DatabaseURLFromEnv()
+	databaseURL, err := config.DatabaseURLFromEnv()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -29,7 +29,7 @@ func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, databaseURL)
+	db, err := platform.MaintenancePool(ctx, databaseURL)
 	if err == nil {
 		defer db.Close()
 		err = admin.Bootstrap(ctx, db, *email)

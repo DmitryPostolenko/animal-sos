@@ -6,12 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/gin-gonic/gin"
 )
 
 func TestAPIRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	t.Setenv("APP_ENV", "dev")
+	t.Setenv("DATABASE_URL_FILE", "")
+	t.Setenv("DATABASE_URL", "postgres://demo@db/animal_sos")
+	t.Setenv("MEDIA_STORAGE_MODE", "off")
+	t.Setenv("WORKER_READY_URL", "http://worker:8080/readyz")
 	t.Setenv("STAFF_ADMIN_ORIGIN", "http://localhost:13000")
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
@@ -26,7 +31,12 @@ func TestAPIRoutes(t *testing.T) {
 		t.Setenv(name, "DEMO")
 	}
 	for _, enabled := range []bool{false, true} {
-		p := &process{cfg: config{environment: "dev", mediaMode: "off", reportsEnabled: enabled}, router: gin.New()}
+		t.Setenv("REPORTS_ENABLED", fmt.Sprint(enabled))
+		cfg, err := config.Load(config.API)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &process{cfg: cfg, router: gin.New()}
 		if err := configureAPI(t.Context(), p); err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +71,7 @@ func TestDeliveryOptOut(t *testing.T) {
 	}{
 		{false, "fcm", 0}, {true, "off", 1},
 	} {
-		p := &process{cfg: config{deliveryEnabled: tc.delivery, pushMode: tc.push}}
+		p := &process{cfg: config.Settings{DeliveryEnabled: tc.delivery, PushMode: tc.push}}
 		if err := configureDelivery(t.Context(), p); err != nil || len(p.jobs) != tc.jobs {
 			t.Fatalf("delivery=%t push=%s jobs=%d err=%v", tc.delivery, tc.push, len(p.jobs), err)
 		}
@@ -70,7 +80,7 @@ func TestDeliveryOptOut(t *testing.T) {
 
 func TestRecoveryPrecludesServing(t *testing.T) {
 	t.Setenv("DELETION_RECOVERY_MODE", "true")
-	for _, kind := range []role{API, Worker, MediaWorker} {
+	for _, kind := range []config.Role{config.API, config.Worker, config.MediaWorker} {
 		err := start(t.Context(), kind, nil, nil)
 		if err == nil || err.Error() != "serving is disabled during journal recovery" {
 			t.Fatal("recovery guard failed for", kind)

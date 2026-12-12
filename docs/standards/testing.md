@@ -57,7 +57,7 @@ PostgreSQL and the servers run in containers.
 | `make test-restore` | Encrypt, restore and reconcile a synthetic PostgreSQL/PostGIS snapshot in separate Docker networks. Measure RPO and RTO through restored API readiness. |
 | `make test-pilot-load` | Measure the synthetic pilot workload and validate concurrent claims and private access on isolated PostGIS |
 | `make test-pilot-failures` | Stop and recover local mail, worker and database services in a fresh project and verify feature-flag behavior |
-| `make test-mobile-auth` | Run the API sign-in, session and revocation scenarios with PostgreSQL and Mailpit |
+| `make test-mobile-auth` | Run sign-in, session and revocation scenarios with PostgreSQL and Mailpit. Verify nested work, committed denial and rollback with a one-connection pool. |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
 | `make admin-check` | Typecheck, build and run staff UI tests in Docker |

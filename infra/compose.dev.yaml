@@ -322,7 +322,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    command: ["go", "test", "./internal/integration", "-run", "^TestMobileAuthIntegration$", "-count=1", "-v"]
+    command: ["go", "test", "./internal/integration", "-run", "^Test(MobileAuth|UnitOfWork)Integration$", "-count=1", "-v"]
 
   admin-bootstrap:
     <<: *backend-runtime

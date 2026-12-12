@@ -43,6 +43,8 @@ ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOPATH=/go PATH=/usr/local/go/bin:$PATH
 COPY --from=tooling /usr/local/go /usr/local/go
 COPY --from=tooling /go/pkg/mod /go/pkg/mod
 COPY --from=tooling /src /src
+# Generated test sources may be owner-only in the build context.
+RUN chmod -R a+rX /src
 
 FROM media-system AS media-runtime
 COPY --from=build /out/media-worker /media-worker
