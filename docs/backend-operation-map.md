@@ -39,3 +39,33 @@ in the caller's transaction.
 | Transition a case as staff | command.Staff.Transition | TestStaffLifecycle |
 | Recheck a responder's current assignments | command.Staff.RevokeIncompatible | TestStaffAppointmentAndRevocation |
 | Revoke a grant for suspension, erasure or moderation | command.Staff.Revoke | TestStaffAppointmentAndRevocation |
+
+## Identity
+
+[Mobile session and profile endpoints](../backend/internal/modules/identity/internal/transport/http/routes.go)
+call [commands](../backend/internal/modules/identity/internal/application/command)
+and [queries](../backend/internal/modules/identity/internal/application/query).
+[Identity contracts](../backend/internal/modules/identity/contract) let other
+capabilities recheck access before committing a protected change. Staff and
+deletion bind proof verification to the same transaction as their own writes.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /auth/email/challenge | command.Send.Mobile | TestSendChallenge, TestRateReservation |
+| POST /auth/email/verify | command.Verify.Execute | TestLogin, TestDenialCommitPolicy |
+| POST /auth/refresh | command.Refresh.Execute | TestRefreshRotation, TestDenialCommitPolicy |
+| POST /auth/logout | command.Account.Logout | TestAccountChanges |
+| POST /auth/logout-all | command.Account.Logout | TestAccountChanges |
+| GET /me | query.Profile.Read | TestProfile |
+| PATCH /me | command.Account.Update | TestAccountChanges |
+| POST /me/policy-acceptance | command.Account.Accept | TestAccountChanges |
+| Authenticate before geocoding | query.Authenticate.Execute | TestAccess |
+| Recheck the account under lock | query.Access.Account | TestAccess |
+| Verify the active family | query.Access.Session | TestAccess |
+| Read the bound device | query.Access.Installation | TestAccess |
+| Issue staff proof | command.Send.Staff | TestSendChallenge |
+| Verify staff proof | command.Staff.Verify | TestStaffProofs |
+| Reserve a factor attempt | command.Staff.ReserveFactor | TestStaffProofs |
+| Issue web or mobile erasure proof | command.Send.Deletion | TestSendChallenge |
+| Verify erasure proof | command.Deletion.Verify | TestErasureProof |
+| Prune expired identity records | command.Prune | TestRetention |

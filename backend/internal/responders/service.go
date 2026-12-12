@@ -9,8 +9,9 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -19,11 +20,11 @@ import (
 
 type Service struct {
 	db   *pgxpool.Pool
-	auth *identity.Service
+	auth func(pgx.Tx) identity.Access
 	key  [32]byte
 }
 
-func New(db *pgxpool.Pool, auth *identity.Service, key [32]byte) *Service {
+func New(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, key [32]byte) *Service {
 	return &Service{db: db, auth: auth, key: key}
 }
 
@@ -155,7 +156,7 @@ func profileFailure(err error) (*apiProblem, int) {
 	var retryAfter int
 	if !errors.As(err, &p) {
 		var pgErr *pgconn.PgError
-		if status, code, retry := identity.Problem(err); status != 0 {
+		if status, code, retry := httpapi.AuthFailure(err); status != 0 {
 			p = &apiProblem{status, code}
 			if retry > 0 {
 				retryAfter = retry
@@ -181,7 +182,8 @@ func (s *Service) runProfile(ctx context.Context, credentials identity.Credentia
 		return responderProfile{}, err
 	}
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
+	accountID, err := s.auth(tx).Account(ctx, credentials)
+	actor := pgtype.UUID(accountID)
 	if err == nil && action != nil {
 		err = action(ctx, q, actor)
 	}

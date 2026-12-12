@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -143,7 +144,7 @@ func (s *Service) verifySecondFactor(
 		if pending.Attempts >= 5 {
 			return errMfaInvalid
 		}
-		if err := s.email.ReserveStaffFactorAttempt(ctx, tx, pending.AccountID, pending.ID); err != nil {
+		if err := s.email.Bind(tx).ReserveFactor(ctx, value.ID(pending.AccountID), value.ID(pending.ID)); err != nil {
 			return emailError(err)
 		}
 		if _, err := postgres.CountFactorAttempt(ctx, tx, pending.ID); err != nil {
@@ -205,7 +206,7 @@ func (s *Service) refreshStepUp(
 		if err != nil {
 			return err
 		}
-		if err := s.email.ReserveStaffFactorAttempt(ctx, tx, principal.AccountID, principal.ID); err != nil {
+		if err := s.email.Bind(tx).ReserveFactor(ctx, value.ID(principal.AccountID), value.ID(principal.ID)); err != nil {
 			return emailError(err)
 		}
 		factor, err := readFactor(ctx, tx, principal.AccountID)

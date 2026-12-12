@@ -9,10 +9,10 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders"
@@ -47,16 +47,16 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	routes := router.Group("/api/v1")
 	auth.Register(routes)
-	staff, err := admin.New(pool, auth, access.StaffOrigin, access.StaffKey, cases.Bind, cases.Rules())
+	staff, err := admin.New(pool, admin.EmailProofs{Start: auth.StartStaff, Bind: auth.Staff}, access.StaffOrigin, access.StaffKey, cases.Bind, cases.Rules())
 	if err != nil {
 		return errors.New("failed to initialize staff identity")
 	}
 	staff.Register(routes, mediaStore, erasure)
-	erasure.Register(routes, auth)
-	geo.New(pool, auth.RequireActiveAccount, access.StaffKey, nil).Register(routes)
-	responders.New(pool, auth, access.CaseKey).Register(routes)
-	moderation.New(pool, auth, access.CaseKey).Register(routes)
-	caseModule, err := cases.New(pool, caseDependencies(auth), cases.Config{
+	erasure.Register(routes, deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
+	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
+	responders.New(pool, identity.Access, access.CaseKey).Register(routes)
+	moderation.New(pool, identity.Access, access.CaseKey).Register(routes)
+	caseModule, err := cases.New(pool, caseDependencies(), cases.Config{
 		ReportsEnabled: cfg.ReportsEnabled, TermsVersion: identityCfg.TermsVersion,
 		PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion, CreateKey: access.CaseKey,
 	})
@@ -64,15 +64,15 @@ func configureAPI(_ context.Context, p *process) error {
 		return err
 	}
 	caseModule.Register(routes)
-	handler, err := channels.NewHandler(pool, auth, channels.Config{LockForMessage: cases.LockForMessage, ReportsEnabled: cfg.ReportsEnabled, CreateKey: access.CaseKey})
+	handler, err := channels.NewHandler(pool, identity.Access, channels.Config{LockForMessage: cases.LockForMessage, ReportsEnabled: cfg.ReportsEnabled, CreateKey: access.CaseKey})
 	if err != nil {
 		return err
 	}
 	handler.RegisterMessages(routes)
 	handler.RegisterInbox(routes)
-	channels.NewDeviceHandler(pool, auth, deviceCodec).RegisterDevices(routes)
+	channels.NewDeviceHandler(pool, identity.Access, deviceCodec).RegisterDevices(routes)
 	if mediaStore != nil {
-		media.New(pool, auth, mediaStore, access.MediaKey, cfg.ReportsEnabled).Register(routes)
+		media.New(pool, identity.Access, mediaStore, access.MediaKey, cfg.ReportsEnabled).Register(routes)
 	}
 	publicconfig.Register(routes, queries, identityCfg.TermsVersion, identityCfg.PrivacyVersion, access.UGCRulesVersion, cfg.ReportsEnabled, mediaStore != nil)
 	return nil

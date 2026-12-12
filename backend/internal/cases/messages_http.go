@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -64,7 +64,7 @@ func (s *Handler) sendCaseMessage(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	message, err := s.commitMessage(ctx, identity.CredentialsFrom(c.Request), key, command)
+	message, err := s.commitMessage(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), key, command)
 	if err != nil {
 		writeCaseProblem(c, err)
 		return

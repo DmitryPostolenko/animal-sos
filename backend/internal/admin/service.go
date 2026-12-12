@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,17 +35,22 @@ var (
 	uuidPattern  = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 )
 
+type EmailProofs struct {
+	Start identity.StartStaff
+	Bind  func(pgx.Tx) identity.StaffProofs
+}
+
 type Service struct {
 	caseOps      func(pgx.Tx) cases.StaffOperations
 	caseRules    cases.Rules
 	db           *pgxpool.Pool
-	email        *identity.Service
+	email        EmailProofs
 	origin       string
 	key          [32]byte
 	factorCipher cipher.AEAD
 }
 
-func New(db *pgxpool.Pool, email *identity.Service, origin string, key [32]byte, bind func(pgx.Tx) cases.StaffOperations, rules cases.Rules) (*Service, error) {
+func New(db *pgxpool.Pool, email EmailProofs, origin string, key [32]byte, bind func(pgx.Tx) cases.StaffOperations, rules cases.Rules) (*Service, error) {
 	s := &Service{caseOps: bind, caseRules: rules, db: db, email: email, origin: origin, key: key}
 	block, err := aes.NewCipher(s.staffDigest("staff-factor-encryption", nil))
 	if err != nil {
@@ -111,7 +117,7 @@ func (s *Service) tx(ctx context.Context, apply func(pgx.Tx) error) error {
 }
 
 func emailError(err error) error {
-	status, code, retry := identity.Problem(err)
+	status, code, retry := httpapi.AuthFailure(err)
 	if status != 0 {
 		return &staffProblem{status: status, code: code, retryAfter: retry}
 	}

@@ -19,7 +19,6 @@ var migration = map[string]footprint{
 	"cases":         {6, 8, 0}, // Messages, inbox and devices only.
 	"deletion":      {1, 8, 18},
 	"geo":           {2, 4, 0},
-	"identity":      {3, 9, 0},
 	"media":         {2, 5, 22},
 	"messaging":     {0, 1, 0},
 	"moderation":    {1, 2, 15},
@@ -146,6 +145,10 @@ func allowed(module, layer, pkg string) bool {
 	}
 	switch layer {
 	case "domain", "contract", "application":
+		if pkg == "net/mail" {
+			// Parse mailbox syntax for sign-in, staff and erasure. No SMTP client.
+			return module == "identity" && layer == "contract"
+		}
 		if pkg == "context" {
 			return layer != "domain"
 		}

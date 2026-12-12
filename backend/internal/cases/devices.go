@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,11 +18,11 @@ import (
 
 type DeviceHandler struct {
 	db     *pgxpool.Pool
-	auth   *identity.Service
+	auth   func(pgx.Tx) identity.Access
 	tokens *notifications.DeviceTokenCodec
 }
 
-func NewDeviceHandler(db *pgxpool.Pool, auth *identity.Service, tokens *notifications.DeviceTokenCodec) *DeviceHandler {
+func NewDeviceHandler(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, tokens *notifications.DeviceTokenCodec) *DeviceHandler {
 	return &DeviceHandler{db: db, auth: auth, tokens: tokens}
 }
 
@@ -58,7 +59,8 @@ func (s *DeviceHandler) bindDevice(ctx context.Context, credentials identity.Cre
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	actor, family, installation, err := s.auth.ActiveInstallationInTx(ctx, credentials, q)
+	session, err := s.auth(tx).Installation(ctx, credentials)
+	actor, family, installation := pgtype.UUID(session.Account), pgtype.UUID(session.Family), pgtype.UUID(session.Device)
 	if err != nil {
 		return result, err
 	}
@@ -95,7 +97,8 @@ func (s *DeviceHandler) unbindDevice(ctx context.Context, credentials identity.C
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
+	accountID, err := s.auth(tx).Account(ctx, credentials)
+	actor := pgtype.UUID(accountID)
 	if err == nil {
 		var count int64
 		count, err = q.DisableOwnedPushDevice(ctx, sqlc.DisableOwnedPushDeviceParams{ID: id, AccountID: actor})

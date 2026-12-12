@@ -18,7 +18,7 @@ func (s *Service) challenge(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	challenge, err := s.email.StartStaffEmail(ctx, body["email"], body["locale"], c.ClientIP())
+	challenge, err := s.email.Start(ctx, body["email"], body["locale"], c.ClientIP())
 	if err != nil {
 		writeStaffError(c, emailError(err))
 		return

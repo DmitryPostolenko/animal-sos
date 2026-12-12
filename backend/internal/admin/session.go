@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -109,7 +110,7 @@ func (s *Service) advanceEmailChallenge(ctx context.Context,
 		if err != nil {
 			return err
 		}
-		email, err := s.email.VerifyStaffEmail(ctx, tx, challengeID, body["code"], ip)
+		email, err := s.email.Bind(tx).Verify(ctx, value.ID(challengeID), body["code"], ip)
 		if err != nil {
 			return emailError(err)
 		}

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -45,7 +45,7 @@ func (s *Handler) markNotificationRead(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	err := s.markRead(ctx, identity.CredentialsFrom(c.Request), id)
+	err := s.markRead(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id)
 	if err != nil {
 		writeCaseProblem(c, err)
 		return

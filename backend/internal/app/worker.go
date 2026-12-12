@@ -9,9 +9,9 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,7 +75,17 @@ func pruneExpiredRequests(ctx context.Context, pool *pgxpool.Pool, queries *sqlc
 			return
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			err := errors.Join(identity.Prune(probe, queries), admin.Prune(probe, pool), moderation.Prune(probe, pool), queries.PruneGeocodingLimits(probe), queries.PruneCaseRequestKeys(probe), queries.PruneResponderRequestKeys(probe), queries.PruneCaseLifecycleRequests(probe), queries.PruneBlockRequests(probe), queries.ExpirePushBindings(probe, nil))
+			err := errors.Join(
+				identity.Prune(probe, pool),
+				admin.Prune(probe, pool),
+				moderation.Prune(probe, pool),
+				queries.PruneGeocodingLimits(probe),
+				queries.PruneCaseRequestKeys(probe),
+				queries.PruneResponderRequestKeys(probe),
+				queries.PruneCaseLifecycleRequests(probe),
+				queries.PruneBlockRequests(probe),
+				queries.ExpirePushBindings(probe, nil),
+			)
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("credential and request retention cleanup failed")

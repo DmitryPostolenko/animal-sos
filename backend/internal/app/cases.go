@@ -3,12 +3,10 @@ package app
 import (
 	"context"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	geoapi "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	accounts "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,17 +24,9 @@ func (c coverage) PublicPoint(ctx context.Context, region value.ID, point geoapi
 	return (*geoapi.Point)(result), err
 }
 
-func caseDependencies(auth *identity.Service) cases.Dependencies {
+func caseDependencies() cases.Dependencies {
 	return cases.Dependencies{
-		Account: func(tx pgx.Tx) accounts.ActiveAccount {
-			return func(ctx context.Context, credentials accounts.Credentials) (value.ID, error) {
-				id, err := auth.ActiveAccountInTx(ctx, credentials, sqlc.New(tx))
-				if _, code, _ := identity.Problem(err); code == "AUTH_REQUIRED" {
-					return value.ID{}, accounts.ErrRequired
-				}
-				return value.ID(id), err
-			}
-		},
+		Account:  identity.ActiveAccount,
 		Coverage: func(tx pgx.Tx) geoapi.Coverage { return coverage{tx} },
 	}
 }

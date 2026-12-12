@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -48,7 +48,7 @@ func (s *DeviceHandler) registerDevice(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	result, err := s.bindDevice(ctx, identity.CredentialsFrom(c.Request), cmd)
+	result, err := s.bindDevice(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), cmd)
 	if err != nil {
 		writeCaseProblem(c, err)
 		return
@@ -65,7 +65,7 @@ func (s *DeviceHandler) unregisterDevice(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
-	err := s.unbindDevice(ctx, identity.CredentialsFrom(c.Request), id)
+	err := s.unbindDevice(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id)
 	if err != nil {
 		writeCaseProblem(c, err)
 		return

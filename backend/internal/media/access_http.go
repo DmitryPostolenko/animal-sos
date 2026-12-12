@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,7 +21,7 @@ func (s *Service) openMedia(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 	defer cancel()
-	out, err := s.authorizeOpen(ctx, identity.CredentialsFrom(c.Request), id, rendition, *acknowledged)
+	out, err := s.authorizeOpen(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id, rendition, *acknowledged)
 	if err != nil {
 		fail(c, err)
 		return
@@ -42,7 +42,7 @@ func (s *Service) streamMedia(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 	defer cancel()
-	credentials := identity.CredentialsFrom(c.Request)
+	credentials := identity.Bearer(c.Request.Header.Values("Authorization"))
 	key, err := s.streamKey(ctx, credentials, id)
 	if err != nil {
 		fail(c, err)
@@ -76,7 +76,7 @@ func (s *Service) deleteMedia(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 	defer cancel()
-	err := s.remove(ctx, identity.CredentialsFrom(c.Request), id)
+	err := s.remove(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id)
 	if err != nil {
 		fail(c, err)
 		return
