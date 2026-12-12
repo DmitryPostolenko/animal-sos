@@ -5,10 +5,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
+	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -80,16 +82,16 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err := account.Scan(owner); err != nil {
 		t.Fatal(err)
 	}
-	var receipt deletion.Receipt
+	var receipt erasure.Receipt
 	err = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
 		var err error
-		receipt, err = service.StartAccountTx(f.ctx, tx, account)
+		receipt, err = service.Bind(tx).StartAccount(f.ctx, value.ID(account))
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	job := receipt.ID
+	job := pgtype.UUID(receipt.ID)
 	assertCleanupDB(t, f, "missed unattached media candidate", `SELECT EXISTS(SELECT 1 FROM public.deletion_job_objects WHERE job_id=$1 AND object_key=$2)`, job, late)
 	assertCleanupDB(t, f, "failed to fence identity and coordination before cleanup", `SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='deletion_pending')
 		AND EXISTS(SELECT 1 FROM public.identity_families WHERE account_id=$1 AND revoked_at IS NOT NULL)
@@ -174,7 +176,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
-			return service.StartCaseTx(f.ctx, tx, item, actor)
+			return service.Bind(tx).StartCase(f.ctx, value.ID(item), value.ID(actor))
 		})
 		if err != nil {
 			t.Fatal(err)

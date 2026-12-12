@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
@@ -32,13 +32,13 @@ func RunAdminBootstrap(args []string, stdout, stderr io.Writer) int {
 	db, err := platform.MaintenancePool(ctx, databaseURL)
 	if err == nil {
 		defer db.Close()
-		err = admin.Bootstrap(ctx, db, *email)
+		err = staff.Bootstrap(ctx, db, *email)
 	}
 	switch {
 	case err == nil:
 		fmt.Fprintln(stdout, "Initial administrator grant created.")
 		return 0
-	case errors.Is(err, admin.ErrBootstrapEmail), errors.Is(err, admin.ErrBootstrapAccount), errors.Is(err, admin.ErrBootstrapAlreadyRun):
+	case errors.Is(err, staff.ErrBootstrapEmail), errors.Is(err, staff.ErrBootstrapAccount), errors.Is(err, staff.ErrBootstrapAlreadyRun):
 		fmt.Fprintln(stderr, err)
 	default:
 		fmt.Fprintln(stderr, "Staff bootstrap could not reach or update the database.")

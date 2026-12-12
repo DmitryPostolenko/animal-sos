@@ -57,7 +57,7 @@ docker build --quiet --target tooling --tag "$tooling" backend >/dev/null
 docker build --quiet --target runtime --tag "$runtime" backend >/dev/null
 docker build --platform linux/amd64 --quiet --file infra/backup/Dockerfile --tag "$archive_tool" . >/dev/null
 docker run --rm --network none --mount "type=volume,source=$fixture_tools,target=/tools" \
-  "$tooling" go test -c -o /tools/restore-fixture ./internal/deletion
+  "$tooling" go test -c -o /tools/restore-fixture ./internal/modules/deletion
 
 platform=(--platform linux/amd64)
 secret_mount=(--mount "type=volume,source=$pgpass,target=/database-secret,readonly")

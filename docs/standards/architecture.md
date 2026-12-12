@@ -35,6 +35,14 @@ Use the bound session or installation when a grant belongs to a device. The
 rate reservations and the decision to retain a failed proof attempt. Deliver
 email only after committing the reservation.
 
+[Staff operations](../backend-operation-map.md#staff) check scope, step-up
+and replay before invoking the relevant module's transaction-bound contract.
+Keep account, content and report permissions separate. Write the audit record
+in the same transaction. [Erasure](../backend-operation-map.md#deletion)
+requires a valid proof or a scoped staff command. Recovery replays the
+journal through the same intake rules. A worker must recheck the deletion
+marker before erasing a case and wait for pending objects before completion.
+
 Use the [geo contract](../../backend/internal/modules/geo/contract) for
 regional coverage, public projection and responder area checks. Bind it to
 the current transaction when a write depends on the result. The

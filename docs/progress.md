@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-067](plans/completed/064-staff-use-cases.md) — [Staff](backend-operation-map.md#staff), moderation and deletion now use transaction-bound contracts. The last three legacy capability packages are gone. All 45 top-level Docker scenarios passed. ASOS-068 covers the final system-wide audit.
+
 [ASOS-066](plans/completed/063-delivery-use-cases.md) — Device registration, inbox and delivery jobs use typed ports. The scheduler invokes retention operations owned by each module. Only staff, deletion and moderation remain in the legacy inventory.
 
 [ASOS-065](plans/completed/062-messaging-media-use-cases.md) — [Messaging](backend-operation-map.md#messaging) and [media](backend-operation-map.md#media) now own their HTTP operations. Chat replay checks the current grant. Stream reads recheck access after storage I/O and stale worker leases cannot publish derivatives. Docker integration and race checks passed.

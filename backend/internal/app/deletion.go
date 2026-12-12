@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )

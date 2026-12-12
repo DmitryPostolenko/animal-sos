@@ -150,7 +150,7 @@ func checkFile(name string, file *ast.File) string {
 			return "HTTP and persistence in one file"
 		}
 	}
-	if strings.HasSuffix(dir, "/internal/postgres") || strings.HasSuffix(dir, "/internal/infrastructure/postgres") || dir == "internal/platform/dbtx" {
+	if strings.HasSuffix(dir, "/internal/postgres") || strings.HasSuffix(dir, "/internal/infrastructure/postgres") || strings.Contains(dir, "/internal/infrastructure/postgres/") || dir == "internal/platform/dbtx" {
 		return ""
 	}
 	var violation string
@@ -187,7 +187,7 @@ func TestModuleBoundaries(t *testing.T) {
 			}
 		}
 	})
-	targets := []string{modules + "cases", modules + "notifications", modules + "media", modules + "messaging", modules + "identity", modules + "responders", modules + "geo", modules + "publicconfig"}
+	targets := []string{modules + "cases", modules + "staff", modules + "deletion", modules + "moderation", modules + "notifications", modules + "media", modules + "messaging", modules + "identity", modules + "responders", modules + "geo", modules + "publicconfig"}
 	for module := range migration {
 		targets = append(targets, root+module)
 	}
