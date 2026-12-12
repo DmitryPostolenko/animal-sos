@@ -514,6 +514,11 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 - Depends on ASOS-056. Give the API, worker and media worker explicit entry points. Keep mobile route registration independent of case publication.
 - [Plan and verification](plans/completed/054-backend-composition.md)
 
+### ASOS-058 — Module boundaries and process entry points
+
+- Depends on ASOS-057. Isolate capability rules, transport and persistence. Check command delegation and import boundaries across the backend. Keep readiness checks and load scenarios out of entry files.
+- [Plan and verification](plans/completed/055-backend-module-boundaries.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

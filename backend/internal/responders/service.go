@@ -6,101 +6,30 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type service struct {
+type Service struct {
 	db   *pgxpool.Pool
 	auth *identity.Service
 	key  [32]byte
 }
 
-func Register(api *gin.RouterGroup, db *pgxpool.Pool, auth *identity.Service, key [32]byte) {
-	s := &service{db: db, auth: auth, key: key}
-	api.POST("/responders/application", s.apply)
-	api.POST("/me/pilot-onboarding", s.onboard)
-	api.GET("/me/responder-profile", s.getProfile)
-	api.PATCH("/me/responder-profile", s.patchProfile)
+func New(db *pgxpool.Pool, auth *identity.Service, key [32]byte) *Service {
+	return &Service{db: db, auth: auth, key: key}
 }
 
 type operation func(context.Context, *sqlc.Queries, pgtype.UUID) error
 
-func (s *service) apply(c *gin.Context) {
-	raw, key, ok := readCommand(c)
-	command, valid := readApplication(raw)
-	if !ok || !valid {
-		writeProblem(c, invalidInput)
-		return
-	}
-	s.profile(c, http.StatusCreated, s.replayable("apply", key, command, command.apply))
-}
-
-func (s *service) getProfile(c *gin.Context) {
-	if c.Request.URL.RawQuery != "" {
-		writeProblem(c, invalidInput)
-		return
-	}
-	s.profile(c, http.StatusOK, nil)
-}
-
-func (s *service) patchProfile(c *gin.Context) {
-	raw, key, ok := readCommand(c)
-	command, valid := readPatch(raw)
-	if !ok || !valid {
-		writeProblem(c, invalidInput)
-		return
-	}
-	s.profile(c, http.StatusOK, s.replayable("update_profile", key, command, command.apply))
-}
-
-func (s *service) profile(c *gin.Context, status int, action operation) {
-	c.Header("Cache-Control", "private, no-store")
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		writeProblem(c, err)
-		return
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		writeProblem(c, err)
-		return
-	}
-	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(c.Request.WithContext(ctx), q)
-	if err == nil && action != nil {
-		err = action(ctx, q, actor)
-	}
-	if err != nil {
-		writeProblem(c, err)
-		return
-	}
-	result, err := ownProfile(ctx, q, actor)
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
-	if err != nil {
-		writeProblem(c, err)
-		return
-	}
-	c.JSON(status, result)
-}
-
-func (s *service) replayable(name, key string, command any, apply operation) operation {
+func (s *Service) replayable(name, key string, command any, apply operation) operation {
 	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) error {
 		payload, err := json.Marshal(command)
 		if err != nil {
@@ -129,7 +58,7 @@ func (s *service) replayable(name, key string, command any, apply operation) ope
 	}
 }
 
-func (s *service) digest(purpose string, value []byte) []byte {
+func (s *Service) digest(purpose string, value []byte) []byte {
 	mac := hmac.New(sha256.New, s.key[:])
 	mac.Write([]byte("responder-" + purpose + "-v1"))
 	mac.Write([]byte{0})
@@ -137,7 +66,7 @@ func (s *service) digest(purpose string, value []byte) []byte {
 	return mac.Sum(nil)
 }
 
-func (command application) apply(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) error {
+func (command profileApplication) apply(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) error {
 	current, err := q.LockResponderProfileStatus(ctx, actor)
 	if err == nil && current.VerificationStatus != "not_applied" && current.VerificationStatus != "rejected" {
 		return applicationConflict
@@ -221,8 +150,7 @@ var (
 	applicationConflict = &apiProblem{409, "RESPONDER_APPLICATION_CONFLICT"}
 )
 
-func writeProblem(c *gin.Context, err error) {
-	c.Header("Cache-Control", "private, no-store")
+func profileFailure(err error) (*apiProblem, *int) {
 	var p *apiProblem
 	var retryAfter *int
 	if !errors.As(err, &p) {
@@ -240,11 +168,29 @@ func writeProblem(c *gin.Context, err error) {
 			p = &apiProblem{503, "PROVIDER_UNAVAILABLE"}
 		}
 	}
-	if retryAfter != nil {
-		c.Header("Retry-After", strconv.Itoa(*retryAfter))
+	return p, retryAfter
+}
+
+func (s *Service) runProfile(ctx context.Context, credentials identity.Credentials, action operation) (responderProfile, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return responderProfile{}, err
 	}
-	c.JSON(p.status, gin.H{"error": gin.H{
-		"code": p.code, "message_key": "errors." + strings.ToLower(p.code),
-		"request_id": requestmeta.ID(c), "field_errors": []any{}, "retry_after_seconds": retryAfter,
-	}})
+	defer tx.Rollback(ctx)
+	if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
+		return responderProfile{}, err
+	}
+	q := sqlc.New(tx)
+	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
+	if err == nil && action != nil {
+		err = action(ctx, q, actor)
+	}
+	if err != nil {
+		return responderProfile{}, err
+	}
+	result, err := ownProfile(ctx, q, actor)
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	return result, err
 }

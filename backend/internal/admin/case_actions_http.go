@@ -1,14 +1,12 @@
 package admin
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
 )
 
 func readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, error) {
@@ -111,15 +109,7 @@ func (s *Service) staffCaseAction(action string) gin.HandlerFunc {
 			}
 		}
 		ctx := c.Request.Context()
-		var results []json.RawMessage
-		err = s.tx(ctx, func(tx pgx.Tx) error {
-			actor, err := s.fullStaff(c, tx, true)
-			if err != nil {
-				return err
-			}
-			results, err = cmd.execute(ctx, tx, actor, action, id, request)
-			return err
-		})
+		results, err := s.applyCaseAction(ctx, s.credentials(c), cmd, action, id, request)
 		if err != nil {
 			writeStaffCaseError(c, err)
 			return

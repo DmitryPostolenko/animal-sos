@@ -5,10 +5,8 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
-	"net/http"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -26,29 +24,7 @@ type deletionRecipient struct {
 	purpose string
 }
 
-// RequestDeletionChallenge delivers only to the current verified address on mobile.
-// On the public surface even unbound requests receive the same email and receipt.
-func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailChallenge, error) {
-	ctx := c.Request.Context()
-	device, ok := optionalUUIDHeader(c.Request.Header.Values("X-Device-ID"))
-	if !ok || c.Request.URL.RawQuery != "" {
-		return EmailChallenge{}, errInvalidInput
-	}
-	target := deletionRecipient{purpose: deletionWeb, device: device}
-	if mobile {
-		target.purpose = deletionMobile
-		if c.Request.ContentLength != 0 || len(c.Request.TransferEncoding) != 0 {
-			return EmailChallenge{}, errInvalidInput
-		}
-	} else {
-		body, valid := ReadStringObject(c, "email", "locale")
-		email, normalized := NormalizeEmail(body["email"])
-		if !valid || !normalized || !validLocale(body["locale"]) {
-			return EmailChallenge{}, errInvalidInput
-		}
-		target.email, target.locale = email, body["locale"]
-	}
-
+func (s *Service) sendDeletionProof(ctx context.Context, credentials Credentials, ip string, target deletionRecipient) (EmailChallenge, error) {
 	number, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
 		return EmailChallenge{}, err
@@ -56,14 +32,14 @@ func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailCh
 	code := fmt.Sprintf("%06d", number.Int64())
 	var result EmailChallenge
 	err = s.transact(ctx, func(q *sqlc.Queries) error {
-		if err := s.resolveDeletionRecipient(c.Request, q, &target); err != nil {
+		if err := s.resolveDeletionRecipient(ctx, credentials, q, &target); err != nil {
 			return err
 		}
 		if s.cfg.Mailer.address == "" {
 			return errUnavailable
 		}
 		var err error
-		result, err = s.issueDeletionProof(ctx, q, target, code, c.ClientIP())
+		result, err = s.issueDeletionProof(ctx, q, target, code, ip)
 		return err
 	})
 	if err != nil {
@@ -75,8 +51,7 @@ func (s *Service) RequestDeletionChallenge(c *gin.Context, mobile bool) (EmailCh
 	return result, nil
 }
 
-func (s *Service) resolveDeletionRecipient(request *http.Request, q *sqlc.Queries, target *deletionRecipient) error {
-	ctx := request.Context()
+func (s *Service) resolveDeletionRecipient(ctx context.Context, credentials Credentials, q *sqlc.Queries, target *deletionRecipient) error {
 	if target.purpose == deletionWeb {
 		account, err := q.LockWebDeletionRecipient(ctx, target.email)
 		if isMissing(err) {
@@ -86,7 +61,7 @@ func (s *Service) resolveDeletionRecipient(request *http.Request, q *sqlc.Querie
 		target.account = account
 		return err
 	}
-	account, _, installation, err := s.ActiveInstallationInTx(request, q)
+	account, _, installation, err := s.ActiveInstallationInTx(ctx, credentials, q)
 	if err != nil {
 		return err
 	}
@@ -131,17 +106,16 @@ func (s *Service) issueDeletionProof(ctx context.Context, q *sqlc.Queries, targe
 
 // VerifyDeletionInTx locks the current account and consumes exactly one bound proof.
 // The caller commits denials that recorded an attempt and rolls back downstream failures.
-func (s *Service) VerifyDeletionInTx(c *gin.Context, tx pgx.Tx, mobile bool, id pgtype.UUID, code string) (pgtype.UUID, error) {
-	ctx := c.Request.Context()
+func (s *Service) VerifyDeletionInTx(ctx context.Context, credentials Credentials, deviceIDs []string, ip string, tx pgx.Tx, mobile bool, id pgtype.UUID, code string) (pgtype.UUID, error) {
 	q := s.q.WithTx(tx)
-	device, ok := optionalUUIDHeader(c.Request.Header.Values("X-Device-ID"))
+	device, ok := optionalUUIDHeader(deviceIDs)
 	if !ok {
 		return pgtype.UUID{}, errInvalidInput
 	}
 	var token string
 	if mobile {
-		token, ok = bearerToken(c.Request)
-		if !ok {
+		token = credentials.token
+		if token == "" {
 			return pgtype.UUID{}, errAuthRequired
 		}
 		installation, err := q.ReadDeletionRateDevice(ctx, tokenDigest(token))
@@ -156,7 +130,7 @@ func (s *Service) VerifyDeletionInTx(c *gin.Context, tx pgx.Tx, mobile bool, id 
 		}
 	}
 	// Reserve shared verification scopes before the account lock, like sign-in.
-	scopes := []rateScope{{key: s.keyedDigest("verify-ip", []byte(c.ClientIP())), limit: s.cfg.IPVerificationsPerHour}}
+	scopes := []rateScope{{key: s.keyedDigest("verify-ip", []byte(ip)), limit: s.cfg.IPVerificationsPerHour}}
 	if device.Valid {
 		scopes = append(scopes, rateScope{key: s.keyedDigest("verify-device", device.Bytes[:]), limit: s.cfg.DeviceVerificationsPerHour})
 	}
@@ -188,9 +162,3 @@ func (s *Service) VerifyDeletionInTx(c *gin.Context, tx pgx.Tx, mobile bool, id 
 	err = q.ConsumeIdentityChallenge(ctx, sqlc.ConsumeIdentityChallengeParams{ID: id, ConsumedAt: now()})
 	return account, err
 }
-
-// WriteProblem uses the same wire envelope and retry metadata as sign-in.
-func WriteProblem(c *gin.Context, err error) { writeError(c, err) }
-
-// DenyDeletionProof conceals missing and ineligible accounts after verification.
-func DenyDeletionProof(c *gin.Context) { writeError(c, errChallengeInvalid) }

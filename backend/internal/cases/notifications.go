@@ -3,20 +3,13 @@ package cases
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-func (s *Handler) RegisterInbox(api *gin.RouterGroup) {
-	api.GET("/notifications", s.listNotifications)
-	api.GET("/notifications/:id", s.getNotification)
-	api.POST("/notifications/:id/read", s.markNotificationRead)
-}
 
 type inAppNotification struct {
 	ID                    pgtype.UUID `json:"id"`
@@ -33,19 +26,6 @@ type inAppNotification struct {
 type notificationPosition struct {
 	ID        pgtype.UUID        `json:"id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
-}
-
-func (s *Handler) listNotifications(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	params, limit, valid := readPageQuery(c.Request.URL.RawQuery)
-	if !valid {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	raw := params.Get("cursor")
-	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
-		return s.notificationPage(ctx, q, actor, raw, limit)
-	})
 }
 
 func (s *Handler) notificationPage(
@@ -95,17 +75,17 @@ func notificationView(
 	return item
 }
 
-func (s *Handler) getNotification(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	if !id.Valid || c.Request.URL.RawQuery != "" {
-		writeCaseProblem(c, invalidInput)
-		return
+func (s *Handler) inboxQuery(raw string, limit int) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+		return s.notificationPage(ctx, q, actor, raw, limit)
 	}
-	s.readRequest(c, true, func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
+}
+
+func (s *Handler) notificationQuery(id pgtype.UUID, includeCaseStatus bool) authorizedRead {
+	return func(ctx context.Context, q *sqlc.Queries, actor pgtype.UUID) (any, error) {
 		row, err := q.ReadInAppNotification(ctx, sqlc.ReadInAppNotificationParams{
 			ID: id, RecipientID: actor,
-			IncludeCaseStatus: c.GetHeader("X-Animal-SOS-Include-Case-Status") == "true",
+			IncludeCaseStatus: includeCaseStatus,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, notFound
@@ -116,26 +96,17 @@ func (s *Handler) getNotification(c *gin.Context) {
 		item := notificationView(row.ID, row.Type, row.CaseID, row.ReportID, row.CreatedAt, row.ReadAt, row.ReportReplyKey, row.AccountWarningKey)
 		item.EligibilityCaseStatus = row.EligibilityCaseStatus
 		return item, nil
-	})
+	}
 }
 
-func (s *Handler) markNotificationRead(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
+func (s *Handler) markRead(ctx context.Context, credentials identity.Credentials, id pgtype.UUID) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		writeCaseProblem(c, err)
-		return
+		return err
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(c.Request.WithContext(ctx), q)
+	actor, err := s.auth.ActiveAccountInTx(ctx, credentials, q)
 	if err == nil {
 		var updated int64
 		updated, err = q.MarkInAppNotificationRead(ctx, sqlc.MarkInAppNotificationReadParams{ID: id, RecipientID: actor})
@@ -146,9 +117,5 @@ func (s *Handler) markNotificationRead(c *gin.Context) {
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
+	return err
 }

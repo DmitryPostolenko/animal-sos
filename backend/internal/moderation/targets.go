@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -17,23 +18,17 @@ func reportTarget(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, cmd command
 	switch cmd.TargetType {
 	case "case":
 		caseID = cmd.ID
-		err = tx.QueryRow(ctx, "SELECT author_id FROM public.cases WHERE id=$1", cmd.ID).Scan(&peer)
+		err = postgres.CaseRegion(ctx, tx, cmd.ID).Scan(&peer)
 	case "media":
-		err = tx.QueryRow(ctx, "SELECT case_id,owner_id FROM public.case_media WHERE id=$1", cmd.ID).Scan(&caseID, &peer)
+		err = postgres.MediaTarget(ctx, tx, cmd.ID).Scan(&caseID, &peer)
 	case "message":
-		err = tx.QueryRow(ctx, `SELECT c.id,CASE WHEN c.author_id=$2 THEN a.responder_id ELSE c.author_id END
-            FROM public.case_messages m JOIN public.cases c ON c.id=m.case_id
-            JOIN public.case_assignments a ON a.id=m.assignment_id WHERE m.id=$1`, cmd.ID, actor).Scan(&caseID, &peer)
+		err = postgres.MessageTarget(ctx, tx, cmd.ID, actor).Scan(&caseID, &peer)
 	case "user":
 		if cmd.ID == actor {
 			return caseID, region, pgx.ErrNoRows
 		}
 		peer = cmd.ID
-		err = tx.QueryRow(ctx, `SELECT c.id FROM public.case_assignments a JOIN public.cases c ON c.id=a.case_id
-            JOIN public.responder_case_matches m ON m.case_id=c.id AND m.responder_id=a.responder_id
-            WHERE a.ended_at IS NULL AND c.visibility<>'hidden' AND c.status IN ('accepted','in_progress')
-            AND ((c.author_id=$1 AND a.responder_id=$2) OR (c.author_id=$2 AND a.responder_id=$1))
-            ORDER BY a.started_at DESC,a.id DESC LIMIT 1`, actor, peer).Scan(&caseID)
+		err = postgres.HasAssignment(ctx, tx, actor, peer).Scan(&caseID)
 	default:
 		return caseID, region, invalid
 	}
@@ -47,11 +42,7 @@ func reportTarget(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, cmd command
 		}
 	}
 	// Region is derived from the locked context, never from the client's input.
-	err = tx.QueryRow(ctx, `SELECT c.region_id FROM public.cases c JOIN public.service_regions r ON r.id=c.region_id
-        JOIN public.identity_accounts owner ON owner.id=c.author_id
-        WHERE c.id=$1 AND owner.status='active' AND c.visibility<>'hidden'
-        AND NOT EXISTS(SELECT 1 FROM public.user_blocks WHERE (blocker_id=$2 AND blocked_user_id=$3)
-            OR (blocker_id=$3 AND blocked_user_id=$2)) FOR SHARE OF c,r`, caseID, actor, peer).Scan(&region)
+	err = postgres.ReporterCase(ctx, tx, caseID, actor, peer).Scan(&region)
 	if err != nil {
 		return caseID, region, err
 	}
@@ -66,9 +57,9 @@ func reportTarget(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, cmd command
 			}
 		}
 	case "media":
-		err = tx.QueryRow(ctx, "SELECT id FROM public.case_media WHERE id=$1 AND case_id=$2 FOR SHARE", cmd.ID, caseID).Scan(&verifiedID)
+		err = postgres.ReporterMedia(ctx, tx, cmd.ID, caseID).Scan(&verifiedID)
 		if err == nil {
-			err = tx.QueryRow(ctx, "SELECT id FROM public.mobile_case_media($1,$2) WHERE id=$3", actor, caseID, cmd.ID).Scan(&verifiedID)
+			err = postgres.VisibleMedia(ctx, tx, actor, caseID, cmd.ID).Scan(&verifiedID)
 		}
 	case "message":
 		var grant sqlc.ReadCaseMessageGrantRow
@@ -79,16 +70,9 @@ func reportTarget(ctx context.Context, tx pgx.Tx, actor pgtype.UUID, cmd command
 		if !grant.Reporter && grant.ResponderID != actor {
 			return caseID, region, pgx.ErrNoRows
 		}
-		err = tx.QueryRow(ctx, `SELECT m.id FROM public.case_messages m JOIN public.case_message_history h ON h.id=m.id
-            WHERE m.id=$1 AND m.case_id=$2 AND m.moderation_state='visible'
-            AND (($3 AND h.reporter_visible) OR (NOT $3 AND h.assignment_id=$4))
-            FOR SHARE OF m`, cmd.ID, caseID, grant.Reporter, grant.AssignmentID).Scan(&verifiedID)
+		err = postgres.ReadMessage(ctx, tx, cmd.ID, caseID, grant.Reporter, grant.AssignmentID).Scan(&verifiedID)
 	case "user":
-		err = tx.QueryRow(ctx, `SELECT a.id FROM public.cases c JOIN public.case_assignments a ON a.case_id=c.id
-            JOIN public.responder_case_matches m ON m.case_id=c.id AND m.responder_id=a.responder_id
-            JOIN public.identity_accounts other ON other.id=$3 AND other.status='active'
-            WHERE c.id=$1 AND a.ended_at IS NULL AND c.status IN ('accepted','in_progress')
-            AND ((c.author_id=$2 AND a.responder_id=$3) OR (c.author_id=$3 AND a.responder_id=$2))`, caseID, actor, peer).Scan(&verifiedID)
+		err = postgres.CheckMessageAccess(ctx, tx, caseID, actor, peer).Scan(&verifiedID)
 	}
 	return caseID, region, err
 }

@@ -31,5 +31,5 @@ func releaseLocked(ctx context.Context, tx pgx.Tx, id, assignment, actor pgtype.
 		return caseAssignmentChanged
 	}
 	store := postgres.NewAssignments(tx, id, at)
-	return caseDomainProblem(store.Release(ctx, assignment.Bytes, actor.Bytes, change))
+	return caseDomainProblem(store.ReleaseLocked(ctx, assignment, actor, change))
 }

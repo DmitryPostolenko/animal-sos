@@ -39,11 +39,14 @@ linters:
         platform:
           files:
             - "**/internal/platform/**.go"
+            - "**/internal/platform/**/*.go"
             - "!$test"
           list-mode: strict
           allow:
             - $gostd
             - github.com/gin-gonic/gin$
+            - github.com/jackc/pgx/v5$
+            - github.com/jackc/pgx/v5/pgconn$
             - github.com/jackc/pgx/v5/pgxpool$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta$

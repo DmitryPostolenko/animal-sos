@@ -14,24 +14,21 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/media/internal/domain"
 )
 
 const (
 	processorInputLimit = 10 << 20
-	processedLimit      = 2 << 20
-	previewLimit        = 256 << 10
+	processedLimit      = domain.ProcessedLimit
+	previewLimit        = domain.PreviewLimit
 )
 
-var ErrInvalidImage = errors.New("invalid or unsupported image")
+var ErrInvalidImage = domain.ErrInvalidImage
 
-type Processor interface {
-	Process(context.Context, []byte, string) (Derivatives, error)
-}
-
-type Derivatives struct {
-	Processed, Preview []byte
-	ContentType        string
-}
+type Processor = application.Processor
+type Derivatives = domain.Derivatives
 
 type VipsProcessor struct{}
 

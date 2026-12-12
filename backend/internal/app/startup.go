@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
@@ -70,7 +71,7 @@ func start(ctx context.Context, kind role, logger *slog.Logger, configure func(c
 	}
 	defer pool.Close()
 	gin.SetMode(gin.ReleaseMode)
-	router, closeIdle, err := platform.NewRouter(logger, sqlc.New(pool), cfg.workerReadyURL, cfg.trustedProxyIPs)
+	router, closeIdle, err := platform.NewRouter(logger, databaseCheck(sqlc.New(pool)), cfg.workerReadyURL, cfg.trustedProxyIPs)
 	if err != nil {
 		return err
 	}
@@ -81,4 +82,13 @@ func start(ctx context.Context, kind role, logger *slog.Logger, configure func(c
 	}
 	p.jobs = append(p.jobs, func(ctx context.Context) { reportMetrics(ctx, kind, pool, logger) })
 	return platform.Serve(ctx, router, logger.With("environment", cfg.environment), p.jobs...)
+}
+
+func databaseCheck(queries *sqlc.Queries) func(context.Context) bool {
+	return func(ctx context.Context) bool {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		result, err := queries.CheckReadiness(ctx)
+		return err == nil && result.PostgisVersion != "" && result.SchemaReady
+	}
 }

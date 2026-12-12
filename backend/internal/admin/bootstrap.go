@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +18,7 @@ var (
 )
 
 func lockStaffRoleChanges(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('animal-sos:staff-role-changes', 0))")
+	_, err := postgres.LockRoleChanges(ctx, tx)
 	return err
 }
 
@@ -37,9 +38,7 @@ func Bootstrap(ctx context.Context, db *pgxpool.Pool, address string) error {
 	}
 
 	var alreadyRun bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM public.staff_bootstrap)
-		    OR EXISTS (SELECT 1 FROM public.staff_grants WHERE role = 'admin')`).Scan(&alreadyRun); err != nil {
+	if err := postgres.CheckBootstrap(ctx, tx).Scan(&alreadyRun); err != nil {
 		return err
 	}
 	if alreadyRun {
@@ -47,10 +46,7 @@ func Bootstrap(ctx context.Context, db *pgxpool.Pool, address string) error {
 	}
 
 	var accountID pgtype.UUID
-	err = tx.QueryRow(ctx, `
-		SELECT id FROM public.identity_accounts
-		WHERE email = $1 AND status = 'active'
-		FOR UPDATE`, email).Scan(&accountID)
+	err = postgres.FindOwner(ctx, tx, email).Scan(&accountID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrBootstrapAccount
 	}
@@ -59,12 +55,10 @@ func Bootstrap(ctx context.Context, db *pgxpool.Pool, address string) error {
 	}
 
 	var grantID pgtype.UUID
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO public.staff_grants (account_id, role)
-		VALUES ($1, 'admin') RETURNING id`, accountID).Scan(&grantID); err != nil {
+	if err := postgres.GrantOwner(ctx, tx, accountID).Scan(&grantID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "INSERT INTO public.staff_bootstrap DEFAULT VALUES"); err != nil {
+	if _, err := postgres.RecordBootstrap(ctx, tx); err != nil {
 		return err
 	}
 	if err := insertAudit(ctx, tx, auditEntry{

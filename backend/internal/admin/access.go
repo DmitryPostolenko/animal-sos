@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -19,7 +19,7 @@ func currentStaff(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID) ([]role
 	// Account state, grant changes, and protected transactions share the
 	// account lock. Acquire it before locking any staff session rows.
 	var status string
-	err := tx.QueryRow(ctx, "SELECT status FROM public.identity_accounts WHERE id = $1 FOR NO KEY UPDATE", accountID).Scan(&status)
+	err := postgres.LockStaffAccount(ctx, tx, accountID).Scan(&status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errAuthRequired
 	}
@@ -29,10 +29,7 @@ func currentStaff(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID) ([]role
 	if status != "active" {
 		return nil, errAuthRequired
 	}
-	rows, err := tx.Query(ctx, `
-		SELECT role, region_id FROM public.staff_grants
-		WHERE account_id = $1 AND revoked_at IS NULL
-		ORDER BY role, region_id`, accountID)
+	rows, err := postgres.ActiveRoles(ctx, tx, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -48,10 +45,4 @@ func currentStaff(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID) ([]role
 
 func hasGlobalStaffRole(roles []roleScope) bool {
 	return slices.Contains(roles, roleScope{Role: "admin"})
-}
-
-func (s *Service) registerAccess(routes *gin.RouterGroup) {
-	routes.GET("/audit", s.handleAudit)
-	routes.POST("/staff/:user_id/roles", s.handleRoleChange("grant_role"))
-	routes.DELETE("/staff/:user_id/roles/:role_id", s.handleRoleChange("revoke_role"))
 }

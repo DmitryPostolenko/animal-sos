@@ -1,16 +1,16 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Service) readAssignmentCandidates(c *gin.Context, tx pgx.Tx, actor staffPrincipal, item lockedStaffCase) (any, error) {
-	version, err := cases.ExpectedCaseVersion(c.Request.Header.Values("If-Match"))
+func (s *Service) readAssignmentCandidates(ctx context.Context, query staffCaseQuery, tx pgx.Tx, actor staffPrincipal, item lockedStaffCase) (any, error) {
+	version, err := cases.ExpectedCaseVersion(query.versions)
 	if err != nil {
 		return nil, err
 	}
@@ -20,7 +20,7 @@ func (s *Service) readAssignmentCandidates(c *gin.Context, tx pgx.Tx, actor staf
 	if item.Version == maxStaffCaseVersion || (item.Status != "open" && item.Status != "accepted" && item.Status != "in_progress") {
 		return nil, staffTransitionDenied
 	}
-	_, limit, cursor, err := parseDirectoryQuery(c.Request.URL.RawQuery, "assignment_candidates")
+	_, limit, cursor, err := parseDirectoryQuery(query.raw, "assignment_candidates")
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func (s *Service) readAssignmentCandidates(c *gin.Context, tx pgx.Tx, actor staf
 		return nil, err
 	}
 
-	items, err := caseReader(tx, scopeDirectory(actor.Roles)).Candidates(c.Request.Context(), item.ID, after, limit+1)
+	items, err := caseReader(tx, scopeDirectory(actor.Roles)).Candidates(ctx, item.ID, after, limit+1)
 	if err != nil {
 		return nil, err
 	}

@@ -12,7 +12,8 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -25,41 +26,17 @@ var (
 	caseAssignmentChanged = &caseProblem{status: http.StatusConflict, code: "CASE_ASSIGNMENT_CHANGED"}
 )
 
-func (s *Handler) update(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	raw, key, ok := readCaseCommand(c)
-	if !id.Valid || !ok {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	patch, ok := parseCasePatch(raw)
-	if !ok {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
-	defer cancel()
-	result, err := s.patchCase(c.Request.WithContext(ctx), id, patch, key)
-	if err != nil {
-		writeCaseProblem(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (s *Handler) patchCase(request *http.Request, id pgtype.UUID, patch casePatch, key string) (query.ParticipantCase, error) {
-	ctx := request.Context()
+func (s *Handler) patchCase(ctx context.Context, credentials identity.Credentials, ifMatch []string, id pgtype.UUID, patch casePatch, key string) (query.ParticipantCase, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return query.ParticipantCase{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
+	if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 		return query.ParticipantCase{}, err
 	}
 	queries := sqlc.New(tx)
-	author, err := s.auth.ActiveAccountInTx(request, queries)
+	author, err := s.auth.ActiveAccountInTx(ctx, credentials, queries)
 	if err != nil {
 		return query.ParticipantCase{}, err
 	}
@@ -70,7 +47,7 @@ func (s *Handler) patchCase(request *http.Request, id pgtype.UUID, patch casePat
 	if err != nil {
 		return query.ParticipantCase{}, err
 	}
-	version, err := casePatchVersion(request.Header.Values("If-Match"))
+	version, err := casePatchVersion(ifMatch)
 	if err != nil {
 		return query.ParticipantCase{}, err
 	}

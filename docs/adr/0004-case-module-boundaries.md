@@ -83,5 +83,5 @@ in-process message bus for synchronous commands.
 | [Case queries and audience projections](../plans/completed/053-case-read-models.md) | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
 | [Backend routing and startup](../plans/completed/054-backend-composition.md) | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
 
-Each row links to its implementation and verification record. Keep the outer
-HTTP adapters in cases until another module needs a separate contract.
+[ADR 0005](0005-backend-module-boundaries.md) extends these boundaries to
+the other capabilities and describes the executable architecture checks.

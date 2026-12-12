@@ -3,14 +3,21 @@
 ## Backend
 
 Use a modular Go/Gin monolith. The API and worker can run in separate processes.
-Modules: identity, cases, responders, geo, media, messaging, notifications,
-moderation, support, admin. Shared infrastructure lives in internal/platform.
+[ADR 0005](../adr/0005-backend-module-boundaries.md) maps each implemented
+capability to its decisions and transaction owner. Keep process entry points
+in cmd limited to calling internal/app. Shared infrastructure lives in
+internal/platform. Keep the staff web entry point limited to mounting React.
 
 A handler parses the request and calls the use case. The use case enforces
 current permissions, business rules and transaction boundaries. Persistence uses
 pgx/sqlc. HTTP DTOs and database rows do not automatically become domain APIs.
 Use explicit constructors for dependency injection. Avoid generic repository
 and framework layers.
+
+Keep Gin and HTTP requests out of database files. Pass credentials, context
+and preconditions into coordinators. They call generated queries and private
+PostgreSQL adapters. Define decisions in internal/domain and workflows in
+internal/application within each capability.
 
 Group new code by capability. See [ADR 0004](../adr/0004-case-module-boundaries.md)
 for the assignment path. Keep the domain independent of I/O, define narrow

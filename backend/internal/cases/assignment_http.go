@@ -1,19 +1,11 @@
 package cases
 
 import (
-	"context"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/gin-gonic/gin"
-)
-
-var (
-	// ErrAssignmentDenied lets staff record an audited eligibility denial.
-	ErrAssignmentDenied = &caseProblem{status: http.StatusForbidden, code: "ACCESS_DENIED"}
-	alreadyAssigned     = &caseProblem{status: http.StatusConflict, code: "CASE_ALREADY_ASSIGNED"}
 )
 
 func (s *Handler) claimCase(c *gin.Context) {
@@ -44,7 +36,7 @@ func (s *Handler) respondToAssignment(c *gin.Context, operation, key, reason str
 		writeCaseProblem(c, invalidInput)
 		return
 	}
-	view, err := s.changeAssignment(c.Request, operation, key, assignmentCommand{CaseID: id, Reason: reason})
+	view, err := s.changeAssignment(c.Request.Context(), identity.CredentialsFrom(c.Request), c.Request.Header.Values("If-Match"), operation, key, assignmentCommand{CaseID: id, Reason: reason})
 	if err != nil {
 		writeCaseProblem(c, err)
 		return
@@ -54,35 +46,4 @@ func (s *Handler) respondToAssignment(c *gin.Context, operation, key, reason str
 		return
 	}
 	c.JSON(http.StatusOK, view)
-}
-
-func (s *Handler) changeAssignment(request *http.Request, operation, key string, command assignmentCommand) (any, error) {
-	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
-	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '1500ms'"); err != nil {
-		return nil, err
-	}
-	q := sqlc.New(tx)
-	actor, err := s.auth.ActiveAccountInTx(request.WithContext(ctx), q)
-	if err != nil {
-		return nil, err
-	}
-	command.Version, err = casePatchVersion(request.Header.Values("If-Match"))
-	if err != nil {
-		return nil, err
-	}
-	assignment, replayed, err := s.applyAssignmentCommand(ctx, tx, actor, operation, key, command)
-	if err != nil {
-		return nil, err
-	}
-	view, err := assignmentResponse(ctx, q, actor, operation, command.CaseID, assignment, replayed)
-	if err != nil {
-		return nil, err
-	}
-	return view, tx.Commit(ctx)
 }

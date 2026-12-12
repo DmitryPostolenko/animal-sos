@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -76,13 +77,6 @@ type responderReviewResult struct {
 	Review    responderReviewRecord `json:"review"`
 }
 
-func (s *Service) registerResponders(routes *gin.RouterGroup) {
-	routes.GET("/responders", s.listResponders)
-	routes.GET("/responders/:id", s.getResponder)
-	routes.POST("/responders/:id/contact", s.getResponderContact)
-	routes.POST("/responders/:id/review", s.reviewResponder)
-}
-
 func validResponderStatus(status string) bool {
 	switch status {
 	case "not_applied", "pending_review", "approved", "rejected", "suspended":
@@ -92,36 +86,18 @@ func validResponderStatus(status string) bool {
 	}
 }
 
-const responderSummaryColumns = `p.user_id, p.region_id, p.verification_status, p.requested_capabilities, p.updated_at`
-const responderDetailColumns = responderSummaryColumns + `,
-	p.display_name, p.organization_name,
-	public.ST_Y(p.area_center::geometry), public.ST_X(p.area_center::geometry), p.radius_m,
-	p.approved_capabilities, p.availability, p.requested_area_id,
-	public.ST_Y(p.requested_area_center::geometry), public.ST_X(p.requested_area_center::geometry), p.requested_radius_m`
-const scopedResponderProfile = `
-	FROM public.responder_profiles p
-	JOIN public.identity_accounts a ON a.id = p.user_id AND a.status = 'active'
-	WHERE p.user_id = $1 AND ($2::boolean OR p.region_id = ANY($3::uuid[]))`
-
-const scopedResponderApplication = scopedResponderProfile + ` AND p.verification_status <> 'not_applied'`
-
-func (s *Service) listResponders(c *gin.Context) {
-	listDirectory(s, c, "responder", readStaffResponderPage, func(item staffResponderItem) pgtype.UUID { return item.ID })
-}
-
 func readStaffResponderPage(
 	ctx context.Context, tx pgx.Tx, scope directoryScope, filters directoryFilters, after pgtype.UUID, limit int,
 ) ([]staffResponderItem, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT `+responderSummaryColumns+`, p.requested_area_id IS NOT NULL
-		FROM public.responder_profiles p
-		JOIN public.identity_accounts a ON a.id = p.user_id AND a.status = 'active'
-		WHERE p.verification_status <> 'not_applied' AND ($1::boolean OR p.region_id = ANY($2::uuid[]))
-			AND ($3::uuid IS NULL OR p.region_id = $3)
-			AND ($4::text = '' OR p.verification_status = $4)
-			AND ($5::boolean IS NULL OR (p.requested_area_id IS NOT NULL) = $5)
-			AND ($6::uuid IS NULL OR p.user_id > $6)
-		ORDER BY p.user_id LIMIT $7`, scope.global, scope.regions, filters.RegionID, filters.Status, filters.AreaReviewPending, after, limit)
+	rows, err := postgres.ResponderPage(ctx, tx, postgres.ResponderPageParams{
+		GlobalScope:       scope.global,
+		Regions:           scope.regions,
+		RegionID:          filters.RegionID,
+		Status:            filters.Status,
+		AreaReviewPending: filters.AreaReviewPending,
+		After:             after,
+		Limit:             limit,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -142,15 +118,11 @@ func readStaffResponderPage(
 func readStaffResponder(
 	ctx context.Context, tx pgx.Tx, scope directoryScope, id pgtype.UUID, lock bool,
 ) (staffResponderDetail, error) {
-	query := "SELECT " + responderDetailColumns + scopedResponderApplication
-	if lock {
-		query += " FOR UPDATE OF p"
-	}
 	var result staffResponderDetail
 	var lat, lon, proposalLat, proposalLon *float64
 	var proposal responderAreaRequest
 	var proposalRadius *int
-	err := tx.QueryRow(ctx, query, id, scope.global, scope.regions).Scan(
+	err := postgres.Responder(ctx, tx, id, scope.global, scope.regions, lock).Scan(
 		&result.ID, &result.RegionID, &result.VerificationStatus, &result.RequestedCapabilities, &result.UpdatedAt,
 		&result.DisplayName, &result.OrganizationName, &lat, &lon, &result.RadiusM,
 		&result.ApprovedCapabilities, &result.Availability, &proposal.ID, &proposalLat, &proposalLon, &proposalRadius)
@@ -173,14 +145,14 @@ func readStaffResponder(
 }
 
 func (s *Service) withStaffResponder(
-	c *gin.Context, id pgtype.UUID, write bool, apply func(context.Context, pgx.Tx, staffPrincipal, staffResponderDetail) error,
+	ctx context.Context, credentials staffCredentials, id pgtype.UUID, write bool, apply func(context.Context, pgx.Tx, staffPrincipal, staffResponderDetail) error,
 ) error {
 	if !id.Valid {
 		return errInvalidInput
 	}
-	ctx := c.Request.Context()
+
 	return s.tx(ctx, func(tx pgx.Tx) error {
-		actor, err := s.fullStaff(c, tx, write)
+		actor, err := s.fullStaff(ctx, credentials, tx, write)
 		if err != nil {
 			return err
 		}
@@ -193,8 +165,7 @@ func (s *Service) withStaffResponder(
 			// Mobile updates lock their account before the responder profile.
 			// NOWAIT also prevents two staff members reviewing each other from deadlocking.
 			var accountID pgtype.UUID
-			err := tx.QueryRow(ctx, "SELECT a.id"+scopedResponderApplication+" FOR SHARE OF a NOWAIT",
-				id, scope.global, scope.regions).Scan(&accountID)
+			err := postgres.LockApplicant(ctx, tx, id, scope.global, scope.regions).Scan(&accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return denyMissing()
 			}
@@ -221,9 +192,83 @@ func (s *Service) withStaffResponder(
 	})
 }
 
-func (s *Service) getResponder(c *gin.Context) {
+func validateResponderDecision(
+	ctx context.Context, tx pgx.Tx, responder staffResponderDetail, command responderReviewCommand,
+) error {
+
+	review := domain.Review{Status: responder.VerificationStatus, Outcome: command.Outcome, SelectedArea: command.ApprovedAreaRequestID,
+		HasCurrentArea: responder.AreaCenter != nil && responder.RadiusM != nil, Requested: responder.RequestedCapabilities, Approved: command.ApprovedCapabilities}
+	if responder.RequestedArea != nil {
+		review.ProposedArea = responder.RequestedArea.ID.String()
+	}
+	err := application.ValidateReview(ctx, review, func(ctx context.Context, useProposal bool) error {
+		center, radius := responder.AreaCenter, responder.RadiusM
+		if useProposal {
+			center, radius = &responder.RequestedArea.AreaCenter, &responder.RequestedArea.RadiusM
+		}
+		_, err := sqlc.New(tx).ValidateResponderArea(ctx, sqlc.ValidateResponderAreaParams{
+			RegionID: responder.RegionID, RadiusM: int32(*radius), Lon: center.Lon, Lat: center.Lat,
+		})
+		return err
+	})
+	switch {
+	case errors.Is(err, domain.ErrTransition):
+		return errResponderReviewConflict
+	case errors.Is(err, domain.ErrArea), errors.Is(err, pgx.ErrNoRows):
+		return errResponderAreaConflict
+	case errors.Is(err, domain.ErrCapability):
+		return errInvalidInput
+	}
+	return err
+}
+
+func applyResponderDecision(
+	ctx context.Context, tx pgx.Tx, actorID, id pgtype.UUID, command responderReviewCommand,
+) (responderReviewRecord, error) {
+	var record responderReviewRecord
+	capabilities := command.ApprovedCapabilities
+	if capabilities == nil {
+		capabilities = []string{}
+	}
+	usesProposal := command.ApprovedAreaRequestID != nil
+	clearsProposal := usesProposal || command.Outcome == "rejected"
+	_, err := postgres.UpdateResponder(ctx, tx, postgres.UpdateResponderParams{
+		ID:             id,
+		Outcome:        command.Outcome,
+		Capabilities:   capabilities,
+		UsesProposal:   usesProposal,
+		ClearsProposal: clearsProposal,
+	})
+	if err != nil {
+		return record, err
+	}
+	return scanResponderReview(postgres.RecordReview(ctx, tx, postgres.RecordReviewParams{
+		ID:           id,
+		ActorID:      actorID,
+		Reason:       command.Reason,
+		Outcome:      command.Outcome,
+		Capabilities: capabilities,
+	}))
+}
+
+func readResponderReview(ctx context.Context, tx pgx.Tx, id, responderID, actorID pgtype.UUID) (responderReviewRecord, error) {
+	return scanResponderReview(postgres.Review(ctx, tx, id, responderID, actorID))
+}
+
+func scanResponderReview(row pgx.Row) (responderReviewRecord, error) {
+	var result responderReviewRecord
+	err := row.Scan(&result.ID, &result.ReviewerID, &result.ReviewedAt, &result.Reason, &result.Outcome, &result.ApprovedCapabilities)
+	result.ReviewedAt = result.ReviewedAt.UTC()
+	return result, err
+}
+
+func (s *Service) readResponderDetail(
+	ctx context.Context,
+	credentials staffCredentials,
+	id pgtype.UUID,
+) (staffResponderDetail, error) {
 	var result staffResponderDetail
-	err := s.withStaffResponder(c, readUUID(c.Param("id")), false,
+	err := s.withStaffResponder(ctx, credentials, id, false,
 		func(ctx context.Context, tx pgx.Tx, actor staffPrincipal, responder staffResponderDetail) error {
 			result = responder
 			return insertAudit(ctx, tx, auditEntry{
@@ -231,35 +276,22 @@ func (s *Service) getResponder(c *gin.Context) {
 				Action: "read_private", TargetType: "responder", Reason: "Responder review detail read",
 			})
 		})
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
+	return result, err
 }
 
-func (s *Service) getResponderContact(c *gin.Context) {
-	var command struct {
-		Reason string `json:"reason"`
-	}
-	if !readDirectoryObject(c, 4096, []string{"reason"}, nil, nil, &command) {
-		writeStaffError(c, errInvalidInput)
-		return
-	}
-	if _, valid := cleanDirectoryText(command.Reason, 500); !valid {
-		writeStaffError(c, errInvalidInput)
-		return
-	}
+func (s *Service) readVerificationContact(
+	ctx context.Context,
+	credentials staffCredentials,
+	id pgtype.UUID,
+) (staffVerificationContact, error) {
 	var result staffVerificationContact
-	err := s.withStaffResponder(c, readUUID(c.Param("id")), true,
+	err := s.withStaffResponder(ctx, credentials, id, true,
 		func(ctx context.Context, tx pgx.Tx, actor staffPrincipal, responder staffResponderDetail) error {
 			if responder.VerificationStatus != "pending_review" &&
 				!(responder.VerificationStatus == "approved" && responder.RequestedArea != nil) {
 				return denyDirectory(ctx, tx, actor, "responder", "Responder contact requires an active review", errResponderReviewConflict)
 			}
-			if err := tx.QueryRow(ctx, `
-				SELECT verification_contact_type, verification_contact_value FROM public.responder_profiles WHERE user_id = $1`,
-				responder.ID).Scan(&result.Type, &result.Value); err != nil {
+			if err := postgres.VerificationContact(ctx, tx, responder.ID).Scan(&result.Type, &result.Value); err != nil {
 				return err
 			}
 			// A controlled purpose keeps free-text personal data out of the audit log.
@@ -272,64 +304,18 @@ func (s *Service) getResponderContact(c *gin.Context) {
 				Action: "read_private", TargetType: "responder", Reason: purpose,
 			})
 		})
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
+	return result, err
 }
 
-func readResponderReviewCommand(c *gin.Context) (responderReviewCommand, bool) {
-	var command responderReviewCommand
-	required := []string{"outcome", "reason"}
-	optional := []string{"approved_capabilities", "approved_area_request_id"}
-	if !readDirectoryObject(c, 4096, required, optional, nil, &command) {
-		return command, false
-	}
-	var valid bool
-	command.Reason, valid = cleanDirectoryText(command.Reason, 500)
-	if !valid {
-		return command, false
-	}
-	switch command.Outcome {
-	case "approved":
-		capabilities := command.ApprovedCapabilities
-		if len(capabilities) == 0 || len(capabilities) > 16 {
-			return command, false
-		}
-		if !validContactCapabilities(capabilities) {
-			return command, false
-		}
-		slices.Sort(capabilities)
-		if command.ApprovedAreaRequestID != nil {
-			proposalID := readUUID(*command.ApprovedAreaRequestID)
-			if !proposalID.Valid {
-				return command, false
-			}
-			*command.ApprovedAreaRequestID = proposalID.String()
-		}
-		return command, true
-	case "rejected", "suspended":
-		return command, command.ApprovedCapabilities == nil && command.ApprovedAreaRequestID == nil
-	default:
-		return command, false
-	}
-}
-
-func (s *Service) reviewResponder(c *gin.Context) {
-	id := readUUID(c.Param("id"))
-	command, valid := readResponderReviewCommand(c)
-	if !id.Valid || !valid {
-		writeStaffError(c, errInvalidInput)
-		return
-	}
-	request, err := s.newDirectoryRequest(c, "review_responder", id, command)
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
+func (s *Service) recordResponderReview(
+	ctx context.Context,
+	credentials staffCredentials,
+	id pgtype.UUID,
+	request directoryRequest,
+	command responderReviewCommand,
+) (responderReviewResult, error) {
 	var result responderReviewResult
-	err = s.withStaffResponder(c, id, true,
+	err := s.withStaffResponder(ctx, credentials, id, true,
 		func(ctx context.Context, tx pgx.Tx, actor staffPrincipal, responder staffResponderDetail) error {
 			replayID, err := request.replay(ctx, tx, actor.AccountID)
 			if err != nil {
@@ -365,95 +351,5 @@ func (s *Service) reviewResponder(c *gin.Context) {
 				Action: "change_status", TargetType: "responder", Reason: "Responder verification outcome: " + command.Outcome,
 			})
 		})
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func validateResponderDecision(
-	ctx context.Context, tx pgx.Tx, responder staffResponderDetail, command responderReviewCommand,
-) error {
-	switch command.Outcome {
-	case "rejected":
-		if responder.VerificationStatus != "pending_review" {
-			return errResponderReviewConflict
-		}
-	case "suspended":
-		if responder.VerificationStatus != "approved" {
-			return errResponderReviewConflict
-		}
-	case "approved":
-		switch responder.VerificationStatus {
-		case "pending_review", "approved", "suspended":
-		default:
-			return errResponderReviewConflict
-		}
-		center, radius := responder.AreaCenter, responder.RadiusM
-		if command.ApprovedAreaRequestID != nil {
-			proposal := responder.RequestedArea
-			if proposal == nil || proposal.ID.String() != *command.ApprovedAreaRequestID {
-				return errResponderAreaConflict
-			}
-			center, radius = &proposal.AreaCenter, &proposal.RadiusM
-		} else if responder.VerificationStatus == "pending_review" || center == nil || radius == nil {
-			return errResponderAreaConflict
-		}
-		for _, capability := range command.ApprovedCapabilities {
-			if !slices.Contains(responder.RequestedCapabilities, capability) {
-				return errInvalidInput
-			}
-		}
-		_, err := sqlc.New(tx).ValidateResponderArea(ctx, sqlc.ValidateResponderAreaParams{
-			RegionID: responder.RegionID, RadiusM: int32(*radius), Lon: center.Lon, Lat: center.Lat,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errResponderAreaConflict
-		}
-		return err
-	}
-	return nil
-}
-
-func applyResponderDecision(
-	ctx context.Context, tx pgx.Tx, actorID, id pgtype.UUID, command responderReviewCommand,
-) (responderReviewRecord, error) {
-	var record responderReviewRecord
-	capabilities := command.ApprovedCapabilities
-	if capabilities == nil {
-		capabilities = []string{}
-	}
-	usesProposal := command.ApprovedAreaRequestID != nil
-	clearsProposal := usesProposal || command.Outcome == "rejected"
-	_, err := tx.Exec(ctx, `
-		UPDATE public.responder_profiles SET
-			verification_status = $2, approved_capabilities = $3, updated_at = statement_timestamp(),
-			area_center = CASE WHEN $4 THEN requested_area_center ELSE area_center END,
-			radius_m = CASE WHEN $4 THEN requested_radius_m ELSE radius_m END,
-			requested_area_id = CASE WHEN $5 THEN NULL ELSE requested_area_id END,
-			requested_area_center = CASE WHEN $5 THEN NULL ELSE requested_area_center END,
-			requested_radius_m = CASE WHEN $5 THEN NULL ELSE requested_radius_m END
-		WHERE user_id = $1`, id, command.Outcome, capabilities, usesProposal, clearsProposal)
-	if err != nil {
-		return record, err
-	}
-	return scanResponderReview(tx.QueryRow(ctx, `
-		INSERT INTO public.responder_reviews (responder_id, reviewer_id, reason, outcome, approved_capabilities)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, reviewer_id, reviewed_at, reason, outcome, approved_capabilities`,
-		id, actorID, command.Reason, command.Outcome, capabilities))
-}
-
-func readResponderReview(ctx context.Context, tx pgx.Tx, id, responderID, actorID pgtype.UUID) (responderReviewRecord, error) {
-	return scanResponderReview(tx.QueryRow(ctx, `
-		SELECT id, reviewer_id, reviewed_at, reason, outcome, approved_capabilities
-		FROM public.responder_reviews WHERE id = $1 AND responder_id = $2 AND reviewer_id = $3`, id, responderID, actorID))
-}
-
-func scanResponderReview(row pgx.Row) (responderReviewRecord, error) {
-	var result responderReviewRecord
-	err := row.Scan(&result.ID, &result.ReviewerID, &result.ReviewedAt, &result.Reason, &result.Outcome, &result.ApprovedCapabilities)
-	result.ReviewedAt = result.ReviewedAt.UTC()
 	return result, err
 }

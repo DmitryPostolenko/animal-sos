@@ -1,15 +1,11 @@
 package admin
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -17,21 +13,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-func (s *Service) registerDirectory(routes *gin.RouterGroup) {
-	routes.GET("/regions", s.listRegions)
-	routes.POST("/regions", s.changeRegion(true))
-	routes.PATCH("/regions/:id", s.changeRegion(false))
-	routes.GET("/contacts", s.listContacts)
-	routes.POST("/contacts", s.changeContact("create_contact"))
-	routes.PATCH("/contacts/:id", s.changeContact("update_contact"))
-	routes.DELETE("/contacts/:id", s.changeContact("remove_contact"))
-}
 
 type directoryScope struct {
 	global  bool
@@ -168,20 +154,112 @@ func parseDirectoryQuery(query, targetType string) (directoryFilters, int, strin
 	return filters, limit, cursor, nil
 }
 
-func listDirectory[T any](
-	s *Service, c *gin.Context, targetType string,
-	readPage func(context.Context, pgx.Tx, directoryScope, directoryFilters, pgtype.UUID, int) ([]T, error),
-	itemID func(T) pgtype.UUID,
-) {
-	filters, limit, cursor, err := parseDirectoryQuery(c.Request.URL.RawQuery, targetType)
-	if err != nil {
-		writeStaffError(c, err)
-		return
+func (s *Service) encodeDirectoryCursor(id pgtype.UUID, binding []byte) string {
+	signature := s.staffDigest("staff-directory-cursor", append(binding, id.Bytes[:]...))
+	return base64.RawURLEncoding.EncodeToString(append(id.Bytes[:], signature...))
+}
+
+func (s *Service) decodeDirectoryCursor(cursor string, binding []byte) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	if cursor == "" {
+		return id, nil
 	}
-	ctx := c.Request.Context()
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
+	if err != nil || len(raw) != len(id.Bytes)+32 {
+		return id, errInvalidInput
+	}
+	position, signature := raw[:len(id.Bytes)], raw[len(id.Bytes):]
+	if !hmac.Equal(signature, s.staffDigest("staff-directory-cursor", append(binding, position...))) {
+		return id, errInvalidInput
+	}
+	copy(id.Bytes[:], position)
+	id.Valid = true
+	return id, nil
+}
+
+func denyDirectory(ctx context.Context, tx pgx.Tx, actor staffPrincipal, targetType, reason string, denial error) error {
+	if err := insertAudit(ctx, tx, auditEntry{
+		ActorID: actor.AccountID, Action: "deny_access", TargetType: targetType, Reason: reason,
+	}); err != nil {
+		return err
+	}
+	return denial
+}
+
+func requireDirectoryStepUp(ctx context.Context, tx pgx.Tx, actor staffPrincipal, targetType string) error {
+	var fresh bool
+	if actor.StepUpUntil.Valid {
+		if err := postgres.CheckStepUp(ctx, tx, actor.StepUpUntil).Scan(&fresh); err != nil {
+			return err
+		}
+	}
+	if !fresh {
+		return denyDirectory(ctx, tx, actor, targetType, "Fresh staff authentication required", errStepUpRequired)
+	}
+	return nil
+}
+
+type directoryRequest struct {
+	operation     string
+	keyDigest     []byte
+	commandDigest []byte
+}
+
+func (request directoryRequest) replay(ctx context.Context, tx pgx.Tx, actorID pgtype.UUID) (pgtype.UUID, error) {
+	// fullStaff locks the actor's account across grant checks and replay writes.
+	if _, err := postgres.ExpireRequest(ctx, tx, actorID, request.operation, request.keyDigest); err != nil {
+		return pgtype.UUID{}, err
+	}
+	var digest []byte
+	var id pgtype.UUID
+	err := postgres.ReadRequest(ctx, tx, actorID, request.operation, request.keyDigest).Scan(&digest, &id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return id, nil
+	case err != nil:
+		return id, err
+	case !hmac.Equal(digest, request.commandDigest):
+		return pgtype.UUID{}, errStaffRoleKeyReused
+	default:
+		return id, nil
+	}
+}
+
+func (request directoryRequest) record(ctx context.Context, tx pgx.Tx, resultID pgtype.UUID, event auditEntry) error {
+	_, err := postgres.RecordRequest(ctx, tx, postgres.RecordRequestParams{
+		ActorID:       event.ActorID,
+		Operation:     request.operation,
+		KeyDigest:     request.keyDigest,
+		CommandDigest: request.commandDigest,
+		ResultID:      resultID,
+	})
+	if err != nil {
+		return err
+	}
+	return insertAudit(ctx, tx, event)
+}
+
+func cleanDirectoryText(value string, maxLength int) (string, bool) {
+	if strings.ContainsFunc(value, unicode.IsControl) {
+		return "", false
+	}
+	value = strings.TrimSpace(value)
+	return value, value != "" && utf8.RuneCountInString(value) <= maxLength
+}
+
+func loadDirectory[T any](ctx context.Context,
+	s *Service,
+	credentials staffCredentials,
+	filters directoryFilters,
+	targetType string,
+	cursor string,
+	readPage directoryReader[T],
+	limit int,
+	itemID func(T) pgtype.UUID,
+) (directoryPage[T], error) {
 	var result directoryPage[T]
-	err = s.tx(ctx, func(tx pgx.Tx) error {
-		actor, err := s.fullStaff(c, tx, false)
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		actor, err := s.fullStaff(ctx, credentials, tx, false)
 		if err != nil {
 			return err
 		}
@@ -220,164 +298,7 @@ func listDirectory[T any](
 			Reason: "Staff directory read",
 		})
 	})
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
+	return result, err
 }
 
-func (s *Service) encodeDirectoryCursor(id pgtype.UUID, binding []byte) string {
-	signature := s.staffDigest("staff-directory-cursor", append(binding, id.Bytes[:]...))
-	return base64.RawURLEncoding.EncodeToString(append(id.Bytes[:], signature...))
-}
-
-func (s *Service) decodeDirectoryCursor(cursor string, binding []byte) (pgtype.UUID, error) {
-	var id pgtype.UUID
-	if cursor == "" {
-		return id, nil
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
-	if err != nil || len(raw) != len(id.Bytes)+32 {
-		return id, errInvalidInput
-	}
-	position, signature := raw[:len(id.Bytes)], raw[len(id.Bytes):]
-	if !hmac.Equal(signature, s.staffDigest("staff-directory-cursor", append(binding, position...))) {
-		return id, errInvalidInput
-	}
-	copy(id.Bytes[:], position)
-	id.Valid = true
-	return id, nil
-}
-
-func denyDirectory(ctx context.Context, tx pgx.Tx, actor staffPrincipal, targetType, reason string, denial error) error {
-	if err := insertAudit(ctx, tx, auditEntry{
-		ActorID: actor.AccountID, Action: "deny_access", TargetType: targetType, Reason: reason,
-	}); err != nil {
-		return err
-	}
-	return denial
-}
-
-func requireDirectoryStepUp(ctx context.Context, tx pgx.Tx, actor staffPrincipal, targetType string) error {
-	var fresh bool
-	if actor.StepUpUntil.Valid {
-		if err := tx.QueryRow(ctx, "SELECT $1::timestamptz > clock_timestamp()", actor.StepUpUntil).Scan(&fresh); err != nil {
-			return err
-		}
-	}
-	if !fresh {
-		return denyDirectory(ctx, tx, actor, targetType, "Fresh staff authentication required", errStepUpRequired)
-	}
-	return nil
-}
-
-type directoryRequest struct {
-	operation     string
-	keyDigest     []byte
-	commandDigest []byte
-}
-
-func (s *Service) newDirectoryRequest(c *gin.Context, operation string, targetID pgtype.UUID, command any) (directoryRequest, error) {
-	keys := c.Request.Header.Values("Idempotency-Key")
-	if len(keys) != 1 || !staffRoleKeyPattern.MatchString(keys[0]) {
-		return directoryRequest{}, errInvalidInput
-	}
-	body, err := json.Marshal(struct {
-		TargetID pgtype.UUID
-		Command  any
-	}{targetID, command})
-	if err != nil {
-		return directoryRequest{}, err
-	}
-	return directoryRequest{
-		operation:     operation,
-		keyDigest:     s.staffDigest("staff-directory-request-key", []byte(keys[0])),
-		commandDigest: s.staffDigest("staff-directory-command", body),
-	}, nil
-}
-
-func (request directoryRequest) replay(ctx context.Context, tx pgx.Tx, actorID pgtype.UUID) (pgtype.UUID, error) {
-	// fullStaff locks the actor's account across grant checks and replay writes.
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM public.staff_directory_requests
-		WHERE actor_id = $1 AND operation = $2 AND key_digest = $3 AND expires_at <= statement_timestamp()`,
-		actorID, request.operation, request.keyDigest); err != nil {
-		return pgtype.UUID{}, err
-	}
-	var digest []byte
-	var id pgtype.UUID
-	err := tx.QueryRow(ctx, `
-		SELECT command_digest, result_id FROM public.staff_directory_requests
-		WHERE actor_id = $1 AND operation = $2 AND key_digest = $3`,
-		actorID, request.operation, request.keyDigest).Scan(&digest, &id)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return id, nil
-	case err != nil:
-		return id, err
-	case !hmac.Equal(digest, request.commandDigest):
-		return pgtype.UUID{}, errStaffRoleKeyReused
-	default:
-		return id, nil
-	}
-}
-
-func (request directoryRequest) record(ctx context.Context, tx pgx.Tx, resultID pgtype.UUID, event auditEntry) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO public.staff_directory_requests (actor_id, operation, key_digest, command_digest, result_id)
-		VALUES ($1, $2, $3, $4, $5)`,
-		event.ActorID, request.operation, request.keyDigest, request.commandDigest, resultID)
-	if err != nil {
-		return err
-	}
-	return insertAudit(ctx, tx, event)
-}
-
-func readDirectoryObject(c *gin.Context, maxBytes int64, required, optional, nullable []string, dst any) bool {
-	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
-	if err != nil || contentType != "application/json" {
-		return false
-	}
-	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes))
-	if err != nil || !utf8.Valid(raw) {
-		return false
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	start, err := decoder.Token()
-	if err != nil || start != json.Delim('{') {
-		return false
-	}
-	seen := make(map[string]bool, len(required)+len(optional))
-	for decoder.More() {
-		token, err := decoder.Token()
-		name, ok := token.(string)
-		if err != nil || !ok || seen[name] || (!slices.Contains(required, name) && !slices.Contains(optional, name)) {
-			return false
-		}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil || (bytes.Equal(value, []byte("null")) && !slices.Contains(nullable, name)) {
-			return false
-		}
-		seen[name] = true
-	}
-	for _, name := range required {
-		if !seen[name] {
-			return false
-		}
-	}
-	end, err := decoder.Token()
-	if err != nil || end != json.Delim('}') {
-		return false
-	}
-	_, err = decoder.Token()
-	return err == io.EOF && json.Unmarshal(raw, dst) == nil
-}
-
-func cleanDirectoryText(value string, maxLength int) (string, bool) {
-	if strings.ContainsFunc(value, unicode.IsControl) {
-		return "", false
-	}
-	value = strings.TrimSpace(value)
-	return value, value != "" && utf8.RuneCountInString(value) <= maxLength
-}
+type directoryReader[T any] func(context.Context, pgx.Tx, directoryScope, directoryFilters, pgtype.UUID, int) ([]T, error)

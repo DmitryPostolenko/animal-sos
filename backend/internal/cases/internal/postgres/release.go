@@ -24,14 +24,20 @@ func (s Assignments) end(ctx context.Context, id pgtype.UUID, reason string) err
 // Release is called under the case lock. The outer transaction also owns
 // the initiating profile, block, moderation or deletion write.
 func (s Assignments) Release(ctx context.Context, assignment, actor domain.ID, change domain.Release) error {
-	if err := s.end(ctx, uuid(assignment), change.Reason); err != nil {
+	return s.ReleaseLocked(ctx, uuid(assignment), uuid(actor), change)
+}
+
+// ReleaseLocked preserves the actor's nullability. Replaying a case deletion
+// has no staff identity. A present UUID, including the zero value, stays present.
+func (s Assignments) ReleaseLocked(ctx context.Context, assignment, actor pgtype.UUID, change domain.Release) error {
+	if err := s.end(ctx, assignment, change.Reason); err != nil {
 		return err
 	}
 	if err := s.q.ApplyAssignmentTransition(ctx, sqlc.ApplyAssignmentTransitionParams{ID: s.caseID, Status: "open", At: s.at}); err != nil {
 		return err
 	}
 	event, err := s.q.InsertLifecycleEvent(ctx, sqlc.InsertLifecycleEventParams{
-		CaseID: s.caseID, AssignmentID: uuid(assignment), ActorID: uuid(actor),
+		CaseID: s.caseID, AssignmentID: assignment, ActorID: actor,
 		Type: "assignment_released", Visibility: "public", At: s.at,
 	})
 	if err != nil {

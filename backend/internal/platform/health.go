@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/requestmeta"
 	"github.com/gin-gonic/gin"
 )
@@ -75,15 +74,6 @@ func readinessStatus(ok bool) string {
 	return unavailable
 }
 
-func databaseCheck(queries *sqlc.Queries) readinessCheck {
-	return func(ctx context.Context) bool {
-		ctx, cancel := context.WithTimeout(ctx, time.Second)
-		defer cancel()
-		result, err := queries.CheckReadiness(ctx)
-		return err == nil && result.PostgisVersion != "" && result.SchemaReady
-	}
-}
-
 func readinessClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout:   timeout,
@@ -117,7 +107,7 @@ func LocalReady() bool {
 }
 
 // NewRouter includes a downstream check only for processes that depend on the worker.
-func NewRouter(logger *slog.Logger, queries *sqlc.Queries, workerURL string, proxies []string) (*gin.Engine, func(), error) {
+func NewRouter(logger *slog.Logger, databaseReady readinessCheck, workerURL string, proxies []string) (*gin.Engine, func(), error) {
 	var check readinessCheck
 	closeIdle := func() {}
 	if workerURL != "" {
@@ -125,7 +115,7 @@ func NewRouter(logger *slog.Logger, queries *sqlc.Queries, workerURL string, pro
 		closeIdle = client.CloseIdleConnections
 		check = func(ctx context.Context) bool { return httpReady(ctx, client, workerURL) }
 	}
-	router := healthRouter(logger, databaseCheck(queries), check)
+	router := healthRouter(logger, databaseReady, check)
 	if err := router.SetTrustedProxies(proxies); err != nil {
 		closeIdle()
 		return nil, nil, errors.New("failed to configure trusted proxy addresses")

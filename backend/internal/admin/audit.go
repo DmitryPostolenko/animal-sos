@@ -6,13 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -39,10 +38,14 @@ type auditEntry struct {
 }
 
 func insertAudit(ctx context.Context, tx pgx.Tx, entry auditEntry) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO public.staff_audit_events (actor_id, action, target_type, target_id, region_id, reason)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))`,
-		entry.ActorID, entry.Action, entry.TargetType, entry.TargetID, entry.RegionID, entry.Reason)
+	_, err := postgres.RecordAudit(ctx, tx, postgres.RecordAuditParams{
+		ActorID:    entry.ActorID,
+		Action:     entry.Action,
+		TargetType: entry.TargetType,
+		TargetID:   entry.TargetID,
+		RegionID:   entry.RegionID,
+		Reason:     entry.Reason,
+	})
 	return err
 }
 
@@ -76,91 +79,21 @@ type auditCursorPosition struct {
 	ID        pgtype.UUID
 }
 
-func (s *Service) handleAudit(c *gin.Context) {
-	filters, limit, cursor, ok := parseAuditQuery(c.Request.URL.RawQuery)
-	if !ok {
-		writeStaffError(c, errInvalidInput)
-		return
-	}
-
-	var result auditPage
-	ctx := c.Request.Context()
-	err := s.tx(ctx, func(tx pgx.Tx) error {
-		actor, err := s.fullStaff(c, tx, false)
-		if err != nil {
-			return err
-		}
-		global := hasGlobalStaffRole(actor.Roles)
-		if filters.RegionID.Valid && !global && !slices.Contains(actor.Roles, roleScope{Role: "moderator", RegionID: filters.RegionID}) {
-			if err := insertAudit(ctx, tx, auditEntry{
-				ActorID: actor.AccountID, Action: "deny_access", TargetType: "region", TargetID: filters.RegionID,
-				Reason: "Audit region outside staff scope",
-			}); err != nil {
-				return err
-			}
-			return errAccessDenied
-		}
-
-		binding, err := json.Marshal(struct {
-			Actor   pgtype.UUID
-			Roles   []roleScope
-			Filters auditFilters
-		}{Actor: actor.AccountID, Roles: actor.Roles, Filters: filters})
-		if err != nil {
-			return err
-		}
-		position, err := s.decodeAuditCursor(cursor, binding)
-		if err != nil {
-			return err
-		}
-		regions := make([]pgtype.UUID, 0, len(actor.Roles))
-		for _, role := range actor.Roles {
-			if role.Role == "moderator" {
-				regions = append(regions, role.RegionID)
-			}
-		}
-		result.Items, err = readAuditPage(ctx, tx, global, regions, filters, position, limit+1)
-		if err != nil {
-			return err
-		}
-		if len(result.Items) > limit {
-			result.Items = result.Items[:limit]
-			last := result.Items[limit-1]
-			next := s.encodeAuditCursor(last, binding)
-			result.NextCursor = &next
-		}
-		auditedRegion := filters.RegionID
-		if !auditedRegion.Valid && !global && len(regions) == 1 {
-			auditedRegion = regions[0]
-		}
-		return insertAudit(ctx, tx, auditEntry{
-			ActorID: actor.AccountID, Action: "read_private", TargetType: "config", RegionID: auditedRegion,
-			Reason: "Staff audit read",
-		})
-	})
-	if err != nil {
-		writeStaffError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
 func readAuditPage(
 	ctx context.Context, tx pgx.Tx, global bool, regions []pgtype.UUID, filters auditFilters, position auditCursorPosition, limit int,
 ) ([]auditEvent, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT id, actor_id, action, target_type, target_id, region_id, reason, request_id, created_at
-		FROM public.staff_audit_events
-		WHERE ($1::boolean OR region_id = ANY($2::uuid[]))
-		  AND ($3::uuid IS NULL OR region_id = $3)
-		  AND ($4::uuid IS NULL OR actor_id = $4)
-		  AND ($5::text = '' OR action = $5)
-		  AND ($6::text = '' OR target_type = $6)
-		  AND ($7::uuid IS NULL OR target_id = $7)
-		  AND ($8::timestamptz IS NULL OR (created_at, id) < ($8, $9::uuid))
-		ORDER BY created_at DESC, id DESC
-		LIMIT $10`,
-		global, regions, filters.RegionID, filters.ActorID, filters.Action, filters.TargetType, filters.TargetID, position.CreatedAt, position.ID, limit)
+	rows, err := postgres.AuditPage(ctx, tx, postgres.AuditPageParams{
+		GlobalScope: global,
+		Regions:     regions,
+		RegionID:    filters.RegionID,
+		ActorID:     filters.ActorID,
+		Action:      filters.Action,
+		TargetType:  filters.TargetType,
+		TargetID:    filters.TargetID,
+		CreatedAt:   position.CreatedAt,
+		ID:          position.ID,
+		Limit:       limit,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -247,4 +180,68 @@ func (s *Service) decodeAuditCursor(cursor string, binding []byte) (auditCursorP
 	copy(position.ID.Bytes[:], decoded[8:])
 	position.ID.Valid = true
 	return position, nil
+}
+
+func (s *Service) auditLog(
+	ctx context.Context,
+	credentials staffCredentials,
+	filters auditFilters,
+	cursor string,
+	limit int,
+) (auditPage, error) {
+	var result auditPage
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		actor, err := s.fullStaff(ctx, credentials, tx, false)
+		if err != nil {
+			return err
+		}
+		global := hasGlobalStaffRole(actor.Roles)
+		if filters.RegionID.Valid && !global && !slices.Contains(actor.Roles, roleScope{Role: "moderator", RegionID: filters.RegionID}) {
+			if err := insertAudit(ctx, tx, auditEntry{
+				ActorID: actor.AccountID, Action: "deny_access", TargetType: "region", TargetID: filters.RegionID,
+				Reason: "Audit region outside staff scope",
+			}); err != nil {
+				return err
+			}
+			return errAccessDenied
+		}
+
+		binding, err := json.Marshal(struct {
+			Actor   pgtype.UUID
+			Roles   []roleScope
+			Filters auditFilters
+		}{Actor: actor.AccountID, Roles: actor.Roles, Filters: filters})
+		if err != nil {
+			return err
+		}
+		position, err := s.decodeAuditCursor(cursor, binding)
+		if err != nil {
+			return err
+		}
+		regions := make([]pgtype.UUID, 0, len(actor.Roles))
+		for _, role := range actor.Roles {
+			if role.Role == "moderator" {
+				regions = append(regions, role.RegionID)
+			}
+		}
+		result.Items, err = readAuditPage(ctx, tx, global, regions, filters, position, limit+1)
+		if err != nil {
+			return err
+		}
+		if len(result.Items) > limit {
+			result.Items = result.Items[:limit]
+			last := result.Items[limit-1]
+			next := s.encodeAuditCursor(last, binding)
+			result.NextCursor = &next
+		}
+		auditedRegion := filters.RegionID
+		if !auditedRegion.Valid && !global && len(regions) == 1 {
+			auditedRegion = regions[0]
+		}
+		return insertAudit(ctx, tx, auditEntry{
+			ActorID: actor.AccountID, Action: "read_private", TargetType: "config", RegionID: auditedRegion,
+			Reason: "Staff audit read",
+		})
+	})
+	return result, err
 }

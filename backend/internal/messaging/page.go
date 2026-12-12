@@ -7,10 +7,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging/internal/postgres"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -52,16 +54,10 @@ func ReadParticipantPage(
 	ctx context.Context, q *sqlc.Queries, key [32]byte,
 	caseID, actor, currentAssignment pgtype.UUID, reporter bool, revision int64, before, after string, limit int,
 ) (Page, error) {
-	scope := pageScope{
-		caseID: caseID, assignmentID: currentAssignment, reporterHistory: reporter,
-		tokenBinding: "peer/v1/" + caseID.String() + "/" + actor.String() + "/" + currentAssignment.String(),
-	}
+	audience := domain.Participant{CaseID: caseID.String(), ActorID: actor.String(), AssignmentID: currentAssignment.String(), Reporter: reporter, Revision: revision}
+	scope := pageScope{caseID: caseID, assignmentID: currentAssignment, reporterHistory: reporter, tokenBinding: audience.Binding()}
 	if reporter {
 		scope.assignmentID = pgtype.UUID{}
-		scope.tokenBinding += "/reporter"
-	}
-	if revision != 0 {
-		scope.tokenBinding += "/moderation/" + strconv.FormatInt(revision, 10)
 	}
 	forward := after != ""
 	raw := before
@@ -77,7 +73,7 @@ func ReadStaffPage(
 	ctx context.Context, q *sqlc.Queries, key [32]byte, scope string, caseID pgtype.UUID, after string, limit int,
 ) (Page, error) {
 	return readPage(ctx, q, key, pageScope{
-		caseID: caseID, staffHistory: true, tokenBinding: "staff/v1/" + caseID.String() + "/" + scope,
+		caseID: caseID, staffHistory: true, tokenBinding: domain.StaffBinding(caseID.String(), scope),
 	}, after, true, limit)
 }
 
@@ -105,32 +101,27 @@ func readPage(
 			return result, ErrInvalidCursor
 		}
 	}
-	rows, err := messageRows(ctx, q, scope, start, forward, limit+1)
+	rows, err := postgres.Messages(ctx, q, sqlc.ReadCaseMessagesAfterParams{CaseID: scope.caseID, AssignmentID: scope.assignmentID, ReporterHistory: scope.reporterHistory, StaffHistory: scope.staffHistory, CursorTime: start.Time, CursorID: start.ID, PageSize: int32(limit + 1)}, forward)
 	if err != nil {
 		return result, err
 	}
-	more := len(rows) > limit
-	if more {
-		rows = rows[:limit]
-	}
+	window := application.ReadWindow(len(rows), limit, forward, raw != "")
+	rows = rows[:window.Count]
 	result.Items = make([]Message, 0, len(rows))
 	for _, row := range rows {
 		result.Items = append(result.Items, NewMessage(row.ID, row.SenderID, row.PlainText, row.SentAt, row.AssignmentID))
 	}
-	if len(rows) == 0 && forward && raw != "" {
+	if window.KeepCursor {
 		result.AfterCursor = raw
 		return result, nil
 	}
 	latest := position{}
 	if len(rows) > 0 {
-		index := 0
-		if forward {
-			index = len(rows) - 1
-		}
+		index := window.Latest
 		latest = position{Time: rows[index].SentAt, ID: rows[index].ID}
 	}
 	result.AfterCursor, err = encodePosition(codec, afterScope, latest)
-	if err != nil || !more {
+	if err != nil || !window.More {
 		return result, err
 	}
 	if forward {
@@ -141,27 +132,6 @@ func readPage(
 	next, err := encodePosition(codec, beforeScope, position{Time: last.SentAt, ID: last.ID})
 	result.NextCursor = &next
 	return result, err
-}
-
-func messageRows(
-	ctx context.Context, q *sqlc.Queries, scope pageScope, start position, forward bool, count int,
-) ([]sqlc.ReadCaseMessagesAfterRow, error) {
-	query := sqlc.ReadCaseMessagesAfterParams{
-		CaseID: scope.caseID, AssignmentID: scope.assignmentID, ReporterHistory: scope.reporterHistory, StaffHistory: scope.staffHistory,
-		CursorTime: start.Time, CursorID: start.ID, PageSize: int32(count),
-	}
-	if forward {
-		return q.ReadCaseMessagesAfter(ctx, query)
-	}
-	rows, err := q.ReadCaseMessagesBefore(ctx, sqlc.ReadCaseMessagesBeforeParams(query))
-	if err != nil {
-		return nil, err
-	}
-	result := make([]sqlc.ReadCaseMessagesAfterRow, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, sqlc.ReadCaseMessagesAfterRow(row))
-	}
-	return result, nil
 }
 
 func encodePosition(codec cipher.AEAD, scope string, position position) (string, error) {
