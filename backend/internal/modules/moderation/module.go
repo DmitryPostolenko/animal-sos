@@ -16,6 +16,5 @@ func New(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, key [32]byte) *tra
 }
 
 func Prune(ctx context.Context, db *pgxpool.Pool) error {
-	_, err := postgres.PruneRequests(ctx, db)
-	return err
+	return postgres.PruneRequests(ctx, db)
 }

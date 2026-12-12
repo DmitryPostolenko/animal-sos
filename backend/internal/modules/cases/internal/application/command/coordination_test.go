@@ -113,6 +113,14 @@ func TestAssignmentAndReplay(t *testing.T) {
 	}
 }
 
+func TestStaffPairLock(t *testing.T) {
+	s := new(coordination)
+	use := Staff{Store: s}
+	if err := use.LockPair(t.Context(), caseID, actorID); err != nil || !slices.Equal(s.locks, []string{"pair"}) {
+		t.Fatal("staff pair not locked", err)
+	}
+}
+
 func TestStaffAppointmentAndRevocation(t *testing.T) {
 	s := new(coordination)
 	use := Staff{Store: s}

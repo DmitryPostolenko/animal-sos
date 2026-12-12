@@ -20,7 +20,7 @@ type Reports struct{ tx pgx.Tx }
 func Within(pool *pgxpool.Pool, access func(pgx.Tx) identity.Access) func(context.Context, identity.Credentials, func(context.Context, value.ID, application.Repository) error) error {
 	return func(ctx context.Context, c identity.Credentials, apply func(context.Context, value.ID, application.Repository) error) error {
 		err := unitofwork.Run(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
-			if _, err := dbtx.SetLockTimeout(ctx, tx); err != nil {
+			if err := dbtx.SetLockTimeout(ctx, tx); err != nil {
 				return err
 			}
 			actor, err := access(tx).Account(ctx, c)

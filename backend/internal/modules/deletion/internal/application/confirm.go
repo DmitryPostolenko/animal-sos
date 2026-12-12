@@ -8,9 +8,9 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
-type Confirmation struct {
-	Work func(context.Context, func(context.Context, identity.VerifyDeletion, contract.Erasure) error) error
-}
+type ConfirmationWork func(context.Context, func(context.Context, identity.VerifyDeletion, contract.Erasure) error) error
+
+type Confirmation struct{ Work ConfirmationWork }
 
 func (s Confirmation) Confirm(ctx context.Context, in identity.Erasure, id value.ID, code string) (Receipt, error) {
 	var out Receipt

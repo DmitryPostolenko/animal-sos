@@ -1,4 +1,5 @@
-package platform
+// Package database opens pools for the process and exposes a readiness probe.
+package database
 
 import (
 	"context"
@@ -17,6 +18,7 @@ func NewPool(ctx context.Context, databaseURL string, poolCap int32) (*pgxpool.P
 func MaintenancePool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return newPool(ctx, databaseURL, 0, 0)
 }
+
 func newPool(ctx context.Context, databaseURL string, poolCap int32, timeout time.Duration) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
@@ -39,7 +41,7 @@ func newPool(ctx context.Context, databaseURL string, poolCap int32, timeout tim
 	return pool, nil
 }
 
-func DatabaseCheck(pool *pgxpool.Pool) func(context.Context) bool {
+func Readiness(pool *pgxpool.Pool) func(context.Context) bool {
 	queries := sqlc.New(pool)
 	return func(ctx context.Context) bool {
 		ctx, cancel := context.WithTimeout(ctx, time.Second)

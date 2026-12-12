@@ -9,10 +9,10 @@ dependency rules and migration acceptance. The earlier
 the starting implementation. Keep production commands limited to delegating
 to internal/app. Keep the staff web entry point limited to mounting React.
 
-Under backend/internal/modules, give each capability an explicit public
-contract and private domain, application, infrastructure and transport
-packages. Composition roots bind concrete dependencies. A transport receives
-only its operations. Keep HTTP and database types out of use cases. Keep
+Under `backend/internal/modules`, use an explicit contract when other
+capabilities consume an operation. Keep domain, application, infrastructure
+and transport packages private to their module. Composition roots bind
+concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep
 driver-specific results and scanning inside infrastructure. Use narrow
 interfaces at the consuming operation. A query returns a typed read model.
 
@@ -51,7 +51,9 @@ locked profile after staff authorization. Recheck an approved area and
 revoke incompatible case assignments before writing the review receipt.
 
 Read environment settings in `platform/config` and construct pools in
-`platform`. Keep recovery separate from serving. Pass only the relevant
+[`platform/database`](../../backend/internal/platform/database). Health routes
+receive a readiness callback. The [workload adapter](../../backend/internal/app/internal/postgres)
+returns typed counters and discards partial reads. Keep recovery separate from serving. Pass only the relevant
 settings into provider constructors. Send sanitized error codes through
 `platform/http` and preserve the route's cache and authorization policy.
 

@@ -12,8 +12,8 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/database"
 )
 
 func openDeletionJournal(cfg config.Journal) (*deletion.Journal, error) {
@@ -72,7 +72,7 @@ func runJournalRecovery(action string) error {
 	if err != nil {
 		return err
 	}
-	pool, err := platform.MaintenancePool(ctx, cfg.DatabaseURL)
+	pool, err := database.MaintenancePool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return errors.New("failed to initialize the recovery database pool")
 	}

@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-068](plans/completed/065-verify-backend-boundaries.md) — The [backend operation map](backend-operation-map.md) covers 11 capabilities, 113 registered product routes and 149 application entry points exercised without a database. The seven architecture checks and local pilot workload passed. Six OpenAPI operations remain [contract-only](backend-operation-map.md#contract-only-operations).
+
 [ASOS-067](plans/completed/064-staff-use-cases.md) — [Staff](backend-operation-map.md#staff), moderation and deletion now use transaction-bound contracts. The last three legacy capability packages are gone. All 45 top-level Docker scenarios passed. ASOS-068 covers the final system-wide audit.
 
 [ASOS-066](plans/completed/063-delivery-use-cases.md) — Device registration, inbox and delivery jobs use typed ports. The scheduler invokes retention operations owned by each module. Only staff, deletion and moderation remain in the legacy inventory.

@@ -14,6 +14,7 @@ func Result(err error) error {
 	}
 	return err
 }
+
 func UUIDs(ids []value.ID) []pgtype.UUID {
 	if ids == nil {
 		return nil

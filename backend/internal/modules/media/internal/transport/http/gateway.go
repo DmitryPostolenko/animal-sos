@@ -14,6 +14,18 @@ import (
 
 type Gateway struct{ Local local.Gateway }
 
+// Handler serves only the local signed object endpoint and its liveness probe.
+func (g Gateway) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.Handle("/download/", g.DownloadHandler())
+	mux.Handle("/", g.UploadHandler())
+	return mux
+}
+
 func signedRequest(r *http.Request, prefix string) (local.Ticket, bool) {
 	key, found := strings.CutPrefix(r.URL.Path, prefix)
 	params, err := url.ParseQuery(r.URL.RawQuery)

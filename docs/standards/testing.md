@@ -39,7 +39,7 @@ PostgreSQL and the servers run in containers.
 | `make dev-up` | Build images, apply migrations and start the local stack |
 | `make db-migrate` | Run the versioned migration against the Compose database |
 | `make db-seed` | Add the optional disabled DEMO region |
-| `make backend-lint` | Check command delegation, inner layer imports, placement of HTTP and SQL, gofmt, go vet, module integrity and depguard in Docker |
+| `make backend-lint` | Check command delegation, dependencies, routes, application coverage, gofmt, go vet, module integrity and depguard in Docker |
 | `make test-backend-race` | Run Go tests with the race detector and CGO enabled in the tooling container. Run PostGIS concurrency tests separately |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
 | `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
@@ -59,7 +59,7 @@ PostgreSQL and the servers run in containers.
 | `make test-pilot-failures` | Stop and recover local mail, worker and database services in a fresh project and verify feature-flag behavior |
 | `make test-mobile-auth` | Run sign-in, session and revocation scenarios with PostgreSQL and Mailpit. Verify nested work, committed denial and rollback with a one-connection pool. |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
-| `make contract-check` | Validate OpenAPI and synthetic wire examples in Docker |
+| `make contract-check` | Compare OpenAPI with the operation map and validate synthetic wire examples in Docker |
 | `make admin-check` | Typecheck, build and run staff UI tests in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
 | `make dev-down` | Stop the project and preserve its database volume |
@@ -108,12 +108,29 @@ and locking behavior still requires the PostGIS integration suite.
 
 ### Backend dependency checks
 
-Run `make backend-lint` to exercise positive and negative package examples.
-For the initial inventory, run
-`docker compose -f infra/compose.dev.yaml run --rm --build backend-test go test -count=1 -v ./internal/architecture`.
-The [module rules](../adr/0006-module-contracts.md) separate the checks on
-new packages from the remaining legacy counts. A migrated use case needs
-a database-free behavior test plus appropriate Docker integration coverage.
+Run `make backend-lint` to enforce the [module rules](../adr/0006-module-contracts.md)
+and check the [operation map](../backend-operation-map.md). The Docker
+service mounts this file read-only. The staged snapshot used by the hooks
+includes the map. Keep the following in sync when changing the backend.
+
+1. Document each registered product route with its method, Gin path,
+   application entry point and independent test. The router test builds
+   each combination of reporting and local media settings without a pool.
+2. Include jobs, administrative commands and shared operations. The inventory
+   checks exported application functions and methods on public receivers
+   taking a context first. It checks the worker sweep separately.
+3. Name tests from the owning module's application packages. Lint measures
+   execution across those packages only. It fails if a mapped entry point
+   was never exercised. Execution alone does not establish correct behavior.
+   Check outcomes, error paths and side effects in tests using fake ports.
+4. Run `make contract-check`. Each declared API operation must have exactly
+   one route or a contract-only entry. Move an entry when its implementation
+   becomes available. Test transport, locking and rollback in Docker as well.
+
+For detailed output run
+`docker compose -f infra/compose.dev.yaml run --rm --build backend-test go test -count=1 -v ./internal/architecture ./internal/app`.
+This command inspects registration, package boundaries and map entries.
+The coverage check runs in `make backend-lint`.
 
 ### Pilot operations
 

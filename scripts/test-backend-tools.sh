@@ -6,7 +6,8 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 mkdir -p "$work/repo/scripts" "$work/repo/infra"
-mkdir "$work/repo/backend"
+mkdir "$work/repo/backend" "$work/repo/docs"
+cp docs/backend-operation-map.md "$work/repo/docs/"
 cp -R backend/{cmd,internal,db,Dockerfile,.dockerignore,.golangci.yaml,.sqlfluff,go.mod,go.sum,sqlc.yaml} "$work/repo/backend/"
 cp -R .githooks Makefile commitlint.config.mjs "$work/repo/"
 cp scripts/{install-hooks,backend-mocks}.sh "$work/repo/scripts/"

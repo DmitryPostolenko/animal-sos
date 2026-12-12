@@ -34,14 +34,12 @@ func reportMetrics(ctx context.Context, service config.Role, pool *pgxpool.Pool,
 }
 
 func reportWorkload(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
-	var retentionDue, retentionLag int64
-	var outboxLag, retrying, failed, pushAttempts, pushFailed, mediaFailed, unassignedAge int64
-	err := postgres.Workload(ctx, pool).Scan(&outboxLag, &retrying, &failed, &pushAttempts, &pushFailed, &mediaFailed, &retentionDue, &retentionLag, &unassignedAge)
+	c, err := postgres.Workload(ctx, pool)
 	if err != nil {
 		return err
 	}
-	logger.Info("workload", "outbox_lag_seconds", outboxLag, "outbox_retrying", retrying, "outbox_failed", failed,
-		"retention_cases_due", retentionDue, "oldest_retention_overdue_seconds", retentionLag,
-		"retained_push_attempts", pushAttempts, "push_failed", pushFailed, "media_failed", mediaFailed, "oldest_unassigned_dispatch_seconds", unassignedAge)
+	logger.Info("workload", "outbox_lag_seconds", c.OutboxLag, "outbox_retrying", c.Retrying, "outbox_failed", c.Failed,
+		"retention_cases_due", c.RetentionDue, "oldest_retention_overdue_seconds", c.RetentionLag,
+		"retained_push_attempts", c.PushAttempts, "push_failed", c.PushFailed, "media_failed", c.MediaFailed, "oldest_unassigned_dispatch_seconds", c.UnassignedAge)
 	return nil
 }
