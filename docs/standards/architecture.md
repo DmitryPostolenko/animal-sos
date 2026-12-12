@@ -94,6 +94,14 @@ in `internal/platform`. Register messages, blocks, inbox and devices explicitly.
 Give device token storage only to handlers and jobs that need it. A worker
 must honor cancellation and finish before the database pool closes.
 
+[Notification operations](../backend-operation-map.md#notifications) own
+device registration, inbox projection and dispatch. Bind the current account
+to inbox pagination. Check the active installation before sealing a token.
+Commit inbox writes with the corresponding job acknowledgement. A push uses
+a separate lease and a fresh target check before provider I/O. Only store
+allowlisted outcome codes. Bind module cleanup functions to the retention
+timer so the scheduler never handles database queries.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

@@ -94,3 +94,5 @@ func LockForMessage(tx pgx.Tx) contract.LockForMessage {
 		return err
 	}
 }
+
+func Retention(pool *pgxpool.Pool) func(context.Context) error { return postgres.Retention(pool) }

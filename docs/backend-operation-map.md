@@ -145,3 +145,33 @@ outside the API group.
 | Prune expired media data | job.Prune | TestPrune |
 | Local signed PUT | local.Gateway.Upload | TestGateway |
 | Local signed GET | local.Gateway.Download | TestGateway |
+
+## Notifications
+
+[Device and inbox operations](../backend/internal/modules/notifications/internal/application)
+bind access to the current installation or recipient. The outbox acknowledges
+an event in the same transaction as the inbox write and response state.
+A push attempt claims a single target and releases the database before a
+provider call. Moderation notices stay in the private inbox.
+
+| Operation | Use case | Independent test |
+|---|---|---|
+| POST /devices | command.Devices.Bind | TestDevices |
+| DELETE /devices/:id | command.Devices.Unbind | TestDevices |
+| GET /notifications | query.Inbox.List | TestInbox |
+| GET /notifications/:id | query.Inbox.Detail | TestInbox |
+| POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
+| Claim a bounded batch | job.Outbox.Claim | TestOutbox |
+| Deliver and retry independently | job.Outbox.Process | TestOutbox |
+| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutbox, TestResponseSignals |
+| Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
+| Project moderation notices | job.Outbox.Moderation | TestOutbox |
+| Send a current push target | job.Push.Next | TestPush |
+
+## Scheduled retention
+
+[The process scheduler](../backend/internal/app/worker.go) binds independent
+cleanup operations for identity, staff, moderation, geocoding limits, case
+receipts and blocks, responder receipts and expired device bindings.
+[The retention timer](../backend/internal/platform/retention) runs them in
+order. TestIndependentCleanup exercises failure isolation without a database.

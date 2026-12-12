@@ -1,6 +1,7 @@
 package geo
 
 import (
+	"context"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
@@ -35,3 +36,5 @@ func Bind(tx pgx.Tx) contract.Coverage { return Spatial(tx) }
 func AreaCheck(tx pgx.Tx) contract.AreaCheck { return Spatial(tx).ValidArea }
 
 func Regions(db sqlc.DBTX) contract.EnabledRegions { return postgres.New(db) }
+
+func Retention(pool *pgxpool.Pool) func(context.Context) error { return postgres.Retention(pool) }

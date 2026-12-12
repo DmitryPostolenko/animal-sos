@@ -6,13 +6,13 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
-	channels "github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
@@ -73,13 +73,12 @@ func configureAPI(_ context.Context, p *process) error {
 		return err
 	}
 	caseModule.Register(routes)
-	handler, err := channels.NewHandler(pool, identity.Access, access.CaseKey)
+	inbox, err := notifications.New(pool, identity.Access, access.CaseKey, deviceCodec)
 	if err != nil {
 		return err
 	}
 	chat.Register(routes)
-	handler.RegisterInbox(routes)
-	channels.NewDeviceHandler(pool, identity.Access, deviceCodec).RegisterDevices(routes)
+	inbox.Register(routes)
 	if mediaStore != nil {
 		media.New(pool, identity.Access, mediaStore, access.MediaKey, cfg.ReportsEnabled).Register(routes)
 	}

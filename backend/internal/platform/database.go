@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -36,4 +37,14 @@ func newPool(ctx context.Context, databaseURL string, poolCap int32, timeout tim
 		return nil, errors.New("failed to initialize database pool")
 	}
 	return pool, nil
+}
+
+func DatabaseCheck(pool *pgxpool.Pool) func(context.Context) bool {
+	queries := sqlc.New(pool)
+	return func(ctx context.Context) bool {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		result, err := queries.CheckReadiness(ctx)
+		return err == nil && result.PostgisVersion != "" && result.SchemaReady
+	}
 }

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 )
 
 func TestDevicePushIntegration(t *testing.T) {
@@ -240,7 +240,7 @@ func (f caseTestFixture) pushJob(t *testing.T, notice, binding string) string {
 func (f caseTestFixture) processPush(t *testing.T, id string, codec *notifications.DeviceTokenCodec, provider notifications.PushProvider) {
 	t.Helper()
 	f.exec(t, "UPDATE public.outbound_push_jobs SET available_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = $1", id)
-	if _, err := notifications.ProcessPushJob(f.ctx, f.db, codec, provider); err != nil {
+	if _, err := notifications.Push(f.db, codec, provider).Next(f.ctx); err != nil {
 		t.Fatal("push worker failed while processing the prioritized job")
 	}
 }
@@ -332,7 +332,7 @@ func (f caseTestFixture) testPushAcknowledgementLoss(t *testing.T, codec *notifi
 		}
 		return notifications.PushResult{Code: "ACCEPTED"}
 	})
-	processed, err := notifications.ProcessPushJob(ctx, f.db, codec, provider)
+	processed, err := notifications.Push(f.db, codec, provider).Next(ctx)
 	if !processed || !errors.Is(err, context.Canceled) || len(sent) != 1 || sent[0].NotificationID != notice {
 		t.Fatal("the first acceptance did not leave the worker acknowledgement incomplete")
 	}

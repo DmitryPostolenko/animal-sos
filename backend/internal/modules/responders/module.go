@@ -1,6 +1,7 @@
 package responders
 
 import (
+	"context"
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
@@ -36,3 +37,5 @@ func New(pool *pgxpool.Pool, deps Dependencies, key [32]byte) *Module {
 func (m *Module) Bind(tx pgx.Tx) contract.Verification {
 	return command.Verification{Reviews: postgres.Reviews{Tx: tx}, Area: m.deps.Area(tx), Revoke: m.deps.Cases(tx).RevokeIncompatible}
 }
+
+func Retention(pool *pgxpool.Pool) func(context.Context) error { return postgres.Retention(pool) }
