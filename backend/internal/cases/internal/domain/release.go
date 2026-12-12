@@ -59,7 +59,7 @@ func (c Case) CheckRelease(active *Assignment, actor ID, listed bool, expected i
 	if c.Version != expected {
 		return ErrVersion
 	}
-	if (c.Status != "accepted" && c.Status != "in_progress") || c.Version == MaxVersion {
+	if !c.Assigned() || c.Version == MaxVersion {
 		return ErrTransition
 	}
 	return nil

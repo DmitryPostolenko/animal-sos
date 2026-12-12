@@ -35,6 +35,11 @@ eligibility require different notices. Visibility moderation queues its own
 handoff after the visibility change. A replacement or terminal closure must
 never go through the release path.
 
+Keep the lifecycle vocabulary in the case domain. A current assignee can
+retry a recorded milestone before comparing the version. Staff must supply
+the current version even for repeated milestones. Check staff scope and MFA
+before calling the lifecycle coordinator and keep both merge locks until commit.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

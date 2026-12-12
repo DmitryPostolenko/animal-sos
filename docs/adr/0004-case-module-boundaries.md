@@ -65,7 +65,7 @@ in-process message bus for synchronous commands.
 | Boundary | Responsibility | Required evidence |
 |---|---|---|
 | [Case release and revocation](../plans/completed/051-case-release.md) | Separate reopen, handoff, suspension and terminal closure decisions from persistence | Revoke access, increment dispatch once where applicable, roll back on handoff failure |
-| Lifecycle and staff actions | Own milestones and outcomes in cases, leave role-specific cancellation and MFA in their channels | Same version conflicts, outcome history, scoped audit and merge rollback |
+| [Lifecycle transitions and staff actions](../plans/completed/052-case-lifecycle.md) | Own milestones and outcomes in cases, leave role-specific cancellation and MFA in their channels | Same version conflicts, outcome history, scoped audit and merge rollback |
 | Queries | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
 | Routing and startup | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
 

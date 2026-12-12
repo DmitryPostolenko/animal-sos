@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-055](plans/completed/052-case-lifecycle.md) — The cases module owns lifecycle validation, milestone recording, terminal history and both writes of a merge.
+
 [ASOS-054](plans/completed/051-case-release.md) — Release decisions now belong to cases. One PostgreSQL adapter reopens the case and writes the release event, notices and dispatch.
 
 Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteria)

@@ -26,7 +26,7 @@ type Case struct {
 }
 
 func (c Case) VisibleForClaim() bool {
-	return c.Status == "open" || c.Status == "accepted" || c.Status == "in_progress"
+	return c.Status == "open" || c.Assigned()
 }
 
 // CheckClaim runs after eligibility, so a losing eligible responder sees the
@@ -52,7 +52,7 @@ func (c Case) CheckAppointment(expected int64, candidate ID, replace bool, activ
 	if c.Version != expected {
 		return ErrVersion
 	}
-	assigned := c.Status == "accepted" || c.Status == "in_progress"
+	assigned := c.Assigned()
 	if c.Version == MaxVersion || (!assigned && c.Status != "open") || assigned != (active != nil) {
 		return ErrTransition
 	}
