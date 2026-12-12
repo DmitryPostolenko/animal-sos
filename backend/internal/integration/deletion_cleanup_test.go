@@ -7,6 +7,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +36,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal)
+	service := deletion.New(db, journal, cases.Revocations)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))

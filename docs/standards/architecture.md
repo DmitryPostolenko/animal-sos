@@ -56,7 +56,9 @@ the current version even for repeated milestones. Check staff scope and MFA
 before calling the lifecycle coordinator and keep both merge locks until commit.
 
 Resolve the current grant before selecting a mobile projection. Keep public,
-eligible, participant and former assignee responses in `cases/internal/query`.
+eligible, participant and former assignee responses in
+`modules/cases/internal/application/model`. See the
+[operation map](../backend-operation-map.md#cases) for the corresponding use cases.
 An earlier receipt never grants access. Construct the staff case reader inside
 the transaction with current roles. Scope queries before paging and bind the
 cursor to the actor, roles and target. Audit the read before commit.

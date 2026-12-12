@@ -5,12 +5,13 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ErrOutsideCoverage applies equally to missing, disabled and uncovered regions.
-var ErrOutsideCoverage = errors.New("outside enabled service coverage")
+var ErrOutsideCoverage = contract.ErrOutsideCoverage
 
 // ResolveRegion finds enabled coverage. A caller publishing a case must pass
 // its transaction so the region lock is held until the publication commits.

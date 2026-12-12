@@ -22,22 +22,36 @@ linters:
       rules:
         case-domain:
           files:
-            - "**/internal/cases/internal/domain/**.go"
+            - "**/internal/modules/cases/internal/domain/**.go"
             - "!$test"
           list-mode: strict
           allow:
             - errors$
         case-application:
           files:
-            - "**/internal/cases/internal/application/**.go"
+            - "**/internal/modules/cases/internal/application/**.go"
+            - "**/internal/modules/cases/internal/application/**/*.go"
             - "!$test"
           list-mode: strict
           allow:
+            - bytes$
             - context$
-            - github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain$
+            - crypto/hmac$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - math$
+            - slices$
+            - sort$
+            - time$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/application
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/domain$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/value$
         case-read-adapters:
           files:
-            - "**/internal/cases/internal/query/**.go"
             - "**/internal/admin/internal/postgres/**.go"
             - "!$test"
           list-mode: strict

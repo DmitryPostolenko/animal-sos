@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/jackc/pgx/v5"
 )
 

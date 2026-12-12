@@ -5,11 +5,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/gin-gonic/gin"
 )
 
-func readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, error) {
+func (s *Service) readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, error) {
 	var cmd staffCaseCommand
 	fields := []string{"reason"}
 	var optional []string
@@ -53,15 +53,15 @@ func readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, erro
 	if action == "merge" && (cmd.TargetVersion < 1 || cmd.TargetVersion > maxStaffCaseVersion) {
 		return cmd, errInvalidInput
 	}
-	if action == "cancel" && !cases.ValidStaffCancellation(cmd.CancelReason) {
+	if action == "cancel" && !s.caseRules.ValidStaffCancellation(cmd.CancelReason) {
 		return cmd, errInvalidInput
 	}
-	if action == "progress" && !cases.ValidMilestone(cmd.Event) {
+	if action == "progress" && !s.caseRules.ValidMilestone(cmd.Event) {
 		return cmd, errInvalidInput
 	}
 	if action == "complete" {
 		cmd.Note = strings.TrimSpace(cmd.Note)
-		if !cases.ValidOutcome(cmd.Outcome) ||
+		if !s.caseRules.ValidOutcome(cmd.Outcome) ||
 			cmd.Note == "" || strings.ContainsRune(cmd.Note, 0) || utf8.RuneCountInString(cmd.Note) > 1000 {
 			return cmd, errInvalidInput
 		}
@@ -77,8 +77,22 @@ func readStaffCaseCommand(c *gin.Context, action string) (staffCaseCommand, erro
 func writeStaffCaseError(c *gin.Context, err error) {
 	var problem *staffProblem
 	if !errors.As(err, &problem) {
-		if status, code := cases.LifecycleProblem(err); status != 0 {
-			err = &staffProblem{status, code, 0}
+		var failure *cases.Failure
+		if errors.As(err, &failure) {
+			status := 409
+			switch failure {
+			case cases.ErrInvalid:
+				status = 400
+			case cases.ErrReadOnly, cases.ErrAssignmentDenied:
+				status = 403
+			case cases.ErrNotFound:
+				status = 404
+			case cases.ErrVersionRequired:
+				status = 428
+			case cases.ErrUnavailable:
+				status = 503
+			}
+			err = &staffProblem{status, failure.Code, failure.RetryAfter}
 		}
 	}
 	writeStaffError(c, err)
@@ -91,7 +105,7 @@ func (s *Service) staffCaseAction(action string) gin.HandlerFunc {
 			writeStaffError(c, errInvalidInput)
 			return
 		}
-		cmd, err := readStaffCaseCommand(c, action)
+		cmd, err := s.readStaffCaseCommand(c, action)
 		if err != nil {
 			writeStaffCaseError(c, err)
 			return

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,7 +78,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal)
+	producer := New(source, journal, cases.Revocations)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.StartAccountTx(t.Context(), tx, victim); err != nil {
 			return err
@@ -110,7 +111,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal)
+	replay := New(recovered, journal, cases.Revocations)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool

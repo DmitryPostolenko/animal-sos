@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/gin-gonic/gin"
 )
 

@@ -5,13 +5,14 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
+	channels "github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/responders"
@@ -26,7 +27,7 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
-	erasure := deletion.New(pool, journal)
+	erasure := deletion.New(pool, journal, cases.Revocations)
 	mediaStore, err := mediaStorage(cfg.Storage)
 	if err != nil {
 		return err
@@ -46,7 +47,7 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	routes := router.Group("/api/v1")
 	auth.Register(routes)
-	staff, err := admin.New(pool, auth, access.StaffOrigin, access.StaffKey)
+	staff, err := admin.New(pool, auth, access.StaffOrigin, access.StaffKey, cases.Bind, cases.Rules())
 	if err != nil {
 		return errors.New("failed to initialize staff identity")
 	}
@@ -55,18 +56,21 @@ func configureAPI(_ context.Context, p *process) error {
 	geo.New(pool, auth.RequireActiveAccount, access.StaffKey, nil).Register(routes)
 	responders.New(pool, auth, access.CaseKey).Register(routes)
 	moderation.New(pool, auth, access.CaseKey).Register(routes)
-	handler, err := cases.NewHandler(pool, auth, cases.Config{
+	caseModule, err := cases.New(pool, caseDependencies(auth), cases.Config{
 		ReportsEnabled: cfg.ReportsEnabled, TermsVersion: identityCfg.TermsVersion,
 		PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion, CreateKey: access.CaseKey,
 	})
 	if err != nil {
 		return err
 	}
-	handler.RegisterCases(routes)
+	caseModule.Register(routes)
+	handler, err := channels.NewHandler(pool, auth, channels.Config{LockForMessage: cases.LockForMessage, ReportsEnabled: cfg.ReportsEnabled, CreateKey: access.CaseKey})
+	if err != nil {
+		return err
+	}
 	handler.RegisterMessages(routes)
-	handler.RegisterBlocks(routes)
 	handler.RegisterInbox(routes)
-	cases.NewDeviceHandler(pool, auth, deviceCodec).RegisterDevices(routes)
+	channels.NewDeviceHandler(pool, auth, deviceCodec).RegisterDevices(routes)
 	if mediaStore != nil {
 		media.New(pool, auth, mediaStore, access.MediaKey, cfg.ReportsEnabled).Register(routes)
 	}

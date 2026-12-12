@@ -12,7 +12,9 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/messaging"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -62,7 +64,10 @@ func (s *Handler) commitMessage(ctx context.Context, credentials identity.Creden
 	if err := q.LockMessageSender(ctx, int64(binary.BigEndian.Uint64(lockDigest))); err != nil {
 		return result, err
 	}
-	if _, err := lockAssignmentCase(ctx, q, command.CaseID); err != nil {
+	if err := s.cfg.LockForMessage(tx)(ctx, value.ID(command.CaseID)); err != nil {
+		if errors.Is(err, contract.ErrNotFound) {
+			return result, notFound
+		}
 		return result, err
 	}
 	grant, err := currentMessageGrant(ctx, q, command.CaseID, actor)

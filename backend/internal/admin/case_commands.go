@@ -22,7 +22,7 @@ func (s *Service) applyCaseAction(
 		if err != nil {
 			return err
 		}
-		results, err = cmd.execute(ctx, tx, actor, action, id, request)
+		results, err = cmd.execute(ctx, tx, s.caseOps(tx), actor, action, id, request)
 		return err
 	})
 	return results, err

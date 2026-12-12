@@ -9,9 +9,9 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/geo"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -333,7 +333,7 @@ func (s *Service) recordResponderReview(
 			if err != nil {
 				return err
 			}
-			if err := cases.RevokeIncompatibleResponderAssignments(ctx, tx, responder.ID, actor.AccountID); err != nil {
+			if err := s.caseOps(tx).RevokeIncompatible(ctx, value.ID(responder.ID), value.ID(actor.AccountID)); err != nil {
 				return err
 			}
 			result.Responder, err = readStaffResponder(ctx, tx, scopeDirectory(actor.Roles), responder.ID, false)

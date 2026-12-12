@@ -20,35 +20,3 @@ func (s *Handler) readRequest(c *gin.Context, requiredAuth bool, read authorized
 	}
 	c.JSON(http.StatusOK, result)
 }
-
-func (s *Handler) getDetail(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	if !id.Valid || c.Request.URL.RawQuery != "" {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.readRequest(c, false, s.detailQuery(id))
-}
-
-func (s *Handler) listMine(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	params, limit, valid := readPageQuery(c.Request.URL.RawQuery, "scope")
-	scope := params.Get("scope")
-	if !valid || (scope != "reported" && scope != "accepted") {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.readRequest(c, true, s.ownCasesQuery(scope, params.Get("cursor"), limit))
-}
-
-func (s *Handler) listEvents(c *gin.Context) {
-	c.Header("Cache-Control", "private, no-store")
-	id := caseUUID(c.Param("id"))
-	params, limit, valid := readPageQuery(c.Request.URL.RawQuery)
-	if !valid || !id.Valid {
-		writeCaseProblem(c, invalidInput)
-		return
-	}
-	s.readRequest(c, false, s.eventsQuery(id, params.Get("cursor"), limit))
-}

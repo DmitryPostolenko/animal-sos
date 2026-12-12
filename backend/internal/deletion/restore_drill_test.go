@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -186,7 +187,7 @@ func drillDeletionService(t *testing.T, pool *pgxpool.Pool) *Service {
 	if err != nil {
 		t.Fatal("could not open the synthetic restore journal")
 	}
-	return New(pool, journal)
+	return New(pool, journal, cases.Revocations)
 }
 
 func assertDrill(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {

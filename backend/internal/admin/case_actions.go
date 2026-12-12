@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/admin/internal/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -34,7 +34,7 @@ type staffCaseCommand struct {
 
 // execute runs after session authentication. Keep audit and projection in
 // the same transaction as the mutation, including on idempotent replay.
-func (cmd staffCaseCommand) execute(ctx context.Context, tx pgx.Tx, actor staffPrincipal, action string, id pgtype.UUID, request directoryRequest) ([]json.RawMessage, error) {
+func (cmd staffCaseCommand) execute(ctx context.Context, tx pgx.Tx, ops cases.StaffOperations, actor staffPrincipal, action string, id pgtype.UUID, request directoryRequest) ([]json.RawMessage, error) {
 	if action != "compare" {
 		if err := requireDirectoryStepUp(ctx, tx, actor, "case"); err != nil {
 			return nil, err
@@ -45,7 +45,7 @@ func (cmd staffCaseCommand) execute(ctx context.Context, tx pgx.Tx, actor staffP
 	var assigneeScoped bool
 	var replay pgtype.UUID
 	if action == "assign" {
-		assigneeScoped, replay, err = prepareStaffAssignment(ctx, tx, actor, scope, id, readUUID(cmd.ResponderID), request)
+		assigneeScoped, replay, err = prepareStaffAssignment(ctx, tx, ops, actor, scope, id, readUUID(cmd.ResponderID), request)
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +73,7 @@ func (cmd staffCaseCommand) execute(ctx context.Context, tx pgx.Tx, actor staffP
 			if action == "assign" && !assigneeScoped {
 				return nil, denyDirectory(ctx, tx, actor, "responder", "Responder unavailable in current staff scope", errStaffNotFound)
 			}
-			if err := applyStaffCase(ctx, tx, action, cmd, rows[id], rows[target], actor.AccountID); err != nil {
+			if err := applyStaffCase(ctx, tx, ops, action, cmd, rows[id], rows[target], actor.AccountID); err != nil {
 				return nil, err
 			}
 			kind := "change_status"
@@ -108,7 +108,7 @@ func (cmd staffCaseCommand) execute(ctx context.Context, tx pgx.Tx, actor staffP
 	return results, nil
 }
 
-func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal, scope directoryScope, id, candidate pgtype.UUID, request directoryRequest) (bool, pgtype.UUID, error) {
+func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, ops cases.StaffOperations, actor staffPrincipal, scope directoryScope, id, candidate pgtype.UUID, request directoryRequest) (bool, pgtype.UUID, error) {
 	assigneeScoped, err := lockStaffCandidate(ctx, tx, scope, candidate)
 	if err != nil {
 		return false, pgtype.UUID{}, err
@@ -126,8 +126,8 @@ func prepareStaffAssignment(ctx context.Context, tx pgx.Tx, actor staffPrincipal
 	if err != nil || replay.Valid || !assigneeScoped {
 		return assigneeScoped, replay, err
 	}
-	err = cases.LockCaseInteractionPair(ctx, sqlc.New(tx), id, candidate)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = ops.LockPair(ctx, value.ID(id), value.ID(candidate))
+	if errors.Is(err, cases.ErrNotFound) {
 		return false, pgtype.UUID{}, denyDirectory(ctx, tx, actor, "case", "Case unavailable in current staff scope", errStaffNotFound)
 	}
 	return true, replay, err
@@ -151,10 +151,10 @@ func lockStaffCandidate(ctx context.Context, tx pgx.Tx, scope directoryScope, id
 	return err == nil, err
 }
 
-func applyStaffCase(ctx context.Context, tx pgx.Tx, action string, cmd staffCaseCommand, source, target lockedStaffCase, actor pgtype.UUID) error {
+func applyStaffCase(ctx context.Context, tx pgx.Tx, ops cases.StaffOperations, action string, cmd staffCaseCommand, source, target lockedStaffCase, actor pgtype.UUID) error {
 	if action == "assign" {
-		err := cases.AppointResponder(ctx, tx, cases.StaffAssignment{
-			CaseID: source.ID, ActorID: actor, ResponderID: readUUID(cmd.ResponderID),
+		err := ops.Appoint(ctx, cases.StaffAssignment{
+			CaseID: value.ID(source.ID), ActorID: value.ID(actor), ResponderID: value.ID(readUUID(cmd.ResponderID)),
 			Status: source.Status, Version: source.Version, ExpectedVersion: cmd.Version, Replace: cmd.Replace,
 		})
 		if errors.Is(err, cases.ErrAssignmentDenied) {
@@ -162,10 +162,10 @@ func applyStaffCase(ctx context.Context, tx pgx.Tx, action string, cmd staffCase
 		}
 		return err
 	}
-	return cases.ApplyStaffLifecycle(ctx, tx, cases.StaffLifecycle{
-		Source: cases.LockedCase{ID: source.ID, Status: source.Status, Version: source.Version, ExpectedVersion: cmd.Version},
-		Target: cases.LockedCase{ID: target.ID, Status: target.Status, Version: target.Version, ExpectedVersion: cmd.TargetVersion},
-		Actor:  actor, Action: action, Event: cmd.Event, Outcome: cmd.Outcome, Note: cmd.Note,
+	return ops.Transition(ctx, cases.StaffLifecycle{
+		Source: cases.LockedCase{ID: value.ID(source.ID), Status: source.Status, Version: source.Version, ExpectedVersion: cmd.Version},
+		Target: cases.LockedCase{ID: value.ID(target.ID), Status: target.Status, Version: target.Version, ExpectedVersion: cmd.TargetVersion},
+		Actor:  value.ID(actor), Action: action, Event: cmd.Event, Outcome: cmd.Outcome, Note: cmd.Note,
 		CancelReason: cmd.CancelReason, Reason: cmd.Reason,
 	})
 }

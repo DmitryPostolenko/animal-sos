@@ -171,7 +171,7 @@ func pureDependency(module, layer, pkg string) bool {
 	if layer == "application" && (pkg == "context" || pkg == root+module+"/internal/domain") {
 		return true
 	}
-	return slices.Contains([]string{"bytes", "crypto/hmac", "encoding/binary", "encoding/json", "errors", "io", "math", "regexp", "slices", "strconv", "strings", "time", "unicode", "unicode/utf8"}, pkg)
+	return slices.Contains([]string{"bytes", "crypto/hmac", "crypto/sha256", "encoding/hex", "fmt", "encoding/binary", "encoding/json", "errors", "io", "math", "regexp", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf8"}, pkg)
 }
 
 func TestModuleBoundaries(t *testing.T) {
@@ -180,7 +180,7 @@ func TestModuleBoundaries(t *testing.T) {
 		if violation := checkFile(name, file); violation != "" {
 			t.Errorf("%s: %s", name, violation)
 		}
-		if dir := path.Dir(name); strings.Count(dir, "/") == 1 || strings.HasSuffix(dir, "/internal/application") {
+		if dir := path.Dir(name); strings.Count(dir, "/") == 1 || strings.HasSuffix(dir, "/internal/application") || strings.HasPrefix(dir, "internal/modules/") {
 			for _, i := range file.Imports {
 				p, _ := strconv.Unquote(i.Path.Value)
 				used[p] = true
@@ -189,7 +189,11 @@ func TestModuleBoundaries(t *testing.T) {
 	})
 	for module := range migration {
 		for _, layer := range []string{"domain", "application"} {
-			if !used[root+module+"/internal/"+layer] {
+			target := root + module + "/internal/" + layer
+			if module == "cases" {
+				target = modules + "cases/internal/" + layer
+			}
+			if !used[target] {
 				t.Errorf("%s: missing integration of %s", module, layer)
 			}
 		}

@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -252,18 +253,10 @@ func ReadStringObjectLimit(c *gin.Context, maxBytes int64, allowed ...string) (m
 }
 
 func bearerToken(request *http.Request) (string, bool) {
-	values := request.Header.Values("Authorization")
-	if len(values) != 1 {
-		return "", false
-	}
-	scheme, token, found := strings.Cut(values[0], " ")
-	return token, found && strings.EqualFold(scheme, "Bearer") && tokenPattern.MatchString(token)
+	token := CredentialsFrom(request).Token()
+	return token, token != ""
 }
 
 func CredentialsFrom(request *http.Request) Credentials {
-	token, ok := bearerToken(request)
-	if !ok {
-		token = ""
-	}
-	return Credentials{supplied: len(request.Header.Values("Authorization")) != 0, token: token}
+	return contract.Bearer(request.Header.Values("Authorization"))
 }

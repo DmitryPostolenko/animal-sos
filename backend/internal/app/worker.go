@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/moderation"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,7 +34,7 @@ func configureWorker(ctx context.Context, p *process) error {
 		return err
 	}
 	pool, logger := p.pool, p.logger
-	erasure := deletion.New(pool, journal)
+	erasure := deletion.New(pool, journal, cases.Revocations)
 	p.jobs = append(p.jobs,
 		func(ctx context.Context) { pruneExpiredRequests(ctx, pool, sqlc.New(pool), logger) },
 		func(ctx context.Context) { runDeletionWorker(ctx, erasure, p.cfg.DeletionEnabled, logger) },

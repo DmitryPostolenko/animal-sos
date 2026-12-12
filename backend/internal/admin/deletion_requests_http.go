@@ -3,8 +3,8 @@ package admin
 import (
 	"net/http"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/deletion"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/gin-gonic/gin"
 )
 

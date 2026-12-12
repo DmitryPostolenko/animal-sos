@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-062](plans/completed/059-case-use-cases.md) — [Cases](backend-operation-map.md#cases) owns 19 routes and the shared appointment, lifecycle and revocation commands. Docker integration, race and the 50-client workload passed. Chat, inbox and device registration still await migration.
+
 [ASOS-061](plans/completed/058-backend-platform.md) — Process settings, HTTP errors and the transaction runner are shared. Mobile and staff authentication use the runner. ASOS-062 starts the migration of case operations.
 
 [ASOS-060](plans/completed/057-backend-tooling.md) — Docker lint, mock generation, SQL validation and optional Git hooks are documented in the [local tools guide](standards/testing.md#local-development-tools).
