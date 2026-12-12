@@ -58,7 +58,7 @@ func TestCasePatchVersionRequiresOneQuotedSafeInteger(t *testing.T) {
 	}{
 		{nil, 0, versionRequired},
 		{[]string{`"1"`}, 1, nil},
-		{[]string{`"9007199254740991"`}, maximumCaseVersion, nil},
+		{[]string{`"9007199254740991"`}, MaxVersion, nil},
 		{[]string{`"9007199254740992"`}, 0, invalidInput},
 		{[]string{`"1"`, `"1"`}, 0, invalidInput},
 		{[]string{`"1", "2"`}, 0, invalidInput},

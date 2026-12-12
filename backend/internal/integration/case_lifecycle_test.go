@@ -442,7 +442,7 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	}
 	previousAssignment := assertPrivateAssignmentResponse(t, f.api(http.MethodGet, sourcePath, nil, assignee.access, ""), source, assignee.id, 2)
 	replacement := f.newAssignmentResponder(t, body.Location)
-	assignmentID := f.testStaffReplacement(t, staff, source, assignee, replacement, previousAssignment)
+	assignmentID := f.testStaffReplacement(t, staff, staffID, source, assignee, replacement, previousAssignment)
 	assignee = replacement
 	arrive := map[string]string{"event": "arrived", "reason": "DEMO confirm arrival"}
 	arrived := decode[caseObject](t, f.admin.staffLifecycleCommand(sourcePath+"/progress", arrive, staff, newID(t), 3), http.StatusOK)
@@ -569,7 +569,7 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 }
 
 func (f responderTestFixture) testStaffReplacement(
-	t *testing.T, staff staffCredentials, item publishedCase, previous, replacement responderActor, previousAssignment string,
+	t *testing.T, staff staffCredentials, staffID string, item publishedCase, previous, replacement responderActor, previousAssignment string,
 ) string {
 	t.Helper()
 	path := "/cases/" + item.ID
@@ -583,6 +583,18 @@ func (f responderTestFixture) testStaffReplacement(
 	wantError(t, f.admin.staffLifecycleCommand(path+"/assign", command, staff, key, before.version), http.StatusConflict, "CASE_ALREADY_ASSIGNED")
 	f.assertLifecycleFacts(t, item.ID, before)
 	command["replace_active_assignment"] = true
+	t.Run("failed award notice restores the previous assignment and access", func(t *testing.T) {
+		f.failAssignmentOutbox(t, "assigned")
+		reply := f.admin.staffLifecycleCommand(path+"/assign", command, staff, key, before.version)
+		wantError(t, reply, http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		f.assertLifecycleFacts(t, item.ID, before)
+		got := assertPrivateAssignmentResponse(t, f.api(http.MethodGet, path, nil, previous.access, ""), item, previous.id, before.version)
+		if got != previousAssignment {
+			t.Fatal("failed replacement changed the active grant")
+		}
+		assertSafeAssignmentResponse(t, f.api(http.MethodGet, path, nil, replacement.access, ""), item, "accepted")
+	})
+	// Retry with the exact same key after removing the failing trigger.
 	reply := f.admin.staffLifecycleCommand(path+"/assign", command, staff, key, before.version)
 	assertCaseNoStore(t, reply)
 	assigned := decode[caseObject](t, reply, http.StatusOK)
@@ -600,13 +612,13 @@ func (f responderTestFixture) testStaffReplacement(
 	var eventsLinked, dispatchSkipped bool
 	if err := f.db.QueryRow(f.ctx, `
 		WITH recent AS (
-		    SELECT id, type, assignment_id FROM public.case_events WHERE case_id = $1 ORDER BY sequence DESC LIMIT 2
+		    SELECT id, type, assignment_id, actor_id FROM public.case_events WHERE case_id = $1 ORDER BY sequence DESC LIMIT 2
 		)
-		SELECT count(*) = 2 AND count(*) FILTER (WHERE
+		SELECT count(*) = 2 AND bool_and(actor_id IS NOT DISTINCT FROM $4) AND count(*) FILTER (WHERE
 		    (type = 'assignment_released' AND assignment_id = $2) OR (type = 'assigned' AND assignment_id = $3)) = 2,
 		    NOT EXISTS (SELECT 1 FROM public.outbox_jobs WHERE event_id IN (SELECT id FROM recent) AND kind = 'evaluate_case_dispatch')
 		FROM recent
-	`, item.ID, previousAssignment, newAssignment).Scan(&eventsLinked, &dispatchSkipped); err != nil || !eventsLinked || !dispatchSkipped {
+	`, item.ID, previousAssignment, newAssignment, staffID).Scan(&eventsLinked, &dispatchSkipped); err != nil || !eventsLinked || !dispatchSkipped {
 		t.Fatal("staff replacement did not link both events to their grants or enqueued intermediate dispatch")
 	}
 	return newAssignment

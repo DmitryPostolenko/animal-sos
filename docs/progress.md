@@ -8,6 +8,10 @@ Use the [M0 acceptance matrix](test-evidence/m0-acceptance.md#acceptance-criteri
 for individual scenarios. The Android trial in Bulgaria has a narrower scope
 than the full two-platform M0 gate.
 
+[ASOS-053](test-evidence/asos-053-case-assignment.md) unified the case award
+write for mobile and staff. [ADR 0004](adr/0004-case-module-boundaries.md)
+lists the remaining backend boundaries. Pilot acceptance is unchanged.
+
 [ASOS-052](test-evidence/asos-052-contact-after-release.md) fixed a stale volunteer
 tab after account switching. A replacement saw the reopened case after
 registration. The reporter's previous contact grant did not transfer.

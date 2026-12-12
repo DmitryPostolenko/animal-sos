@@ -203,11 +203,11 @@ func applyMobileLifecycle(
 	assigneeAction := operation == progressCommand || (operation == completeCommand && assigned)
 	if assigneeAction {
 		if !assigned || !grant.AssignmentID.Valid {
-			return ref, assignmentDenied
+			return ref, ErrAssignmentDenied
 		}
 		ref.AssignmentID = grant.AssignmentID
 	} else if !grant.Reporter {
-		return ref, assignmentDenied
+		return ref, ErrAssignmentDenied
 	}
 	if operation == progressCommand {
 		recorded, err := q.ReadCaseMilestone(ctx, sqlc.ReadCaseMilestoneParams{AssignmentID: ref.AssignmentID, Type: command.Event})
@@ -218,7 +218,7 @@ func applyMobileLifecycle(
 	if current.Version != command.Version {
 		return ref, versionConflict
 	}
-	if current.Version == maximumCaseVersion {
+	if current.Version == MaxVersion {
 		return ref, transitionNotAllowed
 	}
 	closure := LifecycleClosure{

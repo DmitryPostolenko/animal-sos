@@ -487,6 +487,13 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
   showing eligible cases when switching accounts on the volunteer tab.
   [Execution plan](plans/completed/049-android-contact-after-release.md) · [Evidence](test-evidence/asos-052-contact-after-release.md)
 
+### ASOS-053 — Case assignment boundaries
+
+- Depends on ASOS-018 and ASOS-019. Preserve AC-07–10/21 and INV-08/09.
+- Share the award write across mobile and staff while keeping authorization,
+  replacement, audit and replay semantics. Enforce the inner import boundary.
+- [Execution plan](plans/completed/050-case-assignment-boundaries.md) · [Decision and migration order](adr/0004-case-module-boundaries.md) · [Evidence](test-evidence/asos-053-case-assignment.md)
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

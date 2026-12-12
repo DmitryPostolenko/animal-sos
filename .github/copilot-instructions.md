@@ -12,6 +12,8 @@ Prioritize:
 
 - server-authoritative roles, region scope and current object access;
 - one active assignment and atomic state/event/outbox;
+- mobile and staff awards share the case write path, with distinct eligibility,
+  audit and replay checks for each channel;
 - safe public projection, including spatial filters and idempotency replay;
 - correct release/block/deletion revocation and restore behavior;
 - private immutable media processing and safe logs;

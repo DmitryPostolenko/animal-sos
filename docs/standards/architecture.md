@@ -12,6 +12,12 @@ pgx/sqlc. HTTP DTOs and database rows do not automatically become domain APIs.
 Use explicit constructors for dependency injection. Avoid generic repository
 and framework layers.
 
+Group new code by capability. See [ADR 0004](../adr/0004-case-module-boundaries.md)
+for the assignment path. Keep the domain independent of I/O, define narrow
+ports at the application consumer and implement persistence in the module's
+PostgreSQL adapter. A second channel must reuse the award command boundary.
+Pass the caller's transaction explicitly. Never commit a nested award.
+
 One pgx.Tx covers the case, assignment, event and outbox. Worker leases and
 retries are separate from external calls. External delivery is at least once.
 History does not replace current state or turn the app into an event-sourced system.

@@ -13,6 +13,7 @@
 ## Product / Data / Privacy Impact
 
 - [ ] Docs only; runtime behavior unchanged
+- [ ] Internal implementation or tooling changed, public contract unchanged
 - [ ] API, database or permissions changed
 - [ ] Mobile/native behavior changed
 - [ ] Media, messaging or personal data changed
