@@ -340,11 +340,10 @@ func suspendAccountCoordination(ctx context.Context, tx pgx.Tx, actor staffPrinc
 			return err
 		}
 		if assignment.ID.Valid {
-			if err := cases.ReleaseCaseLifecycle(ctx, q, item.ID, assignment.ID, actor.AccountID, "participant_suspended", at); err != nil {
+			if err := cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor.AccountID, cases.ParticipantSuspended, at); err != nil {
 				return err
 			}
-		}
-		if err := q.QueueAssignmentHandoff(ctx, item.ID); err != nil {
+		} else if err := q.QueueAssignmentHandoff(ctx, item.ID); err != nil {
 			return err
 		}
 	}

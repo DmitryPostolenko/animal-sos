@@ -3,13 +3,16 @@ package cases
 import (
 	"context"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // RevokeIncompatibleResponderAssignments applies a staff eligibility decision in
 // the same transaction that updated and locked the responder profile.
-func RevokeIncompatibleResponderAssignments(ctx context.Context, queries *sqlc.Queries, responderID, actorID pgtype.UUID) error {
+func RevokeIncompatibleResponderAssignments(ctx context.Context, tx pgx.Tx, responderID, actorID pgtype.UUID) error {
+	queries := sqlc.New(tx)
 	caseIDs, err := queries.LockResponderAssignedCases(ctx, responderID)
 	if err != nil || len(caseIDs) == 0 {
 		return err
@@ -27,11 +30,7 @@ func RevokeIncompatibleResponderAssignments(ctx context.Context, queries *sqlc.Q
 		return err
 	}
 	for _, assignment := range assignments {
-		if err := releaseAssignmentWithNotices(ctx, queries, assignment.CaseID, assignment.AssignmentID, actorID,
-			"eligibility_changed", at, "case_assignment_released", "operator_eligibility_changed"); err != nil {
-			return err
-		}
-		if err := queries.QueueAssignmentHandoff(ctx, assignment.CaseID); err != nil {
+		if err := RevokeAssignment(ctx, tx, assignment.CaseID, assignment.AssignmentID, actorID, domain.EligibilityLost, at); err != nil {
 			return err
 		}
 	}

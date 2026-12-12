@@ -199,10 +199,7 @@ func releaseCoordination(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, actor 
 		return err
 	}
 	if assignment.ID.Valid {
-		if err = cases.ReleaseCaseLifecycle(ctx, q, item.ID, assignment.ID, actor, "deletion_requested", at); err != nil {
-			return err
-		}
-		if err = q.QueueAssignmentHandoff(ctx, item.ID); err != nil {
+		if err = cases.RevokeAssignment(ctx, tx, item.ID, assignment.ID, actor, cases.DeletionRequested, at); err != nil {
 			return err
 		}
 	}

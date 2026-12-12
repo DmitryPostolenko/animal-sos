@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/cases/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -126,7 +127,7 @@ func (s *service) changeBlock(request *http.Request, operation, key string, peer
 	if operation == unblockOperation {
 		err = q.DeleteDirectionalBlock(ctx, sqlc.DeleteDirectionalBlockParams{BlockerID: actor, BlockedUserID: peer})
 	} else {
-		params.BlockID, params.AffectedCaseIds, err = establishBlock(ctx, q, actor, peer)
+		params.BlockID, params.AffectedCaseIds, err = establishBlock(ctx, tx, actor, peer)
 	}
 	if err != nil {
 		return result, err
@@ -179,8 +180,9 @@ type blockedAssignment struct {
 	assignmentID pgtype.UUID
 }
 
-func establishBlock(ctx context.Context, q *sqlc.Queries, actor, peer pgtype.UUID) (pgtype.UUID, []pgtype.UUID, error) {
+func establishBlock(ctx context.Context, tx pgx.Tx, actor, peer pgtype.UUID) (pgtype.UUID, []pgtype.UUID, error) {
 	var absent pgtype.UUID
+	q := sqlc.New(tx)
 	existing, err := q.ReadDirectionalBlock(ctx, sqlc.ReadDirectionalBlockParams{BlockerID: actor, BlockedUserID: peer})
 	if err == nil {
 		return existing, []pgtype.UUID{}, nil
@@ -209,7 +211,7 @@ func establishBlock(ctx context.Context, q *sqlc.Queries, actor, peer pgtype.UUI
 	}
 	affected := make([]pgtype.UUID, 0, len(assignments))
 	for _, a := range assignments {
-		if err := ReleaseCaseForBlock(ctx, q, a.caseID, a.assignmentID, actor, at); err != nil {
+		if err := RevokeAssignment(ctx, tx, a.caseID, a.assignmentID, actor, domain.Blocked, at); err != nil {
 			return absent, nil, err
 		}
 		affected = append(affected, a.caseID)

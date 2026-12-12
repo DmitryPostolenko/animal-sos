@@ -191,7 +191,7 @@ func applyStaffCase(ctx context.Context, tx pgx.Tx, action string, cmd staffCase
 		if !assigned {
 			return staffTransitionDenied
 		}
-		return cases.ReleaseCaseLifecycle(ctx, q, source.ID, active.ID, actor, cmd.Reason, at)
+		return cases.ReleaseCaseLifecycle(ctx, tx, source.ID, active.ID, actor, cmd.Reason, at)
 	case "progress":
 		if !assigned {
 			return staffTransitionDenied

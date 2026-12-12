@@ -25,7 +25,7 @@ Within [cases](../../backend/internal/cases), keep these responsibilities local.
 Go's nested `internal` keeps the implementation private to cases. Staff code
 calls `cases.AppointResponder`. The application owns the three-method
 `Assignments` interface. The PostgreSQL adapter requires a pgx transaction.
-The inner packages cannot open a transaction or send a notification.
+Domain and application code cannot open a transaction or send a notification.
 
 ## Write and read paths
 
@@ -54,7 +54,7 @@ locking, unique constraints, audit, replay and outbox rollback. Check dependency
 direction with `make backend-lint`. Extend the allowlist deliberately when a
 new pure dependency is needed. Keep adapters outside domain and application.
 
-This decision covers the award path. The outer coordinators still use pgx
+The first implementation covered the award path. The outer coordinators still use pgx
 and sqlc for locking and receipts. Ordinary release, block, suspension and
 closure have distinct effects on dispatch and access. Preserve those effects
 when moving them. Avoid a shared repository for unrelated aggregates or an
@@ -62,12 +62,12 @@ in-process message bus for synchronous commands.
 
 ## Migration order
 
-| Next boundary | What to move | Evidence required before replacing the previous path |
+| Boundary | Responsibility | Required evidence |
 |---|---|---|
-| Release and revocation | Separate reopen, handoff, suspension and terminal closure decisions from persistence | Revoke access, increment dispatch once where applicable, roll back on handoff failure |
+| [Case release and revocation](../plans/completed/051-case-release.md) | Separate reopen, handoff, suspension and terminal closure decisions from persistence | Revoke access, increment dispatch once where applicable, roll back on handoff failure |
 | Lifecycle and staff actions | Own milestones and outcomes in cases, leave role-specific cancellation and MFA in their channels | Same version conflicts, outcome history, scoped audit and merge rollback |
 | Queries | Separate staff SQL and public and participant projections from HTTP | Check private filters and fresh authorization on replay |
 | Routing and startup | Give messaging, device and inbox routes their own registrations, assemble API and workers at their entry points | Unchanged routes, readiness, worker shutdown and disabled-provider behavior |
 
-Each row is a separate future change. Introduce a package when it has an
+Linked rows have an implementation and verification record. Introduce a package when it has an
 owner, a dependency boundary and an executable test.

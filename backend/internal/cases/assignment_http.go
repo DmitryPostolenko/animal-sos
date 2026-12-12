@@ -90,6 +90,8 @@ func (s *service) changeAssignment(request *http.Request, operation, key string,
 
 func assignmentProblem(err error) error {
 	switch err {
+	case domain.ErrGrantChanged:
+		return caseAssignmentChanged
 	case domain.ErrHidden:
 		return notFound
 	case domain.ErrIneligible:
