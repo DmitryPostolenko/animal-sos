@@ -38,7 +38,7 @@ func newCaseCursor(key []byte) (cipher.AEAD, error) {
 
 // The scope binds the route, current grant or normalized search filters. It
 // is authenticated alongside the position and never included in the token.
-func (s *service) encodeCursor(scope string, value any) string {
+func (s *Handler) encodeCursor(scope string, value any) string {
 	payload, err := json.Marshal(value)
 	if err != nil {
 		return ""
@@ -46,7 +46,7 @@ func (s *service) encodeCursor(scope string, value any) string {
 	return base64.RawURLEncoding.EncodeToString(s.cursor.Seal(nil, nil, payload, []byte(scope)))
 }
 
-func (s *service) decodeCursor(scope, raw string, out any) bool {
+func (s *Handler) decodeCursor(scope, raw string, out any) bool {
 	if len(raw) == 0 || len(raw) > maxCursorLength {
 		return false
 	}

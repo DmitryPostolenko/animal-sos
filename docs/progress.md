@@ -4,6 +4,8 @@ Updated 12 December 2026.
 
 ## Current state
 
+[ASOS-057](plans/completed/054-backend-composition.md) — API and worker assembly moved into `internal/app`. Each process now waits for its background jobs before closing the pool.
+
 [ASOS-056](plans/completed/053-case-read-models.md) — Staff case queries now use the transaction and current region scope. Mobile reads use separate projections for each audience.
 
 [ASOS-055](plans/completed/052-case-lifecycle.md) — The cases module owns lifecycle validation, milestone recording, terminal history and both writes of a merge.
@@ -16,7 +18,7 @@ than the full two-platform M0 gate.
 
 [ASOS-053](test-evidence/asos-053-case-assignment.md) unified the case award
 write for mobile and staff. [ADR 0004](adr/0004-case-module-boundaries.md)
-lists the remaining backend boundaries. Pilot acceptance is unchanged.
+records the four subsequent changes and their verification. Pilot acceptance is unchanged.
 
 [ASOS-052](test-evidence/asos-052-contact-after-release.md) fixed a stale volunteer
 tab after account switching. A replacement saw the reopened case after

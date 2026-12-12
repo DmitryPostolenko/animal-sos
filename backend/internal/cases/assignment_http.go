@@ -16,7 +16,7 @@ var (
 	alreadyAssigned     = &caseProblem{status: http.StatusConflict, code: "CASE_ALREADY_ASSIGNED"}
 )
 
-func (s *service) claimCase(c *gin.Context) {
+func (s *Handler) claimCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	key, ok := readCaseKey(c)
 	if !ok || !emptyCaseCommand(c.Request) {
@@ -26,7 +26,7 @@ func (s *service) claimCase(c *gin.Context) {
 	s.respondToAssignment(c, claimOperation, key, "")
 }
 
-func (s *service) releaseCase(c *gin.Context) {
+func (s *Handler) releaseCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	raw, key, ok := readCaseCommand(c)
 	var reason *string
@@ -38,7 +38,7 @@ func (s *service) releaseCase(c *gin.Context) {
 	s.respondToAssignment(c, releaseOperation, key, strings.TrimSpace(*reason))
 }
 
-func (s *service) respondToAssignment(c *gin.Context, operation, key, reason string) {
+func (s *Handler) respondToAssignment(c *gin.Context, operation, key, reason string) {
 	id := caseUUID(c.Param("id"))
 	if !id.Valid {
 		writeCaseProblem(c, invalidInput)
@@ -56,7 +56,7 @@ func (s *service) respondToAssignment(c *gin.Context, operation, key, reason str
 	c.JSON(http.StatusOK, view)
 }
 
-func (s *service) changeAssignment(request *http.Request, operation, key string, command assignmentCommand) (any, error) {
+func (s *Handler) changeAssignment(request *http.Request, operation, key string, command assignmentCommand) (any, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
 	defer cancel()
 	tx, err := s.db.Begin(ctx)

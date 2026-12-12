@@ -46,6 +46,11 @@ An earlier receipt never grants access. Construct the staff case reader inside
 the transaction with current roles. Scope queries before paging and bind the
 cursor to the actor, roles and target. Audit the read before commit.
 
+Keep process wiring in `internal/app` and shared HTTP and database startup
+in `internal/platform`. Register messages, blocks, inbox and devices explicitly.
+Give device token storage only to handlers and jobs that need it. A worker
+must honor cancellation and finish before the database pool closes.
+
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields

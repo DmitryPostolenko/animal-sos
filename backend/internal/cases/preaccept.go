@@ -14,7 +14,7 @@ type responderCasePage[T any] struct {
 	casePage[T]
 }
 
-func (s *service) listResponderCases(c *gin.Context) {
+func (s *Handler) listResponderCases(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	params, limit, valid := readPageQuery(c.Request.URL.RawQuery, "scope")
 	scope := params.Get("scope")

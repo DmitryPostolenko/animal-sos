@@ -7,7 +7,7 @@ import (
 )
 
 func TestCaseCursorAuthenticatesPositionAndScope(t *testing.T) {
-	s := &service{}
+	s := &Handler{}
 	var err error
 	s.cursor, err = newCaseCursor(s.digest("case-cursor-key-v1", nil))
 	if err != nil {

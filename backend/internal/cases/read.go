@@ -70,7 +70,7 @@ func currentCaseGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUI
 	return grant, err
 }
 
-func (s *service) participantPage(
+func (s *Handler) participantPage(
 	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, scope, token string, limit int,
 ) (responderCasePage[query.ParticipantCase], error) {
 	result := responderCasePage[query.ParticipantCase]{
@@ -103,7 +103,7 @@ func (s *service) participantPage(
 	return result, nil
 }
 
-func (s *service) readEvents(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, cursor string, limit int) (any, error) {
+func (s *Handler) readEvents(ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, cursor string, limit int) (any, error) {
 	grant, err := currentCaseGrant(ctx, q, id, actor)
 	if errors.Is(err, notFound) {
 		return readClosingEvent(ctx, q, id, actor, cursor)

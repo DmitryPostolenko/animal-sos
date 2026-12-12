@@ -12,6 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func (s *Handler) RegisterInbox(api *gin.RouterGroup) {
+	api.GET("/notifications", s.listNotifications)
+	api.GET("/notifications/:id", s.getNotification)
+	api.POST("/notifications/:id/read", s.markNotificationRead)
+}
+
 type inAppNotification struct {
 	ID                    pgtype.UUID `json:"id"`
 	Type                  string      `json:"type"`
@@ -29,7 +35,7 @@ type notificationPosition struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
-func (s *service) listNotifications(c *gin.Context) {
+func (s *Handler) listNotifications(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	params, limit, valid := readPageQuery(c.Request.URL.RawQuery)
 	if !valid {
@@ -42,7 +48,7 @@ func (s *service) listNotifications(c *gin.Context) {
 	})
 }
 
-func (s *service) notificationPage(
+func (s *Handler) notificationPage(
 	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, raw string, limit int,
 ) (casePage[inAppNotification], error) {
 	result := casePage[inAppNotification]{Items: []inAppNotification{}}
@@ -89,7 +95,7 @@ func notificationView(
 	return item
 }
 
-func (s *service) getNotification(c *gin.Context) {
+func (s *Handler) getNotification(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || c.Request.URL.RawQuery != "" {
@@ -113,7 +119,7 @@ func (s *service) getNotification(c *gin.Context) {
 	})
 }
 
-func (s *service) markNotificationRead(c *gin.Context) {
+func (s *Handler) markNotificationRead(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {

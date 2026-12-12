@@ -11,14 +11,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (s *service) registerLifecycle(api *gin.RouterGroup) {
+func (s *Handler) registerLifecycle(api *gin.RouterGroup) {
 	api.POST("/cases/:id/progress", s.handleLifecycle(progressCommand))
 	api.POST("/cases/:id/complete", s.handleLifecycle(completeCommand))
 	api.POST("/cases/:id/cancel", s.handleLifecycle(cancelCommand))
 	api.POST("/cases/:id/reopen-request", s.handleLifecycle(reopenRequestCommand))
 }
 
-func (s *service) handleLifecycle(operation string) gin.HandlerFunc {
+func (s *Handler) handleLifecycle(operation string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		raw, key, ok := readCaseCommand(c)
@@ -83,7 +83,7 @@ func parseLifecycleCommand(raw []byte, operation string) (lifecycleCommand, bool
 	return command, true
 }
 
-func (s *service) changeLifecycle(request *http.Request, operation, key string, command lifecycleCommand) (any, error) {
+func (s *Handler) changeLifecycle(request *http.Request, operation, key string, command lifecycleCommand) (any, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
 	defer cancel()
 	tx, err := s.db.Begin(ctx)

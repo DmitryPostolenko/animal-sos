@@ -23,7 +23,7 @@ func closedAssigneeGrant(ctx context.Context, q *sqlc.Queries, id, actor pgtype.
 	return &rows[0], nil
 }
 
-func (s *service) acceptedCasePage(
+func (s *Handler) acceptedCasePage(
 	ctx context.Context, q *sqlc.Queries, actor pgtype.UUID, token string, limit int,
 ) (responderCasePage[any], error) {
 	result := responderCasePage[any]{Scope: "accepted", casePage: casePage[any]{Items: []any{}}}

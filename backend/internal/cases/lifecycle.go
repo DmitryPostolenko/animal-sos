@@ -41,7 +41,7 @@ type caseReviewReceipt struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
-func (s *service) recordLifecycleCommand(
+func (s *Handler) recordLifecycleCommand(
 	ctx context.Context, tx pgx.Tx, current sqlc.LockCaseForAssignmentRow, actor pgtype.UUID,
 	operation, key string, command lifecycleCommand, at pgtype.Timestamptz,
 ) (lifecycleReference, error) {

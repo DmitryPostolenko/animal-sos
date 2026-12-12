@@ -14,6 +14,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func (s *Handler) RegisterBlocks(api *gin.RouterGroup) {
+	api.POST("/blocks", s.blockUser)
+	api.DELETE("/blocks/:user_id", s.unblockUser)
+}
+
 const (
 	blockOperation   = "block"
 	unblockOperation = "unblock"
@@ -31,7 +36,7 @@ type blockResult struct {
 	AffectedCases []blockCaseStatus `json:"affected_cases"`
 }
 
-func (s *service) blockUser(c *gin.Context) {
+func (s *Handler) blockUser(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	raw, key, valid := readCaseCommand(c)
 	var peerID string
@@ -44,7 +49,7 @@ func (s *service) blockUser(c *gin.Context) {
 	s.handleBlock(c, blockOperation, key, caseUUID(peerID))
 }
 
-func (s *service) unblockUser(c *gin.Context) {
+func (s *Handler) unblockUser(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	key, valid := readCaseKey(c)
 	if !valid || c.Request.URL.RawQuery != "" || c.Request.ContentLength != 0 {
@@ -54,7 +59,7 @@ func (s *service) unblockUser(c *gin.Context) {
 	s.handleBlock(c, unblockOperation, key, caseUUID(c.Param("user_id")))
 }
 
-func (s *service) handleBlock(c *gin.Context, operation, key string, peer pgtype.UUID) {
+func (s *Handler) handleBlock(c *gin.Context, operation, key string, peer pgtype.UUID) {
 	if !peer.Valid {
 		writeCaseProblem(c, invalidInput)
 		return
@@ -73,7 +78,7 @@ func (s *service) handleBlock(c *gin.Context, operation, key string, peer pgtype
 	c.JSON(http.StatusOK, result)
 }
 
-func (s *service) changeBlock(request *http.Request, operation, key string, peer pgtype.UUID) (blockResult, error) {
+func (s *Handler) changeBlock(request *http.Request, operation, key string, peer pgtype.UUID) (blockResult, error) {
 	ctx := request.Context()
 	var result blockResult
 	tx, err := s.db.Begin(ctx)

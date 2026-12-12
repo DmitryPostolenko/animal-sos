@@ -33,7 +33,7 @@ type witnessReceipt struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
-func (s *service) followCase(c *gin.Context) {
+func (s *Handler) followCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	key, valid := readCaseKey(c)
@@ -48,7 +48,7 @@ func (s *service) followCase(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (s *service) unfollowCase(c *gin.Context) {
+func (s *Handler) unfollowCase(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	if !id.Valid || !emptyCaseCommand(c.Request) {
@@ -70,7 +70,7 @@ func emptyCaseCommand(request *http.Request) bool {
 	return err == nil && len(body) == 0
 }
 
-func (s *service) addObservation(c *gin.Context) {
+func (s *Handler) addObservation(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	id := caseUUID(c.Param("id"))
 	raw, key, valid := readCaseCommand(c)
@@ -113,7 +113,7 @@ func parseObservation(raw []byte) (observationCommand, bool) {
 	return command, valid && (len(command.Observations) > 0 || command.PrivateNote != nil)
 }
 
-func (s *service) writeFollowUp(
+func (s *Handler) writeFollowUp(
 	request *http.Request, id pgtype.UUID, key string, observation *observationCommand, remove bool,
 ) (witnessReceipt, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), 4*time.Second)
@@ -145,7 +145,7 @@ func (s *service) writeFollowUp(
 	return result, tx.Commit(ctx)
 }
 
-func (s *service) saveFollowUp(
+func (s *Handler) saveFollowUp(
 	ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, key string, observation *observationCommand,
 ) (witnessReceipt, error) {
 	status, err := q.LockPublicCaseForFollowUp(ctx, id)
@@ -216,7 +216,7 @@ func (s *service) saveFollowUp(
 	return result, err
 }
 
-func (s *service) insertObservation(
+func (s *Handler) insertObservation(
 	ctx context.Context, q *sqlc.Queries, id, actor pgtype.UUID, status string,
 	observation observationCommand, at pgtype.Timestamptz,
 ) (witnessReceipt, error) {

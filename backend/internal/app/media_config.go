@@ -1,10 +1,11 @@
-package platform
+package app
 
 import (
 	"errors"
 	"os"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform"
 )
 
 func LocalMediaStoreFromEnv() (*media.LocalStore, error) {
@@ -26,11 +27,11 @@ func loadMediaStorage(mode string) (media.ObjectStore, error) {
 		}
 		return store, nil
 	case "r2":
-		access, err := readRequiredSetting("MEDIA_R2_ACCESS_KEY_ID")
+		access, err := platform.RequiredSetting("MEDIA_R2_ACCESS_KEY_ID")
 		if err != nil {
 			return nil, err
 		}
-		secret, err := readRequiredSetting("MEDIA_R2_SECRET_ACCESS_KEY")
+		secret, err := platform.RequiredSetting("MEDIA_R2_SECRET_ACCESS_KEY")
 		if err != nil {
 			return nil, err
 		}

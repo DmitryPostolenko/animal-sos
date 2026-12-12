@@ -12,7 +12,7 @@ func TestDuplicateSearchBindsCursorToNormalizedFilters(t *testing.T) {
 	if !valid || limit != DefaultPageSize || cursor != "" || first.center != (geo.Point{Lat: 85, Lon: 0}) {
 		t.Fatalf("unexpected first page filter: %+v, limit=%d, cursor=%q, valid=%t", first, limit, cursor, valid)
 	}
-	s := &service{}
+	s := &Handler{}
 	var err error
 	s.cursor, err = newCaseCursor(s.digest("case-cursor-key-v1", nil))
 	if err != nil {
