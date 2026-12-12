@@ -151,6 +151,8 @@ records the opt-in Android and iOS scenarios and their disposable Docker setup.
 For foreground contact withdrawal, run `scripts/android-live-contact.py` with
 Python 3 and two dedicated debug emulators. The [reproduction steps](../test-evidence/asos-051-live-contact.md#reproduction)
 cover the Docker seed, APKs and required order of the device arguments.
+Add `--replacement` to check [consent after volunteer replacement](../test-evidence/asos-052-contact-after-release.md#reproduction)
+on a separate clean fixture.
 
 For native messaging compilation and unconfigured startup, use the Android
 instrumentation and hosted XCTest commands in [push evidence](../test-evidence/p0-push.md).

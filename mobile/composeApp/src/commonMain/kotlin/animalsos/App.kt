@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import animalsos.auth.AccountPage
 import animalsos.auth.AuthAction
 import animalsos.auth.AuthController
 import animalsos.auth.AuthNotice
@@ -404,10 +405,18 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
                         }
                     }
                 }
-                AppTab.Responder -> ResponderScreen(
-                    checkNotNull(controller.responder), cases, checkNotNull(controller.assignments), ownerId,
-                    controller.chat, controller.blocks, onBack = { tab = responderReturnTab },
-                )
+                AppTab.Responder -> {
+                    // A new account can sign in over the previous volunteer's tab. Load its profile
+                    // after setup closes so the first eligibility query uses the saved service area.
+                    val creatingProfile = account.panelOpen && account.accountPage == AccountPage.PilotOnboarding &&
+                        account.profile?.hasResponderProfile == false
+                    if (!creatingProfile) {
+                        ResponderScreen(
+                            checkNotNull(controller.responder), cases, checkNotNull(controller.assignments), ownerId,
+                            controller.chat, controller.blocks, onBack = { tab = responderReturnTab },
+                        )
+                    }
+                }
                 AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
                     InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
                 }
