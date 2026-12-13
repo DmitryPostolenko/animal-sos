@@ -4,43 +4,13 @@ import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
 import { CaseActions } from "./CaseActions";
 import { CaseChat } from "./CaseChat";
-import { type StaffCasePhoto, StaffCasePhotos } from "./CasePhotos";
+import { StaffCasePhotos } from "./CasePhotos";
+import type { Wire } from "./wire.generated";
 
-type CaseItem = {
-  id: string;
-  region_id: string;
-  animal_type: string;
-  situation: string;
-  status: string;
-  urgency: string;
-  assigned: boolean;
-  stale: boolean;
-  review_pending?: boolean;
-};
-export type CaseDetail = Pick<CaseItem, "id" | "region_id" | "animal_type" | "situation" | "status" | "urgency"> & {
-  version: number;
-  reporter_id: string | null;
-  description: string | null;
-  private_landmark: string | null;
-  observed_at: string;
-  observations: string[];
-  location: { lat: number; lon: number } | null;
-  assignment: { responder_id: string; responder_display_name: string | null } | null;
-  outcome: string | null;
-  outcome_note: string | null;
-  cancel_reason: string | null;
-  duplicate_of_case_id: string | null;
-  media?: StaffCasePhoto[];
-  review_requests?: { id: string; type: string; reason: string; note: string | null; created_at: string }[];
-};
-
-type CaseEvent = {
-  id: string;
-  type: string;
-  created_at: string;
-  outcome: string | null;
-  observation: { observations: string[]; private_note: string | null } | null;
-};
+type CaseItem = Wire["StaffCaseSummaryPage"]["items"][number];
+export type CaseDetail = Wire["StaffCase"];
+type CaseEvent = Wire["CaseEventList"]["items"][number];
+const statuses: Wire["CaseStatus"][] = ["open", "accepted", "in_progress", "completed", "cancelled"];
 
 export function words(value: string) {
   return value.replaceAll("_", " ");
@@ -89,7 +59,7 @@ export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSess
           Status{" "}
           <select name="status" defaultValue="">
             <option value="">All statuses</option>
-            {["open", "accepted", "in_progress", "completed", "cancelled"].map((value) => (
+            {statuses.map((value) => (
               <option value={value} key={value}>
                 {words(value)}
               </option>

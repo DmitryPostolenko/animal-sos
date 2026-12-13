@@ -37,7 +37,15 @@ admin-check:
 sqlc-generate:
 	$(COMPOSE) run --rm sqlc
 
-contract-check:
+.PHONY: admin-wire-check admin-wire-generate
+
+admin-wire-check:
+	$(COMPOSE) run --rm --build -v "$(CURDIR)/admin/src/cases:/cases:ro" admin-wire
+
+admin-wire-generate:
+	$(COMPOSE) run --rm --build --user "$$(id -u):$$(id -g)" -v "$(CURDIR)/admin/src/cases:/cases:rw" admin-wire generate
+
+contract-check: admin-wire-check
 	$(COMPOSE) run --rm --build contract-check
 
 .PHONY: lint backend-lint test-integration sqlc-check secret-check dependency-check workflow-check ci-server

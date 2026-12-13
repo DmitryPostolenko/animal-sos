@@ -132,7 +132,10 @@ func (s caseworkHandler) staffCaseAction(action string) gin.HandlerFunc {
 			return
 		}
 		if len(results) == 2 {
-			c.JSON(200, gin.H{"source": results[0], "target": results[1]})
+			c.JSON(200, struct {
+				Source cases.StaffCaseDetail `json:"source"`
+				Target cases.StaffCaseDetail `json:"target"`
+			}{Source: results[0], Target: results[1]})
 			return
 		}
 		c.JSON(200, results[0])

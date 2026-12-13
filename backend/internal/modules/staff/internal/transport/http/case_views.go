@@ -9,9 +9,9 @@ import (
 
 func (s caseworkHandler) registerCases(routes *gin.RouterGroup) {
 	routes.GET("/cases", s.listCases)
-	routes.GET("/cases/:id", s.caseRead("Staff case detail read", application.StaffCaseDetail))
-	routes.GET("/cases/:id/events", s.caseRead("Staff case history read", s.ops.ReadStaffHistory))
-	routes.GET("/cases/:id/assignment-candidates", s.caseRead("Staff assignment candidates read", s.ops.ReadAssignmentCandidates))
+	routes.GET("/cases/:id", caseRead(s, "Staff case detail read", application.StaffCaseDetail))
+	routes.GET("/cases/:id/events", caseRead(s, "Staff case history read", s.ops.ReadStaffHistory))
+	routes.GET("/cases/:id/assignment-candidates", caseRead(s, "Staff assignment candidates read", s.ops.ReadAssignmentCandidates))
 	routes.POST("/cases/:id/messages/access", s.readStaffCaseMessages)
 	routes.POST("/cases/:id/assign", s.staffCaseAction("assign"))
 	routes.POST("/cases/:id/release", s.staffCaseAction("release"))
@@ -32,7 +32,7 @@ func (s caseworkHandler) listCases(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func (s caseworkHandler) caseRead(reason string, read application.CaseReader) gin.HandlerFunc {
+func caseRead[T any](s caseworkHandler, reason string, read application.CaseReader[T]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := application.ParseID(c.Param("id"))
 		if !id.Valid {
@@ -41,7 +41,7 @@ func (s caseworkHandler) caseRead(reason string, read application.CaseReader) gi
 		}
 
 		ctx := c.Request.Context()
-		result, err := s.ops.InspectCase(ctx, s.credentials(c), application.CaseQuery{Raw: c.Request.URL.RawQuery, Versions: c.Request.Header.Values("If-Match")}, id, read, reason)
+		result, err := application.InspectCase(ctx, s.ops, s.credentials(c), application.CaseQuery{Raw: c.Request.URL.RawQuery, Versions: c.Request.Header.Values("If-Match")}, id, read, reason)
 		if err != nil {
 			writeStaffCaseError(c, err)
 			return

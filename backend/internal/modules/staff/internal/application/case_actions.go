@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
@@ -31,7 +30,7 @@ type StaffCaseCommand struct {
 
 // execute runs after session authentication. Keep audit and projection in
 // the same transaction as the mutation, including on idempotent replay.
-func (cmd StaffCaseCommand) execute(ctx context.Context, tx CaseworkStore, ops cases.StaffOperations, actor Principal, action string, id value.ID, request Request) ([]json.RawMessage, error) {
+func (cmd StaffCaseCommand) execute(ctx context.Context, tx CaseworkStore, ops cases.StaffOperations, actor Principal, action string, id value.ID, request Request) ([]cases.StaffCaseDetail, error) {
 	if action != "compare" {
 		if err := requireDirectoryStepUp(ctx, tx, actor, "case"); err != nil {
 			return nil, err
@@ -87,7 +86,7 @@ func (cmd StaffCaseCommand) execute(ctx context.Context, tx CaseworkStore, ops c
 			}
 		}
 	}
-	results := make([]json.RawMessage, 0, len(ids))
+	results := make([]cases.StaffCaseDetail, 0, len(ids))
 	for _, caseID := range ids {
 		reason := "Current case projection after staff action"
 		if action == "compare" {

@@ -2,8 +2,8 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -14,8 +14,8 @@ func (s Casework) ApplyCaseAction(
 	action string,
 	id value.ID,
 	request Request,
-) ([]json.RawMessage, error) {
-	var results []json.RawMessage
+) ([]cases.StaffCaseDetail, error) {
+	var results []cases.StaffCaseDetail
 	err := s.Work(ctx, func(ctx context.Context, tx CaseworkStore) error {
 		actor, err := s.fullStaff(ctx, credentials, tx, true)
 		if err != nil {

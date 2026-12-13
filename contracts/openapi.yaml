@@ -8731,10 +8731,19 @@ components:
               $ref: '#/components/schemas/Timestamp'
             cancel_reason:
               type: 'null'
-            outcome_note:
-              type: string
-              minLength: 1
-              maxLength: 1000
+          # A deletion request masks both the reporter and the outcome note.
+          if:
+            properties:
+              reporter_id:
+                type: 'null'
+          then:
+            properties:
+              outcome_note:
+                type: 'null'
+          else:
+            properties:
+              outcome_note:
+                type: string
       - if:
           properties:
             status:

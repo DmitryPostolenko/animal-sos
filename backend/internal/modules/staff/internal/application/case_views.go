@@ -31,13 +31,13 @@ func lockStaffCases(ctx context.Context, tx CaseScopeStore, actor Principal, wri
 	return records, err
 }
 
-func readStaffCase(ctx context.Context, tx CaseScopeStore, id value.ID, scope directoryScope) (json.RawMessage, error) {
+func readStaffCase(ctx context.Context, tx CaseScopeStore, id value.ID, scope directoryScope) (cases.StaffCaseDetail, error) {
 	return caseReader(tx, scope).Detail(ctx, id)
 }
 
-func StaffCaseDetail(ctx context.Context, query CaseQuery, tx CaseworkStore, actor Principal, item lockedStaffCase) (any, error) {
+func StaffCaseDetail(ctx context.Context, query CaseQuery, tx CaseworkStore, actor Principal, item lockedStaffCase) (cases.StaffCaseDetail, error) {
 	if query.Raw != "" {
-		return nil, ErrInvalidInput
+		return cases.StaffCaseDetail{}, ErrInvalidInput
 	}
 	return readStaffCase(ctx, tx, item.ID, scopeDirectory(actor.Roles))
 }
@@ -47,50 +47,54 @@ type CaseQuery struct {
 	Versions []string
 }
 
-type CaseReader func(context.Context, CaseQuery, CaseworkStore, Principal, lockedStaffCase) (any, error)
+type CaseReader[T any] func(context.Context, CaseQuery, CaseworkStore, Principal, lockedStaffCase) (T, error)
 
-func (s Casework) ReadStaffHistory(ctx context.Context, query CaseQuery, tx CaseworkStore, actor Principal, item lockedStaffCase) (any, error) {
+type StaffHistoryPage struct {
+	View string `json:"view"`
+	directoryPage[cases.StaffHistoryEntry]
+}
+
+func (s Casework) ReadStaffHistory(ctx context.Context, query CaseQuery, tx CaseworkStore, actor Principal, item lockedStaffCase) (StaffHistoryPage, error) {
 	id := item.ID
 	_, limit, cursor, err := ParseDirectoryQuery(query.Raw, "events")
 	if err != nil {
-		return nil, err
+		return StaffHistoryPage{}, err
 	}
 	binding, err := json.Marshal([]any{"staff_case_events", id, actor.AccountID, actor.Roles})
 	if err != nil {
-		return nil, err
+		return StaffHistoryPage{}, err
 	}
 	after, err := s.decodeDirectoryCursor(cursor, binding)
 	if err != nil {
-		return nil, err
+		return StaffHistoryPage{}, err
 	}
 	entries, err := caseReader(tx, scopeDirectory(actor.Roles)).History(ctx, id, after, limit+1)
 	if err != nil {
-		return nil, err
+		return StaffHistoryPage{}, err
 	}
-	page := directoryPage[json.RawMessage]{Items: make([]json.RawMessage, 0, min(limit, len(entries)))}
+	page := StaffHistoryPage{View: "private"}
 	if len(entries) > limit {
 		next := s.encodeDirectoryCursor(entries[limit-1].ID, binding)
 		page.NextCursor = &next
 		entries = entries[:limit]
 	}
-	for _, entry := range entries {
-		page.Items = append(page.Items, entry.Event)
+	page.Items = entries
+	if page.Items == nil {
+		page.Items = []cases.StaffHistoryEntry{}
 	}
-	return struct {
-		View string `json:"view"`
-		directoryPage[json.RawMessage]
-	}{"private", page}, nil
+	return page, nil
 }
 
-func (s Casework) InspectCase(
+func InspectCase[T any](
 	ctx context.Context,
+	s Casework,
 	credentials Credentials,
 	query CaseQuery,
 	id value.ID,
-	read CaseReader,
+	read CaseReader[T],
 	reason string,
-) (any, error) {
-	var result any
+) (T, error) {
+	var result T
 	err := s.Work(ctx, func(ctx context.Context, tx CaseworkStore) error {
 		actor, err := s.fullStaff(ctx, credentials, tx, false)
 		if err != nil {
