@@ -12,8 +12,9 @@ if [[ -z ${PR_BASE:-} ]] && ! git show-ref --verify --quiet "$base_ref"; then
 fi
 
 check_commit() (
-  local commit=$1 scope=mobile base merge_base snapshot
+  local commit=$1 scope=mobile base merge_base
   echo "Checking commit $commit"
+  # Keep the path in the subshell so EXIT can still read it after Bash unwinds locals.
   snapshot=$(mktemp -d "${TMPDIR:-/tmp}/animal-sos-pr.XXXXXX")
   trap 'rm -rf -- "$snapshot"' EXIT
   trap 'exit 1' HUP INT TERM

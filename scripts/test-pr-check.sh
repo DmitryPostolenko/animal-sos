@@ -18,6 +18,17 @@ git init -q --initial-branch=feature --template=
 git config user.name 'Test Fixture'
 git config user.email 'fixture@example.invalid'
 export PR_TEST_DIR="$work"
+export TMPDIR="$work/temporary files"
+mkdir "$TMPDIR"
+
+assert_no_snapshot() {
+  # Also catch early errors that occur before the stand-in suite records its path.
+  if [[ -n $(find "$TMPDIR" -name 'animal-sos-pr.*' -print) ]]; then
+    echo 'A snapshot survived the revision check' >&2
+    exit 1
+  fi
+}
+
 cat >scripts/pr-check-suite.sh <<'SUITE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -45,6 +56,7 @@ expect_calls() {
       exit 1
     fi
   done <"$work/snapshots"
+  assert_no_snapshot
   : >"$work/calls"
   : >"$work/snapshots"
 }
@@ -110,6 +122,7 @@ then
   exit 1
 fi
 test ! -s "$work/calls"
+assert_no_snapshot
 
 # Verify Git actually blocks a push. Only the disposable local receiver is used.
 git init -q --bare --template= "$work/receiver"

@@ -18,6 +18,10 @@ No hosted CI changes, repository settings, installed hooks, external keys, deplo
 
 ## Surprises & Discoveries
 
+Bash 5.2 unwinds function-local variables before a failing subshell's exit trap.
+The original failure test passed on macOS Bash 3.2 and left a snapshot on
+Linux Bash 5.2. Keep the path in the subshell until the exit trap has run.
+
 A pre-commit hook checks staged content. A push can target a different revision and the checkout can contain unrelated edits.
 
 ## Decision Log
@@ -69,6 +73,8 @@ admin typecheck, build and 29 tests passed. Gradle ran the runtime lock check,
 host tests and debug assembly. There was no hosted run.
 
 `make test-pr-check` passed with a stand-in suite and a real local Git receiver.
+The expanded failure checks passed on macOS Bash 3.2.57 and Linux Bash
+5.2.15 in Docker, including failed Git object lookup and paths with spaces.
 A separate Docker run with an unregistered migration in a disposable source
 copy failed on version coverage as expected. No project containers or volumes
 remained after the successful or rejected run. ShellCheck passed. The local
