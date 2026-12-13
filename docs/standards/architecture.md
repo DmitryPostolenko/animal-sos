@@ -92,6 +92,15 @@ Keep participant history and staff history under
 grant, dual replay keys, event, outbox entry and message share a transaction.
 Bind a staff cursor to the operator, roles, region, case and read purpose.
 
+Budget the response through every layer. For mobile JSON, allow 20 seconds
+for the server write deadline from headers, 22 seconds for proxy response
+headers and 30 seconds total on the client. Upload completion sets a 50-second
+write deadline after input validation for a 45-second operation. The proxy
+allows 58 seconds to headers and the client allows 65 seconds in total.
+Protected streams allow 8 seconds of work and 30 seconds to write. The object
+client limits transfers to 50 seconds and the grant still limits display.
+Keep the administrative proxy on its own timeout policy.
+
 Use [media operations](../backend-operation-map.md#media) for upload and
 stream access. Copy a source to immutable storage between transactions.
 Recheck ownership and the upload before attaching it. Recheck session,
@@ -107,6 +116,8 @@ must honor cancellation and finish before the database pool closes.
 [Notification operations](../backend-operation-map.md#notifications) own
 device registration, inbox projection and dispatch. Bind the current account
 to inbox pagination. Check the active installation before sealing a token.
+The serial inbox consumer claims a single lease immediately before processing
+each event. Limit each sweep to 16 deliveries so stalled cases get a turn.
 Commit inbox writes with the corresponding job acknowledgement. A push uses
 a separate lease and a fresh target check before provider I/O. Only store
 allowlisted outcome codes. Bind module cleanup functions to the retention

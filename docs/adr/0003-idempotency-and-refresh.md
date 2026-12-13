@@ -107,6 +107,21 @@ retry after a lost response.
    sessions and device bindings according to scope. Enforce the current
    database decision before every private read, including any replay.
 
+### Concurrent client requests
+
+A login establishes a session generation separate from token rotation. An
+authenticated call snapshots the owner and generation, releases the state lock
+for network I/O and checks the generation again before delivering the result.
+Replacing or clearing the login invalidates outstanding calls even when the
+next login belongs to the same account.
+
+Concurrent challenges for one access token share a refresh result, including
+failures. Persist the retry key before sending. If the caller performing the
+refresh is cancelled, a waiting caller can resume with that same key. A late
+challenge must join any newer rotation before retrying. Confirmation of account
+deletion fences ordinary calls until the server decision so a late denial
+cannot interrupt local cleanup.
+
 ## Cursor and enum behavior
 
 Bind an authenticated opaque cursor to normalized filters, ordering and access

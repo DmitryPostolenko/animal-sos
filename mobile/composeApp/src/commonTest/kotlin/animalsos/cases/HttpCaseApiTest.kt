@@ -17,6 +17,7 @@ import animalsos.media.HttpPhotoApi
 import animalsos.media.Photo
 import animalsos.media.PhotoState
 import animalsos.media.Sensitivity
+import animalsos.media.configureMediaClient
 import animalsos.moderation.ComplaintReason
 import animalsos.moderation.ComplaintSubject
 import animalsos.moderation.ComplaintTarget
@@ -38,10 +39,14 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -1001,6 +1006,48 @@ class HttpCaseApiTest {
     }
 
     @Test
+    fun pausedPhotoDownloadAllowsAnIndependentCaseReadAndCanBeCancelled() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val apiEngine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/media/$draftId/access" -> respond("""{
+                    "kind":"authorized_stream","stream_path":"/api/v1/media/$draftId/stream",
+                    "expires_at":"2026-11-24T12:01:00Z","content_type":"image/jpeg"}""")
+                "/api/v1/cases/$caseId" -> respond(participant())
+                else -> error("Unexpected route")
+            }
+        }
+        val objectEngine = MockEngine {
+            entered.complete(Unit)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                cancelled.complete(Unit)
+            }
+        }
+        HttpClient(apiEngine) { configureAuthClient() }.use { client ->
+            HttpClient(objectEngine) { configureMediaClient() }.use { objects ->
+                val sessions = caseSessions(client)
+                val cases = HttpCaseApi(client, baseUrl, sessions)
+                val photos = HttpPhotoApi(cases, objects, baseUrl, sessions) { Instant.parse(observedAt) }
+                val download = async {
+                    photos.open(ownerId, Photo(draftId, warning = true, state = PhotoState.Ready), true)
+                }
+                entered.await()
+                try {
+                    val route = cases.notificationCaseRoute(ownerId, caseId, NotificationType.CaseStatusChanged)
+                    assertEquals(InboxCaseRoute.Reporter, route)
+                    assertTrue(download.isActive)
+                } finally {
+                    download.cancelAndJoin()
+                }
+                cancelled.await()
+            }
+        }
+    }
+
+    @Test
     fun photoAccessFetchesOnlyTheGrantedObjectOrExactAuthenticatedStream() = runTest {
         val photo = Photo(draftId, warning = true, state = PhotoState.Ready)
         var kind = "signed_get"
@@ -1018,6 +1065,7 @@ class HttpCaseApiTest {
         }
         val data = MockEngine { request ->
             gets++
+            assertEquals(50_000L, request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
             if (kind == "signed_get") {
                 assertEquals("objects.example.invalid", request.url.host)
                 assertNull(request.headers[HttpHeaders.Authorization])
@@ -1030,7 +1078,7 @@ class HttpCaseApiTest {
             else respond(byteArrayOf(1, 2), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
         }
         HttpClient(engine) { configureAuthClient() }.use { client ->
-            HttpClient(data) { configureAuthClient() }.use { objects ->
+            HttpClient(data) { configureMediaClient() }.use { objects ->
                 val sessions = caseSessions(client)
                 val api = HttpPhotoApi(HttpCaseApi(client, baseUrl, sessions), objects, baseUrl, sessions) { Instant.parse(observedAt) }
                 assertEquals(2, api.open(ownerId, photo, true).bytes.size)
@@ -1062,6 +1110,7 @@ class HttpCaseApiTest {
             assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
             when (path) {
                 "/api/v1/cases/$caseId/uploads" -> {
+                    assertEquals(30_000L, request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
                     assertEquals(regionId, request.headers["Idempotency-Key"])
                     assertEquals(parseObject("""{"content_type":"image/png","byte_size":4,"sensitivity":"sensitive"}"""),
                         parseObject(request.body.toByteArray().decodeToString()))
@@ -1070,6 +1119,9 @@ class HttpCaseApiTest {
                         "max_bytes":10485760,"expires_at":"2026-11-24T12:05:00Z"}""", HttpStatusCode.Created)
                 }
                 "/api/v1/uploads/$draftId/complete" -> {
+                    val timeouts = assertNotNull(request.getCapabilityOrNull(HttpTimeoutCapability))
+                    assertEquals(65_000L, timeouts.requestTimeoutMillis)
+                    assertEquals(65_000L, timeouts.socketTimeoutMillis)
                     assertEquals(otherOwner, request.headers["Idempotency-Key"])
                     respond("""{"id":"$caseId","processing_state":"queued","moderation_state":"pending","sensitivity":"sensitive"}""", HttpStatusCode.Accepted)
                 }
@@ -1081,6 +1133,7 @@ class HttpCaseApiTest {
             }
         }
         val storageEngine = MockEngine { request ->
+            assertEquals(50_000L, request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
             assertNull(request.headers[HttpHeaders.Authorization])
             assertEquals(HttpMethod.Put, request.method)
             assertEquals("image/png", request.body.contentType.toString())
@@ -1089,7 +1142,7 @@ class HttpCaseApiTest {
             respond("", HttpStatusCode.NoContent)
         }
         HttpClient(apiEngine) { configureAuthClient() }.use { client ->
-            HttpClient(storageEngine) { configureAuthClient() }.use { objects ->
+            HttpClient(storageEngine) { configureMediaClient() }.use { objects ->
                 val sessions = caseSessions(client)
                 val api = HttpPhotoApi(HttpCaseApi(client, baseUrl, sessions), objects, baseUrl, sessions) { Instant.parse(observedAt) }
                 val ticket = api.reserve(ownerId, caseId, regionId, "image/png", bytes.size, Sensitivity.Sensitive)

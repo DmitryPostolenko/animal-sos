@@ -37,7 +37,9 @@ class ProbeProxy(http.server.BaseHTTPRequestHandler):
     def forward_body(self, body):
         headers = {name: value for name, value in self.headers.items()
                    if name.lower() not in HOP_HEADERS}
-        upstream = http.client.HTTPConnection(*UPSTREAM, timeout=20)
+        # Preserve the production proxy budgets when injecting lost receipts.
+        completion = re.fullmatch(r"/api/v1/uploads/[^/]+/complete", self.path)
+        upstream = http.client.HTTPConnection(*UPSTREAM, timeout=62 if completion else 25)
         try:
             upstream.request(self.command, self.path, body, headers)
             response = upstream.getresponse()

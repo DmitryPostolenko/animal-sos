@@ -32,7 +32,8 @@ internal fun HttpClientConfig<*>.configureAuthClient() {
     // Credentials and one-time codes must never follow redirects.
     followRedirects = false
     install(HttpTimeout) {
-        requestTimeoutMillis = 15_000
+        requestTimeoutMillis = 30_000
+        socketTimeoutMillis = 25_000
         connectTimeoutMillis = 5_000
     }
 }

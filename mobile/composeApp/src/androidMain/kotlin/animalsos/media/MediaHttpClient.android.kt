@@ -5,7 +5,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import java.net.Proxy
 
 internal actual fun platformMediaHttpClient() = HttpClient(OkHttp) {
-    followRedirects = false
+    configureMediaClient()
     engine {
         config {
             cache(null)

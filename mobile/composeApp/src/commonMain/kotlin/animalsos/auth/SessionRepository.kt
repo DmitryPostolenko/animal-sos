@@ -1,6 +1,7 @@
 package animalsos.auth
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -28,22 +29,60 @@ internal class SessionRepository(
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutex = Mutex()
+    // Deletion has priority over late responses, including 401s that would cancel receipt cleanup.
+    private val deletion = Mutex()
     private var deletedSessionPendingClear = false
+    private var clearFailed = false
     private val invalidatedOwner = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val invalidatedOwners = invalidatedOwner.asSharedFlow()
 
-    suspend fun confirmSignIn(tokens: TokenPair): AccountProfile = mutex.withLock {
-        check(!deletedSessionPendingClear)
-        val profile = api.me(tokens.accessToken)
-        currentCoroutineContext().ensureActive()
-        try {
-            withContext(NonCancellable) { write(StoredSession(profile.id, tokens)) }
-            currentCoroutineContext().ensureActive()
-        } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { clear() }
-            throw cancelled
+    // A new login always replaces the generation, even if the account and tokens are identical.
+    private class Generation {
+        var rotation = Rotation()
+    }
+
+    private class Rotation {
+        var flight: Flight? = null
+    }
+
+    private class Flight(val key: String) {
+        val result = CompletableDeferred<TokenPair?>()
+    }
+
+    private class Snapshot(
+        val generation: Generation,
+        val session: StoredSession,
+        val rotation: Rotation = generation.rotation,
+    )
+
+    private var current = Generation()
+
+    private suspend fun <T> state(deleting: Boolean = false, action: suspend () -> T): T =
+        if (deleting) mutex.withLock { action() }
+        else deletion.withLock { mutex.withLock { action() } }
+
+    suspend fun confirmSignIn(tokens: TokenPair): AccountProfile {
+        val generation = state {
+            check(!deletedSessionPendingClear)
+            current
         }
-        profile
+        val profile = api.me(tokens.accessToken)
+        return state {
+            currentCoroutineContext().ensureActive()
+            if (current !== generation) throw AuthApiError(401, "AUTH_REQUIRED", null)
+            try {
+                withContext(NonCancellable) {
+                    write(StoredSession(profile.id, tokens))
+                    clearFailed = false
+                    current = Generation()
+                }
+                currentCoroutineContext().ensureActive()
+            } catch (cancelled: CancellationException) {
+                clear()
+                throw cancelled
+            }
+            profile
+        }
     }
 
     suspend fun restore(): AccountProfile? = authenticated { api.me(it) }
@@ -57,41 +96,46 @@ internal class SessionRepository(
         challengeId: String,
         code: String,
         onAccepted: (DeletionReceipt) -> Unit,
-    ) = authenticatedForOwner(ownerId) { token ->
-        val receipt = api.confirmDeletion(token, challengeId, code)
-        // Fence waiting polls before releasing the same lock that issued the command.
-        deletedSessionPendingClear = true
-        onAccepted(receipt)
+    ) = deletion.withLock {
+        authenticated(ownerId, clearOnForbidden = false, onAccepted = onAccepted) { token ->
+            api.confirmDeletion(token, challengeId, code)
+        } ?: throw AuthApiError(401, "AUTH_REQUIRED", null)
+        Unit
     }
 
-    suspend fun clearDeletedSession() = mutex.withLock {
+    suspend fun clearDeletedSession() = state {
         if (deletedSessionPendingClear) {
             clear()
             deletedSessionPendingClear = false
         }
     }
 
-    suspend fun signOut(all: Boolean): Boolean = mutex.withLock {
-        val stored = try {
-            read()
-        } catch (_: SessionStorageError) {
-            null
+    suspend fun signOut(all: Boolean): Boolean {
+        val (stored, rotation) = state {
+            val session = try {
+                read()
+            } catch (_: SessionStorageError) {
+                null
+            }
+            val flight = current.rotation.flight?.result
+            clear()
+            session to flight
         }
-        withContext(NonCancellable) { clear() }
-        if (stored == null) return@withLock false
+        if (stored == null) return false
 
-        try {
+        return try {
             // The access token can still revoke its family after an ambiguous rotation.
             if (stored.tokens.accessExpiresAt > now()) {
                 try {
                     api.logout(stored.tokens.accessToken, all)
-                    return@withLock true
+                    return true
                 } catch (error: AuthApiError) {
                     if (error.status != 401) throw error
                 }
             }
-            if (stored.tokens.refreshExpiresAt <= now()) return@withLock false
-            val tokens = api.refresh(stored.tokens.refreshToken, stored.pendingRefreshKey ?: newRefreshKey())
+            if (stored.tokens.refreshExpiresAt <= now()) return false
+            val tokens = rotation?.await()
+                ?: api.refresh(stored.tokens.refreshToken, stored.pendingRefreshKey ?: newRefreshKey())
             api.logout(tokens.accessToken, all)
             true
         } catch (cancelled: CancellationException) {
@@ -116,54 +160,135 @@ internal class SessionRepository(
     private suspend fun <T : Any> authenticated(
         expectedOwnerId: String?,
         clearOnForbidden: Boolean,
+        onAccepted: ((T) -> Unit)? = null,
         validate: (T, String) -> Boolean = { _, _ -> true },
         request: suspend (String) -> T,
-    ): T? = mutex.withLock {
-        if (deletedSessionPendingClear) return@withLock null
-        var session = read() ?: return@withLock null
-        if (expectedOwnerId != null && session.ownerId != expectedOwnerId) return@withLock null
-        if (session.tokens.refreshExpiresAt <= now()) {
-            endSession(session.ownerId)
-            return@withLock null
-        }
+    ): T? {
+        val deleting = onAccepted != null
+        var snapshot = state(deleting) {
+            if (deletedSessionPendingClear) return@state null
+            if (clearFailed) throw SessionStorageError()
+            val session = read() ?: return@state null
+            if (expectedOwnerId != null && session.ownerId != expectedOwnerId) return@state null
+            if (session.tokens.refreshExpiresAt <= now()) {
+                endSession(session.ownerId)
+                return@state null
+            }
+            Snapshot(current, session)
+        } ?: return null
+
+        val session = snapshot.session
         val needsRefresh = session.pendingRefreshKey != null || session.tokens.accessExpiresAt <= now()
         try {
-            if (needsRefresh) session = rotate(session)
+            if (needsRefresh) snapshot = rotate(snapshot, deleting) ?: return null
             val result = try {
-                request(session.tokens.accessToken)
+                request(snapshot.session.tokens.accessToken)
             } catch (error: AuthApiError) {
                 if (error.status != 401 || needsRefresh || error.code == "AUTH_CHALLENGE_INVALID") throw error
-                session = rotate(session)
-                request(session.tokens.accessToken)
+                snapshot = rotate(snapshot, deleting) ?: return null
+                request(snapshot.session.tokens.accessToken)
             }
-            if (!validate(result, session.ownerId)) {
-                endSession(session.ownerId)
-                return@withLock null
+            if (onAccepted != null) {
+                // Once the server accepted deletion, cancellation must not reopen the session.
+                withContext(NonCancellable) {
+                    mutex.withLock {
+                        deletedSessionPendingClear = true
+                        current = Generation()
+                        onAccepted(result)
+                    }
+                }
+                return result
             }
-            result
-        } catch (error: AuthApiError) {
-            if (error.code == "AUTH_CHALLENGE_INVALID" ||
-                (error.status != 401 && !(clearOnForbidden && error.status == 403))
-            ) throw error
-            endSession(session.ownerId)
-            null
+            currentCoroutineContext().ensureActive()
+            return state(deleting) {
+                if (current !== snapshot.generation) return@state null
+                if (!validate(result, session.ownerId)) {
+                    endSession(session.ownerId)
+                    return@state null
+                }
+                result
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            return state(deleting) {
+                if (current !== snapshot.generation) return@state null
+                if (error !is AuthApiError || error.code == "AUTH_CHALLENGE_INVALID" ||
+                    (error.status != 401 && !(clearOnForbidden && error.status == 403))
+                ) throw error
+                if (error.status != 401 || snapshot.rotation === current.rotation) endSession(session.ownerId)
+                null
+            }
         }
     }
 
     private suspend fun endSession(ownerId: String) {
-        clear()
-        invalidatedOwner.tryEmit(ownerId)
+        try {
+            clear()
+        } finally {
+            invalidatedOwner.tryEmit(ownerId)
+        }
     }
 
-    private suspend fun rotate(session: StoredSession): StoredSession {
-        val pending = if (session.pendingRefreshKey == null) {
-            session.copy(pendingRefreshKey = newRefreshKey()).also { write(it) }
-        } else {
-            session
+    // Each request retains its rotation even after completion. A delayed 401 sees the same
+    // outcome as its peers, while a later request can retry an ambiguous failure.
+    private suspend fun rotate(initial: Snapshot, deleting: Boolean): Snapshot? {
+        var snapshot = initial
+        while (true) {
+            var leader = false
+            val flight = state(deleting) {
+                if (current !== snapshot.generation) return@state null
+                snapshot.rotation.flight ?: run {
+                    val session = snapshot.session
+                    val key = session.pendingRefreshKey ?: newRefreshKey()
+                    if (session.pendingRefreshKey == null) write(session.copy(pendingRefreshKey = key))
+                    leader = true
+                    Flight(key).also { snapshot.rotation.flight = it }
+                }
+            } ?: return null
+            if (leader) refresh(snapshot, flight)
+            flight.result.await()
+            currentCoroutineContext().ensureActive()
+            val latest = state(deleting) {
+                if (current !== snapshot.generation) return@state null
+                read()?.let { Snapshot(current, it) }
+            } ?: return null
+            // Join a newer rotation or replay the durable key left by a cancelled leader.
+            if (latest.session.pendingRefreshKey == null) return latest
+            snapshot = latest
         }
-        val tokens = api.refresh(pending.tokens.refreshToken, checkNotNull(pending.pendingRefreshKey))
-        currentCoroutineContext().ensureActive()
-        return StoredSession(pending.ownerId, tokens).also { write(it) }
+    }
+
+    private suspend fun refresh(snapshot: Snapshot, flight: Flight) {
+        val session = snapshot.session
+        val outcome = runCatching {
+            api.refresh(session.tokens.refreshToken, flight.key).also {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        // A deletion can be waiting for this flight, so publishing must only take the state lock.
+        withContext(NonCancellable) {
+            mutex.withLock {
+                snapshot.generation.rotation = Rotation()
+                try {
+                    val error = outcome.exceptionOrNull()
+                    val tokens = outcome.getOrNull()
+                    if (current === snapshot.generation) {
+                        if (tokens != null) write(StoredSession(session.ownerId, tokens))
+                        if (error is AuthApiError && error.status == 401 && error.code != "AUTH_CHALLENGE_INVALID") {
+                            endSession(session.ownerId)
+                        }
+                    }
+                    if (error == null || error is CancellationException) flight.result.complete(tokens)
+                    else flight.result.completeExceptionally(error)
+                } catch (error: Throwable) {
+                    flight.result.completeExceptionally(error)
+                    throw error
+                }
+            }
+        }
+        outcome.exceptionOrNull()?.let { throw it }
     }
 
     private suspend fun read(): StoredSession? = storage {
@@ -189,7 +314,13 @@ internal class SessionRepository(
         store.write(encoded.toString())
     }
 
-    private suspend fun clear() = storage { store.clear() }
+    private suspend fun clear() = withContext(NonCancellable) {
+        // Fence in-flight work even if the platform cannot erase credentials until a retry.
+        current = Generation()
+        clearFailed = true
+        storage { store.clear() }
+        clearFailed = false
+    }
 
     private suspend fun <T> storage(action: () -> T): T = withContext(storageDispatcher) {
         try {

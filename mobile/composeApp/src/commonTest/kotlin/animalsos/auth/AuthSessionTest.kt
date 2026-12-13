@@ -38,6 +38,287 @@ class AuthSessionTest {
     private var nextDraft = 0
 
     @Test
+    fun lateRefreshCannotWriteOrRevokeTheReplacementLogin() = runTest {
+        for (denied in listOf(false, true)) {
+            val sessions = sessions()
+            sessions.confirmSignIn(tokens("first"))
+            now += 16.minutes
+            val release = CompletableDeferred<Unit>()
+            api.onRefresh = {
+                release.await()
+                if (denied) throw AuthApiError(401, "REFRESH_INVALID", null)
+                tokens("stale")
+            }
+            val restore = async { sessions.restore() }
+            runCurrent()
+            val replacement = tokens("replacement")
+            sessions.confirmSignIn(replacement)
+            release.complete(Unit)
+            assertNull(restore.await())
+            assertEquals(profile, sessions.restore())
+            assertEquals(replacement.accessToken, api.lastMeToken)
+        }
+    }
+
+    @Test
+    fun cancelledWaiterDoesNotCancelSharedRefresh() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        now += 16.minutes
+        val release = CompletableDeferred<Unit>()
+        api.onRefresh = { release.await(); tokens("replacement") }
+        val leader = async { sessions.restore() }
+        runCurrent()
+        val waiter = async { sessions.restore() }
+        runCurrent()
+        waiter.cancel()
+        runCurrent()
+        assertTrue(waiter.isCancelled)
+        release.complete(Unit)
+        assertEquals(profile, leader.await())
+        assertEquals(1, api.refreshCalls.size)
+    }
+
+    @Test
+    fun delayedFirstChallengeJoinsTheNextRotationBeforeRetrying() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        val challenge = CompletableDeferred<Unit>()
+        val retried = mutableListOf<String>()
+        val slow = async {
+            sessions.authenticatedForOwner(profile.id) { token ->
+                if (token == original.accessToken) {
+                    challenge.await()
+                    throw AuthApiError(401, "AUTH_REQUIRED", null)
+                }
+                retried += token
+                token
+            }
+        }
+        runCurrent()
+        val first = tokens("first")
+        api.onRefresh = { first }
+        sessions.authenticatedForOwner(profile.id) {
+            if (it == original.accessToken) throw AuthApiError(401, "AUTH_REQUIRED", null)
+        }
+        val release = CompletableDeferred<Unit>()
+        val second = tokens("second")
+        api.onRefresh = { release.await(); second }
+        val poll = async {
+            sessions.authenticatedForOwner(profile.id) {
+                if (it == first.accessToken) throw AuthApiError(401, "AUTH_REQUIRED", null)
+                it
+            }
+        }
+        runCurrent()
+        challenge.complete(Unit)
+        runCurrent()
+        assertTrue(retried.isEmpty())
+        release.complete(Unit)
+        assertEquals(second.accessToken, slow.await())
+        assertEquals(second.accessToken, poll.await())
+        assertEquals(2, api.refreshCalls.size)
+    }
+
+    @Test
+    fun failedLogoutClearStillFencesLateResponsesAndBlocksCredentialReuse() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        val release = CompletableDeferred<Unit>()
+        val poll = async {
+            assertFailsWith<AuthApiError> {
+                sessions.authenticatedForOwner(profile.id) { release.await(); "demo-private" }
+            }
+        }
+        runCurrent()
+        store.failClear = true
+        assertFailsWith<SessionStorageError> { sessions.signOut(false) }
+        release.complete(Unit)
+        assertEquals("AUTH_REQUIRED", poll.await().code)
+        assertFailsWith<SessionStorageError> {
+            sessions.authenticatedForOwner(profile.id) { error("Reused credentials after failed cleanup") }
+        }
+        store.failClear = false
+        assertTrue(sessions.signOut(false))
+        assertNull(store.value)
+    }
+
+    @Test
+    fun pausedDownloadDoesNotBlockRequestsOrLoseItsResultDuringRotation() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        val release = CompletableDeferred<Unit>()
+        val download = async {
+            sessions.authenticatedForOwner(profile.id) { release.await(); "demo-image" }
+        }
+        runCurrent()
+        val replacement = tokens("replacement")
+        api.onRefresh = { replacement }
+        val poll = async {
+            sessions.authenticatedForOwner(profile.id) {
+                if (it == original.accessToken) throw AuthApiError(401, "AUTH_REQUIRED", null)
+                it
+            }
+        }
+        runCurrent()
+        assertTrue(poll.isCompleted)
+        assertEquals(replacement.accessToken, poll.await())
+        release.complete(Unit)
+        assertEquals("demo-image", download.await())
+    }
+
+    @Test
+    fun simultaneousAndDelayedChallengesShareOneSuccessfulOrFailedRefresh() = runTest {
+        for (failure in listOf(false, true)) {
+            val sessions = sessions()
+            sessions.confirmSignIn(original)
+            api.refreshCalls.clear()
+            val release = CompletableDeferred<Unit>()
+            val delayed = CompletableDeferred<Unit>()
+            val challenge = CompletableDeferred<Unit>()
+            val replacement = tokens("replacement")
+            api.onRefresh = {
+                release.await()
+                if (failure) error("DEMO dropped response")
+                replacement
+            }
+            var started = 0
+            val calls = List(3) { index ->
+                async {
+                    runCatching {
+                        sessions.authenticatedForOwner(profile.id) {
+                            if (it == original.accessToken) {
+                                started++
+                                if (index == 2) delayed.await() else challenge.await()
+                                throw AuthApiError(401, "AUTH_REQUIRED", null)
+                            }
+                            it
+                        }
+                    }
+                }
+            }
+            runCurrent()
+            assertEquals(3, started)
+            challenge.complete(Unit)
+            runCurrent()
+            assertEquals(1, api.refreshCalls.size)
+            release.complete(Unit)
+            runCurrent()
+            delayed.complete(Unit)
+            for (call in calls) {
+                if (failure) assertTrue(call.await().exceptionOrNull() is IllegalStateException)
+                else assertEquals(replacement.accessToken, call.await().getOrThrow())
+            }
+            assertEquals(1, api.refreshCalls.size)
+            if (failure) {
+                api.onRefresh = { replacement }
+                assertEquals(profile, sessions.restore())
+                assertEquals(2, api.refreshCalls.size)
+                assertEquals(api.refreshCalls.first(), api.refreshCalls.last())
+            }
+        }
+    }
+
+    @Test
+    fun cancelledLeaderLeavesWaiterFreeToReplayTheSameRefreshKey() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        now += 16.minutes
+        api.onRefresh = { CompletableDeferred<TokenPair>().await() }
+        val first = async { sessions.restore() }
+        val second = async { sessions.restore() }
+        runCurrent()
+        assertEquals(1, api.refreshCalls.size)
+        api.onRefresh = { tokens("replacement") }
+        first.cancel()
+        runCurrent()
+        assertTrue(first.isCancelled)
+        assertEquals(profile, second.await())
+        assertEquals(2, api.refreshCalls.size)
+        assertEquals(api.refreshCalls.first(), api.refreshCalls.last())
+    }
+
+    @Test
+    fun oldSuccessChallengeAndTerminalErrorsCannotAffectAnotherLoginEvenForSameOwner() = runTest {
+        for (owner in listOf(profile.id, "demo-account-b")) {
+            val sessions = sessions()
+            api.onMe = { profile }
+            sessions.confirmSignIn(original)
+            val release = CompletableDeferred<Unit>()
+            val responses = listOf(null, 401, 503).map { status ->
+                async {
+                    assertFailsWith<AuthApiError> {
+                        sessions.authenticatedForOwner(profile.id) {
+                            release.await()
+                            if (status != null) throw AuthApiError(status, "DEMO_STALE", null)
+                            "demo-private"
+                        }
+                    }
+                }
+            }
+            api.onMe = { release.await(); throw AuthApiError(403, "DEMO_FORBIDDEN", null) }
+            val terminal = async { sessions.restore() }
+            runCurrent()
+            api.onMe = { profile.copy(id = owner) }
+            val replacement = async { sessions.confirmSignIn(original) }
+            runCurrent()
+            assertTrue(replacement.isCompleted)
+            release.complete(Unit)
+            assertNull(terminal.await())
+            for (response in responses) assertEquals("AUTH_REQUIRED", response.await().code)
+            assertTrue(api.refreshCalls.isEmpty())
+            assertEquals(owner, sessions.restore()?.id)
+        }
+    }
+
+    @Test
+    fun signOutClearsImmediatelyAndUsesInFlightRefreshOnlyToRevoke() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        now += 16.minutes
+        val release = CompletableDeferred<Unit>()
+        val replacement = tokens("replacement")
+        api.onRefresh = { release.await(); replacement }
+        api.onLogout = { token, _ -> assertEquals(replacement.accessToken, token) }
+        val restore = async { sessions.restore() }
+        runCurrent()
+        val logout = async { sessions.signOut(false) }
+        runCurrent()
+        assertNull(store.value)
+        release.complete(Unit)
+        assertTrue(logout.await())
+        assertNull(restore.await())
+        assertNull(store.value)
+        assertEquals(1, api.refreshCalls.size)
+    }
+
+    @Test
+    fun lateTerminalResponseCannotInterruptDeletionOrReopenTheSession() = runTest {
+        val sessions = sessions()
+        sessions.confirmSignIn(original)
+        val terminal = CompletableDeferred<Unit>()
+        api.onMe = { terminal.await(); throw AuthApiError(403, "DEMO_FORBIDDEN", null) }
+        val poll = async { sessions.restore() }
+        runCurrent()
+        val release = CompletableDeferred<Unit>()
+        val accepted = DeletionReceipt(now + 30.days, emptySet())
+        api.onDeletion = { _, _, _ -> release.await(); accepted }
+        var receipt: DeletionReceipt? = null
+        val deletion = async { sessions.confirmDeletion(profile.id, "demo-deletion", "123456") { receipt = it } }
+        runCurrent()
+        terminal.complete(Unit)
+        runCurrent()
+        assertFalse(poll.isCompleted)
+        release.complete(Unit)
+        deletion.await()
+        assertEquals(accepted, receipt)
+        assertNull(poll.await())
+        assertNull(sessions.restore())
+        sessions.clearDeletedSession()
+        assertNull(store.value)
+    }
+
+    @Test
     fun lostRotationResponseReusesDurableKeyAfterRepositoryRecreation() = runTest {
         sessions().confirmSignIn(original)
         now += 16.minutes
@@ -369,11 +650,13 @@ class AuthSessionTest {
 
     private class TestSecureStore : SecureSessionStore {
         var value: String? = null
+        var failClear = false
         override fun read() = value
         override fun write(value: String) {
             this.value = value
         }
         override fun clear() {
+            check(!failClear)
             value = null
         }
     }

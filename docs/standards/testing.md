@@ -158,6 +158,10 @@ same emulator's HTTPS case journey.
 
 ### Private media
 
+The [slow request checks](../test-evidence/asos-069-request-concurrency.md)
+cover session rotation during download, delayed completion through HTTP,
+proxy timeouts and inbox competition.
+
 The Compose media profile supplies a localhost HTTPS upload endpoint, its
 project CA, private filesystem storage and a separate decoder worker.
 

@@ -8,6 +8,8 @@ import animalsos.cases.caseUuid
 import animalsos.cases.primitive
 import animalsos.cases.string
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
@@ -38,6 +40,15 @@ import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 internal expect fun platformMediaHttpClient(): HttpClient
+
+internal fun HttpClientConfig<*>.configureMediaClient() {
+    followRedirects = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 50_000
+        socketTimeoutMillis = 45_000
+        connectTimeoutMillis = 5_000
+    }
+}
 
 internal class HttpPhotoApi(
     private val cases: HttpCaseApi,
@@ -79,46 +90,57 @@ internal class HttpPhotoApi(
     override suspend fun complete(owner: String, ticketId: String, key: String) {
         sessions.authenticatedForOwner(caseUuid(owner)) { token ->
             cases.request<Unit>("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
-                expectedStatus = HttpStatusCode.Accepted, token = token, idempotencyKey = caseUuid(key)) { it.toPhoto() }
+                expectedStatus = HttpStatusCode.Accepted, token = token, idempotencyKey = caseUuid(key),
+                timeoutMillis = 65_000) { it.toPhoto() }
         }
     }
 
     override suspend fun open(owner: String, photo: Photo, acknowledged: Boolean): OpenedPhoto {
         val id = caseUuid(photo.id)
         require(photo.ready && (!photo.warning || acknowledged))
-        return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            val started = TimeSource.Monotonic.markNow()
-            val response = cases.requestResponse("/media/$id/access", method = HttpMethod.Post, token = token,
-                expectedStatus = HttpStatusCode.OK,
-                body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") })
-            val grant = parseObject(response.bodyAsText())
-            val expires = Instant.parse(grant.string("expires_at"))
-            val deadline = started + photoGrantLifetime(expires, response.headers[HttpHeaders.Date], now())
-            require(deadline.hasNotPassedNow())
-            val type = grant.string("content_type").also { require(it in photoTypes) }
-            val stream = grant.string("kind") == "authorized_stream"
-            val url = if (stream) {
-                require(grant.string("stream_path") == "/api/v1/media/$id/stream")
-                "$baseUrl/api/v1/media/$id/stream"
-            } else {
-                require(grant.string("kind") == "signed_get")
-                signedUrl(grant.string("get_url"))
+        // The session can change after the last byte but before ownership passes to the viewer.
+        var pending: ByteArray? = null
+        try {
+            return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+                download(id, token, acknowledged) { pending = it }
+            }.also { pending = null }
+        } finally {
+            pending?.fill(0)
+        }
+    }
+
+    private suspend fun download(id: String, token: String, acknowledged: Boolean, acquired: (ByteArray) -> Unit): OpenedPhoto {
+        val started = TimeSource.Monotonic.markNow()
+        val response = cases.requestResponse("/media/$id/access", method = HttpMethod.Post, token = token,
+            expectedStatus = HttpStatusCode.OK,
+            body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") })
+        val grant = parseObject(response.bodyAsText())
+        val expires = Instant.parse(grant.string("expires_at"))
+        val deadline = started + photoGrantLifetime(expires, response.headers[HttpHeaders.Date], now())
+        require(deadline.hasNotPassedNow())
+        val type = grant.string("content_type").also { require(it in photoTypes) }
+        val stream = grant.string("kind") == "authorized_stream"
+        val url = if (stream) {
+            require(grant.string("stream_path") == "/api/v1/media/$id/stream")
+            "$baseUrl/api/v1/media/$id/stream"
+        } else {
+            require(grant.string("kind") == "signed_get")
+            signedUrl(grant.string("get_url"))
+        }
+        return objects.prepareGet(url) {
+            header(HttpHeaders.CacheControl, "no-store")
+            if (stream) bearerAuth(token)
+        }.execute { response ->
+            if (stream && response.status.value in setOf(401, 403, 404)) throw AuthApiError(response.status.value, null, null)
+            require(response.status == HttpStatusCode.OK && response.contentType()?.withoutParameters()?.toString() == type)
+            val declared = response.contentLength()
+            require(declared == null || declared in 1L..MaxRenditionBytes.toLong())
+            val bytes = response.bodyAsChannel().readRemaining(MaxRenditionBytes + 1L).readByteArray()
+            acquired(bytes)
+            if (bytes.size !in 1..MaxRenditionBytes || (declared != null && declared != bytes.size.toLong()) || deadline.hasPassedNow()) {
+                error("Invalid photo rendition")
             }
-            objects.prepareGet(url) {
-                header(HttpHeaders.CacheControl, "no-store")
-                if (stream) bearerAuth(token)
-            }.execute { response ->
-                if (stream && response.status.value in setOf(401, 403, 404)) throw AuthApiError(response.status.value, null, null)
-                require(response.status == HttpStatusCode.OK && response.contentType()?.withoutParameters()?.toString() == type)
-                val declared = response.contentLength()
-                require(declared == null || declared in 1L..MaxRenditionBytes.toLong())
-                val bytes = response.bodyAsChannel().readRemaining(MaxRenditionBytes + 1L).readByteArray()
-                if (bytes.size !in 1..MaxRenditionBytes || (declared != null && declared != bytes.size.toLong()) || deadline.hasPassedNow()) {
-                    bytes.fill(0)
-                    error("Invalid photo rendition")
-                }
-                OpenedPhoto(bytes, deadline)
-            }
+            OpenedPhoto(bytes, deadline)
         }
     }
 
