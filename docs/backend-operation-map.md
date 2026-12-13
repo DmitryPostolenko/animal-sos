@@ -222,9 +222,9 @@ Content access checks the grant again after storage returns the bytes.
 | POST /admin/responders/:id/contact | application.Profiles.ReadVerificationContact | TestStaffVerification |
 | POST /admin/responders/:id/review | application.Profiles.RecordResponderReview | TestStaffVerification |
 | GET /admin/cases | application.Casework.ListCases | TestStaffCases |
-| GET /admin/cases/:id | application.Casework.InspectCase | TestStaffCases |
-| GET /admin/cases/:id/events | application.Casework.InspectCase | TestStaffCases |
-| GET /admin/cases/:id/assignment-candidates | application.Casework.InspectCase | TestStaffCases |
+| GET /admin/cases/:id | application.InspectCase | TestStaffCases |
+| GET /admin/cases/:id/events | application.InspectCase | TestStaffCases |
+| GET /admin/cases/:id/assignment-candidates | application.InspectCase | TestStaffCases |
 | POST /admin/cases/:id/messages/access | application.Casework.CaseMessages | TestStaffCases |
 | POST /admin/cases/:id/assign | application.Casework.ApplyCaseAction | TestStaffCases |
 | POST /admin/cases/:id/release | application.Casework.ApplyCaseAction | TestStaffCases |

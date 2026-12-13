@@ -402,12 +402,38 @@ services:
       target: tooling
     command: ["npm", "run", "check"]
 
+  admin-wire:
+    profiles: [tools]
+    build:
+      context: ../contracts/typescript
+    network_mode: none
+    read_only: true
+    volumes:
+      - ../contracts/openapi.yaml:/openapi.yaml:ro
+
+  live-contract-check:
+    profiles: [tools]
+    build:
+      context: ../contracts
+      dockerfile: Live.Dockerfile
+      additional_contexts:
+        tooling: service:case-publication-test
+        validator: service:contract-check
+    environment:
+      <<: *backend-environment
+      ASOS_HTTP_CONTRACT: "1"
+      STAFF_ADMIN_ORIGIN: http://localhost:${ANIMAL_SOS_ADMIN_PORT:-13000}
+    read_only: true
+    volumes:
+      - ../contracts:/contracts:ro
+
   contract-check:
     profiles: [tools]
     build:
       context: ../contracts
     network_mode: none
     read_only: true
+    command: ["sh", "-ec", "python -B check.py && python -B -m unittest test_live_responses"]
     volumes:
       - ../contracts:/contracts:ro
       - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro

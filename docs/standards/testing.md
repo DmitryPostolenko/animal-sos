@@ -63,7 +63,9 @@ PostgreSQL and the servers run in containers.
 | `make test-pilot-failures` | Stop and recover local mail, worker and database services in a fresh project and verify feature-flag behavior |
 | `make test-mobile-auth` | Run sign-in, session and revocation scenarios with PostgreSQL and Mailpit. Verify nested work, committed denial and rollback with a one-connection pool. |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
-| `make contract-check` | Compare OpenAPI with the operation map and validate synthetic wire examples in Docker |
+| `make contract-check` | Check generated staff types, compare OpenAPI with the operation map, validate wire examples and run response validator regression tests in Docker |
+| `make admin-wire-generate` | Regenerate `admin/src/cases/wire.generated.ts` from the staff case schemas and their dependencies |
+| `make admin-wire-check` | Compare the committed types with fresh output without writing to the source tree |
 | `make admin-check` | Typecheck, build and run staff UI tests in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
 | `make dev-down` | Stop the project and preserve its database volume |
@@ -82,6 +84,21 @@ make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
 
+### Live case contracts
+
+`make test-integration` runs [TestCaseResponseContracts](../../backend/internal/integration/case_response_contract_test.go)
+against the disposable reporting stack. It captures publication and replay,
+an unauthenticated rejection, anonymous and reporter reads, staff history
+and staff detail before assignment, after assignment, after completion and
+after a deletion marker. The marker is set directly on the synthetic row
+to observe the state before cleanup. Deletion workflows have separate tests.
+
+The [response validator](../../contracts/live_responses.py) selects the
+operation, status, content type and cache policy. It verifies the actual body
+and the grant-specific case shape. A skipped test, incomplete batch or
+schema mismatch fails the suite. Keep failures free of response bodies.
+The faster `make contract-check` runs offline after its images are built.
+
 ### Local pull request checks
 
 Commit the work, update the local base with `git fetch origin main` and run
@@ -91,7 +108,7 @@ edits, ignored configuration and staged changes are excluded. The command
 needs a revision that contains the [suite](../../scripts/pr-check-suite.sh).
 
 The suite runs migration coverage, replay and atomic failure on disposable
-PostGIS, Go lint and architecture checks, Go tests, OpenAPI validation, sqlc
+PostGIS, Go lint and architecture checks, Go tests, OpenAPI and generated staff type checks, sqlc
 regeneration and comparison, and the admin typecheck, build and tests.
 The database and migration runner share a loopback network. The Compose
 project, database, Go build volume and snapshot are removed on exit.
@@ -294,9 +311,9 @@ it is never recorded as an iOS pass.
 
 The scanner snapshot includes tracked files and new unignored source files in the
 current working tree. It excludes ignored local configuration, caches and build
-outputs. Gitleaks checks that source snapshot, not Git history. Trivy scans the
-five dependency manifests/locks with current advisory databases, including test
-and development dependencies. Lower-severity advisories, runtime container OS
+outputs. Gitleaks checks that source snapshot, not Git history. Trivy checks
+the Go, Python, Android, Swift and npm manifests and locks against current
+advisories, including the staff UI generator and development dependencies. Lower-severity advisories, runtime container OS
 packages and dependencies absent from these manifests are outside this gate.
 Tool/advisory network failures fail the command. Do not add blanket exclusions
 or suppress scanner failures to obtain a green run.

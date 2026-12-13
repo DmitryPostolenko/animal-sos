@@ -2,10 +2,10 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { field, ReasonInput, reason, uuidPattern } from "../regional/CoverageFields";
 import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
+import type { Wire } from "./wire.generated";
 
-export type StaffCasePhoto = { id: string; processing_state: string; moderation_state: string; sensitivity: string };
 type VisiblePhoto = { url: string; expiresAt: number };
-type PhotoReviewTarget = { photos: StaffCasePhoto[]; photoId?: never } | { photos?: never; photoId: string };
+type PhotoReviewTarget = { photos: Wire["StaffCase"]["media"]; photoId?: never } | { photos?: never; photoId: string };
 
 export function StaffCasePhotos({ photos, photoId, csrf, onSessionExpired }: CoverageSession & PhotoReviewTarget) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -67,10 +67,10 @@ export function StaffCasePhotos({ photos, photoId, csrf, onSessionExpired }: Cov
       const grantReply = await staffRequest(`${path}/access`, {
         method: "POST",
         csrf,
-        body: { rendition: "processed", reason: description },
+        body: { rendition: "processed", reason: description } satisfies Wire["StaffMediaAccessRequest"],
         signal: controller.signal,
       });
-      const grant: { media_id: string; stream_grant: string; expires_at: string; content_type: string } = await grantReply.json();
+      const grant: Wire["StaffMediaAccess"] = await grantReply.json();
       const expiresAt = Date.parse(grant.expires_at);
       if (
         grant.media_id !== selected ||

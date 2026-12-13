@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 
@@ -96,8 +95,8 @@ func (s Moderation) ApplyVisibility(
 	version int64,
 	command ModerateCaseInput,
 	reason string,
-) (json.RawMessage, error) {
-	var result json.RawMessage
+) (cases.StaffCaseDetail, error) {
+	var result cases.StaffCaseDetail
 	err := s.Work(ctx, func(ctx context.Context, tx ModerationStore) error {
 		actor, err := s.fullStaff(ctx, credentials, tx, true)
 		if err != nil {

@@ -2,12 +2,9 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { field } from "../regional/CoverageFields";
 import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
+import type { Wire } from "./wire.generated";
 
-type ChatPage = {
-  items: { id: string; sender_id: string; plain_text: string; sent_at: string }[];
-  next_cursor: string | null;
-  after_cursor: string;
-};
+type ChatPage = Wire["CaseMessageList"];
 
 export function CaseChat({ id, reporterID, csrf, onSessionExpired }: CoverageSession & { id: string; reporterID: string }) {
   const request = useRef<AbortController | null>(null);
@@ -36,7 +33,7 @@ export function CaseChat({ id, reporterID, csrf, onSessionExpired }: CoverageSes
       const response = await staffRequest(`/cases/${id}/messages/access`, {
         method: "POST",
         csrf,
-        body: page ? { reason, after_cursor: page.after_cursor } : { reason },
+        body: (page ? { reason, after_cursor: page.after_cursor } : { reason }) satisfies Wire["StaffCaseMessagesRequest"],
         signal: controller.signal,
       });
       const result: ChatPage = await response.json();

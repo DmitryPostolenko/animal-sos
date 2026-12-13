@@ -5,6 +5,7 @@ import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
 import { AssignmentForm } from "./AssignmentForm";
 import { type CaseDetail, CaseFacts, words } from "./Cases";
+import type { Wire } from "./wire.generated";
 
 const titles = {
   assign: "Assign responder",
@@ -115,7 +116,13 @@ export function CaseActions({
   );
 }
 
-function Choice({ label, name, values }: { label: string; name: string; values: string[] }) {
+type ChoiceProps = { label: string } & (
+  | { name: "event"; values: Wire["StaffCaseProgressRequest"]["event"][] }
+  | { name: "outcome"; values: Wire["StaffCaseCompleteRequest"]["outcome"][] }
+  | { name: "cancel_reason"; values: Wire["StaffCaseCancelRequest"]["cancel_reason"][] }
+);
+
+function Choice({ label, name, values }: ChoiceProps) {
   return (
     <label>
       {label}
@@ -134,7 +141,7 @@ function Choice({ label, name, values }: { label: string; name: string; values: 
 }
 
 function Compare({ detail, close, refresh, ...session }: CoverageSession & { detail: CaseDetail; close: () => void; refresh: () => void }) {
-  const [pair, setPair] = useState<{ source: CaseDetail; target: CaseDetail } | null>(null);
+  const [pair, setPair] = useState<Wire["StaffCaseComparison"] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -152,11 +159,11 @@ function Compare({ detail, close, refresh, ...session }: CoverageSession & { det
       if (target.toLowerCase() === detail.id.toLowerCase()) throw new Error("Select a different case to compare.");
       const response = await staffRequest(`/cases/${detail.id}/compare`, {
         method: "POST",
-        body: { target_case_id: target, reason: reason(data) },
+        body: { target_case_id: target, reason: reason(data) } satisfies Wire["StaffCaseCompare"],
         csrf: session.csrf,
         signal: controller.signal,
       });
-      const result = await response.json();
+      const result: Wire["StaffCaseComparison"] = await response.json();
       if (!controller.signal.aborted) setPair(result);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -215,7 +222,7 @@ function Compare({ detail, close, refresh, ...session }: CoverageSession & { det
             method: "POST",
             path: `/cases/${pair.source.id}/merge`,
             version: pair.source.version,
-            body: { target_case_id: pair.target.id, target_version: pair.target.version, reason: reason(data) },
+            body: { target_case_id: pair.target.id, target_version: pair.target.version, reason: reason(data) } satisfies Wire["StaffCaseMergeRequest"],
           })}
         >
           <p>The source case will close as a duplicate of the main case. Its assignment will end.</p>

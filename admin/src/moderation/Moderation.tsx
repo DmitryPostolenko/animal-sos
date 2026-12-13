@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import type { StaffCasePhoto } from "../cases/CasePhotos";
+import type { Wire } from "../cases/wire.generated";
 import { field, PageStatus, uuidPattern } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { PhotoModeration } from "./ModerationActions";
@@ -99,7 +99,7 @@ function ReportQueue(session: CoverageSession) {
   );
 }
 
-type PhotoSummary = StaffCasePhoto & { region_id: string; case_id: string; created_at: string };
+type PhotoSummary = Wire["StaffMediaReviewItemPage"]["items"][number];
 
 function PhotoQueue(session: CoverageSession) {
   const list = useStaffPages<PhotoSummary>("/media", session.onSessionExpired);

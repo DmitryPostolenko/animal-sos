@@ -4,6 +4,8 @@ Updated 13 December 2026.
 
 ## Current state
 
+[ASOS-073](plans/completed/070-staff-case-contracts.md) — The [staff case contract](adr/0009-staff-case-contracts.md) now carries typed detail and history from PostgreSQL to the HTTP handlers. The staff UI consumes generated OpenAPI types. Ten responses from the local API matched their schemas, including a replay, denied access and a completed case before and after the deletion marker.
+
 [ASOS-072](plans/completed/069-mobile-feature-clients.md) — The [mobile graph](adr/0008-mobile-feature-clients.md) binds independent feature clients, one session coordinator and explicit draft and cache adapters. Concurrent inbox and reporter requests reused one refresh and preserved the edit. Local Android and iOS tests covered Room reopen. Android also verified isolation between pilot namespaces.
 
 [ASOS-071](plans/completed/068-restore-android-navigation.md) — Android restores the navigation path after Activity recreation. Back returns through nested screens. Restored private destinations require a matching account and fresh access. The API 28 emulator covered the guest path, including process loss. Controller tests covered protected routes.
@@ -172,7 +174,7 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-[ASOS-073](implementation-plan.md#pilot-reliability-follow-up) covers typed staff case detail and history, checks of live responses against OpenAPI and generated TypeScript wire types. ASOS-076 records planned guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
+[ASOS-074](implementation-plan.md#pilot-reliability-follow-up) will test the architecture rules against valid simple queries and forbidden dependencies or transaction boundaries. ASOS-076 records planned guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.

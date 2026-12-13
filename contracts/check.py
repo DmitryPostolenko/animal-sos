@@ -101,9 +101,7 @@ def verify_examples(document, validator):
         for fixture in json.loads(path.read_text()):
             if "response" in fixture:
                 route, method, status = fixture["response"]
-                response = document["paths"][route][method]["responses"][status]
-                if "$ref" in response:
-                    response = resolve(document, response["$ref"])
+                response = response_for(document, route, method, status)
                 schema = response["content"]["application/json"]["schema"]
             else:
                 schema = resolve(document, fixture["schema"])
@@ -133,8 +131,26 @@ def verify_examples(document, validator):
     return fixtures, inline
 
 
+def load_contract():
+    return yaml.load(Path("openapi.yaml").read_text(), Loader=UniqueKeysLoader)
+
+
+def response_for(document, route, method, status):
+    response = document["paths"][route][method]["responses"][str(status)]
+    return resolve(document, response["$ref"]) if "$ref" in response else response
+
+
+def schema_validator(document):
+    registry = Registry().with_resource(ROOT_URI, DRAFT202012.create_resource(document))
+    return Draft202012Validator(
+        {"$id": ROOT_URI, **document},
+        registry=registry,
+        format_checker=Draft202012Validator.FORMAT_CHECKER,
+    )
+
+
 def main():
-    document = yaml.load(Path("openapi.yaml").read_text(), Loader=UniqueKeysLoader)
+    document = load_contract()
     for node in nodes(document):
         if "$ref" in node:
             resolve(document, node["$ref"])
@@ -142,12 +158,7 @@ def main():
     for schema in document["components"]["schemas"].values():
         Draft202012Validator.check_schema(schema)
 
-    registry = Registry().with_resource(ROOT_URI, DRAFT202012.create_resource(document))
-    validator = Draft202012Validator(
-        {"$id": ROOT_URI, **document},
-        registry=registry,
-        format_checker=Draft202012Validator.FORMAT_CHECKER,
-    )
+    validator = schema_validator(document)
     operations = verify_operations(document)
     verify_backend_map(document)
     fixtures, inline = verify_examples(document, validator)

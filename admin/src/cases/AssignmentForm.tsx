@@ -1,8 +1,9 @@
 import { CommandForm, field, PageStatus, ReasonInput, reason } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import type { CaseDetail } from "./Cases";
+import type { Wire } from "./wire.generated";
 
-type Candidate = { responder_id: string; display_name: string | null };
+type Candidate = Wire["StaffAssignmentCandidatePage"]["items"][number];
 type AssignmentProps = CoverageSession & { detail: CaseDetail; refresh: () => void; close: () => void };
 
 export function AssignmentForm({ detail, refresh, close, ...session }: AssignmentProps) {
@@ -38,7 +39,11 @@ export function AssignmentForm({ detail, refresh, close, ...session }: Assignmen
         return {
           path: `${path}/assign`,
           method: "POST",
-          body: { responder_id: responder, reason: reason(data), ...(detail.assignment && { replace_active_assignment: true }) },
+          body: {
+            responder_id: responder,
+            reason: reason(data),
+            ...(detail.assignment && { replace_active_assignment: true }),
+          } satisfies Wire["StaffCaseAssignRequest"],
           version: detail.version,
           accessDeniedMessage: "Eligibility or staff access may have changed. Refresh the list and check your access before trying again.",
         };
