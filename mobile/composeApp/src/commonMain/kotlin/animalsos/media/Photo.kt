@@ -1,14 +1,14 @@
 package animalsos.media
 
 import animalsos.cases.caseUuid
-import animalsos.cases.primitive
-import animalsos.cases.string
+import animalsos.wire.primitive
+import animalsos.wire.string
+import kotlin.time.Instant
+import kotlin.time.TimeMark
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlin.time.Instant
-import kotlin.time.TimeMark
 
 enum class PhotoSource { Library, Camera }
 

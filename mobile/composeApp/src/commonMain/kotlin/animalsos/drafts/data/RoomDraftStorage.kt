@@ -14,10 +14,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorage {
-    private val database by lazy(openDatabase)
-    private val dao by lazy { database.drafts() }
-    internal val publicCaseCache by lazy { RoomPublicCaseCache { database } }
-    internal val inboxPreviewCache by lazy { RoomInboxPreviewCache { database } }
+    private val dao by lazy { openDatabase().drafts() }
 
     override suspend fun read(): Draft? = withContext(Dispatchers.IO) {
         dao.read()?.toDraft()

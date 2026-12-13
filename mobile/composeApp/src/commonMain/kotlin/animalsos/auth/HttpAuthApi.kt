@@ -1,5 +1,6 @@
 package animalsos.auth
 
+import animalsos.wire.parseObject
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
@@ -13,7 +14,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
-import kotlinx.serialization.json.Json
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -23,8 +25,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import kotlin.time.Instant
-import kotlin.uuid.Uuid
 
 internal expect fun platformAuthHttpClient(): HttpClient
 
@@ -186,8 +186,6 @@ internal class HttpAuthApi(
         return parseObject(payload)
     }
 }
-
-internal fun parseObject(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 
 internal fun JsonObject.text(name: String): String =
     requireNotNull(getValue(name).jsonPrimitive.contentOrNull)

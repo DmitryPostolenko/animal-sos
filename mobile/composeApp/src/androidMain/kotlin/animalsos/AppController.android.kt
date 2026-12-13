@@ -5,8 +5,7 @@ import animalsos.auth.AndroidSecureSessionStore
 import animalsos.auth.DocumentVersions
 import animalsos.auth.createSecureSessionStore
 import animalsos.auth.installationId
-import animalsos.drafts.DraftStorage
-import animalsos.drafts.data.createDraftStorage
+import animalsos.drafts.data.createRoomAppStorage
 import animalsos.media.PhotoPicker
 import animalsos.policy.PolicyCatalog
 import animalsos.policy.PolicyDocument
@@ -17,21 +16,25 @@ import java.util.Properties
 
 fun createAndroidAppController(
     context: Context,
-    draftStorage: DraftStorage,
     backendOrigin: String?,
     pushRegistration: PushRegistration,
     photoPicker: PhotoPicker? = null,
-): AppController = createAppController(
-    draftStorage = draftStorage,
-    secureSessionStore = createSecureSessionStore(context),
-    backendOrigin = backendOrigin,
-    pushRegistration = pushRegistration,
-    platform = "android",
-    photoPicker = photoPicker,
-    locale = Locale.getDefault().language,
-    installationId = { installationId(context) },
-    messageDraftStorage = backendOrigin?.let { AndroidSecureSessionStore(context, "chat-draft-v1") },
-)
+): AppController {
+    val storage = createRoomAppStorage(context)
+    return createAppController(
+        draftStorage = storage.draftStorage,
+        publicCaseCache = storage.publicCaseCache,
+        inboxPreviewCache = storage.inboxPreviewCache,
+        secureSessionStore = createSecureSessionStore(context),
+        backendOrigin = backendOrigin,
+        pushRegistration = pushRegistration,
+        platform = "android",
+        photoPicker = photoPicker,
+        locale = Locale.getDefault().language,
+        installationId = { installationId(context) },
+        messageDraftStorage = backendOrigin?.let { AndroidSecureSessionStore(context, "chat-draft-v1") },
+    )
+}
 
 fun createAndroidPilotAppController(
     context: Context,
@@ -59,8 +62,11 @@ fun createAndroidPilotAppController(
     val originKey = MessageDigest.getInstance("SHA-256").digest(origin.encodeToByteArray())
         .joinToString("") { "%02x".format(it) }
 
+    val storage = createRoomAppStorage(context, "pilot-$originKey")
     return createAppController(
-        draftStorage = createDraftStorage(context, "pilot-$originKey"),
+        draftStorage = storage.draftStorage,
+        publicCaseCache = storage.publicCaseCache,
+        inboxPreviewCache = storage.inboxPreviewCache,
         secureSessionStore = AndroidSecureSessionStore(context, "pilot-session-$originKey"),
         backendOrigin = origin,
         pushRegistration = pushRegistration,

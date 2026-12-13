@@ -1,12 +1,12 @@
 package animalsos.media
 
 import animalsos.auth.AuthApiError
-import animalsos.auth.SessionRepository
-import animalsos.auth.parseObject
-import animalsos.cases.HttpCaseApi
+import animalsos.cases.CaseConfiguration
+import animalsos.network.ApiTransport
 import animalsos.cases.caseUuid
-import animalsos.cases.primitive
-import animalsos.cases.string
+import animalsos.wire.parseObject
+import animalsos.wire.primitive
+import animalsos.wire.string
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
@@ -28,16 +28,16 @@ import io.ktor.http.contentLength
 import io.ktor.http.contentType
 import io.ktor.http.fromHttpToGmtDate
 import io.ktor.utils.io.readRemaining
-import kotlinx.io.readByteArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.put
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 internal expect fun platformMediaHttpClient(): HttpClient
 
@@ -51,18 +51,17 @@ internal fun HttpClientConfig<*>.configureMediaClient() {
 }
 
 internal class HttpPhotoApi(
-    private val cases: HttpCaseApi,
+    private val transport: ApiTransport,
+    private val configuration: suspend () -> CaseConfiguration,
     private val objects: HttpClient,
-    private val baseUrl: String,
-    private val sessions: SessionRepository,
     private val now: () -> Instant = { Clock.System.now() },
 ) : PhotoApi {
-    override suspend fun uploadEnabled() = cases.configuration().let { it.reportsEnabled && it.mediaUploadEnabled }
+    override suspend fun uploadEnabled() = configuration().let { it.reportsEnabled && it.mediaUploadEnabled }
 
     override suspend fun reserve(owner: String, caseId: String, key: String, type: String, size: Int, sensitivity: Sensitivity): UploadTicket {
         require(type in photoTypes && size in 1..MaxPhotoBytes)
-        return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            cases.request("/cases/${caseUuid(caseId)}/uploads", method = HttpMethod.Post,
+        return transport.authenticatedForOwner(caseUuid(owner)) { token ->
+            transport.request("/cases/${caseUuid(caseId)}/uploads", method = HttpMethod.Post,
                 expectedStatus = HttpStatusCode.Created, token = token, idempotencyKey = caseUuid(key),
                 body = buildJsonObject {
                     put("content_type", type)
@@ -88,8 +87,8 @@ internal class HttpPhotoApi(
     }
 
     override suspend fun complete(owner: String, ticketId: String, key: String) {
-        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            cases.request<Unit>("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
+        transport.authenticatedForOwner(caseUuid(owner)) { token ->
+            transport.request<Unit>("/uploads/${caseUuid(ticketId)}/complete", method = HttpMethod.Post,
                 expectedStatus = HttpStatusCode.Accepted, token = token, idempotencyKey = caseUuid(key),
                 timeoutMillis = 65_000) { it.toPhoto() }
         }
@@ -101,7 +100,7 @@ internal class HttpPhotoApi(
         // The session can change after the last byte but before ownership passes to the viewer.
         var pending: ByteArray? = null
         try {
-            return sessions.authenticatedForOwner(caseUuid(owner)) { token ->
+            return transport.authenticatedForOwner(caseUuid(owner)) { token ->
                 download(id, token, acknowledged) { pending = it }
             }.also { pending = null }
         } finally {
@@ -111,7 +110,7 @@ internal class HttpPhotoApi(
 
     private suspend fun download(id: String, token: String, acknowledged: Boolean, acquired: (ByteArray) -> Unit): OpenedPhoto {
         val started = TimeSource.Monotonic.markNow()
-        val response = cases.requestResponse("/media/$id/access", method = HttpMethod.Post, token = token,
+        val response = transport.requestResponse("/media/$id/access", method = HttpMethod.Post, token = token,
             expectedStatus = HttpStatusCode.OK,
             body = buildJsonObject { put("acknowledge_warning", acknowledged); put("rendition", "processed") })
         val grant = parseObject(response.bodyAsText())
@@ -122,7 +121,7 @@ internal class HttpPhotoApi(
         val stream = grant.string("kind") == "authorized_stream"
         val url = if (stream) {
             require(grant.string("stream_path") == "/api/v1/media/$id/stream")
-            "$baseUrl/api/v1/media/$id/stream"
+            transport.url("/media/$id/stream")
         } else {
             require(grant.string("kind") == "signed_get")
             signedUrl(grant.string("get_url"))
@@ -145,8 +144,8 @@ internal class HttpPhotoApi(
     }
 
     override suspend fun remove(owner: String, photoId: String) {
-        sessions.authenticatedForOwner(caseUuid(owner)) { token ->
-            cases.requestResponse("/media/${caseUuid(photoId)}", method = HttpMethod.Delete, expectedStatus = HttpStatusCode.NoContent, token = token)
+        transport.authenticatedForOwner(caseUuid(owner)) { token ->
+            transport.requestResponse("/media/${caseUuid(photoId)}", method = HttpMethod.Delete, expectedStatus = HttpStatusCode.NoContent, token = token)
         }
     }
 }

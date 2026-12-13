@@ -2,12 +2,12 @@ package animalsos.notifications
 
 import animalsos.cases.CaseStatus
 import animalsos.cases.caseUuid
-import animalsos.cases.items
-import animalsos.cases.nextCursor
-import animalsos.cases.nullableString
-import animalsos.cases.string
-import kotlinx.serialization.json.JsonObject
+import animalsos.wire.items
+import animalsos.wire.nextCursor
+import animalsos.wire.nullableString
+import animalsos.wire.string
 import kotlin.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 internal fun JsonObject.toInboxPage(): InboxPage {
     require(keys == setOf("items", "next_cursor"))

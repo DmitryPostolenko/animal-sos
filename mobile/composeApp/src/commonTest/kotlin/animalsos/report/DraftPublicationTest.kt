@@ -4,7 +4,6 @@ import animalsos.auth.AuthApiError
 import animalsos.auth.DocumentVersions
 import animalsos.cases.CaseConfiguration
 import animalsos.cases.CaseDetail
-import animalsos.cases.CaseResponseError
 import animalsos.cases.CaseStatus
 import animalsos.cases.CaseSummary
 import animalsos.cases.StubCaseApi
@@ -17,8 +16,17 @@ import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.TestDraftStorage
 import animalsos.location.GeoPoint
+import animalsos.network.CaseResponseError
 import animalsos.policy.PolicyCatalog
 import animalsos.policy.PolicyDocument
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,14 +38,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DraftPublicationTest {

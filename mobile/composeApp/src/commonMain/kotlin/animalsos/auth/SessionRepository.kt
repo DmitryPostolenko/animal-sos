@@ -1,5 +1,8 @@
 package animalsos.auth
 
+import animalsos.wire.parseObject
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,10 +19,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 internal class SessionStorageError : Exception()
+
+// The request runs inside the session generation fence, including a possible refresh.
+internal interface TokenProvider {
+    suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T
+}
 
 internal class SessionRepository(
     private val api: AuthApi,
@@ -27,7 +33,7 @@ internal class SessionRepository(
     private val newRefreshKey: () -> String,
     private val now: () -> Instant = { Clock.System.now() },
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.Default,
-) {
+) : TokenProvider {
     private val mutex = Mutex()
     // Deletion has priority over late responses, including 401s that would cancel receipt cleanup.
     private val deletion = Mutex()
@@ -145,7 +151,7 @@ internal class SessionRepository(
         }
     }
 
-    suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T =
+    override suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T =
         authenticated(ownerId, clearOnForbidden = false, request = request)
             ?: throw AuthApiError(401, "AUTH_REQUIRED", null)
 
