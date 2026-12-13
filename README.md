@@ -54,8 +54,10 @@ M0 is a closed operational pilot with SOS reporting, coordination, moderation
 and data deletion. M1 adds one-time support through the app stores. Monthly
 support remains off until separate product and store gates are met.
 
-Run the [applicable checks locally](docs/standards/testing.md#commands) before
-merging. The optional GitHub Actions workflow runs only on manual dispatch.
+Run `make pr-check` on the committed branch before pushing. See the
+[local checks](docs/standards/testing.md#local-pull-request-checks) for automatic
+pre-push checks and additional integration coverage. The optional GitHub Actions
+workflow runs only on manual dispatch.
 
 The backend validates draft points against enabled service regions and serves
 regional reference contacts. After staff sign-in, the admin workspace exposes

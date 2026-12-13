@@ -112,6 +112,14 @@ hooks-install:
 hooks-check:
 	.githooks/pre-commit
 
+.PHONY: pr-check test-pr-check
+
+pr-check:
+	scripts/pr-check.sh
+
+test-pr-check:
+	scripts/test-pr-check.sh
+
 .PHONY: test-backend-tools
 
 test-backend-tools:

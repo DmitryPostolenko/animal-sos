@@ -48,6 +48,8 @@ PostgreSQL and the servers run in containers.
 | `make mocks` | Regenerate Go test doubles from source directives in an isolated copy |
 | `make mocks-check` | Detect missing, stale and orphaned generated mocks without changing the tree |
 | `make commit-check` | Validate a Conventional Commits message from standard input |
+| `make pr-check` | Run the local pull request suite against the committed HEAD in a disposable snapshot |
+| `make test-pr-check` | Check revision selection, isolation and push rejection using a local Git receiver and a stand-in suite |
 | `make hooks-check` | Check whitespace and run backend checks against the staged snapshot when relevant |
 | `make test-backend-tools` | Exercise hook installation, partial staging, invalid SQL, invalid messages and mock drift in a disposable repository |
 | `make sqlc-check` | Regenerate query bindings in a temporary directory and fail on drift without changing the checkout |
@@ -78,10 +80,38 @@ make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
 
+### Local pull request checks
+
+Commit the work, update the local base with `git fetch origin main` and run
+`make pr-check`. The [revision selector](../../scripts/pr-check.sh) checks
+HEAD. It uses a private index and a temporary copy of tracked files. Local
+edits, ignored configuration and staged changes are excluded. The command
+needs a revision that contains the [suite](../../scripts/pr-check-suite.sh).
+
+The suite runs migration coverage, replay and atomic failure on disposable
+PostGIS, Go lint and architecture checks, Go tests, OpenAPI validation, sqlc
+regeneration and comparison, and the admin typecheck, build and tests.
+The database and migration runner share a loopback network. The Compose
+project, database, Go build volume and snapshot are removed on exit.
+
+Changes under `mobile/` or to the mobile environment and check scripts also
+run the Android runtime lock check, shared host tests and debug APK build.
+The comparison starts at the merge base with `origin/main`, falling back to
+local `main`. Set `PR_BASE` to compare with a different local ref or SHA.
+Mobile runs conservatively if there is no common base. Keep running relevant
+integration, race, lint, device and release checks separately.
+
+With the optional [pre-push hook](../../.githooks/pre-push), Git checks the
+actual commits being pushed to branches. A failed check stops the push.
+Tags and deletions are skipped. Multiple branches pointing to the same
+commit share one run. This is local enforcement for trusted revisions only.
+Hosted checks remain manual.
+
 ### Local development tools
 
-Use `make hooks-install` to opt in to [pre-commit](../../.githooks/pre-commit)
-and [commit-msg](../../.githooks/commit-msg) hooks for this clone, including
+Use `make hooks-install` to opt in to [pre-commit](../../.githooks/pre-commit),
+[commit-msg](../../.githooks/commit-msg) and [pre-push](../../.githooks/pre-push)
+hooks for this clone, including
 linked worktrees. The installer refuses existing hook settings and executable
 hooks. To undo this installation, check that the local setting is still
 `.githooks` and run `git config --local --unset core.hooksPath`.
