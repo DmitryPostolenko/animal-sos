@@ -1,6 +1,6 @@
 # ASOS-072 — Separate mobile assembly, session coordination and feature clients
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -15,7 +15,7 @@ No new endpoints, schema, storage lifetime, dependencies, release configuration 
 - [x] 2026-12-13 — Compared the current assembly, Room wiring and HTTP adapter to main at 28bffb4.
 - [x] 2026-12-13 — Split the HTTP adapter, separated composition from navigation, bound explicit cache ports and extracted session observation.
 - [x] 2026-12-13 — Verified all previous HTTP scenarios plus cross-feature refresh, local-only startup, session coordination and Room isolation.
-- [ ] Check the committed revision with the local PR suite.
+- [x] 2026-12-13 — Passed the local PR suite on a clean snapshot of the implementation commit.
 
 ## Surprises & Discoveries
 
@@ -35,7 +35,7 @@ Start in mobile/composeApp/src/commonMain/kotlin/animalsos. The Android and iOS 
 
 ## Architecture
 
-The planned app graph binds individual ports. Session observation handles owner changes and private state invalidation. Navigation renders the graph's controllers. API transport owns common HTTP rules. Each feature supplies its path, body and response mapping. Auth rotation stays in SessionRepository.
+The [app graph](../../adr/0008-mobile-feature-clients.md) binds individual ports. Session observation handles owner changes and private state invalidation. Navigation renders the graph's controllers. API transport owns common HTTP rules. Each feature supplies its path, body and response mapping. Auth rotation stays in SessionRepository.
 
 ## Plan of Work
 
@@ -64,6 +64,13 @@ Keep the app behavior, case and assignment versions, headers, DTOs and error sem
 ## Artifacts and Notes
 
 Checked on an arm64 Mac in an isolated checkout of 28bffb4 with the changes above. Use the project JDK and SDK with the offline Gradle wrapper.
+
+```sh
+scripts/with-mobile-env.sh mobile/gradlew -p mobile --offline :androidApp:checkAndroidRuntimeLocks :composeApp:testAndroidHostTest :androidApp:assembleDebug :androidApp:lintDebug :androidApp:assembleDebugAndroidTest :composeApp:assembleAndroidDeviceTest :composeApp:compileKotlinIosSimulatorArm64
+scripts/with-mobile-env.sh mobile/gradlew -p mobile --offline :composeApp:iosSimulatorArm64Test --device "$ANIMAL_SOS_IOS_SIMULATOR" --tests 'animalsos.drafts.data.DraftDatabaseTest' --tests 'animalsos.cases.Http*Test' --tests 'animalsos.cases.FeatureClientsTest' --tests 'animalsos.AppGraphTest' --tests 'animalsos.SessionCoordinatorTest'
+```
+
+- The local `make pr-check` snapshot passed Android locks, host tests and debug assembly. Docker checks passed for migration coverage, replay and rollback, Go tests and lint, 119 OpenAPI operations, sqlc drift, admin build and 29 admin tests.
 
 - Android runtime locks, debug assembly, lint and both instrumentation APKs passed. All 181 shared host tests passed without skips.
 - A new API 28 arm64 emulator ran NavigationRecreationTest and the offline MobileReadinessTest at 200% font scale. The shared APK ran DraftDatabaseTest, SecureSessionStoreTest and NearbyFilterAccessibilityTest. All nine passed. The storage test wrote one pilot namespace and observed empty drafts and caches in another.

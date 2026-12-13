@@ -153,6 +153,13 @@ Dependency direction:
 - bootstrap wires implementations together;
 - platform source sets implement common interfaces.
 
+[ADR 0008](../adr/0008-mobile-feature-clients.md) defines mobile assembly.
+Wire clients in FeatureClients and pass their interfaces to controllers in
+AppGraph. Reuse ApiTransport and a single owner-bound session for feature
+requests. Inject draft storage and both cache interfaces separately. Platform
+factories own the shared Room database. SessionCoordinator observes identity
+changes independently of navigation.
+
 Keep the [navigation path](../adr/0007-mobile-navigation.md) separate from
 the application services and the signed-in session. Use route keys and opaque
 identifiers to reopen a screen. Resolve current access before showing private data.
