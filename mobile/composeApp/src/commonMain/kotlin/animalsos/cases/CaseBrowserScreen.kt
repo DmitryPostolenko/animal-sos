@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,7 @@ import animalsos.map.MapStatus
 import animalsos.map.PublicCasePin
 import animalsos.moderation.ComplaintAction
 import animalsos.moderation.ComplaintTarget
+import animalsos.navigation.RouteBackHandler
 import animalsos.report.ActionButton
 import animalsos.resources.*
 import animalsos.responder.AcceptedCasesScreen
@@ -82,6 +84,13 @@ internal fun NearbyCasesScreen(
     }
     var cluster by remember(pins, filters, activeViewport) { mutableStateOf(emptyList<String>()) }
     val selectedId = selected?.id
+    RouteBackHandler(selectedId != null || cluster.isNotEmpty() || showContacts) {
+        when {
+            selectedId != null -> controller.clearPublicCase()
+            cluster.isNotEmpty() -> cluster = emptyList()
+            else -> showContacts = false
+        }
+    }
     var mapCenter by remember { mutableStateOf<GeoPoint?>(null) }
     LaunchedEffect(pins, selectedId) {
         // Center the initial list once. Loading a new area must preserve the camera the user chose.
@@ -256,9 +265,9 @@ internal fun MyCasesScreen(
     val activeOwner by controller.ownerId.collectAsState()
     val cases by controller.reported.collectAsState()
     val owner = ownerId?.takeIf { it == activeOwner }
-    var showAccepted by remember(owner) { mutableStateOf(false) }
-    if (showAccepted && owner != null && assignments != null) {
-        AcceptedCasesScreen(assignments, owner, chat, blocks) { showAccepted = false }
+    var acceptedOwner by rememberSaveable(ownerId) { mutableStateOf<String?>(null) }
+    if (owner != null && acceptedOwner == owner && assignments != null) {
+        AcceptedCasesScreen(assignments, owner, chat, blocks) { acceptedOwner = null }
         return
     }
     val visibleCases = cases.takeIf { owner != null && it.contextId == owner } ?: CaseBrowserPage()
@@ -274,7 +283,7 @@ internal fun MyCasesScreen(
             if (assignments != null) {
                 item {
                     ActionButton(stringResource(Res.string.assignment_accepted_cases), "case_mine_accepted") {
-                        showAccepted = true
+                        acceptedOwner = owner
                     }
                 }
             }

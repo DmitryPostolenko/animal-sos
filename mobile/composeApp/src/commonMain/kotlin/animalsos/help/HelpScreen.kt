@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
+import animalsos.navigation.RouteBackHandler
 import animalsos.policy.PolicyCatalog
 import animalsos.policy.PolicyDocument
 
@@ -57,6 +58,7 @@ internal fun HelpScreen(
         else destinationName = initialDestination.name
     }
 
+    RouteBackHandler(onBack = back)
     key(destination) {
         Column(
             Modifier.fillMaxSize().testTag("help_screen").padding(16.dp),

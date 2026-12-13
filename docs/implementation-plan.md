@@ -581,12 +581,12 @@ The acceptance path is one interrupted SOS publication, one resulting case, an e
 | Task | Work and acceptance |
 |---|---|
 | [ASOS-070](plans/completed/067-local-pr-checks.md) | Run a repeatable local PR check for backend, migrations, bindings, contract and admin. Include shared tests and Android assembly for mobile changes. Keep hosted automation manual. |
-| ASOS-071 | Restore safe typed routes on Activity recreation, handle Android Back and reauthorize the destination. Keep session state separate from screen state. |
+| [ASOS-071](plans/completed/068-restore-android-navigation.md) | Restore safe typed routes on Activity recreation, handle Android Back and reauthorize the destination. Keep session state separate from screen state. |
 | ASOS-072 | Separate app construction, session coordination, cache ports and feature clients from navigation and shared HTTP transport. Preserve request identities and error mapping. |
 | ASOS-073 | Type staff case detail and history at the owning module boundary. Validate live public, participant, staff, replay and error responses against OpenAPI. Generate TypeScript wire types and evaluate Kotlin transport generation separately. |
 | ASOS-074 | Keep dependency and transaction rules while allowing simple queries without artificial layers. Verify with positive and negative architecture fixtures. |
 | ASOS-075 | Restore operator case URLs and filters with fresh authorization. Offer regions by name and group tests by workflow. Keep sensitive content out of URLs. |
-| ASOS-076 | Decide what an offline cold start may reveal and which pending messages and photos may survive interruption. Document user-visible guarantees and test account changes and duplicate prevention before changing storage. |
+| ASOS-076 | Planned offline behavior. While session ownership is unverified, hide the existing draft and allow a separate guest draft. Preserve both after verification. Protect an unconfirmed chat command across process loss, then offer manual retry with the same client message ID only after rechecking the account, assignment and access. Test owner changes, revocation and duplicate prevention. Photo recovery still needs a separate decision. |
 | ASOS-077 | Check applied migration integrity and distinguish API availability from delayed delivery. Set explicit queue age and depth thresholds before changing readiness policy. |
 | ASOS-078 | Identify tested images, migration version, configuration revision and APK in one candidate manifest. Rehearse deployment without rebuilding and recovery of data, objects and revocations without the original host. Keep access closed when journal freshness is unknown. |
 | ASOS-079 | Run the acceptance path on two physical phones with the approved signed build, actual providers and the pilot environment. Record this separately from local checks under ASOS-029 and ASOS-034. |

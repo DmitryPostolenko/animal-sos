@@ -153,6 +153,10 @@ Dependency direction:
 - bootstrap wires implementations together;
 - platform source sets implement common interfaces.
 
+Keep the [navigation path](../adr/0007-mobile-navigation.md) separate from
+the application services and the signed-in session. Use route keys and opaque
+identifiers to reopen a screen. Resolve current access before showing private data.
+
 The domain does not import Compose, Room, Ktor, map SDKs or billing.
 UI displays immutable state and sends actions.
 Presentation manages the lifecycle and loading, error, conflict and offline states.

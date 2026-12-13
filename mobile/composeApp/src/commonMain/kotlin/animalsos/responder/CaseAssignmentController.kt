@@ -7,6 +7,7 @@ import animalsos.cases.CaseBrowserPage
 import animalsos.cases.CaseTimeline
 import animalsos.cases.assigned
 import animalsos.cases.available
+import animalsos.cases.caseUuid
 import animalsos.cases.pollWhileVisible
 import animalsos.location.GeoPoint
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,30 @@ internal data class AssignmentUiState(
     val detail: AssignmentDetailState? = null,
 )
 
+// The saved destination carries no grant. Bind it to the current list and account
+// before passing the case ID to the same access check used on a normal open.
+internal class AssignmentRoute(private val saved: List<String> = emptyList()) {
+    fun caseId(owner: String, list: AssignmentList): String? {
+        if (saved.size != 3 || saved[0] != owner || saved[1] != list.wire) return null
+        return validId(saved[2])
+    }
+
+    companion object {
+        private fun validId(value: String): String? = try {
+            caseUuid(value)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+        fun save(state: AssignmentUiState): List<String>? {
+            val owner = state.ownerId ?: return null
+            val list = state.list ?: return null
+            val id = state.detail?.caseId?.let(::validId) ?: return null
+            return listOf(owner, list.wire, id)
+        }
+    }
+}
+
 internal data class AssignmentDetailState(
     val caseId: String,
     val view: AssignmentView? = null,
@@ -37,6 +62,8 @@ internal data class AssignmentDetailState(
     val released: Boolean = false,
     val checkingAccess: Boolean = false,
 ) {
+    val canClose: Boolean get() = !working && !recovering
+
     val directionsPoint: GeoPoint?
         get() {
             if (working || recovering || released || checkingAccess || issue != null) return null
@@ -79,13 +106,14 @@ internal class CaseAssignmentController(
         mutableState.value = AssignmentUiState(ownerId)
     }
 
-    fun show(ownerId: String, list: AssignmentList) {
+    fun show(ownerId: String, list: AssignmentList, route: AssignmentRoute = AssignmentRoute()) {
         if (currentOwner() != ownerId) return
         onSessionChanged(ownerId)
         if (state.value.list == list) return
         clearReads()
         inboxAllowsEligible = null
         val detail = pending?.let { AssignmentDetailState(it.caseId, working = writing, recovering = !writing) }
+            ?: route.caseId(ownerId, list)?.let { AssignmentDetailState(it) }
         mutableState.value = AssignmentUiState(ownerId, list, detail = detail)
         onForeground()
     }

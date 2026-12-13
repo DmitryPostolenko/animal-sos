@@ -49,7 +49,7 @@ internal fun InboxScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton(stringResource(Res.string.case_back), "inbox_back", onBack)
+                ActionButton(stringResource(Res.string.case_back), "inbox_back", !state.markingRead, onBack)
                 BrowserTitle(stringResource(Res.string.inbox_title))
                 if (devicePush != null) DevicePushAction(devicePush, ownerId)
                 val link = state.issue as? InboxIssue.Link

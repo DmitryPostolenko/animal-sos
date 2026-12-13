@@ -41,6 +41,7 @@ import animalsos.cases.label
 import animalsos.drafts.DraftAnimal
 import animalsos.moderation.ComplaintAction
 import animalsos.moderation.ComplaintTarget
+import animalsos.navigation.RouteBackHandler
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.report.label as draftLabel
@@ -66,10 +67,9 @@ internal fun ResponderScreen(
     val regions by caseBrowser.regions.collectAsState()
     val assignmentState by assignments.state.collectAsState()
     val canCoordinate = state.ownerId == ownerId && state.profile?.mayCoordinate == true
-    DisposableEffect(assignments, ownerId, canCoordinate) {
-        if (ownerId != null && canCoordinate) assignments.show(ownerId, AssignmentList.Active)
-        onDispose { if (ownerId != null && canCoordinate) assignments.hide(ownerId, AssignmentList.Active) }
-    }
+    val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
+    RouteBackHandler(state.saving) { }
+    if (ownerId != null && canCoordinate) AssignmentListEffect(assignments, ownerId, AssignmentList.Active)
     DisposableEffect(ownerId) {
         ownerId?.let(controller::show)
         onDispose { ownerId?.let(controller::hide) }
@@ -79,7 +79,10 @@ internal fun ResponderScreen(
             .testTag("responder_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ActionButton(stringResource(Res.string.responder_back), "responder_back", onBack)
+        ActionButton(
+            stringResource(Res.string.responder_back), "responder_back",
+            !state.saving && active?.detail?.canClose != false, onBack,
+        )
         Heading(stringResource(Res.string.responder_title))
         if (ownerId == null) {
             Body(stringResource(Res.string.responder_sign_in))
@@ -88,7 +91,6 @@ internal fun ResponderScreen(
         if (state.ownerId != ownerId) return
 
         val profile = state.profile
-        val active = assignmentState.takeIf { it.ownerId == ownerId && it.list == AssignmentList.Active }
         if (canCoordinate && active?.detail != null) {
             AssignmentPanel(assignments, ownerId, AssignmentList.Active, active, chat, blocks) {
                 assignments.close(ownerId, AssignmentList.Active)
