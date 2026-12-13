@@ -1,0 +1,20 @@
+# Run migration checks on loopback inside the isolated database namespace.
+# No published ports, external services or free Docker bridge subnet required.
+services:
+  postgres:
+    network_mode: none
+  migration-check:
+    network_mode: service:postgres
+    environment:
+      PGHOST: 127.0.0.1
+
+  backend-lint: &go-check
+    network_mode: none
+    volumes:
+      - go-check-cache:/root/.cache/go-build
+  backend-test: *go-check
+  admin-check:
+    network_mode: none
+
+volumes:
+  go-check-cache:
