@@ -54,23 +54,26 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
         check(openAttempts > 1) { "DEMO draft storage is unavailable" }
         openDatabase()
     }
-    withDraftStorage(openWithTemporaryFailure) { storage ->
+    withRoomStorage(openWithTemporaryFailure) { storage ->
         assertEquals(0, openAttempts)
-        assertFailsWith<IllegalStateException> { storage.read() }
-        assertNull(storage.read())
-        storage.write(saved)
+        assertFailsWith<IllegalStateException> { storage.draftStorage.read() }
+        assertEquals(1, openAttempts)
+        assertNull(storage.publicCaseCache.readNearby())
+        assertNull(storage.inboxPreviewCache.read("demo-owner"))
+        assertNull(storage.draftStorage.read())
+        storage.draftStorage.write(saved)
         assertEquals(2, openAttempts)
     }
-    withDraftStorage(openDatabase) { storage ->
-        assertEquals(saved, storage.read())
-        storage.write(edited.copy(location = edited.location.confirm()))
+    withRoomStorage(openDatabase) { storage ->
+        assertEquals(saved, storage.draftStorage.read())
+        storage.draftStorage.write(edited.copy(location = edited.location.confirm()))
     }
-    withDraftStorage(openDatabase) { storage ->
-        assertEquals(edited, storage.read())
-        storage.delete()
+    withRoomStorage(openDatabase) { storage ->
+        assertEquals(edited, storage.draftStorage.read())
+        storage.draftStorage.delete()
     }
-    withDraftStorage(openDatabase) { storage ->
-        assertNull(storage.read())
+    withRoomStorage(openDatabase) { storage ->
+        assertNull(storage.draftStorage.read())
     }
     verifyPublicCacheRoundTrip(openDatabase)
 }
@@ -92,12 +95,12 @@ private suspend fun verifyPublicCacheRoundTrip(openDatabase: () -> DraftDatabase
         reportId = null, createdAt = checkedAt, isRead = false, reportReply = null,
     )
     val reply = entry.copy(id = "demo-reply", type = NotificationType.ReportReply, reportReply = ReportReply.ActionTaken)
-    withDraftStorage(openDatabase) { storage ->
+    withRoomStorage(openDatabase) { storage ->
         assertNull(storage.publicCaseCache.readNearby())
         storage.publicCaseCache.writeNearby(listOf(summary), checkedAt)
         storage.inboxPreviewCache.write("demo-owner", listOf(entry, reply), checkedAt)
     }
-    withDraftStorage(openDatabase) { storage ->
+    withRoomStorage(openDatabase) { storage ->
         assertEquals(CachedNearby(listOf(summary), checkedAt), storage.publicCaseCache.readNearby())
         assertNull(storage.inboxPreviewCache.read("demo-other"))
         storage.inboxPreviewCache.clear("demo-other")
@@ -105,10 +108,10 @@ private suspend fun verifyPublicCacheRoundTrip(openDatabase: () -> DraftDatabase
         storage.inboxPreviewCache.clear("demo-owner")
         storage.publicCaseCache.clearNearby()
     }
-    withDraftStorage(openDatabase) { storage ->
+    withRoomStorage(openDatabase) { storage ->
         assertNull(storage.publicCaseCache.readNearby())
         assertNull(storage.inboxPreviewCache.read("demo-owner"))
-        assertNull(storage.read())
+        assertNull(storage.draftStorage.read())
     }
 }
 
@@ -139,7 +142,7 @@ internal suspend fun verifyDraftDatabaseMigration(path: String, openDatabase: ()
         )
         connection.execSQL("PRAGMA user_version = 1")
     }
-    withDraftStorage(openDatabase) { storage ->
+    withRoomStorage(openDatabase) { storage ->
         assertEquals(
             Draft(
                 clientRequestId = "00000000-0000-4000-8000-000000000001",
@@ -150,21 +153,20 @@ internal suspend fun verifyDraftDatabaseMigration(path: String, openDatabase: ()
                 lastActivityEpochMillis = 1_700_000_000_001,
                 requiresReview = true,
             ),
-            storage.read(),
+            storage.draftStorage.read(),
         )
         assertNull(storage.publicCaseCache.readNearby())
     }
 }
 
-private suspend fun withDraftStorage(
+private suspend fun withRoomStorage(
     openDatabase: () -> DraftDatabase,
-    action: suspend (RoomDraftStorage) -> Unit,
+    action: suspend (RoomAppStorage) -> Unit,
 ) {
-    var database: DraftDatabase? = null
-    val storage = RoomDraftStorage { openDatabase().also { database = it } }
+    val storage = RoomAppStorage(openDatabase)
     try {
         action(storage)
     } finally {
-        database?.close()
+        storage.close()
     }
 }

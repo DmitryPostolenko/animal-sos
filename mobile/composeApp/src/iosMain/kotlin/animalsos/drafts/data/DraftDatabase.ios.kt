@@ -1,7 +1,6 @@
 package animalsos.drafts.data
 
 import androidx.room.Room
-import animalsos.drafts.DraftStorage
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
@@ -9,7 +8,7 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUserDomainMask
 
-fun createDraftStorage(): DraftStorage = RoomDraftStorage(::createDraftDatabase)
+internal fun createRoomAppStorage(): RoomAppStorage = RoomAppStorage(::createDraftDatabase)
 
 internal fun createDraftDatabase(): DraftDatabase =
     Room.databaseBuilder<DraftDatabase>(name = draftDatabasePath()).buildDraftDatabase()

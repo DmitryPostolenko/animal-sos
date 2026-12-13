@@ -138,5 +138,3 @@ internal data class RegionalContact(
 }
 
 internal data class OperatingHoursInterval(val dayOfWeek: Int, val opensAt: String, val closesAt: String)
-
-internal class CaseResponseError : Exception()

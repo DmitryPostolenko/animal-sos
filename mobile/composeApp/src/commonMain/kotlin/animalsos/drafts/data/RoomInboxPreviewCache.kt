@@ -8,10 +8,11 @@ import androidx.room.Query
 import androidx.room.Upsert
 import animalsos.cache.CachedInbox
 import animalsos.cache.InboxPreviewCache
-import animalsos.cases.primitive
-import animalsos.cases.string
 import animalsos.notifications.InboxEntry
 import animalsos.notifications.NotificationType
+import animalsos.wire.primitive
+import animalsos.wire.string
+import kotlin.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -20,7 +21,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Instant
 
 @Entity(tableName = "inbox_preview")
 internal data class InboxPreview(

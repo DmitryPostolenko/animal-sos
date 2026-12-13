@@ -5,7 +5,7 @@ import animalsos.auth.IosSecureSessionAccess
 import animalsos.auth.IosSecureSessionStore
 import animalsos.auth.SecureSessionStore
 import animalsos.auth.installationId
-import animalsos.drafts.data.createDraftStorage
+import animalsos.drafts.data.createRoomAppStorage
 import animalsos.map.MapPreviewMode
 import animalsos.media.PhotoPicker
 import animalsos.push.PushRegistration
@@ -42,17 +42,21 @@ fun MainViewController(
     photoPicker: PhotoPicker,
     messageDraftAccess: IosSecureSessionAccess,
 ): UIViewController {
-    val controller = appController ?: createAppController(
-        draftStorage = createDraftStorage(),
-        secureSessionStore = createIosSecureSessionStore(secureSessionAccess),
-        backendOrigin = "http://localhost:18080".takeIf { localAuth },
-        locale = NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-').orEmpty(),
-        installationId = ::installationId,
-        platform = "ios",
-        pushRegistration = pushRegistration,
-        photoPicker = photoPicker,
-        messageDraftStorage = if (localAuth) createIosSecureSessionStore(messageDraftAccess) else null,
-    ).also { appController = it }
+    val controller = appController ?: createRoomAppStorage().let { storage ->
+        createAppController(
+            draftStorage = storage.draftStorage,
+            publicCaseCache = storage.publicCaseCache,
+            inboxPreviewCache = storage.inboxPreviewCache,
+            secureSessionStore = createIosSecureSessionStore(secureSessionAccess),
+            backendOrigin = "http://localhost:18080".takeIf { localAuth },
+            locale = NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-').orEmpty(),
+            installationId = ::installationId,
+            platform = "ios",
+            pushRegistration = pushRegistration,
+            photoPicker = photoPicker,
+            messageDraftStorage = if (localAuth) createIosSecureSessionStore(messageDraftAccess) else null,
+        )
+    }.also { appController = it }
     launchNotification?.let(controller::pushTapped)
     launchNotification = null
     return ComposeUIViewController {

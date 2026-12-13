@@ -7,8 +7,13 @@ import animalsos.responder.AssignmentView
 import animalsos.responder.AssignmentsPage
 import animalsos.responder.eligibleCaseFields
 import animalsos.responder.toEligibleCase
-import kotlinx.serialization.json.JsonObject
+import animalsos.wire.items
+import animalsos.wire.nextCursor
+import animalsos.wire.nullableObject
+import animalsos.wire.nullableString
+import animalsos.wire.string
 import kotlin.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 internal fun JsonObject.toAssignmentsPage(ownerId: String, list: AssignmentList): AssignmentsPage {
     require(keys == setOf("scope", "items", "next_cursor") && string("scope") == list.wire)

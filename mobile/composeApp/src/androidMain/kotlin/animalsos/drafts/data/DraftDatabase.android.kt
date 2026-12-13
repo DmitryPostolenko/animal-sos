@@ -2,11 +2,10 @@ package animalsos.drafts.data
 
 import android.content.Context
 import androidx.room.Room
-import animalsos.drafts.DraftStorage
 
-fun createDraftStorage(context: Context, storageNamespace: String? = null): DraftStorage {
+internal fun createRoomAppStorage(context: Context, storageNamespace: String? = null): RoomAppStorage {
     val applicationContext = context.applicationContext
-    return RoomDraftStorage { createDraftDatabase(applicationContext, storageNamespace) }
+    return RoomAppStorage { createDraftDatabase(applicationContext, storageNamespace) }
 }
 
 internal fun createDraftDatabase(applicationContext: Context, storageNamespace: String? = null): DraftDatabase {

@@ -1,7 +1,10 @@
 package animalsos.cases
 
-import kotlinx.serialization.json.JsonObject
+import animalsos.wire.items
+import animalsos.wire.nextCursor
+import animalsos.wire.string
 import kotlin.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 internal interface CaseChatApi {
     suspend fun chatAccess(target: CaseChatTarget): CaseChatAccess?

@@ -1,11 +1,13 @@
 package animalsos.notifications
 
 import animalsos.auth.AuthApiError
-import animalsos.cases.CaseResponseError
 import animalsos.cache.CachedInbox
 import animalsos.cache.InboxCacheTtl
 import animalsos.cache.InboxPreviewCache
+import animalsos.network.CaseResponseError
 import animalsos.push.pushNotificationId
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,8 +19,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 internal data class InboxState(
     val ownerId: String? = null,
