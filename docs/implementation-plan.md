@@ -580,7 +580,7 @@ The acceptance path is one interrupted SOS publication, one resulting case, an e
 
 | Task | Work and acceptance |
 |---|---|
-| ASOS-070 | Run a repeatable local PR check for backend, migrations, bindings, contract and admin. Include shared tests and Android assembly for mobile changes. Keep hosted automation manual. |
+| [ASOS-070](plans/completed/067-local-pr-checks.md) | Run a repeatable local PR check for backend, migrations, bindings, contract and admin. Include shared tests and Android assembly for mobile changes. Keep hosted automation manual. |
 | ASOS-071 | Restore safe typed routes on Activity recreation, handle Android Back and reauthorize the destination. Keep session state separate from screen state. |
 | ASOS-072 | Separate app construction, session coordination, cache ports and feature clients from navigation and shared HTTP transport. Preserve request identities and error mapping. |
 | ASOS-073 | Type staff case detail and history at the owning module boundary. Validate live public, participant, staff, replay and error responses against OpenAPI. Generate TypeScript wire types and evaluate Kotlin transport generation separately. |

@@ -4,6 +4,8 @@ Updated 13 December 2026.
 
 ## Current state
 
+[ASOS-070](plans/completed/067-local-pr-checks.md) — [Local PR checks](standards/testing.md#local-pull-request-checks) run in a disposable snapshot of committed HEAD or each pushed branch revision through the opt-in hook. The hosted workflow remains manual.
+
 [ASOS-069](plans/completed/066-pilot-request-concurrency.md) — A suspended photo transfer now permits an independent authenticated case read. Upload completion has its own proxy, API and client deadlines. Inbox delivery claims one job when ready. See the [local test results](test-evidence/asos-069-request-concurrency.md).
 
 [ASOS-068](plans/completed/065-verify-backend-boundaries.md) — The [backend operation map](backend-operation-map.md) covers 11 capabilities, 113 registered product routes and 149 application entry points exercised without a database. The seven architecture checks and local pilot workload passed. Six OpenAPI operations remain [contract-only](backend-operation-map.md#contract-only-operations).
@@ -166,7 +168,7 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-[ASOS-070](implementation-plan.md#pilot-reliability-follow-up) covers local pull request checks. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
+[ASOS-071](implementation-plan.md#pilot-reliability-follow-up) covers mobile route restoration, access checks and Android Back. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.

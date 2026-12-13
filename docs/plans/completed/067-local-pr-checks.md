@@ -1,6 +1,6 @@
 # ASOS-070 — Local pull request checks
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -13,8 +13,8 @@ No hosted CI changes, repository settings, installed hooks, external keys, deplo
 ## Progress
 
 - [x] 2026-12-13 — Inspected the existing Make targets and hook installer on 0d75acd.
-- [ ] Wire a commit snapshot to the Docker and mobile checks.
-- [ ] Verify successful and failing local workflows and cleanup.
+- [x] 2026-12-13 — Wired committed snapshots to the Docker and mobile checks.
+- [x] 2026-12-13 — Verified successful and failing local workflows and cleanup.
 
 ## Surprises & Discoveries
 
@@ -26,7 +26,7 @@ A pre-commit hook checks staged content. A push can target a different revision 
 
 ## Outcomes & Retrospective
 
-Pending local proof.
+The [local pull request command](../../standards/testing.md#local-pull-request-checks) passed on the implementation commit with mobile checks selected. A temporary bare receiver rejected the broken branch even when an uncommitted fix was present. Existing Git settings and hosted workflow triggers were left unchanged.
 
 ## Context and Orientation
 
@@ -62,4 +62,14 @@ Use existing Git, Make, Bash, Docker Compose, Android SDK and project JDK. No pr
 
 ## Artifacts and Notes
 
-Record the exercised revisions, commands and limits. A local hook does not enforce hosted branch protection.
+On macOS arm64, `PR_BASE=2b5ebfb make pr-check` checked committed revision
+0b33ebf in a clean linked checkout. The base included ASOS-069 mobile changes.
+Migration coverage, replay and atomic failure, Go lint and tests, OpenAPI, sqlc,
+admin typecheck, build and 29 tests passed. Gradle ran the runtime lock check,
+host tests and debug assembly. There was no hosted run.
+
+`make test-pr-check` passed with a stand-in suite and a real local Git receiver.
+A separate Docker run with an unregistered migration in a disposable source
+copy failed on version coverage as expected. No project containers or volumes
+remained after the successful or rejected run. ShellCheck passed. The local
+hook depends on installation and is not hosted branch protection.
