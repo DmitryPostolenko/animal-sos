@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -22,10 +23,15 @@ type sink struct {
 }
 
 func (s *sink) Claim(_ context.Context, kinds []string, limit, attempts, seconds int32) ([]Lease, error) {
-	if limit > 16 || attempts != 5 || seconds != 30 || !slices.Contains(kinds, "case_message") || slices.Contains(kinds, "assignment_handoff") {
+	if limit != 1 || attempts != 5 || seconds != 30 || !slices.Contains(kinds, "case_message") || slices.Contains(kinds, "assignment_handoff") {
 		return nil, errors.New("invalid claim")
 	}
-	return s.leases, nil
+	if len(s.leases) == 0 {
+		return nil, nil
+	}
+	next := s.leases[:1]
+	s.leases = s.leases[1:]
+	return next, nil
 }
 func (s *sink) Retry(_ context.Context, _ Lease, attempts, delay int32) error {
 	if attempts != 5 || delay < 500 {
@@ -82,6 +88,7 @@ func TestOutbox(t *testing.T) {
 	bad := value.ID{Valid: true}
 	failure := errors.New("synthetic failure")
 	s := &sink{current: Event{Kind: "case_message"}, leases: []Lease{{ID: bad}, {ID: value.ID{Valid: true, Bytes: [16]byte{1}}}}, failures: map[value.ID]error{bad: failure}}
+	good := s.leases[1]
 	queue := s.outbox()
 	if n, err := queue.Process(t.Context()); n != 2 || !errors.Is(err, failure) || s.retried != 1 || s.status != "done" || s.kind != "case_message_received" {
 		t.Fatal("failed item changed adjacent work")
@@ -92,7 +99,7 @@ func TestOutbox(t *testing.T) {
 	s.kind = ""
 	s.status = ""
 	s.lost = true
-	if err := queue.Deliver(t.Context(), s.leases[1]); err != nil || s.kind != "" || s.status != "" {
+	if err := queue.Deliver(t.Context(), good); err != nil || s.kind != "" || s.status != "" {
 		t.Fatal("lease loss did not roll back participant notice")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -100,6 +107,34 @@ func TestOutbox(t *testing.T) {
 	if _, err := queue.Process(ctx); !errors.Is(err, context.Canceled) || s.retried != 1 {
 		t.Fatal("processed after cancellation")
 	}
+}
+
+func TestSerialOutboxBatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &sink{
+			current: Event{Kind: "case_message"},
+			leases:  make([]Lease, BatchSize+1),
+			pending: []StalledCase{{UpdatedAt: time.Now()}},
+		}
+		queue := s.outbox()
+		work := queue.Work
+		deliveries := 0
+		queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+			if deliveries < BatchSize {
+				deliveries++
+				// The full batch lasts longer than two lease periods.
+				time.Sleep(4 * time.Second)
+				if len(s.leases) != BatchSize+1-deliveries || ctx.Err() != nil {
+					t.Fatal("waiting work was claimed early or delivery lost its own deadline")
+				}
+			}
+			return work(ctx, fn)
+		}
+		n, err := queue.Process(t.Context())
+		if err != nil || n != BatchSize || deliveries != BatchSize || len(s.leases) != 1 || s.signal != "stalled" {
+			t.Fatalf("unexpected sweep: count=%d deliveries=%d remaining=%d signal=%q err=%v", n, deliveries, len(s.leases), s.signal, err)
+		}
+	})
 }
 
 func TestResponseSignals(t *testing.T) {

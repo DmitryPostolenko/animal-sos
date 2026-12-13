@@ -8,7 +8,7 @@ import platform.Foundation.NSURLSessionConfiguration
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 
 internal actual fun platformMediaHttpClient() = HttpClient(Darwin) {
-    followRedirects = false
+    configureMediaClient()
     engine {
         val configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration().apply {
             URLCache = null

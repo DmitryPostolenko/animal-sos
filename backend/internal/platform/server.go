@@ -23,9 +23,12 @@ func Serve(ctx context.Context, router http.Handler, logger *slog.Logger, jobs .
 		Handler:           router,
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
-		WriteTimeout:      5 * time.Second,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    16 << 10,
+		// WriteTimeout starts after headers. Allow the body read, up to
+		// ten seconds of JSON work and five seconds to write the response.
+		// Media completion and streaming set their own bounded deadlines.
+		WriteTimeout:   20 * time.Second,
+		IdleTimeout:    30 * time.Second,
+		MaxHeaderBytes: 16 << 10,
 	}
 	listener, err := net.Listen("tcp4", listenAddress)
 	if err != nil {

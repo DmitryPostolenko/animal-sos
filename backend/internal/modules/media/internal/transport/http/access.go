@@ -49,7 +49,11 @@ func (s Handler) streamMedia(c *gin.Context) {
 		fail(c, application.ErrInvalid)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
+	const streamTimeout = 8 * time.Second
+	if !allowResponse(c, streamTimeout+30*time.Second) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), streamTimeout)
 	defer cancel()
 	credentials := identity.Bearer(c.Request.Header.Values("Authorization"))
 	data, err := s.Stream.Read(ctx, credentials, id)

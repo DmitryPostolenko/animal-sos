@@ -36,6 +36,7 @@ import animalsos.responder.toEligibleCasesPage
 import animalsos.responder.toProfile
 import animalsos.responder.toProfilePatchBody
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
@@ -555,10 +556,11 @@ internal class HttpCaseApi(
         idempotencyKey: String? = null,
         version: Long? = null,
         requestHeaders: Map<String, String> = emptyMap(),
+        timeoutMillis: Long? = null,
         decode: (JsonObject) -> T,
     ): T {
         val response = requestResponse(path, query, method, expectedStatus, body, token, idempotencyKey, version,
-            requestHeaders = requestHeaders,
+            requestHeaders = requestHeaders, timeoutMillis = timeoutMillis,
         )
         return decode(response, decode)
     }
@@ -583,9 +585,14 @@ internal class HttpCaseApi(
         version: Long? = null,
         alternateStatus: HttpStatusCode? = null,
         requestHeaders: Map<String, String> = emptyMap(),
+        timeoutMillis: Long? = null,
     ): HttpResponse {
         val response = client.request("$baseUrl/api/v1$path") {
             this.method = method
+            if (timeoutMillis != null) timeout {
+                requestTimeoutMillis = timeoutMillis
+                socketTimeoutMillis = timeoutMillis
+            }
             accept(ContentType.Application.Json)
             header(HttpHeaders.CacheControl, "no-store")
             query.forEach { (name, value) -> parameter(name, value) }

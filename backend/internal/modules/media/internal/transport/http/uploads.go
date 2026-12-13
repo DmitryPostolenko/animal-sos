@@ -120,6 +120,16 @@ func (s Handler) create(c *gin.Context) {
 	c.JSON(201, gin.H{"id": u.ID, "put_url": u.URL, "required_headers": gin.H{"Content-Type": cmd.ContentType, "Content-Length": strconv.FormatInt(cmd.ByteSize, 10)}, "expires_at": u.Expires, "max_bytes": cmd.ByteSize})
 }
 
+// Gin unwraps to the underlying net/http writer. Set the deadline before
+// starting work so an unsupported writer cannot silently lose a committed reply.
+func allowResponse(c *gin.Context, budget time.Duration) bool {
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(budget)); err != nil {
+		fail(c, err)
+		return false
+	}
+	return true
+}
+
 func (s Handler) complete(c *gin.Context) {
 	id, key, ok := input(c)
 	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 1))
@@ -127,7 +137,11 @@ func (s Handler) complete(c *gin.Context) {
 		fail(c, application.ErrInvalid)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 45*time.Second)
+	const completionTimeout = 45 * time.Second
+	if !allowResponse(c, completionTimeout+5*time.Second) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), completionTimeout)
 	defer cancel()
 	state, err := s.Complete.Execute(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id, key)
 	if err != nil {

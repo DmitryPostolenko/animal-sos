@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,6 +29,7 @@ func TestNotificationIntegration(t *testing.T) {
 		{"delayed chat cannot reach a former or replacement assignee", caseTestFixture.testStaleNotificationGrant},
 		{"dispatch generation fences old work", caseTestFixture.testStaleNotificationDispatch},
 		{"stale eligibility link returns only the current allowed status", caseTestFixture.testStaleEligibilityStatus},
+		{"blocked delivery leaves waiting work available", caseTestFixture.testSerialNoticeClaims},
 		{"lease contention, expiry, and committed delivery replay", caseTestFixture.testNotificationLeaseRecovery},
 		{"delivery rollback, retry and exhaustion", caseTestFixture.testNotificationRetry},
 	} {
@@ -396,6 +399,64 @@ func (f caseTestFixture) assertNoticeJob(t *testing.T, id, wantStatus string, wa
 		t.Fatalf("wanted job %s with %d attempts and %d effects, received %s with %d attempts and %d effects (lease present: %t)",
 			wantStatus, wantAttempts, wantEffects, status, attempts, effects, leased)
 	}
+}
+
+func (f caseTestFixture) testSerialNoticeClaims(t *testing.T) {
+	chat := f.assignedChat(t)
+	first := chat.queueMessageNotice(t, chat.reporter)
+	second := chat.queueMessageNotice(t, chat.reporter)
+	f.prioritizeNotice(t, first)
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at = TIMESTAMPTZ '2000-01-02 00:00:00+00' WHERE id = $1", second)
+
+	var competing notifications.Lease
+	err := pgx.BeginFunc(f.ctx, f.db, func(tx pgx.Tx) error {
+		// Block delivery after the claim commits, without locking either job.
+		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.cases WHERE id = $1 FOR UPDATE", chat.item.ID); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithCancel(f.ctx)
+		done := make(chan struct{})
+		var count int
+		var processErr error
+		go func() {
+			defer close(done)
+			count, processErr = notifications.Outbox(f.db).Process(ctx)
+		}()
+		defer func() {
+			cancel()
+			<-done
+		}()
+
+		wait, stop := context.WithTimeout(f.ctx, 3*time.Second)
+		defer stop()
+		for {
+			var leased bool
+			if err := f.db.QueryRow(wait, "SELECT status = 'leased' FROM public.outbox_jobs WHERE id = $1", first).Scan(&leased); err != nil {
+				return err
+			}
+			if leased {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		f.assertNoticeJob(t, second, "pending", 0, 0)
+		competing = f.claimNextNotice(t, second)
+		cancel()
+		<-done
+		if count != 1 || !errors.Is(processErr, context.Canceled) {
+			t.Fatal("canceled worker did not stop after its active claim")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal("could not pause the first delivery during a competing claim")
+	}
+	f.assertNoticeJob(t, first, "leased", 1, 0)
+	f.processNotice(t, competing)
+	f.assertNoticeJob(t, second, "done", 1, 1)
+	f.expireNoticeLease(t, first)
+	f.deliverNotice(t, first)
+	f.assertNoticeJob(t, first, "done", 2, 1)
 }
 
 func (f caseTestFixture) testNotificationLeaseRecovery(t *testing.T) {

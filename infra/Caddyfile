@@ -17,7 +17,7 @@
 	header_up -Forwarded
 	transport http {
 		dial_timeout 2s
-		response_header_timeout 10s
+		response_header_timeout {args[0]}
 	}
 }
 
@@ -31,9 +31,15 @@
 	handle /api/v1/admin/* {
 		respond 404
 	}
+	# Completion copies the immutable source before acknowledging the command.
+	handle /api/v1/uploads/*/complete {
+		reverse_proxy api:8080 {
+			import forward_client 58s
+		}
+	}
 	handle /api/v1/* {
 		reverse_proxy api:8080 {
-			import forward_client
+			import forward_client 22s
 		}
 	}
 	handle {
@@ -44,7 +50,7 @@
 {$ADMIN_HOST} {
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy admin:8080 {
-		import forward_client
+		import forward_client 10s
 	}
 }
 

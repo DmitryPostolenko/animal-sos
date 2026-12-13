@@ -65,24 +65,38 @@ func (s Outbox) Moderation(ctx context.Context) (int, error) {
 	return s.Queue.Moderation(ctx, BatchSize)
 }
 
-// Each lease owns a separate transaction. Always evaluate stalled cases
-// after the batch, even if a prior event scheduled a retry.
+// A serial worker must be ready to deliver before spending a lease attempt.
+// Bound the sweep so stalled cases and moderation also get a turn under load.
 func (s Outbox) Process(ctx context.Context) (int, error) {
-	items, err := s.Claim(ctx, BatchSize)
-	if err != nil {
-		return 0, err
-	}
 	var batchErr error
-	for _, item := range items {
+	count := 0
+	for count < BatchSize && ctx.Err() == nil {
+		items, err := s.Claim(ctx, 1)
+		if err != nil {
+			batchErr = errors.Join(batchErr, err)
+			break
+		}
+		if len(items) == 0 {
+			break
+		}
+		item := items[0]
+		count++
 		if ctx.Err() != nil {
-			return len(items), ctx.Err()
+			break
 		}
 		if err := s.Deliver(ctx, item); err != nil {
+			if ctx.Err() != nil {
+				batchErr = errors.Join(batchErr, err)
+				break
+			}
 			retryErr := s.Queue.Retry(ctx, item, maxAttempts, domain.RetryDelayMillis(item.ID.Bytes, item.Attempts))
 			batchErr = errors.Join(batchErr, err, retryErr)
 		}
 	}
-	return len(items), errors.Join(batchErr, s.Stalled(ctx))
+	if err := ctx.Err(); err != nil {
+		return count, errors.Join(batchErr, err)
+	}
+	return count, errors.Join(batchErr, s.Stalled(ctx))
 }
 
 func (s Outbox) Deliver(ctx context.Context, item Lease) error {
