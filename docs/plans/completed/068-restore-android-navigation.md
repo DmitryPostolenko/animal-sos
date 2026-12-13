@@ -1,6 +1,6 @@
 # ASOS-071 — Restore Android navigation and handle Back
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -13,12 +13,13 @@ No new API, schema, persistence of private content, change to offline authorizat
 ## Progress
 
 - [x] 2026-12-13 — Inspected the main navigation and screen lifecycle on 868e927.
-- [ ] Implement route restoration, owner checks and Back.
-- [ ] Verify on an isolated Android emulator and with local build and host tests.
+- [x] 2026-12-13 — Implemented bounded routes, owner checks and nested Back handlers.
+- [x] 2026-12-13 — Checked the debug host on API 28 and verified shared tests, lint and iOS compilation.
+- [x] 2026-12-13 — Passed `make pr-check` on a clean snapshot of the implementation commit, including mobile tasks, Docker migration replay and rollback, Go lint and tests, OpenAPI, sqlc and 29 admin tests.
 
 ## Surprises & Discoveries
 
-The application holds controllers beyond one Activity. Screen disposal clears private detail and inbox state. Restoring only the top tab would drop both the previous destination and the open case.
+A parent can save a tab after disposal. Capture the opaque selection before clearing its controller. The application holds controllers beyond one Activity. Screen disposal clears private detail and inbox state. Restoring only the top tab would drop both the previous destination and the open case.
 
 ## Decision Log
 
@@ -26,7 +27,7 @@ The application holds controllers beyond one Activity. Screen disposal clears pr
 
 ## Outcomes & Retrospective
 
-Pending local proof.
+A new Activity restores the selected destination and Back history. A pending session keeps private routes hidden until it resolves. Owner replacement, revoked access or a newer notification invalidates the old target. See [ADR 0007](../../adr/0007-mobile-navigation.md).
 
 ## Context and Orientation
 
@@ -62,4 +63,8 @@ Use existing Compose, Android activity and controller APIs. No new runtime libra
 
 ## Artifacts and Notes
 
-Record local tests and outstanding physical-device and provider checks separately.
+- The shared host suite passed 176 tests with no skips. Route and controller tests covered bounded history, invalid IDs, account changes, a pending session, interrupted reads, denied grants, push precedence and ambiguous claim recovery.
+- Android runtime locks, debug app and instrumentation assembly, debug lint and Kotlin compilation for the iOS simulator passed. The Android main source set now consumes the Activity Compose dependency already used by the host.
+- On a fresh API 28 arm64 emulator, run the debug host and [NavigationRecreationTest](../../../mobile/androidApp/src/androidTest/kotlin/dev/animalsos/spike/NavigationRecreationTest.kt). From Nearby, open Help and Contacts. Recreate, return to Help, open Terms and recreate again. Back returned through Help and Nearby to the report form. The test ran without a skip.
+- With Terms open from the report form, rotate to landscape and back. Send the app to the background, use `am kill dev.animalsos.spike` and relaunch the existing launcher task. The PID changed and Terms remained visible. Two Android Back key events returned to Help and the report form.
+- `MobileReadinessTest` passed with `readinessLocalProbe=true` and `readinessOfflineProbe=true` at 200% font scale. These were guest checks. Protected restoration was tested with controlled responses on the host. Physical devices, signed builds, external delivery and iOS runtime behavior remain unverified here.

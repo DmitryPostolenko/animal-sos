@@ -17,6 +17,7 @@ A missing check does not establish product success.
 | SQL, transactions and geo | Integration tests with real PostgreSQL/PostGIS |
 | API and DTOs | `make contract-check`, handler and client contract checks, and privacy filtering |
 | Mobile state and drafts | Common tests and Room or native persistence checks as applicable |
+| Mobile navigation | Check saved paths, account changes and revoked access on the host. Run [Activity recreation and Back](../../mobile/androidApp/src/androidTest/kotlin/dev/animalsos/spike/NavigationRecreationTest.kt) on an Android emulator with the debug host. |
 | Map, push, photo and auth adapters | Android and iOS platform or device scenarios |
 | Purchases | Lifecycle tests and real store sandbox scenarios |
 | Admin | Typecheck, build, access and CSRF flows, and relevant UI checks |
