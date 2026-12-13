@@ -184,6 +184,8 @@ Update the [product OpenAPI](../../contracts/openapi.yaml) before changing the
 corresponding handlers. It describes auth, projections, enums, errors, limits,
 idempotency, versioning and pagination. See [access rules](../adr/0002-api-and-access.md)
 and [retry rules](../adr/0003-idempotency-and-refresh.md).
+[ADR 0009](../adr/0009-staff-case-contracts.md) defines the typed staff case
+projections, generated staff UI types and limits of transport generation.
 
 ## Changes
 
