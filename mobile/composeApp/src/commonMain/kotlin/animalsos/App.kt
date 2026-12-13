@@ -15,12 +15,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -70,12 +69,14 @@ import animalsos.media.platformMediaHttpClient
 import animalsos.moderation.ComplaintController
 import animalsos.moderation.ComplaintDialog
 import animalsos.moderation.LocalComplaints
+import animalsos.navigation.AppRoute
+import animalsos.navigation.AppTab
 import animalsos.navigation.LocalExternalNavigation
+import animalsos.navigation.RouteBackHandler
+import animalsos.navigation.RouteStack
 import animalsos.navigation.rememberExternalNavigation
-import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.InboxController
-import animalsos.notifications.InboxScreen
-import animalsos.notifications.InboxState
+import animalsos.notifications.InboxTab
 import animalsos.push.DevicePushController
 import animalsos.push.PushLinks
 import animalsos.push.PushRegistration
@@ -86,7 +87,6 @@ import animalsos.report.LocalLocationProvider
 import animalsos.report.NavigationButton
 import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
-import animalsos.responder.InboxAssignmentCaseScreen
 import animalsos.responder.ResponderScreen
 import animalsos.resources.Res
 import animalsos.resources.app_nav_help
@@ -274,10 +274,6 @@ internal fun createAppController(
     return AppController(draft, auth, cases, followUp, responder, assignments, chat, chatForeground, blocks, inbox, devicePush, pushLinks, photos, complaints)
 }
 
-private enum class AppTab { Nearby, Report, MyCases, Responder, Inbox, Help, Contacts }
-
-private data class OpenReport(val id: String, val ownerId: String, val justPublished: Boolean)
-
 @Composable
 fun App(
     controller: AppController,
@@ -311,30 +307,27 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
     if (ownerId != null && controller.complaints != null) ComplaintDialog(controller.complaints, ownerId)
     val draft by controller.draft.state.collectAsState()
     val screenState = rememberSaveableStateHolder()
-    var tab by remember { mutableStateOf(AppTab.Report) }
-    var openReport by remember { mutableStateOf<OpenReport?>(null) }
-    var responderReturnTab by remember { mutableStateOf(AppTab.Report) }
-    var inboxOwner by remember { mutableStateOf<String?>(null) }
-    var inboxReturnTab by remember { mutableStateOf(AppTab.Report) }
-    var helpReturnTab by remember { mutableStateOf(AppTab.Report) }
-    var contactsReturnTab by remember { mutableStateOf(AppTab.Report) }
-    val openHelp = {
-        if (tab != AppTab.Help) {
-            helpReturnTab = tab
-            tab = AppTab.Help
-        }
-    }
-    val openContacts = {
-        contactsReturnTab = tab
-        tab = AppTab.Contacts
-    }
+    var stack by rememberSaveable(stateSaver = RouteStack.Saver) { mutableStateOf(RouteStack()) }
+    val verifying = account.stage == AuthStage.Starting || account.stage == AuthStage.RestoreUnavailable
+    val visible = stack.visibleTo(ownerId, verifying)
+    val route = visible.current
+    val tab = route.tab
+    val back = { stack = visible.back() }
+    RouteBackHandler(visible.canGoBack, back)
+    val openHelp = { stack = visible.select(AppTab.Help, ownerId) }
+    val openContacts = { stack = visible.select(AppTab.Contacts, ownerId) }
     val openResponder: (() -> Unit)? = if (controller.responder != null && tab != AppTab.Responder) {
-        {
-            responderReturnTab = tab
-            tab = AppTab.Responder
+        { stack = visible.select(AppTab.Responder, auth.state.value.profile?.id) }
+    } else null
+
+    // Keep the saved path while checking a cold session. A verified change of owner is final.
+    LaunchedEffect(ownerId, verifying) {
+        if (!verifying) stack = stack.forOwner(ownerId)
+    }
+    LaunchedEffect(stack) {
+        for (entry in listOf(AppTab.MyCases, AppTab.Responder, AppTab.Inbox, AppTab.Help)) {
+            if (!stack.hasTab(entry)) screenState.removeState(entry.name)
         }
-    } else {
-        null
     }
     LaunchedEffect(draft.publishedCase, ownerId) {
         val published = draft.publishedCase ?: return@LaunchedEffect
@@ -342,19 +335,8 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
         if (auth.state.value.profile?.id == owner && controller.draft.state.value.publishedCase === published) {
             cases.onSessionChanged(owner)
             cases.rememberPublishedCase(owner, published)
-            openReport = OpenReport(published.summary.id, owner, justPublished = true)
-            tab = AppTab.MyCases
+            stack = stack.report(published.summary.id, owner, justPublished = true)
             controller.draft.clearPublishedCase()
-        }
-    }
-    LaunchedEffect(ownerId) {
-        if (openReport?.ownerId != ownerId) openReport = null
-        if (inboxOwner != ownerId) {
-            inboxOwner = null
-            if (tab == AppTab.Inbox) tab = AppTab.Report
-            if (responderReturnTab == AppTab.Inbox) responderReturnTab = AppTab.Report
-            if (helpReturnTab == AppTab.Inbox) helpReturnTab = AppTab.Report
-            if (contactsReturnTab == AppTab.Inbox) contactsReturnTab = AppTab.Report
         }
     }
     val pendingLink by controller.pushLinks.pending.collectAsState()
@@ -362,9 +344,7 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
         val id = pendingLink ?: return@LaunchedEffect
         val owner = ownerId ?: return@LaunchedEffect
         if (auth.state.value.profile?.id != owner || controller.pushLinks.pending.value != id) return@LaunchedEffect
-        if (tab != AppTab.Inbox) inboxReturnTab = tab
-        inboxOwner = owner
-        tab = AppTab.Inbox
+        stack = stack.select(AppTab.Inbox, owner)
         controller.inbox?.openNotification(owner, id)
         controller.pushLinks.consume(id)
     }
@@ -390,45 +370,43 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
                 }
                 AppTab.Nearby -> NearbyCasesScreen(cases, nearbyMapMode, controller.followUp, ownerId)
                 AppTab.MyCases -> {
-                    val opened = openReport
-                    if (opened != null && opened.ownerId == ownerId) {
+                    if (route is AppRoute.OwnerCase) {
                         OwnerCaseScreen(
-                            cases, opened.ownerId, opened.id,
-                            onBack = { openReport = null },
-                            justPublished = opened.justPublished,
-                            chat = controller.chat,
-                            blocks = controller.blocks,
+                            cases, route.account, route.id,
+                            onBack = back, justPublished = route.justPublished,
+                            chat = controller.chat, blocks = controller.blocks,
                         )
-                    } else {
+                    } else screenState.SaveableStateProvider(tab.name) {
                         MyCasesScreen(cases, ownerId, controller.assignments, controller.chat, controller.blocks) { id ->
-                            if (ownerId != null) openReport = OpenReport(id, ownerId, justPublished = false)
+                            if (ownerId != null) stack = visible.report(id, ownerId)
                         }
                     }
                 }
                 AppTab.Responder -> {
-                    // A new account can sign in over the previous volunteer's tab. Load its profile
-                    // after setup closes so the first eligibility query uses the saved service area.
+                    // Wait for setup to finish so the first eligibility query uses the saved service area.
                     val creatingProfile = account.panelOpen && account.accountPage == AccountPage.PilotOnboarding &&
                         account.profile?.hasResponderProfile == false
-                    if (!creatingProfile) {
+                    if (!creatingProfile) screenState.SaveableStateProvider(tab.name) {
                         ResponderScreen(
                             checkNotNull(controller.responder), cases, checkNotNull(controller.assignments), ownerId,
-                            controller.chat, controller.blocks, onBack = { tab = responderReturnTab },
+                            controller.chat, controller.blocks, onBack = back,
                         )
                     }
                 }
-                AppTab.Inbox -> if (ownerId != null && inboxOwner == ownerId) {
-                    InboxTab(controller, cases, ownerId, onBack = { tab = inboxReturnTab })
+                AppTab.Inbox -> if (ownerId != null) screenState.SaveableStateProvider(tab.name) {
+                    InboxTab(controller, cases, ownerId, onBack = back)
                 }
-                AppTab.Help -> HelpScreen(
-                    onClose = { tab = helpReturnTab }, onContacts = openContacts,
-                    showLocalDemo = auth.policies.isDevelopment, policies = auth.policies,
-                )
+                AppTab.Help -> screenState.SaveableStateProvider(tab.name) {
+                    HelpScreen(
+                        onClose = back, onContacts = openContacts,
+                        showLocalDemo = auth.policies.isDevelopment, policies = auth.policies,
+                    )
+                }
                 AppTab.Contacts -> Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("app_contacts"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ActionButton(stringResource(Res.string.app_nav_return), "app_contacts_back") { tab = contactsReturnTab }
+                    ActionButton(stringResource(Res.string.app_nav_return), "app_contacts_back", back)
                     RegionalContacts(cases)
                 }
             }
@@ -436,21 +414,14 @@ private fun AppContent(controller: AppController, mapMode: MapPreviewMode, nearb
         if (ownerId != null && controller.blocks != null) CaseBlockNotice(controller.blocks, ownerId)
         val inbox = ownerId != null && controller.inbox != null
         AppNavigation(tab, inbox) { next ->
-            if (next == tab && openReport == null) return@AppNavigation
-            if (next == AppTab.Inbox) {
-                if (tab != AppTab.Responder || responderReturnTab != AppTab.Inbox) inboxReturnTab = tab
-                inboxOwner = ownerId
-            } else {
-                openReport = null
-            }
-            tab = next
+            stack = visible.select(next, ownerId)
         }
     }
 }
 
 @Composable
 private fun LocalDraftApp(controller: AppController, mapMode: MapPreviewMode) {
-    var showHelp by remember { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     val screenState = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().background(Color(0xFFF8F9F3)).safeDrawingPadding()) {
         AppHeader(openHelp = { showHelp = true }, showingHelp = showHelp)
@@ -508,30 +479,5 @@ private fun AppNavigation(tab: AppTab, inbox: Boolean, onSelected: (AppTab) -> U
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun InboxTab(controller: AppController, cases: CaseBrowserController, ownerId: String, onBack: () -> Unit) {
-    val inbox = checkNotNull(controller.inbox)
-    val state by inbox.state.collectAsState()
-    DisposableEffect(inbox, ownerId) {
-        inbox.show(ownerId)
-        onDispose { inbox.hide(ownerId) }
-    }
-    val visibleState = state.takeIf { it.ownerId == ownerId } ?: InboxState()
-    val openedCase = visibleState.openedCase
-    when (openedCase?.route) {
-        InboxCaseRoute.Reporter -> OwnerCaseScreen(
-            cases, ownerId, openedCase.id,
-            onBack = { inbox.closeCase(ownerId) },
-            chat = controller.chat,
-            blocks = controller.blocks,
-        )
-        InboxCaseRoute.Responder -> InboxAssignmentCaseScreen(
-            checkNotNull(controller.assignments), ownerId, openedCase.id, openedCase.allowEligible,
-            chat = controller.chat, blocks = controller.blocks, onBack = { inbox.closeCase(ownerId) },
-        )
-        null -> InboxScreen(inbox, ownerId, visibleState, controller.devicePush, cases, onBack)
     }
 }

@@ -36,6 +36,106 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class CaseAssignmentControllerTest {
     @Test
+    fun restoredAssignmentRechecksAccessAfterInterruptedReadOnBothLists() = runTest {
+        val id = "00000000-0000-4000-8000-000000000071"
+        for (list in AssignmentList.entries) {
+            val reads = mutableListOf<String>()
+            val api = object : StubAssignmentApi() {
+                override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                    reads += caseId
+                    return when (reads.size) {
+                        1 -> privateView(id)
+                        2 -> CompletableDeferred<AssignmentView>().await()
+                        else -> throw AuthApiError(403, null, null)
+                    }
+                }
+            }
+            val controller = CaseAssignmentController(api, backgroundScope, { owner })
+            val selected = AssignmentUiState(owner, list, detail = AssignmentDetailState(id, view = privateView(id)))
+            val saved = assertNotNull(AssignmentRoute.save(selected))
+            assertEquals(listOf(owner, list.wire, id), saved)
+            controller.show(owner, list, AssignmentRoute(saved))
+            runCurrent()
+            assertNotNull(controller.state.value.detail?.view?.participant)
+            controller.hide(owner, list)
+            controller.show(owner, list, AssignmentRoute(saved))
+            runCurrent()
+            assertNull(controller.state.value.detail?.view)
+            assertFalse(assertNotNull(controller.state.value.detail).canClose)
+            val interrupted = assertNotNull(AssignmentRoute.save(controller.state.value))
+            controller.hide(owner, list)
+            controller.show(owner, list, AssignmentRoute(interrupted))
+            runCurrent()
+            val denied = assertNotNull(controller.state.value.detail)
+            assertNull(denied.view)
+            assertEquals(ResponderIssue.Forbidden, denied.issue)
+            assertTrue(denied.canClose)
+            assertEquals(listOf(id, id, id), reads)
+            controller.close(owner, list)
+            runCurrent()
+            assertNull(AssignmentRoute.save(controller.state.value))
+            assertTrue(controller.state.value.page.loaded)
+        }
+    }
+
+    @Test
+    fun recreationDoesNotRepeatAnAmbiguousClaimOrOverrideRecovery() = runTest {
+        val list = AssignmentList.Active
+        val calls = mutableListOf<String>()
+        val api = object : StubAssignmentApi() {
+            override suspend fun claim(ownerId: String, caseId: String, version: Long, key: String): AssignmentView {
+                calls += "claim"
+                error("Lost receipt")
+            }
+
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                calls += "read:$caseId"
+                return privateView()
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        controller.show(owner, list)
+        runCurrent()
+        controller.claim(owner, eligible())
+        runCurrent()
+        controller.hide(owner, list)
+        val stale = AssignmentRoute(listOf(owner, list.wire, "00000000-0000-4000-8000-000000000071"))
+        controller.show(owner, list, stale)
+        runCurrent()
+        assertEquals(listOf("claim", "read:case", "read:case"), calls)
+        val detail = assertNotNull(controller.state.value.detail)
+        assertTrue(detail.canRetry)
+        assertFalse(detail.canClose)
+    }
+
+    @Test
+    fun replacedOwnerWrongListOrMalformedRouteNeverOpensAssignment() = runTest {
+        val list = AssignmentList.Accepted
+        val id = "00000000-0000-4000-8000-000000000071"
+        var reads = 0
+        val api = object : StubAssignmentApi() {
+            override suspend fun assignment(ownerId: String, caseId: String): AssignmentView {
+                reads++
+                return privateView(id)
+            }
+        }
+        val controller = CaseAssignmentController(api, backgroundScope, { owner })
+        for (saved in listOf(
+            listOf("other", list.wire, id),
+            listOf(owner, AssignmentList.Active.wire, id),
+            listOf(owner, list.wire, "../bad"),
+            listOf(owner, list.wire),
+        )) {
+            controller.show(owner, list, AssignmentRoute(saved))
+            runCurrent()
+            assertNull(controller.state.value.detail)
+            assertTrue(controller.state.value.page.loaded)
+            controller.hide(owner, list)
+        }
+        assertEquals(0, reads)
+    }
+
+    @Test
     fun pairChangeClearsAssigneeDetailsThenRefreshesTheGrantAndAssignmentList() = runTest {
         var granted = true
         var details = 0
@@ -500,13 +600,13 @@ class CaseAssignmentControllerTest {
             caseId, DraftAnimal.Dog, DraftSituation.Injured, null, null, emptySet(), DraftUrgency.Standard, version = 3,
         )
 
-        private fun safeView(status: CaseStatus = CaseStatus.Open): AssignmentView {
-            val summary = CaseSummary(caseId, DraftAnimal.Dog, DraftSituation.Injured, status, timestamp, timestamp, null, null)
-            return AssignmentView(AssignmentEntry(caseId, status, summary))
+        private fun safeView(status: CaseStatus = CaseStatus.Open, id: String = caseId): AssignmentView {
+            val summary = CaseSummary(id, DraftAnimal.Dog, DraftSituation.Injured, status, timestamp, timestamp, null, null)
+            return AssignmentView(AssignmentEntry(id, status, summary))
         }
 
-        private fun privateView(): AssignmentView {
-            val view = safeView(CaseStatus.Accepted)
+        private fun privateView(id: String = caseId): AssignmentView {
+            val view = safeView(CaseStatus.Accepted, id)
             val detail = CaseDetail(
                 requireNotNull(view.entry.summary), "DEMO report", GeoPoint(0.5, 1.5), version = 4,
                 assignmentId = "demo-assignment",

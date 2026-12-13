@@ -45,6 +45,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
             runtimeOnly(libs.maplibre.runtime.android)
             implementation(libs.ktor.client.okhttp)
         }
@@ -53,7 +54,6 @@ kotlin {
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
-            implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.compose.ui.test)
         }
         commonTest.dependencies {

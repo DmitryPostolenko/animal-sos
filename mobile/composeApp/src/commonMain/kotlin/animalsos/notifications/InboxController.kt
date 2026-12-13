@@ -5,6 +5,7 @@ import animalsos.cases.CaseResponseError
 import animalsos.cache.CachedInbox
 import animalsos.cache.InboxCacheTtl
 import animalsos.cache.InboxPreviewCache
+import animalsos.push.pushNotificationId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -25,7 +26,9 @@ internal data class InboxState(
     val nextCursor: String? = null,
     val loaded: Boolean = false,
     val working: Boolean = false,
+    val markingRead: Boolean = false,
     val issue: InboxIssue? = null,
+    val caseNotificationId: String? = null,
     val openedCase: OpenedInboxCase? = null,
     val cached: Boolean = false,
     val refreshedAt: Instant? = null,
@@ -65,8 +68,17 @@ internal class InboxController(
         sessionOwner = ownerId
     }
 
-    fun show(ownerId: String) {
+    fun savedNotificationId(ownerId: String): String? {
+        val current = state.value
+        if (current.ownerId != ownerId || currentOwner() != ownerId) return null
+        return pushNotificationId(current.caseNotificationId)
+    }
+
+    fun show(ownerId: String, restoredNotificationId: String? = null) {
         if (currentOwner() != ownerId || visibleSession?.ownerId == ownerId) return
+        // A push tap may already have opened a newer session before composition.
+        val notice = pushNotificationId(restoredNotificationId)
+        if (notice != null) return openNotification(ownerId, notice)
         onSessionChanged(ownerId)
         visibleSession = VisibleSession(ownerId)
         mutableState.value = InboxState(ownerId)
@@ -149,7 +161,7 @@ internal class InboxController(
     fun markRead(ownerId: String, notificationId: String) {
         val session = readySession(ownerId) ?: return
         if (state.value.cached || state.value.items.none { it.id == notificationId && !it.isRead }) return
-        request(session, onFailure = { value, _ -> value.copy(issue = InboxIssue.Read(notificationId)) }) {
+        request(session, markingRead = true, onFailure = { value, _ -> value.copy(issue = InboxIssue.Read(notificationId)) }) {
             api.markNotificationRead(ownerId, notificationId)
             applyTo(session) { value ->
                 value.copy(items = value.items.map { if (it.id == notificationId) it.copy(isRead = true) else it })
@@ -166,7 +178,7 @@ internal class InboxController(
         if (state.value.cached) return
         val entry = state.value.items.firstOrNull { it.id == notificationId } ?: return
         if (entry.caseId == null && !entry.type.isEligibilityNotice) return
-        request(session, onFailure = { value, error ->
+        request(session, notificationId, onFailure = { value, error ->
             val inaccessible = (error as? AuthApiError)?.status in setOf(401, 403, 404)
             val entries = if (inaccessible) value.items.map {
                 if (it.id == notificationId || (entry.caseId != null && it.caseId == entry.caseId)) {
@@ -193,7 +205,7 @@ internal class InboxController(
         val session = VisibleSession(ownerId)
         visibleSession = session
         mutableState.value = InboxState(ownerId)
-        request(session, onFailure = { value, error ->
+        request(session, id, onFailure = { value, error ->
             value.copy(issue = InboxIssue.Link(id, (error as? AuthApiError)?.status in setOf(401, 403, 404)))
         }) {
             val entry = api.notification(ownerId, id)
@@ -209,9 +221,11 @@ internal class InboxController(
     }
 
     fun closeCase(ownerId: String) {
-        if (visibleSession?.ownerId == ownerId && currentOwner() == ownerId) {
-            mutableState.value = state.value.copy(openedCase = null)
-        }
+        val current = state.value
+        if (visibleSession?.ownerId != ownerId || currentOwner() != ownerId || current.caseNotificationId == null) return
+        if (current.working) operation?.cancel()
+        mutableState.value = current.copy(caseNotificationId = null, openedCase = null, working = false)
+        if (!current.loaded) load(ownerId)
     }
 
     private fun readySession(ownerId: String): VisibleSession? =
@@ -220,10 +234,14 @@ internal class InboxController(
 
     private fun request(
         session: VisibleSession,
+        caseNotificationId: String? = null,
+        markingRead: Boolean = false,
         onFailure: suspend (InboxState, Exception) -> InboxState,
         action: suspend () -> Unit,
     ) {
-        mutableState.value = state.value.copy(working = true, issue = null)
+        mutableState.value = state.value.copy(
+            working = true, markingRead = markingRead, issue = null, caseNotificationId = caseNotificationId,
+        )
         operation = scope.launch {
             try {
                 action()
@@ -244,7 +262,12 @@ internal class InboxController(
                     if (status == 401 || status == 403) InboxState(session.ownerId, issue = failure.issue) else failure
                 }
             }
-            applyTo(session) { it.copy(working = false) }
+            applyTo(session) { value ->
+                value.copy(
+                    working = false, markingRead = false,
+                    caseNotificationId = caseNotificationId?.takeIf { value.openedCase != null },
+                )
+            }
         }
     }
 

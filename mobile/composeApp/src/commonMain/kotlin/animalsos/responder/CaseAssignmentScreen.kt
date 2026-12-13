@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,11 +40,40 @@ import animalsos.cases.label as caseLabel
 import animalsos.moderation.ComplaintAction
 import animalsos.moderation.ComplaintTarget
 import animalsos.navigation.LocalExternalNavigation
+import animalsos.navigation.RouteBackHandler
 import animalsos.report.ActionButton
 import animalsos.report.DraftField
 import animalsos.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+
+private class AssignmentSelection(val route: AssignmentRoute = AssignmentRoute()) {
+    var detached: List<String>? = null
+}
+
+@Composable
+internal fun AssignmentListEffect(
+    controller: CaseAssignmentController,
+    ownerId: String,
+    list: AssignmentList,
+) {
+    // Read the live selection when Android saves the Activity, even during a grant check.
+    val selection = rememberSaveable(
+        ownerId, list,
+        saver = Saver<AssignmentSelection, List<String>>(
+            save = { it.detached ?: AssignmentRoute.save(controller.state.value) },
+            restore = { AssignmentSelection(AssignmentRoute(it)) },
+        ),
+    ) { AssignmentSelection() }
+    DisposableEffect(controller, ownerId, list) {
+        controller.show(ownerId, list, selection.route)
+        onDispose {
+            // A covering tab may save this state after hide clears the detail.
+            selection.detached = AssignmentRoute.save(controller.state.value)
+            controller.hide(ownerId, list)
+        }
+    }
+}
 
 @Composable
 internal fun AcceptedCasesScreen(
@@ -54,17 +85,19 @@ internal fun AcceptedCasesScreen(
 ) {
     val state by controller.state.collectAsState()
     val list = AssignmentList.Accepted
-    DisposableEffect(controller, ownerId) {
-        controller.show(ownerId, list)
-        onDispose { controller.hide(ownerId, list) }
-    }
+    AssignmentListEffect(controller, ownerId, list)
+    val accepted = state.takeIf { it.ownerId == ownerId && it.list == list }
+    RouteBackHandler(onBack = onBack)
     Column(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
             .testTag("accepted_case_list"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ActionButton(stringResource(Res.string.assignment_reported_cases), "case_mine_reported", onBack)
-        if (state.ownerId == ownerId && state.list == list) AssignmentPanel(controller, ownerId, list, state, chat, blocks)
+        ActionButton(
+            stringResource(Res.string.assignment_reported_cases), "case_mine_reported",
+            accepted?.detail?.canClose != false, onBack,
+        )
+        if (accepted != null) AssignmentPanel(controller, ownerId, list, accepted, chat, blocks)
     }
 }
 
@@ -122,6 +155,7 @@ internal fun AssignmentPanel(
     onClose: () -> Unit = { controller.close(ownerId, list) },
 ) {
     val detail = state.detail
+    RouteBackHandler(detail != null) { if (detail?.canClose == true) onClose() }
     if (detail != null) {
         AssignmentDetail(controller, ownerId, list, detail, chat, blocks, onClose)
         return
@@ -181,7 +215,7 @@ private fun AssignmentDetail(
         controller.watchDetail(ownerId, list, state.caseId, foreground)
     }
     ActionButton(
-        stringResource(Res.string.case_back), "assignment_detail_back", !state.working && !state.recovering, onClose,
+        stringResource(Res.string.case_back), "assignment_detail_back", state.canClose, onClose,
     )
     if (state.working) BrowserText(stringResource(Res.string.case_loading))
     state.issue?.let { issue -> BrowserText(stringResource(issue.caseActionLabel)) }

@@ -24,6 +24,97 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxControllerTest {
     @Test
+    fun recreationUsesOnlyTheNoticeAndRechecksAccessWithoutAcknowledgingIt() = runTest {
+        val notice = entry("00000000-0000-4000-8000-000000000001")
+        var owner = "first"
+        var lookups = 0
+        var grants = 0
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(notice), null)
+            override suspend fun notification(ownerId: String, notificationId: String): InboxEntry {
+                assertEquals(notice.id, notificationId)
+                lookups++
+                return notice
+            }
+            override suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType) =
+                when (++grants) {
+                    1 -> InboxCaseRoute.Reporter
+                    2 -> InboxCaseRoute.Responder
+                    else -> throw AuthApiError(403, null, null)
+                }
+        }
+        val inbox = InboxController(api, backgroundScope) { owner }
+        inbox.show(owner, "malformed")
+        runCurrent()
+        inbox.openCase(owner, notice.id)
+        runCurrent()
+        assertEquals(InboxCaseRoute.Reporter, inbox.state.value.openedCase?.route)
+        val saved = inbox.savedNotificationId(owner)
+        assertEquals(notice.id, saved)
+        assertNull(inbox.savedNotificationId("second"))
+        inbox.hide(owner)
+        inbox.show(owner, saved)
+        assertNull(inbox.state.value.openedCase)
+        assertEquals(saved, inbox.savedNotificationId(owner))
+        inbox.hide(owner)
+        inbox.show(owner, saved)
+        runCurrent()
+        assertEquals(InboxCaseRoute.Responder, inbox.state.value.openedCase?.route)
+        assertFalse(inbox.state.value.items.single().isRead)
+        inbox.hide(owner)
+        inbox.show(owner, saved)
+        runCurrent()
+        assertEquals(InboxIssue.Link(notice.id, inaccessible = true), inbox.state.value.issue)
+        assertNull(inbox.state.value.openedCase)
+        assertNull(inbox.savedNotificationId(owner))
+        owner = "second"
+        inbox.onSessionChanged(owner)
+        inbox.show("first", saved)
+        runCurrent()
+        assertEquals(InboxState(), inbox.state.value)
+        assertEquals(2, lookups)
+        assertEquals(3, grants)
+    }
+
+    @Test
+    fun newerPushWinsAndBackDiscardsEvenAnInterruptedLookup() = runTest {
+        val saved = "00000000-0000-4000-8000-000000000001"
+        val newer = "00000000-0000-4000-8000-000000000002"
+        val release = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(entry(saved)), null)
+            override suspend fun notification(ownerId: String, notificationId: String): InboxEntry {
+                calls += notificationId
+                if (notificationId == saved) withContext(NonCancellable) { release.await() }
+                return entry(notificationId)
+            }
+            override suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType) =
+                InboxCaseRoute.Reporter
+        }
+        val inbox = InboxController(api, backgroundScope) { "owner" }
+        inbox.openNotification("owner", newer)
+        inbox.show("owner", saved)
+        runCurrent()
+        assertEquals(listOf(newer), calls)
+        assertEquals(newer, inbox.savedNotificationId("owner"))
+        inbox.closeCase("owner")
+        assertNull(inbox.savedNotificationId("owner"))
+        assertNull(inbox.state.value.openedCase)
+        inbox.hide("owner")
+        inbox.show("owner", saved)
+        runCurrent()
+        assertEquals(listOf(newer, saved), calls)
+        inbox.closeCase("owner")
+        release.complete(Unit)
+        runCurrent()
+        assertNull(inbox.savedNotificationId("owner"))
+        assertNull(inbox.state.value.openedCase)
+        assertTrue(inbox.state.value.loaded)
+        assertFalse(inbox.state.value.working)
+    }
+
+    @Test
     fun pushTapResolvesThePersistedNoticeThenFetchesFreshScopeAndNeverMarksRead() = runTest {
         val notice = entry("notice")
         var revoked = false
@@ -195,7 +286,10 @@ class InboxControllerTest {
         assertFalse(inbox.state.value.items.single().isRead)
         inbox.openCase("owner", notice.id)
         inbox.markRead("owner", notice.id)
+        assertTrue(inbox.state.value.markingRead)
+        assertNull(inbox.savedNotificationId("owner"))
         runCurrent()
+        assertFalse(inbox.state.value.markingRead)
         assertFalse(inbox.state.value.items.single().isRead)
         assertEquals(InboxIssue.Read(notice.id), inbox.state.value.issue)
         inbox.markRead("owner", notice.id)
