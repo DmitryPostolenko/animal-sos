@@ -4,6 +4,7 @@ package geo
 import (
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/infrastructure/cursor"
@@ -19,8 +20,8 @@ type Dependencies struct {
 	Regions  query.RegionReader
 	Contacts query.ContactReader
 	Spatial  query.SpatialReader
-	Bounds   query.BoundsReader
-	Quota    query.GeocodingQuota
+	Bounds   command.BoundsReader
+	Quota    command.GeocodingQuota
 	Account  identity.ActiveAccount
 	Geocoder contract.Geocoder
 }
@@ -29,8 +30,8 @@ func New(deps Dependencies, key [32]byte) *Module {
 	coverage := query.Coverage{Reader: deps.Spatial}
 	return &Module{handler: transport.Handler{
 		Account: deps.Account, Region: coverage.Region,
-		Location: query.Locations{
-			Bounds: deps.Bounds, Quota: deps.Quota, Coverage: coverage,
+		Geocoding: command.Geocoding{
+			Bounds: deps.Bounds, Quota: deps.Quota, Region: coverage.Region,
 			Provider: deps.Geocoder, Timeout: 1500 * time.Millisecond,
 		},
 		Directory: query.Directory{

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -70,39 +69,5 @@ func TestPublicArea(t *testing.T) {
 	}
 	if g.calls != 4 {
 		t.Fatal("invalid radius reached the adapter")
-	}
-}
-
-type quota struct{ used int }
-
-func (q *quota) Bounds(context.Context, value.ID) (*contract.Bounds, error) {
-	return &contract.Bounds{}, nil
-}
-
-func (q *quota) TakeSlot(context.Context, value.ID) (bool, error) { q.used++; return q.used == 1, nil }
-
-func TestLocationQuota(t *testing.T) {
-	ctx := t.Context()
-	id := value.ID{Valid: true}
-	g := &geography{}
-	q := &quota{}
-	s := Locations{Coverage: Coverage{Reader: g}, Bounds: q, Quota: q, Timeout: time.Second}
-	if _, err := s.Search(ctx, id, id, "demo", "en"); !errors.Is(err, ErrUnavailable) || q.used != 0 {
-		t.Fatal("reserved capacity without a provider")
-	}
-	s.Provider = suggestions{{ProviderRef: "demo", Label: "Demo"}}
-	if _, err := s.Reverse(ctx, id, id, contract.Point{}, "en"); !errors.Is(err, contract.ErrOutsideCoverage) || q.used != 0 {
-		t.Fatal("outside point reached provider")
-	}
-	g.id = id
-	if list, err := s.Search(ctx, id, id, "demo", "en"); err != nil || len(list) != 1 || q.used != 1 {
-		t.Fatalf("allowed search failed: %v", err)
-	}
-	if r, err := s.Reverse(ctx, id, id, contract.Point{}, "en"); !errors.Is(err, ErrRateLimited) || r != nil {
-		t.Fatal("reverse bypassed shared quota")
-	}
-	q.used = 0
-	if r, err := s.Reverse(ctx, id, id, contract.Point{}, "en"); err != nil || r == nil {
-		t.Fatal("allowed reverse failed")
 	}
 }

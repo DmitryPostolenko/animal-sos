@@ -7,10 +7,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
@@ -19,10 +19,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type geocoding interface {
+	Search(context.Context, value.ID, value.ID, string, string) ([]contract.Result, error)
+	Reverse(context.Context, value.ID, value.ID, contract.Point, string) (*contract.Result, error)
+}
+
 type Handler struct {
 	Account   identity.ActiveAccount
 	Region    func(context.Context, contract.Point, value.ID) (value.ID, error)
-	Location  query.Locations
+	Geocoding geocoding
 	Directory query.Directory
 }
 
@@ -78,9 +83,8 @@ func (s Handler) search(c *gin.Context) {
 		httpapi.Problem(c, http.StatusBadRequest, "VALIDATION_FAILED", 0)
 		return
 	}
-	query = strings.TrimSpace(query)
 
-	items, err := s.Location.Search(c.Request.Context(), account, region, query, locale)
+	items, err := s.Geocoding.Search(c.Request.Context(), account, region, query, locale)
 	if err != nil {
 		writeCoverageError(c, err)
 		return
@@ -100,7 +104,7 @@ func (s Handler) reverse(c *gin.Context) {
 		httpapi.Problem(c, http.StatusBadRequest, "VALIDATION_FAILED", 0)
 		return
 	}
-	result, err := s.Location.Reverse(c.Request.Context(), account, region, point, locale)
+	result, err := s.Geocoding.Reverse(c.Request.Context(), account, region, point, locale)
 	if err != nil {
 		writeCoverageError(c, err)
 		return
@@ -130,11 +134,11 @@ func requestObject(c *gin.Context, allowed ...string) (map[string]json.RawMessag
 }
 
 func writeCoverageError(c *gin.Context, err error) {
-	if errors.Is(err, query.ErrInvalid) {
+	if errors.Is(err, query.ErrInvalid) || errors.Is(err, command.ErrInvalidGeocoding) {
 		httpapi.Problem(c, http.StatusBadRequest, "VALIDATION_FAILED", 0)
 		return
 	}
-	if errors.Is(err, query.ErrRateLimited) {
+	if errors.Is(err, command.ErrRateLimited) {
 		httpapi.Problem(c, http.StatusTooManyRequests, "RATE_LIMITED", 60)
 		return
 	}
