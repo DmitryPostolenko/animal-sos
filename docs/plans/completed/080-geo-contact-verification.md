@@ -1,6 +1,6 @@
 # ExecPlan 080: Geo owns regional contact verification
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 Let geo decide whether regional contact details and verification can change. Staff retains current access, locks, replay and audit. Preserve the regional contact behavior covered by ASOS-012 and the module rules in ASOS-064.
@@ -10,8 +10,8 @@ No API, SQL, geographic policy, removal behavior, publication filter, provider, 
 
 ## Progress
 - [x] (2026-12-14) Traced the contact lifecycle and the staff transaction on main.
-- [ ] Pin contact invariants with independent tests and move the write responsibility.
-- [ ] Verify the complete local suites and review the isolated PR.
+- [x] (2026-12-14) Pinned contact invariants and moved the write responsibility to geo.
+- [x] (2026-12-14) Verified native Go, the local PostGIS suite and review evidence.
 
 ## Surprises & Discoveries
 Expired contacts remain visible with an expired label. A DEMO contact never becomes public merely by changing its name. Explicit null contact fields differ from omission.
@@ -20,7 +20,17 @@ Expired contacts remain visible with an expired label. A DEMO contact never beco
 - 2026-12-14: Use a geo-owned RegionalContact domain model with typed details and verification. Preserve the database clock sampled after synchronous validation and before the write.
 
 ## Outcomes & Retrospective
-Pending implementation and verification.
+Code revision `d03d2ee29424a10603892647b2d1e066b7db6ab1` passed native Go
+1.27.3 tests and vet, `make pr-check` (44 admin tests, 119 OpenAPI
+operations and SQLC parity), `make shell-check secret-check`, and
+`make test-integration` (46 synthetic checks and 11 live local OpenAPI
+responses). Only isolated Docker subnets were assigned explicitly.
+
+A real PostGIS fixture rejected a future verification and accepted a
+corrected update with the same key. The existing audit count and expired,
+demo, removal and replay assertions still pass. Staff contact SQL literal
+comparison against the baseline was identical. No production, real
+provider or physical pilot work was involved.
 
 ## Context and Orientation
 Staff's application currently merges changes, validates verification and maps insert/update parameters. Its transaction owns authorization, scoped locking, idempotency and the audit. The geo PostgreSQL adapter owns the contact tables and clock.
@@ -47,4 +57,4 @@ No digest or request normalization changes. Staff checks current scope and repla
 No external dependency. Reuse the authorized staff transaction, pgx adapter, and DB clock. Add a typed geo command and pure tests.
 
 ## Artifacts and Notes
-See ADR 0013 and the regional integration suite. Synthetic fixtures only.
+See [ADR 0013](../../adr/0013-module-first-query-ports.md) and the [regional integration suite](../../../backend/internal/integration/regions_test.go). Synthetic fixtures only.
