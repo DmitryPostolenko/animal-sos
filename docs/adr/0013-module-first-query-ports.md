@@ -60,6 +60,15 @@ ten candidates, in order, including duplicates. A region edit can become
 visible between checks. Do not reuse a bounds read or an earlier result
 as proof of coverage. Manual point validation remains independent.
 
+### Regional contact verification
+
+The same caller-owned staff transaction binds geo contact changes. Staff
+authorizes, locks, rechecks replay and records the audit. Geo's regional
+contact owns valid details, newer verification on changes and sticky DEMO
+status. The geo application checks verification against the database clock
+before persistence. Removal, publication and current/expired SQL projections
+are unchanged.
+
 ## Consequences
 
 Tests can compose queries with plain in-memory dependencies, and production

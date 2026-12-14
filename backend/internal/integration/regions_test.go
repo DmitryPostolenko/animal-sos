@@ -498,6 +498,10 @@ func (f staffAuthFixture) testRegionalContacts(
 	patch["verified_at"], patch["expires_at"] = now.Add(-time.Minute), now.Add(2*time.Hour)
 	wantError(t, f.staff(http.MethodPatch, "/contacts/"+foreign.ID, patch, moderator, newID(t)), 404, "NOT_FOUND")
 	updateKey := newID(t)
+	patch["verified_at"] = now.Add(time.Hour)
+	wantError(t, f.staff(http.MethodPatch, path, patch, moderator, updateKey), 400, "VALIDATION_FAILED")
+	patch["verified_at"] = now.Add(-time.Minute)
+	// A rejected future verification must not consume the idempotency key.
 	updated := decode[contactView](t, f.staff(http.MethodPatch, path, patch, moderator, updateKey), 200)
 	if updated.ID != current.ID || updated.RegionID != region.ID || updated.URL == nil || *updated.URL != regionalUpdatedURL ||
 		!slices.Equal(updated.Hours, hours) {

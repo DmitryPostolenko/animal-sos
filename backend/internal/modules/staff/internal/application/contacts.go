@@ -152,93 +152,21 @@ func replayContact(
 	return contact.StaffContact, nil
 }
 
-func saveStaffContact(ctx context.Context, tx DirectoryStore, current geo.ContactRecord, command ContactCommand) (geo.ContactRecord, error) {
-	contact := current
-	if command.Category != nil {
-		contact.Category = *command.Category
+func (c ContactCommand) geoChange() geo.ContactChange {
+	change := geo.ContactChange{
+		Category: c.Category, Capabilities: c.Capabilities, Hours: c.Hours,
+		OrganizationName: geo.ContactTextChange(c.OrganizationName),
+		IndividualName:   geo.ContactTextChange(c.Name),
+		Phone:            geo.ContactTextChange(c.Phone),
+		URL:              geo.ContactTextChange(c.URL),
 	}
-	if command.Capabilities != nil {
-		contact.Capabilities = *command.Capabilities
+	if c.VerifiedAt != nil {
+		change.VerifiedAt = &c.VerifiedAt.Time
 	}
-	if command.Hours != nil {
-		contact.Hours = *command.Hours
+	if c.ExpiresAt != nil {
+		change.ExpiresAt = &c.ExpiresAt.Time
 	}
-	for dst, field := range map[**string]OptionalContactText{
-		&contact.OrganizationName: command.OrganizationName,
-		&contact.IndividualName:   command.Name,
-		&contact.Phone:            command.Phone,
-		&contact.URL:              command.URL,
-	} {
-		if field.Present {
-			*dst = field.Value
-		}
-	}
-	if command.VerifiedAt != nil {
-		contact.VerifiedAt = command.VerifiedAt.Time
-	}
-	if command.ExpiresAt != nil {
-		contact.ExpiresAt = command.ExpiresAt.Time
-	}
-	if (contact.IndividualName == nil && contact.OrganizationName == nil) || (contact.Phone == nil && contact.URL == nil) ||
-		!contact.ExpiresAt.After(contact.VerifiedAt) {
-		return contact, ErrInvalidInput
-	}
-	verificationChanged := !contact.VerifiedAt.Equal(current.VerifiedAt) || !contact.ExpiresAt.Equal(current.ExpiresAt)
-	if current.ID.Valid && (contactDetailsChanged(current, contact) || verificationChanged) &&
-		(!contact.VerifiedAt.After(current.VerifiedAt) || command.ExpiresAt == nil) {
-		return contact, ErrInvalidInput
-	}
-	now, err := tx.Geo().ContactTime(ctx)
-	if err != nil {
-		return contact, err
-	}
-	if contact.VerifiedAt.After(now) {
-		return contact, ErrInvalidInput
-	}
-	contact.IsDemo = contact.IsDemo || demoContactName(contact.IndividualName) || demoContactName(contact.OrganizationName)
-	if !contact.ID.Valid {
-		return tx.Geo().InsertContact(ctx, geo.StaffInsertContactParams{
-			RegionID:         contact.RegionID,
-			Category:         contact.Category,
-			Capabilities:     contact.Capabilities,
-			OrganizationName: contact.OrganizationName,
-			IndividualName:   contact.IndividualName,
-			Phone:            contact.Phone,
-			URL:              contact.URL,
-			Hours:            contact.Hours,
-			VerifiedAt:       contact.VerifiedAt,
-			ExpiresAt:        contact.ExpiresAt,
-			IsDemo:           contact.IsDemo,
-		})
-	}
-	return tx.Geo().UpdateContact(ctx, geo.StaffUpdateContactParams{
-		ID:               contact.ID,
-		Category:         contact.Category,
-		Capabilities:     contact.Capabilities,
-		OrganizationName: contact.OrganizationName,
-		IndividualName:   contact.IndividualName,
-		Phone:            contact.Phone,
-		URL:              contact.URL,
-		Hours:            contact.Hours,
-		VerifiedAt:       contact.VerifiedAt,
-		ExpiresAt:        contact.ExpiresAt,
-		IsDemo:           contact.IsDemo,
-	})
-}
-
-func contactDetailsChanged(before, after geo.ContactRecord) bool {
-	return before.Category != after.Category || !slices.Equal(before.Capabilities, after.Capabilities) ||
-		!slices.Equal(before.Hours, after.Hours) || !equalContactText(before.OrganizationName, after.OrganizationName) ||
-		!equalContactText(before.IndividualName, after.IndividualName) || !equalContactText(before.Phone, after.Phone) ||
-		!equalContactText(before.URL, after.URL)
-}
-
-func equalContactText(a, b *string) bool {
-	return a == b || (a != nil && b != nil && *a == *b)
-}
-
-func demoContactName(name *string) bool {
-	return name != nil && strings.HasPrefix(strings.ToUpper(*name), "DEMO")
+	return change
 }
 
 func removeStaffContact(ctx context.Context, tx DirectoryStore, id value.ID) error {
@@ -283,7 +211,10 @@ func (s Directory) SaveContact(
 			if operation == "create_contact" {
 				reason = "Manual contact creation"
 			}
-			contact, err = saveStaffContact(ctx, tx, contact, command)
+			contact, err = tx.Geo().SaveContact(ctx, contact, command.geoChange())
+			if errors.Is(err, geo.ErrInvalidContactChange) {
+				return ErrInvalidInput
+			}
 		}
 		if err != nil {
 			return err
