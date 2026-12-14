@@ -143,6 +143,12 @@ Keep case locations on their dedicated parser, which also checks confirmation.
 Preserve point field order in replay digests. Keep ring shape checks in geo
 and GeoJSON conversion inside the PostgreSQL adapter.
 
+Route authenticated address search and reverse lookup through the
+[geocoding command](../../backend/internal/modules/geo/application/command/geocoding.go).
+Check the requested region before spending a shared account slot, bound the
+provider call separately and recheck each valid suggestion against live
+coverage. Manual validation needs neither a geocoder nor a slot.
+
 Public bounding-box and radius searches, clustering and sorting use only
 the public projection. Exact points, private text, participant contacts, chat and media are
 served according to current access rights. Directory contacts are separate

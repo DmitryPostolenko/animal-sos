@@ -102,7 +102,8 @@ The decision, case handoff, notice, receipt and audit share one transaction.
 
 ## Geo
 
-[Coverage, directory and location queries](../backend/internal/modules/geo/application/query)
+[Coverage and directory queries](../backend/internal/modules/geo/application/query)
+and [geocoding and region commands](../backend/internal/modules/geo/application/command)
 use the [geo contract](../backend/internal/modules/geo/contract). The same
 projection applies to publication and staff visibility changes.
 
@@ -111,13 +112,11 @@ projection applies to publication and staff visibility changes.
 | GET /regions | query.Directory.Regions | TestDirectoryCursors |
 | GET /regional-contacts | query.Directory.Contacts | TestDirectoryCursors |
 | POST /geo/validate | query.Coverage.Region | TestPublicArea |
-| POST /geo/search | query.Locations.Search | TestLocationQuota, TestGeocodingRequiresValidAndCoveredSuggestions |
-| POST /geo/reverse | query.Locations.Reverse | TestLocationQuota, TestGeocodingRequiresValidAndCoveredSuggestions |
+| POST /geo/search | command.Geocoding.Search | TestGeocodingOrder, TestGeocodingFreshCoverage, TestGeocodingValidation, TestGeocodingSharedQuota |
+| POST /geo/reverse | command.Geocoding.Reverse | TestGeocodingReverse, TestGeocodingValidation, TestGeocodingSharedQuota |
 | Project a public point | query.Coverage.PublicPoint | TestPublicArea |
 | Check regional proximity | query.Coverage.Within | TestPublicArea |
 | Validate a responder area | query.Coverage.ValidArea | TestPublicArea |
-| Filter provider search suggestions | query.Suggestions.Search | TestGeocodingRequiresValidAndCoveredSuggestions |
-| Validate a reverse lookup result | query.Suggestions.Reverse | TestGeocodingRequiresValidAndCoveredSuggestions |
 | Apply a service region change in the staff transaction | command.RegionChanges.Save | TestSaveRegion |
 
 ## Public configuration

@@ -45,6 +45,21 @@ PostgreSQL adapter encodes longitude-first GeoJSON, validates topology and
 uses that same encoding in the write. An omitted polygon skips both encoding
 and validation. Public and staff readers use the same database decoder.
 
+### Geocoding quota and coverage
+
+Search and reverse consume the same account quota, so both belong to the
+geo command package, not a read-only query. HTTP gets the two metered
+operations, not a separate provider lookup. A valid request needs enabled
+bounds (search) or a covered point (reverse) and a configured provider
+before reserving a slot. The reservation survives provider failure.
+
+Never hold a transaction while waiting for the provider. Apply its shorter
+deadline only to that call. Check each valid result against the requested
+region with the original request context. Search examines at most the first
+ten candidates, in order, including duplicates. A region edit can become
+visible between checks. Do not reuse a bounds read or an earlier result
+as proof of coverage. Manual point validation remains independent.
+
 ## Consequences
 
 Tests can compose queries with plain in-memory dependencies, and production
