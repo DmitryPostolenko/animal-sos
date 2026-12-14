@@ -15,15 +15,19 @@ type Cursor interface {
 	Decode(string, string) (value.ID, bool)
 }
 
-type DirectoryReader interface {
+type RegionReader interface {
 	Regions(context.Context, value.ID, int) ([]Region, error)
+}
+
+type ContactReader interface {
 	Exists(context.Context, value.ID) (bool, error)
 	Contacts(context.Context, value.ID, value.ID, string, string, int) ([]Contact, error)
 }
 
 type Directory struct {
-	Reader DirectoryReader
-	Cursor Cursor
+	RegionReader  RegionReader
+	ContactReader ContactReader
+	Cursor        Cursor
 }
 
 func (s Directory) Regions(ctx context.Context, limit int, token string) (Page[Region], error) {
@@ -32,7 +36,7 @@ func (s Directory) Regions(ctx context.Context, limit int, token string) (Page[R
 	if !ok || limit < 1 || limit > 100 {
 		return Page[Region]{}, ErrInvalid
 	}
-	rows, err := s.Reader.Regions(ctx, after, limit+1)
+	rows, err := s.RegionReader.Regions(ctx, after, limit+1)
 	if err != nil {
 		return Page[Region]{}, err
 	}
@@ -49,14 +53,14 @@ func (s Directory) Contacts(ctx context.Context, region value.ID, category, capa
 	if !ok {
 		return empty, ErrInvalid
 	}
-	exists, err := s.Reader.Exists(ctx, region)
+	exists, err := s.ContactReader.Exists(ctx, region)
 	if err != nil {
 		return empty, err
 	}
 	if !exists {
 		return empty, contract.ErrOutsideCoverage
 	}
-	rows, err := s.Reader.Contacts(ctx, region, after, category, capability, limit+1)
+	rows, err := s.ContactReader.Contacts(ctx, region, after, category, capability, limit+1)
 	if err != nil {
 		return empty, err
 	}

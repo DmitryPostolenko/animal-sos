@@ -14,34 +14,21 @@ type Config struct {
 }
 
 type Flags struct {
-	Reports   bool `json:"reports_enabled"`
-	Media     bool `json:"media_upload_enabled"`
-	OneTime   bool `json:"support_one_time_enabled"`
-	Monthly   bool `json:"support_monthly_enabled"`
-	Geocoding bool `json:"geocoding_enabled"`
+	Reports, Media, OneTime, Monthly, Geocoding bool
 }
 
 type Limits struct {
-	Publication int `json:"case_creation_per_hour"`
-	ListDefault int `json:"list_default"`
-	ListMax     int `json:"list_max"`
-	ViewportMax int `json:"public_viewport_max_items"`
-	MinChars    int `json:"geocode_min_query_chars"`
-	MaxChars    int `json:"geocode_max_query_chars"`
-	DebounceMS  int `json:"geocode_search_debounce_ms"`
-	Results     int `json:"geocode_search_max_results"`
-	PerMinute   int `json:"geocode_requests_per_minute"`
+	Publication, ListDefault, ListMax, ViewportMax     int
+	MinChars, MaxChars, DebounceMS, Results, PerMinute int
 }
 
 type Settings struct {
-	Flags   Flags      `json:"flags"`
-	Limits  Limits     `json:"limits"`
-	Regions []value.ID `json:"enabled_region_ids"`
-	Terms   string     `json:"terms_version"`
-	Privacy string     `json:"privacy_version"`
-	Mode    string     `json:"service_mode"`
-	Message *string    `json:"service_message_key"`
-	Rules   string     `json:"ugc_rules_version"`
+	Flags                 Flags
+	Limits                Limits
+	Regions               []value.ID
+	Terms, Privacy, Rules string
+	Mode                  string
+	Message               *string
 }
 
 type Service struct {

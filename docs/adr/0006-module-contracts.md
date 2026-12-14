@@ -14,6 +14,10 @@ could not enforce module ownership.
 
 ## Decision
 
+[ADR 0013](0013-module-first-query-ports.md) amends physical package
+placement for geo and public configuration only; the named contract and
+transaction rules below remain in force.
+
 Maintain one Go module, one database and explicit composition. Each capability
 under `backend/internal/modules/<name>` has a small composition root. Go's
 nested `internal` restricts access to its implementation. Use command and

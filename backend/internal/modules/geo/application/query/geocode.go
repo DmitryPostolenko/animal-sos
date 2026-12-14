@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/domain"
 )
 
 var (

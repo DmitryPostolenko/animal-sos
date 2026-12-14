@@ -6,17 +6,21 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
-type LocationReader interface {
+type BoundsReader interface {
 	Bounds(context.Context, value.ID) (*contract.Bounds, error)
+}
+
+type GeocodingQuota interface {
 	TakeSlot(context.Context, value.ID) (bool, error)
 }
 
 type Locations struct {
-	Reader   LocationReader
+	Bounds   BoundsReader
+	Quota    GeocodingQuota
 	Coverage contract.Coverage
 	Provider contract.Geocoder
 	Timeout  time.Duration
@@ -36,7 +40,7 @@ func (s Locations) Search(ctx context.Context, account, region value.ID, text, l
 	if !account.Valid || !region.Valid || !domain.CleanText(text, contract.MinQueryChars, contract.MaxQueryChars) || !contract.ValidLocale(locale) {
 		return nil, ErrInvalid
 	}
-	bounds, err := s.Reader.Bounds(ctx, region)
+	bounds, err := s.Bounds.Bounds(ctx, region)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +70,7 @@ func (s Locations) reserve(ctx context.Context, account value.ID) error {
 	if s.Provider == nil {
 		return ErrUnavailable
 	}
-	ok, err := s.Reader.TakeSlot(ctx, account)
+	ok, err := s.Quota.TakeSlot(ctx, account)
 	if err != nil {
 		return err
 	}

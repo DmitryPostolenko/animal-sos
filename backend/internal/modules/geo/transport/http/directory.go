@@ -24,7 +24,7 @@ func (s Handler) listRegions(c *gin.Context) {
 		writeCoverageError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, page)
+	c.JSON(http.StatusOK, projectPage(page, projectRegion))
 }
 
 func (s Handler) listContacts(c *gin.Context) {
@@ -42,7 +42,7 @@ func (s Handler) listContacts(c *gin.Context) {
 		writeCoverageError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, page)
+	c.JSON(http.StatusOK, projectPage(page, projectContact))
 }
 
 func listQuery(c *gin.Context, fields ...string) (url.Values, int, bool) {

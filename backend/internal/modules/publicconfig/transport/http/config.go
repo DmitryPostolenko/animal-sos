@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig/internal/application/query"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig/application/query"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
@@ -20,6 +20,6 @@ func Register(routes gin.IRoutes, load func(context.Context) (query.Settings, er
 			httpapi.Problem(c, http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE", 0)
 			return
 		}
-		c.JSON(http.StatusOK, settings)
+		c.JSON(http.StatusOK, project(settings))
 	})
 }

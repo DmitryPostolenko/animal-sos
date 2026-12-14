@@ -102,7 +102,7 @@ The decision, case handoff, notice, receipt and audit share one transaction.
 
 ## Geo
 
-[Coverage, directory and location queries](../backend/internal/modules/geo/internal/application/query)
+[Coverage, directory and location queries](../backend/internal/modules/geo/application/query)
 use the [geo contract](../backend/internal/modules/geo/contract). The same
 projection applies to publication and staff visibility changes.
 
@@ -121,7 +121,7 @@ projection applies to publication and staff visibility changes.
 
 ## Public configuration
 
-[Settings](../backend/internal/modules/publicconfig/internal/application/query)
+[Settings](../backend/internal/modules/publicconfig/application/query)
 combine runtime feature switches with enabled coverage.
 
 | Operation | Use case | Independent test |

@@ -86,7 +86,7 @@ func TestLocationQuota(t *testing.T) {
 	id := value.ID{Valid: true}
 	g := &geography{}
 	q := &quota{}
-	s := Locations{Coverage: Coverage{Reader: g}, Reader: q, Timeout: time.Second}
+	s := Locations{Coverage: Coverage{Reader: g}, Bounds: q, Quota: q, Timeout: time.Second}
 	if _, err := s.Search(ctx, id, id, "demo", "en"); !errors.Is(err, ErrUnavailable) || q.used != 0 {
 		t.Fatal("reserved capacity without a provider")
 	}

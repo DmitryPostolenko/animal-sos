@@ -45,7 +45,7 @@ func TestDirectoryCursors(t *testing.T) {
 	ctx := t.Context()
 	id := value.ID{Valid: true}
 	r := &directory{region: id}
-	s := Directory{Reader: r, Cursor: r}
+	s := Directory{RegionReader: r, ContactReader: r, Cursor: r}
 	page, err := s.Regions(ctx, 1, "")
 	if err != nil || len(page.Items) != 1 || page.NextCursor == nil || r.count != 2 {
 		t.Fatal("wrong region boundary")
