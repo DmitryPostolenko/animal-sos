@@ -56,6 +56,7 @@ internal class CaseChatController(
     private var historyCursor: String? = null
     private var afterCursor: String? = null
     private var pending: CaseMessageCommand? = null
+    private var pendingStored = false
     private var restoredAssignment: String? = null
     private var pollJob: Job? = null
     private var historyJob: Job? = null
@@ -123,6 +124,7 @@ internal class CaseChatController(
         val text = messageText(current.draft) ?: return
         val command = CaseMessageCommand(assignmentId, newId(), newId(), text)
         pending = command
+        pendingStored = false
         write(command)
     }
 
@@ -187,13 +189,18 @@ internal class CaseChatController(
                         restoredAssignment = assignmentId
                         stored
                     } else null
+                    restoredDraft?.command?.let {
+                        pending = it
+                        pendingStored = true
+                    }
                     afterCursor = page.afterCursor
                     if (watermark == null) historyCursor = page.nextCursor
                     update {
                         it.copy(
                             messages = merge(it.messages, page.items), access = access, loaded = true,
                             loadFailed = false, hasOlder = historyCursor != null,
-                            draft = if (it.draft.isEmpty()) restoredDraft.orEmpty() else it.draft,
+                            draft = restoredDraft?.text ?: it.draft,
+                            sendIssue = if (restoredDraft?.command != null) ChatSendIssue.Retry else it.sendIssue,
                         )
                     }
                 }
@@ -227,27 +234,45 @@ internal class CaseChatController(
         }
     }
 
+    private suspend fun ensureProtected(command: CaseMessageCommand): Boolean {
+        if (!canApply() || pending !== command) return false
+        val saved = drafts?.protect(target, command, existingOnly = pendingStored) ?: PendingSave.Rejected
+        if (!canApply() || pending !== command) return false
+        when (saved) {
+            PendingSave.Ready -> pendingStored = true
+            PendingSave.Retry -> update { it.copy(sending = false, sendIssue = ChatSendIssue.Retry) }
+            PendingSave.Rejected -> {
+                pending = null
+                update { it.copy(draft = if (pendingStored) "" else it.draft, sending = false, sendIssue = ChatSendIssue.Rejected) }
+            }
+        }
+        return saved == PendingSave.Ready
+    }
+
     private fun write(command: CaseMessageCommand) {
         update { it.copy(sending = true, sendIssue = null) }
         writeJob = scope.launch {
             try {
-                val draftRemoved = drafts?.removeBeforeSend(target, command.assignmentId) ?: true
-                if (!canApply()) return@launch
-                if (!draftRemoved) {
-                    update { it.copy(sending = false, sendIssue = ChatSendIssue.Retry) }
-                    return@launch
-                }
+                if (!ensureProtected(command)) return@launch
                 val grant = api.chatAccess(target)
                 if (!canApply()) return@launch
                 if (grant == null) {
                     revoke()
                     return@launch
                 }
-                if (grant.assignmentId != command.assignmentId) {
+                if (grant.assignmentId != command.assignmentId || access?.assignmentId != command.assignmentId) {
+                    drafts?.discard(target)
                     restartScope(ChatSendIssue.Changed)
                     return@launch
                 }
+                // The grant lookup may outlive the saved command or a session change.
+                if (!ensureProtected(command)) return@launch
+                if (!state.value.canWrite) {
+                    update { it.copy(sending = false, sendIssue = ChatSendIssue.Retry) }
+                    return@launch
+                }
                 val message = api.sendMessage(target, command)
+                drafts?.resolve(target, command)
                 if (!canApply()) return@launch
                 pending = null
                 update {
@@ -256,13 +281,14 @@ internal class CaseChatController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                val retry = error !is AuthApiError || error.status == 429 || error.status >= 500 ||
+                    error.code == "REQUEST_IN_PROGRESS"
+                if (!retry) drafts?.resolve(target, command)
                 if (!canApply()) return@launch
                 when {
                     error is AuthApiError && error.isDenied() && error.code != "SERVICE_READ_ONLY" -> revoke()
                     error is AuthApiError && error.code == "CASE_ASSIGNMENT_CHANGED" -> restartScope(ChatSendIssue.Changed)
                     else -> {
-                        val retry = error !is AuthApiError || error.status == 429 || error.status >= 500 ||
-                            error.code == "REQUEST_IN_PROGRESS"
                         if (!retry) pending = null
                         update {
                             it.copy(sending = false, sendIssue = if (retry) ChatSendIssue.Retry else ChatSendIssue.Rejected)
@@ -311,6 +337,7 @@ internal class CaseChatController(
         historyCursor = null
         afterCursor = null
         pending = null
+        pendingStored = false
         restoredAssignment = null
         mutableState.value = CaseChatState(sendIssue = issue)
     }

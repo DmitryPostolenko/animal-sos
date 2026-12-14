@@ -1,8 +1,21 @@
 package animalsos.drafts
 
 import animalsos.report.LocationSelection
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal enum class DraftTarget { Primary, OfflineGuest, Unverified }
+
+internal enum class DraftChoice { OpenGuest, OpenPrimary, AttachGuest }
+
+internal data class DraftSelection(
+    val draft: Draft,
+    val slot: DraftSlot,
+    val choice: DraftChoice?,
+    val newGuest: Boolean,
+)
 
 class DraftRepository(
     private val storage: DraftStorage,
@@ -10,14 +23,65 @@ class DraftRepository(
     private val newRequestId: () -> String,
 ) {
     private val mutex = Mutex()
-    private var activeIdentity: Pair<String, String?>? = null
+    private data class Active(val requestId: String, val ownerId: String?, val slot: DraftSlot)
 
-    suspend fun open(ownerId: String? = null): Draft = mutex.withLock {
-        activeIdentity = null
+    private var active: Active? = null
+
+    suspend fun open(ownerId: String? = null): Draft = openEditor(ownerId, DraftTarget.Primary).draft
+
+    internal suspend fun openEditor(ownerId: String?, target: DraftTarget): DraftSelection = mutex.withLock {
+        active = null
         val now = nowEpochMillis()
-        val stored = storage.read()
-        val draft = if (stored == null || stored.shouldPurge(ownerId, now)) {
-            if (stored != null) storage.delete()
+        // An unknown owner is not a signed-out owner. Never touch the primary row in this branch.
+        val primary = if (target == DraftTarget.Unverified) {
+            check(ownerId == null)
+            null
+        } else {
+            readPrimary(ownerId, now)
+        }
+        val guest = storage.read(DraftSlot.OfflineGuest)?.let {
+            check(it.ownerId == null && it.state == DraftState.Draft)
+            if (!it.isExpiredAt(now)) it else {
+                storage.delete(DraftSlot.OfflineGuest)
+                null
+            }
+        }
+        if (target == DraftTarget.Unverified) {
+            return@withLock activate(guest, null, DraftSlot.OfflineGuest, null, now)
+        }
+
+        if (guest != null && (primary == null || target == DraftTarget.OfflineGuest)) {
+            val choice = when {
+                primary != null -> DraftChoice.OpenPrimary
+                ownerId != null -> DraftChoice.AttachGuest
+                else -> null
+            }
+            activate(guest, null, DraftSlot.OfflineGuest, choice, now)
+        } else {
+            activate(primary, ownerId, DraftSlot.Primary, DraftChoice.OpenGuest.takeIf { guest != null }, now)
+        }
+    }
+
+    private suspend fun readPrimary(ownerId: String?, now: Long): Draft? {
+        val primary = storage.read(DraftSlot.Primary) ?: return null
+        if (!primary.shouldPurge(ownerId, now)) return primary
+        storage.delete(DraftSlot.Primary)
+        return null
+    }
+
+    // A failed pending guest write must not prevent cleanup on confirmed logout.
+    internal suspend fun purgePreviousOwner(ownerId: String?) = mutex.withLock {
+        if (active?.slot == DraftSlot.OfflineGuest) readPrimary(ownerId, nowEpochMillis())
+    }
+
+    private suspend fun activate(
+        stored: Draft?,
+        ownerId: String?,
+        slot: DraftSlot,
+        choice: DraftChoice?,
+        now: Long,
+    ): DraftSelection {
+        val draft = if (stored == null) {
             Draft(
                 clientRequestId = newRequestId(),
                 ownerId = ownerId,
@@ -34,17 +98,33 @@ class DraftRepository(
                 } else {
                     stored.location.copy(confirmedPoint = null)
                 },
-                state = if (stored.state == DraftState.Submitting) DraftState.RetryNeeded else stored.state,
-                requiresReview = if (stored.state == DraftState.Draft || stored.ugcRulesVersion == null) {
+                state = when {
+                    stored.ownerId != ownerId -> DraftState.Draft
+                    stored.state == DraftState.Submitting -> DraftState.RetryNeeded
+                    else -> stored.state
+                },
+                ugcRulesVersion = stored.ugcRulesVersion.takeIf { stored.ownerId == ownerId },
+                requiresReview = if (stored.ownerId != ownerId || stored.state == DraftState.Draft || stored.ugcRulesVersion == null) {
                     true
                 } else {
                     stored.requiresReview
                 },
             ).withoutLocationError()
         }
-        if (draft != stored) storage.write(draft)
-        activeIdentity = draft.clientRequestId to draft.ownerId
-        draft
+        // A quick successful restore must not leave an empty guest entry behind.
+        val newGuest = slot == DraftSlot.OfflineGuest && stored == null
+        if (!newGuest && draft != stored) storage.write(draft, slot)
+        active = Active(draft.clientRequestId, draft.ownerId, slot)
+        return DraftSelection(draft, slot, choice, newGuest)
+    }
+
+    internal suspend fun attachGuest(requestId: String, ownerId: String) = mutex.withLock {
+        check(active == Active(requestId, null, DraftSlot.OfflineGuest))
+        val guest = storage.read(DraftSlot.OfflineGuest)
+        currentCoroutineContext().ensureActive()
+        if (guest?.clientRequestId == requestId && !isExpired(guest) && storage.attachGuest(requestId, ownerId)) {
+            active = null
+        }
     }
 
     fun markEdited(draft: Draft): Draft = draft.copy(lastActivityEpochMillis = nowEpochMillis())
@@ -57,15 +137,18 @@ class DraftRepository(
     }
 
     suspend fun save(draft: Draft): Draft = mutex.withLock {
-        check(activeIdentity == (draft.clientRequestId to draft.ownerId)) { "Draft is no longer active" }
+        val current = active
+        check(current != null && current.requestId == draft.clientRequestId && current.ownerId == draft.ownerId) {
+            "Draft is no longer active"
+        }
         val stored = draft.withoutLocationError()
-        storage.write(stored)
+        storage.write(stored, current.slot)
         stored
     }
 
-    suspend fun delete() = mutex.withLock {
-        storage.delete()
-        activeIdentity = null
+    suspend fun delete(slot: DraftSlot = DraftSlot.Primary) = mutex.withLock {
+        storage.delete(slot)
+        if (active?.slot == slot) active = null
     }
 
     private fun Draft.shouldPurge(ownerId: String?, now: Long): Boolean =

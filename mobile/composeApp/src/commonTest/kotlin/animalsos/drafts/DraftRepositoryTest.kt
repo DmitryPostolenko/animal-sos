@@ -1,6 +1,7 @@
 package animalsos.drafts
 
 import animalsos.location.GeoPoint
+import animalsos.report.LocationSelection
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -126,6 +127,74 @@ class DraftRepositoryTest {
     }
 
     @Test
+    fun offlineEditingNeverReadsOrPurgesThePrimaryEvenAfterRestart() = runTest {
+        val primary = repository.open("demo-owner").copy(
+            description = "DEMO signed in",
+            location = LocationSelection().select(GeoPoint(12.0, 120.0)).confirm(),
+            state = DraftState.Submitting,
+            ugcRulesVersion = "demo-rules",
+        )
+        repository.save(primary)
+        storage.reads.clear()
+        val offline = repository.openEditor(null, DraftTarget.Unverified)
+        assertEquals(DraftSlot.OfflineGuest, offline.slot)
+        assertNull(offline.choice)
+        assertNull(offline.draft.ownerId)
+        assertNotEquals(primary.clientRequestId, offline.draft.clientRequestId)
+        assertNull(offline.draft.location.point)
+        assertEquals("", offline.draft.description)
+        assertFailsWith<IllegalStateException> { repository.save(primary) }
+        val edit = repository.save(offline.draft.copy(description = "DEMO local"))
+        val reopened = repository().openEditor(null, DraftTarget.Unverified)
+        assertEquals(edit.copy(requiresReview = true), reopened.draft)
+        assertEquals(listOf(DraftSlot.OfflineGuest, DraftSlot.OfflineGuest), storage.reads)
+        assertEquals(primary, storage.draft)
+        val verified = repository().openEditor("demo-owner", DraftTarget.Primary)
+        assertEquals(primary.copy(state = DraftState.RetryNeeded), verified.draft)
+        assertEquals(DraftChoice.OpenGuest, verified.choice)
+        assertEquals(reopened.draft, storage.guest)
+    }
+
+    @Test
+    fun aLegacyGuestAndAnOfflineGuestStayDistinctAfterVerificationAndAccountChange() = runTest {
+        val legacy = repository.save(repository.open().copy(description = "DEMO original"))
+        val offline = repository.openEditor(null, DraftTarget.Unverified).draft
+        val guest = repository.save(offline.copy(description = "DEMO local"))
+        val linked = repository.openEditor("demo-a", DraftTarget.Primary)
+        assertEquals("demo-a", linked.draft.ownerId)
+        assertEquals(legacy.clientRequestId, linked.draft.clientRequestId)
+        assertEquals(DraftChoice.OpenGuest, linked.choice)
+        assertFalse(storage.attachGuest(guest.clientRequestId, "demo-a"))
+        assertEquals(linked.draft, storage.draft)
+        assertEquals(guest, storage.guest)
+        val other = repository.openEditor("demo-b", DraftTarget.Primary)
+        assertNull(storage.draft)
+        assertEquals(guest.clientRequestId, other.draft.clientRequestId)
+        assertNull(other.draft.ownerId)
+        assertEquals(DraftChoice.AttachGuest, other.choice)
+        assertFailsWith<IllegalStateException> { repository.save(linked.draft) }
+        assertFailsWith<IllegalStateException> { repository.attachGuest(legacy.clientRequestId, "demo-b") }
+    }
+
+    @Test
+    fun guestExpiryCannotPurgeTheHiddenPrimaryAndExpiredDataCannotBeAdopted() = runTest {
+        val primary = repository.open("demo-owner")
+        val guest = repository.openEditor(null, DraftTarget.Unverified).draft
+        repository.save(guest.copy(description = "DEMO expired"))
+        now += retentionMillis
+        val refreshed = repository.openEditor(null, DraftTarget.Unverified).draft
+        repository.save(refreshed.copy(description = "DEMO recent"))
+        assertNotEquals(guest.clientRequestId, refreshed.clientRequestId)
+        assertEquals(primary, storage.draft)
+        assertEquals(1, storage.deletions)
+        assertEquals(DraftChoice.AttachGuest, repository.openEditor("demo-owner", DraftTarget.Primary).choice)
+        now += retentionMillis
+        repository.attachGuest(refreshed.clientRequestId, "demo-owner")
+        assertNull(storage.draft)
+        assertNotEquals(refreshed.clientRequestId, repository.open("demo-owner").clientRequestId)
+    }
+
+    @Test
     fun observationAllowsExactlyFiveMinutesOfClockLeewayAndOlderTimes() {
         assertFalse(repository.isObservationInFuture(now + 5 * 60 * 1000L))
         assertTrue(repository.isObservationInFuture(now + 5 * 60 * 1000L + 1))
@@ -142,25 +211,43 @@ class DraftRepositoryTest {
 internal class TestDraftStorage : DraftStorage {
     var draft: Draft? = null
         private set
+    var guest: Draft? = null
+        private set
+    val reads = mutableListOf<DraftSlot>()
     var deletions: Int = 0
         private set
     var beforeRead: suspend () -> Unit = {}
     var beforeWrite: suspend (Draft) -> Unit = {}
     var beforeDelete: suspend () -> Unit = {}
 
-    override suspend fun read(): Draft? {
+    override suspend fun read(slot: DraftSlot): Draft? {
+        reads += slot
         beforeRead()
-        return draft
+        return if (slot == DraftSlot.Primary) draft else guest
     }
 
-    override suspend fun write(draft: Draft) {
+    override suspend fun write(draft: Draft, slot: DraftSlot) {
         beforeWrite(draft)
-        this.draft = draft
+        if (slot == DraftSlot.Primary) this.draft = draft else {
+            check(draft.ownerId == null && draft.state == DraftState.Draft)
+            guest = draft
+        }
     }
 
-    override suspend fun delete() {
+    override suspend fun delete(slot: DraftSlot) {
         beforeDelete()
-        draft = null
+        if (slot == DraftSlot.Primary) draft = null else guest = null
         deletions++
+    }
+
+    override suspend fun attachGuest(requestId: String, ownerId: String): Boolean {
+        val previous = guest ?: return false
+        if (draft != null || previous.clientRequestId != requestId || previous.ownerId != null || previous.state != DraftState.Draft) return false
+        draft = previous.copy(
+            ownerId = ownerId, requiresReview = true, ugcRulesVersion = null,
+            location = previous.location.copy(confirmedPoint = null),
+        )
+        guest = null
+        return true
     }
 }

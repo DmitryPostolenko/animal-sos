@@ -7,6 +7,14 @@
     <string name="draft_delete_error">Could not delete the draft. It has not been sent.</string>
     <string name="draft_retry_delete">Retry deletion</string>
     <string name="draft_retry">Try again</string>
+    <string name="draft_retry_session">Check account again</string>
+    <string name="draft_guest_ready">New guest draft. Not sent.</string>
+    <string name="draft_guest_unverified">Until your account is verified, you can edit a separate guest draft. Your account draft stays hidden.</string>
+    <string name="draft_guest_separate">Guest draft. Send or delete the other draft before linking this one to your account.</string>
+    <string name="draft_guest_local">Guest draft on this device. Review it before sending.</string>
+    <string name="draft_open_guest">Open guest draft</string>
+    <string name="draft_open_primary">Return to saved draft</string>
+    <string name="draft_attach_guest">Use with my account</string>
     <string name="draft_what_tab">What happened</string>
     <string name="draft_location_tab">Where and when</string>
     <string name="draft_details_tab">Details</string>

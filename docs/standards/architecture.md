@@ -181,6 +181,12 @@ secure sessions, push, external navigation and billing.
 Do not store tokens in Room. By default, do not save another person's exact
 location or private media to disk. Exclude the user's own drafts from cloud backup.
 
+[ADR 0011](../adr/0011-offline-draft-recovery.md) separates unverified guest
+report editing from the saved account draft. For an ambiguous chat send, keep
+the frozen command only in the protected store. Recover it only after matching
+the current account and grant, and replay it only after an explicit retry
+using the original request identities. No background send or cached authority.
+
 ## Admin and contract
 
 Use a React/TypeScript/Vite SPA, same-origin API and staff cookies, MFA and CSRF

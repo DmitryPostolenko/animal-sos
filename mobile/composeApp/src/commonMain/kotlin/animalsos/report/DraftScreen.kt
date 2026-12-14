@@ -52,8 +52,10 @@ import animalsos.cases.DuplicateSuggestionPanel
 import animalsos.cases.label
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftChoice
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.help.HelpDestination
@@ -100,9 +102,10 @@ internal fun DraftScreen(
     val state by controller.state.collectAsState()
     var stepName by rememberSaveable { mutableStateOf(DraftStep.What.name) }
     val step = DraftStep.valueOf(stepName)
-    var pendingDeletionId by remember { mutableStateOf<String?>(null) }
+    val displayedSlot = state.slot
+    var pendingDeletionId by remember(displayedSlot, ownerId) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
-    val draft = state.draft
+    val draft = state.draft?.takeIf { it.ownerId == null || it.ownerId == ownerId }
     val published = state.publishedCase != null
     val pending = draft != null && draft.state != DraftState.Draft
     val selectStep: (DraftStep) -> Unit = {
@@ -119,6 +122,7 @@ internal fun DraftScreen(
             draft?.state == DraftState.RetryNeeded -> Res.string.draft_retry_status
             else -> when (state.saveStatus) {
                 DraftSaveStatus.Loading -> Res.string.draft_loading
+                DraftSaveStatus.NewGuest -> Res.string.draft_guest_ready
                 DraftSaveStatus.Saving -> Res.string.draft_saving
                 DraftSaveStatus.Saved -> Res.string.draft_saved
                 DraftSaveStatus.Error -> when (state.errorOperation) {
@@ -147,7 +151,34 @@ internal fun DraftScreen(
             )
             if (accountAction != null) {
                 Box(Modifier.weight(1f)) { accountAction() }
+            } else if (draft != null && state.choice != null && !published) {
+                val choice = checkNotNull(state.choice)
+                val text = when (choice) {
+                    DraftChoice.OpenGuest -> Res.string.draft_open_guest
+                    DraftChoice.OpenPrimary -> Res.string.draft_open_primary
+                    DraftChoice.AttachGuest -> Res.string.draft_attach_guest
+                }
+                Box(Modifier.weight(1f)) {
+                    ActionButton(
+                        stringResource(text), "draft_switch",
+                        state.saveStatus == DraftSaveStatus.Saved && draft.state != DraftState.Submitting,
+                    ) {
+                        focus.clearFocus()
+                        controller.chooseDraft(draft.clientRequestId, choice, ownerId)
+                    }
+                }
             }
+        }
+        if (draft != null && state.slot == DraftSlot.OfflineGuest && !published) {
+            val message = when {
+                !publicationAvailable -> Res.string.draft_guest_unverified
+                state.choice == DraftChoice.OpenPrimary -> Res.string.draft_guest_separate
+                else -> Res.string.draft_guest_local
+            }
+            DraftText(
+                stringResource(message),
+                Modifier.padding(horizontal = 16.dp).testTag("draft_guest_notice").semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         if (!published && state.publication.error != null) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -214,7 +245,7 @@ internal fun DraftScreen(
                         draft = draft,
                         state = state,
                         controller = controller,
-                        publicationAvailable = publicationAvailable,
+                        publicationAvailable = publicationAvailable && (ownerId == null || draft.ownerId == ownerId),
                         followUp = followUp,
                         ownerId = ownerId,
                         onLocation = { selectStep(DraftStep.Where) },
@@ -243,7 +274,7 @@ internal fun DraftScreen(
                 ActionButton(stringResource(Res.string.draft_delete), "draft_delete_confirm") {
                     pendingDeletionId = null
                     selectStep(DraftStep.What)
-                    controller.deleteDraft(deletionId)
+                    controller.deleteDraft(deletionId, displayedSlot)
                 }
                 ActionButton(stringResource(Res.string.draft_cancel), "draft_delete_cancel") {
                     pendingDeletionId = null

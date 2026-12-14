@@ -62,6 +62,7 @@ internal class AuthController(
     private var pendingOnboarding: Pair<PilotOnboarding, String>? = null
 
     init {
+        drafts.openUnverifiedGuest()
         restore()
     }
 
@@ -102,6 +103,7 @@ internal class AuthController(
 
     fun restore() = runOperation(onError = { error ->
         if (state.value.stage != AuthStage.SignedIn) {
+            drafts.openUnverifiedGuest()
             update { it.copy(stage = AuthStage.RestoreUnavailable) }
         }
         showError(error)
