@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	adapter "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/infrastructure/postgres"
@@ -33,7 +34,19 @@ func AreaCheck(tx pgx.Tx) contract.AreaCheck {
 	return query.Coverage{Reader: adapter.New(tx)}.ValidArea
 }
 
-func StaffGeo(tx pgx.Tx) contract.Directory { return staff.Bind(tx) }
+type staffDirectory struct {
+	staff.Store
+	regions command.RegionChanges
+}
+
+func (s staffDirectory) SaveRegion(ctx context.Context, change contract.RegionChange) (contract.StaffRegion, error) {
+	return s.regions.Save(ctx, change)
+}
+
+func StaffGeo(tx pgx.Tx) contract.Directory {
+	store := staff.Bind(tx)
+	return staffDirectory{Store: store, regions: command.RegionChanges{Store: store}}
+}
 
 func Regions(pool *pgxpool.Pool) contract.EnabledRegions { return adapter.New(pool) }
 

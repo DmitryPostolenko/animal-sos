@@ -148,6 +148,14 @@ func (f staffAuthFixture) createRegionalFixtures(t *testing.T, admin staffCreden
 	wantError(t, f.staff(http.MethodPost, "/regions", body, staffCredentials{cookie: admin.cookie}, newID(t)), 403, "CSRF_INVALID")
 
 	key := newID(t)
+	// Both rings pass shape checks, but PostGIS rejects an exterior hole.
+	body["polygon"] = geo.Polygon{
+		polygon[0],
+		{{Lat: 12, Lon: 22}, {Lat: 12, Lon: 23}, {Lat: 13, Lon: 23}, {Lat: 13, Lon: 22}, {Lat: 12, Lon: 22}},
+	}
+	wantError(t, f.staff(http.MethodPost, "/regions", body, admin, key), 400, "VALIDATION_FAILED")
+	body["polygon"] = polygon
+	// The rejected change did not consume the key or record a successful write.
 	region := decode[regionView](t, f.staff(http.MethodPost, "/regions", body, admin, key), http.StatusCreated)
 	replay := decode[regionView](t, f.staff(http.MethodPost, "/regions", body, admin, key), http.StatusCreated)
 	if region.ID == "" || replay.ID != region.ID || !region.Enabled || region.GridM != 1000 || region.MaxRadiusM != 2000 ||

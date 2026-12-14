@@ -19,7 +19,5 @@ type Directory interface {
 	RegionPage(ctx context.Context, globalScope bool, regions []value.ID, after value.ID, limit int) ([]StaffRegion, error)
 	LockRegion(ctx context.Context, id value.ID) (StaffRegion, error)
 	Region(ctx context.Context, replayID value.ID) (StaffRegion, error)
-	ValidateGeometry(ctx context.Context, geometry string) (bool, error)
-	CreateRegion(ctx context.Context, p StaffCreateRegionParams) (StaffRegion, error)
-	UpdateRegion(ctx context.Context, p StaffUpdateRegionParams) (StaffRegion, error)
+	SaveRegion(ctx context.Context, change RegionChange) (StaffRegion, error)
 }

@@ -118,6 +118,7 @@ projection applies to publication and staff visibility changes.
 | Validate a responder area | query.Coverage.ValidArea | TestPublicArea |
 | Filter provider search suggestions | query.Suggestions.Search | TestGeocodingRequiresValidAndCoveredSuggestions |
 | Validate a reverse lookup result | query.Suggestions.Reverse | TestGeocodingRequiresValidAndCoveredSuggestions |
+| Apply a service region change in the staff transaction | command.RegionChanges.Save | TestSaveRegion |
 
 ## Public configuration
 

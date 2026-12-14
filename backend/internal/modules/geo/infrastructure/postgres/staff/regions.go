@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -47,7 +48,7 @@ func (s Store) ValidateGeometry(ctx context.Context, geometry string) (bool, err
 	return out, dbtx.Result(err)
 }
 
-func (s Store) CreateRegion(ctx context.Context, p contract.StaffCreateRegionParams) (contract.StaffRegion, error) {
+func (s Store) CreateRegion(ctx context.Context, p command.RegionWrite) (contract.StaffRegion, error) {
 	row := s.tx.QueryRow(ctx, `
 			INSERT INTO public.service_regions (name, polygon, enabled, timezone, operator_hours, locale, policy_config)
 			VALUES ($1, ST_GeomFromGeoJSON($2::text), $3, $4, $5, $6,
@@ -56,7 +57,7 @@ func (s Store) CreateRegion(ctx context.Context, p contract.StaffCreateRegionPar
 	return scanStaffRegion(row)
 }
 
-func (s Store) UpdateRegion(ctx context.Context, p contract.StaffUpdateRegionParams) (contract.StaffRegion, error) {
+func (s Store) UpdateRegion(ctx context.Context, p command.RegionWrite) (contract.StaffRegion, error) {
 	row := s.tx.QueryRow(ctx, `
 		UPDATE public.service_regions
 		SET name = coalesce($2, name), polygon = coalesce(ST_GeomFromGeoJSON($3::text), polygon),

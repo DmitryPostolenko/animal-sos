@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"errors"
+
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -16,21 +18,14 @@ type StaffRegion struct {
 	ResponderRadiusMaxM int      `json:"responder_radius_max_m"`
 }
 
-type StaffCreateRegionParams struct {
-	Name                *string
-	Geometry            *string
-	Enabled             *bool
-	Timezone            *string
-	OperatorHours       *Hours
-	Locale              *string
-	PublicGridM         *int
-	ResponderRadiusMaxM *int
-}
+// ErrInvalidRegionGeometry means the supplied boundary cannot be persisted as a region.
+var ErrInvalidRegionGeometry = errors.New("invalid region geometry")
 
-type StaffUpdateRegionParams struct {
+// RegionChange leaves omitted fields unchanged on update, including the boundary.
+type RegionChange struct {
 	ID                  value.ID
 	Name                *string
-	Geometry            *string
+	Polygon             *Polygon
 	Enabled             *bool
 	Timezone            *string
 	OperatorHours       *Hours
