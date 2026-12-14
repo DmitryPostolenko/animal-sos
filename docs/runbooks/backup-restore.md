@@ -55,6 +55,9 @@ revocations that were committed but had not been mirrored may be missing.
 Keep the recovery environment isolated until completeness is established.
 A snapshot and an older authenticated journal alone leave this gate open.
 
+The [candidate rehearsal record](../release/candidate-rehearsal.md) keeps
+local, hosted and approved signed evidence separate.
+
 ## Restore and verify
 
 Use a new recovery project and an empty, distinct database name. The recovery

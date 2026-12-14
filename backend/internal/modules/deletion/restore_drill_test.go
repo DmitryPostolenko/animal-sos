@@ -34,7 +34,7 @@ func TestRestoreDrillFixture(t *testing.T) {
 		t.Fatal("invalid restore fixture database configuration")
 	}
 	database := "asos32_restored"
-	if phase == "seed" || phase == "cutoff" {
+	if phase == "seed" || phase == "cutoff" || phase == "snapshot" || phase == "inventory" {
 		database = "asos32_source"
 	}
 	if cfg.ConnConfig.Host != "postgres" || cfg.ConnConfig.Database != database || cfg.ConnConfig.User != "animalsos" {
@@ -54,12 +54,16 @@ func TestRestoreDrillFixture(t *testing.T) {
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return seedRestoreDrill(ctx, tx) }); err != nil {
 			t.Fatal("could not seed the restore fixture")
 		}
+		seedDrillMedia(t, pool)
+	case "snapshot", "inventory":
+		archiveDrillMedia(t, pool, phase)
 	case "cutoff":
 		assertDrillBaseline(t, pool)
 		service := drillDeletionService(t, pool)
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return changeRestoreDrill(ctx, tx, service) }); err != nil {
 			t.Fatal("could not record the post-backup changes")
 		}
+		restrictDrillMedia(t, pool)
 	case "baseline":
 		assertDrillBaseline(t, pool)
 		assertDrill(t, pool, `SELECT count(*)=0 FROM public.privacy_journal_entries`)
@@ -69,6 +73,7 @@ func TestRestoreDrillFixture(t *testing.T) {
 			FROM public.deletion_jobs j JOIN public.privacy_journal_entries r ON r.job_id=j.id`)
 		assertDrill(t, pool, `SELECT count(*)=1 FROM public.operator_tasks WHERE case_id=$1 AND kind='assignment_handoff'`, drillCase)
 	case "cleanup":
+		cleanDrillMedia(t, pool)
 		service := drillDeletionService(t, pool)
 		for range 8 {
 			if _, err := service.ProcessCleanup(ctx); err != nil {
@@ -81,6 +86,9 @@ func TestRestoreDrillFixture(t *testing.T) {
 		assertDrill(t, pool, `SELECT private_data_erased_at IS NOT NULL FROM public.cases WHERE id=$1`, drillCase)
 		assertDrill(t, pool, `SELECT count(*)=0 FROM public.case_private_details WHERE case_id=$1`, drillCase)
 		assertDrill(t, pool, `SELECT count(*)=2 AND bool_and(status='completed') FROM public.deletion_jobs`)
+	case "restore-objects", "verify-objects":
+		assertDrillRevoked(t, pool)
+		recoverDrillMedia(t, pool, phase == "restore-objects")
 	default:
 		t.Fatal("unknown restore drill fixture phase")
 	}
