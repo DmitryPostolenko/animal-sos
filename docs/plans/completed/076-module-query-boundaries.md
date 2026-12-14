@@ -1,6 +1,6 @@
 # Module-first query boundaries
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -17,8 +17,8 @@ cache or extra database, no scope expansion to assignment or the pilot.
 
 - [x] 2026-12-14: established offline Go, PostGIS lifecycle/assignment and
   eleven live response baselines on main.
-- [ ] Flatten and wire the two modules and move public configuration DTOs.
-- [ ] Enforce mixed-layout ownership and verify behavior.
+- [x] 2026-12-14: flattened both modules and separated public HTTP DTOs.
+- [x] 2026-12-14: proved mixed-layout ownership and API/PostGIS parity.
 
 ## Surprises & Discoveries
 
@@ -33,7 +33,19 @@ accidentally weaken ownership.
 
 ## Outcomes & Retrospective
 
-Pending verification.
+The exact code snapshot 908b7c36bcbbe65ed3fb424ff604a87f9a3d008a passed the
+offline Go suite and the repository's local PR suite. Tests exercise the
+real HTTP handlers with an injected source, exact public response shape and
+cursor format, live coverage, safe errors, and both positive and negative
+import graphs. Go lint returned zero issues, 119 OpenAPI operations and
+generated SQLC matched, and 44 admin tests passed.
+
+The isolated PostgreSQL/PostGIS suite passed 46 top-level scenarios
+and validated eleven real OpenAPI responses. Only the disposable internal
+network subnets differed from the stock integration harness; the Docker
+default subnet pool was exhausted. ShellCheck and secret scanning passed.
+No public schema, migration, transaction rules, mobile code, provider
+configuration, hosted service, actual cache, or pilot was changed or used.
 
 ## Context and Orientation
 
@@ -99,4 +111,5 @@ dependency or runtime setting. Use current test-only in-memory readers.
 
 ## Artifacts and Notes
 
-Record exact test commands, candidate commit and review evidence here.
+See [ADR 0013](../../adr/0013-module-first-query-ports.md) and the
+[operation inventory](../../backend-operation-map.md).
