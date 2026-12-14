@@ -5,8 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -223,9 +225,12 @@ func TestModuleBoundaries(t *testing.T) {
 			owner, _, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
 			owners[modules+owner] = true
 		}
+		// Keep even a package with no imports: an unwired layer is not absent.
+		deps := graph[pkg]
 		for dep := range inspectImports(file) {
-			graph[pkg] = append(graph[pkg], dep)
+			deps = append(deps, dep)
 		}
+		graph[pkg] = deps
 		if reason := packageViolation(dir, file); reason != "" {
 			t.Errorf("%s: %s", name, reason)
 		}
@@ -240,16 +245,45 @@ func TestModuleBoundaries(t *testing.T) {
 		}
 	}
 	for owner := range owners {
-		if len(graph[owner]) == 0 {
-			t.Errorf("missing composition root: %s", owner)
-		}
-		for _, layer := range []string{"domain", "application"} {
-			target := owner + "/internal/" + layer
-			if !graph.reaches(owner, target, map[string]bool{}) {
-				t.Errorf("%s: %s is not wired", owner, layer)
-			}
+		if reason := graph.wiringViolation(owner); reason != "" {
+			t.Errorf("%s: %s", owner, reason)
 		}
 	}
+}
+
+func (g dependencies) wiringViolation(owner string) string {
+	if len(g[owner]) == 0 {
+		return "missing composition root"
+	}
+	app, domain := owner+"/internal/application", owner+"/internal/domain"
+	if !g.reaches(owner, app, map[string]bool{}) {
+		return "application is not wired"
+	}
+	// ADR 0010: only this public projection may omit a domain. A query
+	// package name alone is not evidence of a stateless read.
+	if owner == modules+"publicconfig" {
+		query, http := app+"/query", owner+"/internal/transport/http"
+		for _, pkg := range []string{query, http} {
+			if _, exists := g[pkg]; !exists || !slices.Contains(g[owner], pkg) {
+				return "public read must wire " + pkg
+			}
+		}
+		for pkg := range g {
+			if strings.HasPrefix(pkg, owner+"/internal/") && pkg != query && pkg != http && pkg != domain {
+				return "unexpected private package in public read: " + pkg
+			}
+		}
+		if route := g.databasePath(owner, map[string]bool{}); route != nil {
+			return "database dependency in public read: " + strings.Join(route, " -> ")
+		}
+		if _, exists := g[domain]; !exists {
+			return ""
+		}
+	}
+	if !g.reaches(owner, domain, map[string]bool{}) {
+		return "domain is not wired"
+	}
+	return ""
 }
 
 func (g dependencies) reaches(pkg, target string, seen map[string]bool) bool {
@@ -281,6 +315,48 @@ func TestDatabasePath(t *testing.T) {
 	}
 }
 
+func TestSimpleReadWiring(t *testing.T) {
+	const owner = modules + "publicconfig"
+	const query = owner + "/internal/application/query"
+	const http = owner + "/internal/transport/http"
+	const domain = owner + "/internal/domain"
+	const helper = root + "platform/http"
+	for _, tc := range []struct {
+		name    string
+		replace dependencies
+		allowed bool
+	}{
+		{"projection only", nil, true},
+		{"wired domain", dependencies{domain: nil, query: {domain}}, true},
+		{"disconnected domain", dependencies{domain: nil}, false},
+		{"missing root", dependencies{owner: nil}, false},
+		{"missing query", dependencies{owner: {http}, http: {helper}}, false},
+		{"query only through transport", dependencies{owner: {http}}, false},
+		{"missing transport", dependencies{owner: {query}}, false},
+		{"command", dependencies{owner + "/internal/application/command": nil}, false},
+		{"repository", dependencies{owner + "/internal/infrastructure/postgres": nil}, false},
+		{"pool in wiring", dependencies{owner: {query, http, "github.com/jackc/pgx/v5/pgxpool"}}, false},
+		{"indirect transaction", dependencies{helper: {root + "platform/unitofwork"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			graph := dependencies{
+				owner: {query, http, modules + "geo/contract"},
+				query: {"context", root + "value", modules + "geo/contract", modules + "cases/contract"},
+				http:  {query, helper, "github.com/gin-gonic/gin"},
+			}
+			maps.Copy(graph, tc.replace)
+			if reason := graph.wiringViolation(owner); (reason == "") != tc.allowed {
+				t.Errorf("allowed=%t, violation=%q", tc.allowed, reason)
+			}
+		})
+	}
+	const other = modules + "cases"
+	graph := dependencies{other: {other + "/internal/application/query", other + "/internal/transport/http"}}
+	if reason := graph.wiringViolation(other); reason != "domain is not wired" {
+		t.Errorf("other modules must still wire a domain: %q", reason)
+	}
+}
+
 func TestTargetExamples(t *testing.T) {
 	const prefix = "internal/modules/cases/"
 	for _, tc := range []struct {
@@ -288,6 +364,21 @@ func TestTargetExamples(t *testing.T) {
 		allowed     bool
 	}{
 		{"internal/transport/http", "import \"github.com/gin-gonic/gin\"", true},
+		{"internal/application/query", `import (
+			"context"
+			geo "` + modules + `geo/contract"
+			"` + root + `value"
+		)
+		type Settings struct{ Regions []value.ID }
+		func Load(ctx context.Context, regions geo.EnabledRegions) (Settings, error) {
+			ids, err := regions.ListEnabledRegionIDs(ctx)
+			return Settings{Regions: ids}, err
+		}`, true},
+		{"internal/application/query", "import \"github.com/gin-gonic/gin\"", false},
+		{"internal/application/query", "import \"" + root + "platform/unitofwork\"", false},
+		{"internal/transport/http", "import \"" + root + "platform/unitofwork\"", false},
+		{"internal/transport/http", "import \"" + modules + "geo/internal/application/query\"", false},
+		{"internal/infrastructure/postgres", "import \"" + root + "platform/unitofwork\"", true},
 		{"internal/infrastructure/provider", "import \"github.com/jackc/pgx/v5\"", false},
 		{"internal/application/command", "import \"github.com/gin-gonic/gin\"", false},
 		{"internal/application/query", "import \"github.com/jackc/pgx/v5/pgxpool\"", false},

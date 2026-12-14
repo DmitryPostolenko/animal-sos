@@ -5,7 +5,6 @@ import (
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -59,15 +58,21 @@ func (s Service) Load(ctx context.Context) (Settings, error) {
 		ids = []value.ID{}
 	}
 	cfg := s.Config
-	status := domain.Status(cfg.AllowReports, cfg.AllowMedia, len(ids) > 0)
-	return Settings{
-		Flags: Flags{Reports: status.Reports, Media: status.Media},
+	settings := Settings{
 		Limits: Limits{
 			Publication: cases.PublicationLimit, ListDefault: cases.DefaultPageSize, ListMax: cases.MaxPageSize,
 			ViewportMax: cases.PublicViewportMaxItems, MinChars: geo.MinQueryChars, MaxChars: geo.MaxQueryChars,
 			DebounceMS: 400, Results: geo.MaxSuggestions, PerMinute: 30,
 		},
 		Regions: ids, Terms: cfg.TermsVersion, Privacy: cfg.PrivacyVersion, Rules: cfg.UGCRulesVersion,
-		Mode: status.Mode, Message: status.MessageKey,
-	}, nil
+	}
+	if cfg.AllowReports && len(ids) > 0 {
+		settings.Mode = "normal"
+		settings.Flags = Flags{Reports: true, Media: cfg.AllowMedia}
+	} else {
+		key := "service.read_only"
+		settings.Mode = "read_only"
+		settings.Message = &key
+	}
+	return settings, nil
 }

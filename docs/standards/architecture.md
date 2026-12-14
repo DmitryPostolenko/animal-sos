@@ -16,6 +16,13 @@ concrete dependencies. A transport receives only its operations. Keep HTTP and d
 driver-specific results and scanning inside infrastructure. Use narrow
 interfaces at the consuming operation. A query returns a typed read model.
 
+Use a typed direct projection for a simple public read rather than requiring
+a pass-through domain model. [ADR 0010](../adr/0010-simple-query-boundaries.md)
+records the limited read-only leaf and its verified boundaries. Do not use
+this shape for a protected or audited read, a mutation, or a read that must
+share a transaction. Transport still cannot reach a database or Unit of Work,
+and a cross-module read must use its owning contract.
+
 The application owns the scope of the Unit of Work. Infrastructure supplies
 transaction-bound implementations. See [ADR 0004](../adr/0004-case-module-boundaries.md)
 for the assignment invariants. A second channel must reuse the award command.
