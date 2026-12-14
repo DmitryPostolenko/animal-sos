@@ -1,6 +1,6 @@
 # ExecPlan 078: Isolate geo geometry formats
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -19,7 +19,7 @@ changes. Do not restructure geocoding or introduce a region aggregate.
   staff and volunteer bodies, case projections and replay digests.
 - [x] (2026-12-14) Pinned strict point input and response/digest bytes.
 - [x] (2026-12-14) Isolated HTTP parsing and storage formats; retained coverage limits.
-- [ ] Verify native, contract and local PostGIS behavior.
+- [x] (2026-12-14) Verified native Go, public contracts, and local PostGIS.
 
 ## Surprises & Discoveries
 
@@ -42,8 +42,16 @@ accept malformed points. The two geo endpoints returned 200/503 instead of
 400. The new transport decoder restored the original outcomes. With the
 new typed ports and adapter in place, native tests on the working tree
 based on `9971eb1` passed (darwin/arm64, Go 1.27.3). A final simplification
-of the staff DTO passed focused HTTP tests and `go vet ./...`. The disposable
-local stack and committed-snapshot checks are pending.
+of the staff DTO passed focused HTTP tests and `go vet ./...`.
+
+Committed code `5ad905e7265c67abbeafcd44bf109e6a1ed2f552` passed native
+`go test -count=1 ./...`, `make pr-check` (including 44 admin tests, 119
+OpenAPI operations and SQLC parity), `make shell-check secret-check` and the
+disposable `make test-integration` suite (46 passing checks; 11 live OpenAPI
+responses). The harness assigned only private subnets explicitly. A separate
+native differential probe against the baseline agreed on 56,616 synthetic
+point inputs and 564 polygon shape/encoded-byte comparisons. No real provider,
+production changes or physical pilot work.
 
 ## Context and Orientation
 
