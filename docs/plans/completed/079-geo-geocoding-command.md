@@ -1,6 +1,6 @@
 # ExecPlan 079: Make geocoding a quota-consuming command
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -21,7 +21,7 @@ provider configuration, deployment or pilot changes. No external access.
 - [x] (2026-12-14) Pinned HTTP and application behavior on the original queries.
 - [x] (2026-12-14) Moved geocoding and private validation into the command package.
 - [x] (2026-12-14) Verified the native backend, vet and local document targets.
-- [ ] Verify local contracts and PostGIS integration against the commit.
+- [x] (2026-12-14) Verified local contracts, PostGIS integration and reviews.
 
 ## Surprises & Discoveries
 
@@ -48,7 +48,12 @@ passed. On the resulting working tree the full native Go 1.27.3
 darwin/arm64 backend passed `GOPROXY=off go test -count=1 ./...` and
 `GOPROXY=off go vet ./...`. Local Markdown targets and staged whitespace
 checks passed. Native runs do not enable the Docker integration fixtures.
-The committed revision still needs the disposable PR and PostGIS checks.
+On code commit `9e268fb30997217ab2d75053ca4e9d970c5571b6`,
+`make pr-check` passed, including 44 admin tests, 119 OpenAPI operations
+and generated SQLC parity. `make test-integration` passed 46 synthetic
+checks and 11 live local OpenAPI responses; only the isolated Docker
+subnets were set explicitly. `make shell-check secret-check` passed.
+No real provider, production change or physical pilot was used.
 
 ## Context and Orientation
 
