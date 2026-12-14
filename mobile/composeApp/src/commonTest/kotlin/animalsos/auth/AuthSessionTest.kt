@@ -1,9 +1,12 @@
 package animalsos.auth
 
+import animalsos.drafts.DraftChoice
 import animalsos.drafts.DraftRepository
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.TestDraftStorage
 import animalsos.location.GeoPoint
 import animalsos.report.DraftController
+import animalsos.report.DraftSaveStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -427,6 +430,117 @@ class AuthSessionTest {
         assertTrue(sessions().signOut(all = true))
         assertEquals(listOf(original.refreshToken to "demo-key-1"), api.refreshCalls)
         assertNull(store.value)
+    }
+
+    @Test
+    fun theGuestEditorDoesNotWaitForIdentityAndUntouchedRestorationLeavesNoGuestRow() = runTest {
+        sessions().confirmSignIn(original)
+        val (_, first) = controller()
+        first.editDescription("DEMO owner")
+        runCurrent()
+        assertNull(draftStorage.guest)
+        assertNull(first.state.value.choice)
+        val primary = assertNotNull(draftStorage.draft)
+        val release = CompletableDeferred<Unit>()
+        api.onMe = { release.await(); profile }
+        draftStorage.reads.clear()
+        val (auth, editor) = controller()
+        assertEquals(AuthStage.Starting, auth.state.value.stage)
+        assertEquals(DraftSaveStatus.NewGuest, editor.state.value.saveStatus)
+        assertNull(draftStorage.guest)
+        assertEquals(listOf(DraftSlot.OfflineGuest), draftStorage.reads)
+        editor.editDescription("DEMO while waiting")
+        runCurrent()
+        assertEquals("DEMO while waiting", draftStorage.guest?.description)
+        assertEquals(primary, draftStorage.draft)
+        assertEquals(listOf(DraftSlot.OfflineGuest), draftStorage.reads)
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(AuthStage.SignedIn, auth.state.value.stage)
+        assertEquals(primary.clientRequestId, editor.state.value.draft?.clientRequestId)
+        assertEquals(DraftChoice.OpenGuest, editor.state.value.choice)
+    }
+
+    @Test
+    fun coldRestoreFailureKeepsTheOwnerClosedAndReverificationPreservesQueuedGuestEdits() = runTest {
+        sessions().confirmSignIn(original)
+        val (_, signedIn) = controller()
+        signedIn.editDescription("DEMO owner only")
+        signedIn.selectPoint(GeoPoint(12.0, 120.0))
+        signedIn.confirmPoint()
+        runCurrent()
+        val privateDraft = assertNotNull(draftStorage.draft)
+        draftStorage.reads.clear()
+        api.onMe = { throw AuthApiError(503, null, null) }
+        val (auth, draft) = controller()
+        assertEquals(AuthStage.RestoreUnavailable, auth.state.value.stage)
+        val guest = assertNotNull(draft.state.value.draft)
+        assertNull(guest.ownerId)
+        assertNull(guest.location.point)
+        assertEquals("", guest.description)
+        assertEquals(listOf(DraftSlot.OfflineGuest), draftStorage.reads)
+        assertEquals(privateDraft, draftStorage.draft)
+        auth.restore()
+        runCurrent()
+        assertEquals(guest, draft.state.value.draft)
+        assertEquals(listOf(DraftSlot.OfflineGuest), draftStorage.reads)
+
+        val release = CompletableDeferred<Unit>()
+        draftStorage.beforeWrite = { if (it.description == "DEMO pending") release.await() }
+        draft.editDescription("DEMO pending")
+        runCurrent()
+        draft.editDescription("DEMO latest")
+        api.onMe = { profile }
+        auth.restore()
+        runCurrent()
+        assertEquals(AuthStage.SignedIn, auth.state.value.stage)
+        assertNull(draft.state.value.draft)
+        release.complete(Unit)
+        runCurrent()
+        val restored = assertNotNull(draft.state.value.draft)
+        assertEquals(privateDraft.copy(requiresReview = true), restored)
+        assertEquals(DraftChoice.OpenGuest, draft.state.value.choice)
+        assertEquals("DEMO latest", draftStorage.guest?.description)
+        draft.chooseDraft(restored.clientRequestId, DraftChoice.OpenGuest)
+        runCurrent()
+        assertEquals(guest.clientRequestId, draft.state.value.draft?.clientRequestId)
+        assertEquals("DEMO latest", draft.state.value.draft?.description)
+        draft.editDescription("DEMO local revision")
+        runCurrent()
+        auth.signOut(false)
+        runCurrent()
+        assertEquals(AuthStage.Guest, auth.state.value.stage)
+        assertNull(draftStorage.draft)
+        assertEquals("DEMO local revision", draft.state.value.draft?.description)
+        assertNull(draft.state.value.draft?.ownerId)
+        assertFalse(draft.state.value.canPublish)
+    }
+
+    @Test
+    fun deletingAnAccountWhileEditingTheSeparateGuestRemovesOnlyTheOwnersRow() = runTest {
+        sessions().confirmSignIn(original)
+        val (_, originalDraft) = controller()
+        originalDraft.editDescription("DEMO private draft")
+        runCurrent()
+        api.onMe = { throw AuthApiError(503, null, null) }
+        val (auth, draft) = controller()
+        draft.editDescription("DEMO guest draft")
+        runCurrent()
+        api.onMe = { profile }
+        auth.restore()
+        runCurrent()
+        draft.chooseDraft(assertNotNull(draft.state.value.draft).clientRequestId, DraftChoice.OpenGuest)
+        runCurrent()
+        val guest = assertNotNull(draft.state.value.draft)
+        assertNull(guest.ownerId)
+        openDeletion(auth)
+        api.onDeletion = { _, _, _ -> DeletionReceipt(now + 30.days, emptySet()) }
+        auth.confirmDeletion("123456")
+        runCurrent()
+        assertEquals(AuthStage.Guest, auth.state.value.stage)
+        assertNull(draftStorage.draft)
+        assertEquals(guest, draftStorage.guest)
+        assertEquals(guest, draft.state.value.draft)
     }
 
     @Test

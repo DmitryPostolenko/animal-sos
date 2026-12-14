@@ -7,6 +7,14 @@
     <string name="draft_delete_error">Черновата не можа да бъде изтрита. Не е изпратен сигнал.</string>
     <string name="draft_retry_delete">Повторно изтриване</string>
     <string name="draft_retry">Опитайте отново</string>
+    <string name="draft_retry_session">Нова проверка на профила</string>
+    <string name="draft_guest_ready">Нова чернова за гост. Не е изпратена.</string>
+    <string name="draft_guest_unverified">Докато профилът ви не е потвърден, можете да редактирате отделна чернова за гост. Черновата в профила остава скрита.</string>
+    <string name="draft_guest_separate">Чернова за гост. Изпратете или изтрийте другата чернова, преди да свържете тази с профила си.</string>
+    <string name="draft_guest_local">Чернова за гост на това устройство. Прегледайте я преди изпращане.</string>
+    <string name="draft_open_guest">Отворете черновата за гост</string>
+    <string name="draft_open_primary">Към запазената чернова</string>
+    <string name="draft_attach_guest">Свържете с моя профил</string>
     <string name="draft_what_tab">Какво се случи</string>
     <string name="draft_location_tab">Къде и кога</string>
     <string name="draft_details_tab">Подробности</string>

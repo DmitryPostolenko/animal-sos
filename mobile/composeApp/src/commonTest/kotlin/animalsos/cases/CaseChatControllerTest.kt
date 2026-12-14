@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -81,7 +83,7 @@ class CaseChatControllerTest {
         val api = ChatApi(CaseChatAccess(assignment))
         api.write = { if (api.sends.size == 1) throw AuthApiError(503, "UNAVAILABLE", null) else message("a") }
         var nextId = 0
-        val chat = CaseChatController(api, reporter, backgroundScope, { true }, newId = { "key-${++nextId}" })
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, newId = { key(++nextId) }, drafts = draftStore())
         chat.show(CaseChatAccess(assignment))
         runCurrent()
         chat.edit("  DEMO message  ")
@@ -103,8 +105,8 @@ class CaseChatControllerTest {
         runCurrent()
         assertEquals(2, api.sends.size)
         assertSame(api.sends[0], api.sends[1])
-        assertEquals("key-1", api.sends[1].clientMessageId)
-        assertEquals("key-2", api.sends[1].requestKey)
+        assertEquals(key(1), api.sends[1].clientMessageId)
+        assertEquals(key(2), api.sends[1].requestKey)
         assertEquals(assignment, api.sends[1].assignmentId)
         assertEquals("DEMO message", api.sends[1].text)
         assertEquals(listOf("a"), chat.state.value.ids)
@@ -112,47 +114,146 @@ class CaseChatControllerTest {
     }
 
     @Test
-    fun storedDraftRestoresAfterFreshAccessAndIsRemovedBeforeTransport() = runTest {
+    fun lostAcknowledgementRestoresFrozenCommandOnlyAfterFreshHistoryAndManualRetry() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         val storage = ChatDraftTestStorage()
-        val io = StandardTestDispatcher(testScheduler)
-        val initialStore = MessageDraftStore(storage, backgroundScope, io = io)
-        val first = CaseChatController(api, reporter, backgroundScope, { true }, drafts = initialStore)
+        fun reopen() = CaseChatController(api, reporter, backgroundScope, { true }, drafts = draftStore(storage))
+        val first = reopen()
         first.show(CaseChatAccess(assignment))
         runCurrent()
-        first.edit("DEMO unsent message")
+        first.edit("  DEMO message  ")
         first.clear()
         runCurrent()
 
-        val reopenedStore = MessageDraftStore(storage, backgroundScope, io = io)
-        val restored = CaseChatController(api, reporter, backgroundScope, { true }, drafts = reopenedStore)
+        val restored = reopen()
         restored.show(CaseChatAccess(assignment))
         runCurrent()
-        assertEquals("DEMO unsent message", restored.state.value.draft)
+        assertTrue(restored.state.value.draft == "  DEMO message  ")
         assertTrue(api.sends.isEmpty())
-
-        storage.failOnClear = true
+        storage.failOnWrite = true
         restored.send()
         runCurrent()
         assertEquals(ChatSendIssue.Retry, restored.state.value.sendIssue)
         assertTrue(api.sends.isEmpty())
 
-        storage.failOnClear = false
-        api.write = {
-            assertNull(storage.value)
+        storage.failOnWrite = false
+        api.write = { command ->
+            val frozen = assertNotNull(draftStore(storage).restore(reporter, assignment))
+            assertTrue(frozen.matches(command))
+            assertEquals("StoredMessageDraft", frozen.toString())
             throw AuthApiError(503, "UNAVAILABLE", null)
         }
         restored.retry()
         runCurrent()
         assertEquals(ChatSendIssue.Retry, restored.state.value.sendIssue)
-        assertEquals(1, api.sends.size)
+        val original = api.sends.single()
         restored.clear()
 
-        val reopened = CaseChatController(api, reporter, backgroundScope, { true }, drafts = reopenedStore)
+        val history = CompletableDeferred<CaseMessagesPage>()
+        api.read = { _, _ -> history.await() }
+        val reopened = reopen()
         reopened.show(CaseChatAccess(assignment))
         runCurrent()
-        assertEquals("", reopened.state.value.draft)
+        assertTrue(reopened.state.value.draft.isEmpty())
+        reopened.retry()
+        runCurrent()
         assertEquals(1, api.sends.size)
+        history.complete(CaseMessagesPage(listOf(message("a")), null, "fresh"))
+        runCurrent()
+        assertEquals(ChatSendIssue.Retry, reopened.state.value.sendIssue)
+        assertTrue(reopened.state.value.draft == original.text)
+        reopened.edit("DEMO changed")
+        reopened.send()
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals(1, api.sends.size)
+
+        api.write = { message("a") }
+        reopened.retry()
+        reopened.retry()
+        runCurrent()
+        assertEquals(2, api.sends.size)
+        assertEquals(original.clientMessageId, api.sends.last().clientMessageId)
+        assertEquals(original.requestKey, api.sends.last().requestKey)
+        assertEquals(original.assignmentId, api.sends.last().assignmentId)
+        assertTrue(original.text == api.sends.last().text)
+        assertEquals(listOf("a"), reopened.state.value.ids)
+        assertTrue(reopened.state.value.draft.isEmpty())
+        assertNull(reopened.state.value.sendIssue)
+        assertNull(storage.value)
+    }
+
+    @Test
+    fun cancelledSendSurvivesRestartButChangedAssignmentPreventsReplay() = runTest {
+        val storage = ChatDraftTestStorage()
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        api.write = { CompletableDeferred<CaseMessage>().await() }
+        val first = CaseChatController(api, reporter, backgroundScope, { true }, drafts = draftStore(storage))
+        first.show(grant)
+        runCurrent()
+        first.edit("DEMO interrupted")
+        first.send()
+        runCurrent()
+        assertTrue(first.state.value.sending)
+        first.clear()
+        runCurrent()
+
+        var ownerVerified = false
+        val restored = CaseChatController(api, reporter, backgroundScope, { ownerVerified }, drafts = draftStore(storage))
+        restored.show(grant)
+        runCurrent()
+        assertTrue(restored.state.value.draft.isEmpty())
+        ownerVerified = true
+        restored.show(grant)
+        runCurrent()
+        assertEquals(ChatSendIssue.Retry, restored.state.value.sendIssue)
+        api.access = CaseChatAccess(replacement)
+        restored.retry()
+        runCurrent()
+        assertEquals(ChatSendIssue.Changed, restored.state.value.sendIssue)
+        assertTrue(restored.state.value.draft.isEmpty())
+        assertNull(storage.value)
+        assertEquals(1, api.sends.size)
+    }
+
+    @Test
+    fun unavailableHistoryHidesFrozenCommandAndRevocationErasesIt() = runTest {
+        val storage = ChatDraftTestStorage()
+        val target = reporter.copy(reporter = false)
+        val frozen = command(1)
+        assertEquals(PendingSave.Ready, draftStore(storage).protect(target, frozen, existingOnly = false))
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        api.read = { _, _ -> error("DEMO offline") }
+        val restored = CaseChatController(api, target, backgroundScope, { true }, drafts = draftStore(storage))
+        restored.show(grant)
+        runCurrent()
+        assertTrue(restored.state.value.loadFailed)
+        assertTrue(restored.state.value.draft.isEmpty())
+        assertNotNull(storage.value)
+        api.access = null
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertTrue(restored.state.value.denied)
+        restored.retry()
+        runCurrent()
+        assertNull(storage.value)
+        assertTrue(api.sends.isEmpty())
+    }
+
+    @Test
+    fun absentProtectedStorageCannotSendAnUntrackedCommand() = runTest {
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        val chat = CaseChatController(api, reporter, backgroundScope, { true })
+        chat.show(grant)
+        runCurrent()
+        chat.edit("DEMO not protected")
+        chat.send()
+        runCurrent()
+        assertTrue(api.sends.isEmpty())
+        assertEquals(ChatSendIssue.Rejected, chat.state.value.sendIssue)
     }
 
     @Test
@@ -164,7 +265,7 @@ class CaseChatControllerTest {
         assertNull(drafts.restore(reporter.copy(ownerId = "another owner"), assignment))
         assertNull(drafts.restore(reporter.copy(caseId = "another case"), assignment))
         assertNull(drafts.restore(reporter.copy(reporter = false), assignment))
-        assertEquals("DEMO unsent", drafts.restore(reporter, assignment))
+        assertTrue(drafts.restore(reporter, assignment)?.text == "DEMO unsent")
         assertNull(drafts.restore(reporter, replacement))
         assertNull(storage.value)
 
@@ -181,12 +282,115 @@ class CaseChatControllerTest {
     }
 
     @Test
+    fun editableDraftAndOtherCasesCannotEvictOrReplaceLivePendingCommands() = runTest {
+        val storage = ChatDraftTestStorage()
+        val drafts = draftStore(storage)
+        val targets = (1..4).map { reporter.copy(caseId = "case-$it") }
+        targets.forEachIndexed { index, target ->
+            assertEquals(PendingSave.Ready, drafts.protect(target, command(index), existingOnly = false))
+        }
+        drafts.save(reporter, assignment, "DEMO separate draft")
+        drafts.save(targets.first(), assignment, "DEMO stale edit")
+        assertEquals(PendingSave.Rejected, drafts.protect(reporter, command(5), existingOnly = false))
+        assertEquals(PendingSave.Rejected, drafts.protect(targets.first(), command(6), existingOnly = false))
+        assertTrue(drafts.restore(reporter, assignment)?.text == "DEMO separate draft")
+
+        val reopened = draftStore(storage)
+        targets.forEachIndexed { index, target ->
+            assertTrue(reopened.restore(target, assignment)?.matches(command(index)) == true)
+            assertNull(reopened.restore(target.copy(ownerId = "other"), assignment))
+            assertNull(reopened.restore(target.copy(reporter = false), assignment))
+        }
+        reopened.retainOwner("other")
+        runCurrent()
+        assertTrue(storage.value == null)
+        assertEquals(PendingSave.Ready, reopened.protect(reporter, command(7), existingOnly = false))
+        reopened.retainOwner(null)
+        runCurrent()
+        assertTrue(storage.value == null)
+    }
+
+    @Test
+    fun legacyEditableDraftIsReadableButExpiredOrReplacedCommandsCannotBeRevived() = runTest {
+        var now = Instant.parse("2026-11-26T09:00:00Z")
+        val storage = ChatDraftTestStorage()
+        storage.value = """{"owner":"owner","case":"case","reporter":true,"assignment":"$assignment","saved_at":"$now","text":"DEMO prior"}"""
+        val drafts = MessageDraftStore(storage, backgroundScope, { now }, StandardTestDispatcher(testScheduler))
+        val legacy = assertNotNull(drafts.restore(reporter, assignment))
+        assertTrue(legacy.text == "DEMO prior")
+        assertNull(legacy.command)
+
+        val original = command(1)
+        assertEquals(PendingSave.Ready, drafts.protect(reporter, original, existingOnly = false))
+        now += 29.minutes
+        assertEquals(PendingSave.Ready, drafts.protect(reporter, original, existingOnly = true))
+        now += 1.minutes
+        assertEquals(PendingSave.Rejected, drafts.protect(reporter, original, existingOnly = true))
+        assertTrue(storage.value == null)
+
+        val newer = command(2)
+        assertEquals(PendingSave.Ready, drafts.protect(reporter, newer, existingOnly = false))
+        drafts.resolve(reporter, original)
+        assertTrue(drafts.restore(reporter, assignment)?.matches(newer) == true)
+        assertNull(drafts.restore(reporter, replacement))
+        assertTrue(storage.value == null)
+    }
+
+    @Test
+    fun commandExpiringDuringGrantCheckCannotBeSentOrResaved() = runTest {
+        val storage = ChatDraftTestStorage()
+        var now = Instant.parse("2026-11-26T09:00:00Z")
+        val drafts = MessageDraftStore(storage, backgroundScope, { now }, StandardTestDispatcher(testScheduler))
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, drafts = drafts)
+        chat.show(grant)
+        runCurrent()
+        val current = CompletableDeferred<CaseChatAccess?>()
+        api.checkAccess = { current.await() }
+        chat.edit("DEMO expiring command")
+        chat.send()
+        runCurrent()
+        assertNotNull(drafts.restore(reporter, assignment)?.command)
+        now += 30.minutes
+        current.complete(grant)
+        runCurrent()
+        chat.retry()
+        runCurrent()
+        assertTrue(api.sends.isEmpty())
+        assertTrue(storage.value == null)
+        assertTrue(chat.state.value.draft.isEmpty())
+    }
+
+    @Test
+    fun terminalAssignmentConflictCannotBeRestoredEvenWhenDeletionFails() = runTest {
+        val storage = ChatDraftTestStorage()
+        val grant = CaseChatAccess(assignment)
+        val api = ChatApi(grant)
+        api.write = { throw AuthApiError(409, "CASE_ASSIGNMENT_CHANGED", null) }
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, drafts = draftStore(storage))
+        chat.show(grant)
+        runCurrent()
+        chat.edit("DEMO no longer assigned")
+        storage.failOnClear = true
+        chat.send()
+        runCurrent()
+        assertEquals(ChatSendIssue.Changed, chat.state.value.sendIssue)
+        assertTrue(chat.state.value.draft.isEmpty())
+        assertNull(draftStore(storage).restore(reporter, assignment))
+        chat.retry()
+        runCurrent()
+        assertEquals(1, api.sends.size)
+    }
+
+    @Test
     fun readOnlyServiceRejectsSendButKeepsHistoryAndDraft() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         api.read = { _, _ -> CaseMessagesPage(listOf(message("a")), null, "current") }
         api.write = { throw AuthApiError(403, "SERVICE_READ_ONLY", null) }
         var nextId = 0
-        val chat = CaseChatController(api, reporter, backgroundScope, { true }, newId = { "key-${++nextId}" })
+        val storage = ChatDraftTestStorage()
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, newId = { key(++nextId) }, drafts = draftStore(storage))
         chat.show(CaseChatAccess(assignment))
         runCurrent()
         chat.edit("DEMO message")
@@ -194,6 +398,7 @@ class CaseChatControllerTest {
         runCurrent()
 
         assertEquals(ChatSendIssue.Rejected, chat.state.value.sendIssue)
+        assertNull(storage.value)
         assertEquals(listOf("a"), chat.state.value.ids)
         assertEquals("DEMO message", chat.state.value.draft)
         assertTrue(chat.state.value.canWrite)
@@ -209,7 +414,7 @@ class CaseChatControllerTest {
         runCurrent()
         assertEquals(listOf("a", "b"), chat.state.value.ids)
         assertEquals("", chat.state.value.draft)
-        assertEquals("key-4", api.sends.last().requestKey)
+        assertEquals(key(4), api.sends.last().requestKey)
     }
 
     @Test
@@ -269,7 +474,7 @@ class CaseChatControllerTest {
             if (api.access?.assignmentId == assignment) CaseMessagesPage(listOf(message("old")), "older", "old")
             else CaseMessagesPage(listOf(message("permitted"), message("new", replacement)), null, "new")
         }
-        val chat = CaseChatController(api, reporter, backgroundScope, { true })
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, drafts = draftStore())
         chat.show(CaseChatAccess(assignment))
         runCurrent()
         chat.edit("DEMO pending")
@@ -293,7 +498,7 @@ class CaseChatControllerTest {
     fun revokedAssigneeLosesPrivateStateAndCannotSendOrKeepPolling() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         api.read = { _, _ -> CaseMessagesPage(listOf(message("a")), null, "current") }
-        val chat = CaseChatController(api, reporter.copy(reporter = false), backgroundScope, { true })
+        val chat = CaseChatController(api, reporter.copy(reporter = false), backgroundScope, { true }, drafts = draftStore())
         chat.show(CaseChatAccess(assignment))
         runCurrent()
         assertEquals(listOf("a"), chat.state.value.ids)
@@ -368,16 +573,23 @@ private const val replacement = "assignment-2"
 private val reporter = CaseChatTarget("owner", "case", reporter = true)
 private val CaseChatState.ids: List<String> get() = messages.map(CaseMessage::id)
 
+private fun key(index: Int) = "00000000-0000-4000-8000-" + index.toString().padStart(12, '0')
+private fun command(index: Int) = CaseMessageCommand(assignment, key(index), key(100 + index), "DEMO message")
+private fun TestScope.draftStore(storage: ChatDraftTestStorage = ChatDraftTestStorage()) =
+    MessageDraftStore(storage, backgroundScope, io = StandardTestDispatcher(testScheduler))
+
 private fun message(id: String, assignmentId: String = assignment) =
     CaseMessage(id, "owner", assignmentId, "DEMO message", Instant.parse("2026-11-25T10:00:00Z"))
 
 private class ChatDraftTestStorage : SecureSessionStore {
     var value: String? = null
+    var failOnWrite = false
     var failOnClear = false
 
     override fun read(): String? = value
 
     override fun write(value: String) {
+        check(!failOnWrite)
         this.value = value
     }
 
@@ -393,7 +605,9 @@ private class ChatApi(var access: CaseChatAccess?) : CaseChatApi {
     var read: suspend (String?, String?) -> CaseMessagesPage = { _, _ -> CaseMessagesPage(emptyList(), null, "empty") }
     var write: suspend (CaseMessageCommand) -> CaseMessage = { error("Unexpected send") }
 
-    override suspend fun chatAccess(target: CaseChatTarget) = access
+    var checkAccess: suspend () -> CaseChatAccess? = { access }
+
+    override suspend fun chatAccess(target: CaseChatTarget) = checkAccess()
 
     override suspend fun messages(target: CaseChatTarget, cursor: String?, afterCursor: String?): CaseMessagesPage {
         reads += cursor to afterCursor

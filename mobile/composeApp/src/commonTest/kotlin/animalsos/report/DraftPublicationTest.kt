@@ -9,9 +9,11 @@ import animalsos.cases.CaseSummary
 import animalsos.cases.StubCaseApi
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftChoice
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.TestDraftStorage
@@ -44,6 +46,64 @@ class DraftPublicationTest {
     private val storage = TestDraftStorage()
     private val api = TestCaseApi()
     private var nextRequestId = 0
+
+    @Test
+    fun theGuestCannotReplaceOrPublishAlongsideAnAccountDraftAndMustBeReviewedAfterAttachment() = runTest {
+        val primary = controller()
+        prepare(primary)
+        val original = assertNotNull(storage.draft)
+        val draft = DraftController(
+            DraftRepository(storage, { now }, { "demo-request-${++nextRequestId}" }),
+            backgroundScope, caseApi = api, openOnStart = false,
+        )
+        draft.openUnverifiedGuest()
+        runCurrent()
+        prepare(draft)
+        val guest = assertNotNull(storage.guest)
+        assertNull(guest.ownerId)
+        assertNull(guest.ugcRulesVersion)
+        draft.publishDraft()
+        draft.changeOwner("demo-account")
+        runCurrent()
+        assertEquals(original.clientRequestId, draft.state.value.draft?.clientRequestId)
+        draft.chooseDraft(original.clientRequestId, DraftChoice.OpenGuest)
+        runCurrent()
+        assertEquals(DraftChoice.OpenPrimary, draft.state.value.choice)
+        draft.chooseDraft(guest.clientRequestId, DraftChoice.AttachGuest)
+        draft.acceptRules(true)
+        draft.publishDraft()
+        runCurrent()
+        assertTrue(api.commands.isEmpty())
+        assertEquals(original.clientRequestId, storage.draft?.clientRequestId)
+        assertNull(storage.guest?.ownerId)
+        draft.chooseDraft(guest.clientRequestId, DraftChoice.OpenPrimary)
+        runCurrent()
+        draft.deleteDraft(original.clientRequestId)
+        runCurrent()
+        assertNull(storage.draft)
+        assertEquals(DraftChoice.AttachGuest, draft.state.value.choice)
+        draft.chooseDraft(guest.clientRequestId, DraftChoice.AttachGuest)
+        runCurrent()
+        val attached = assertNotNull(draft.state.value.draft)
+        assertEquals("demo-account", attached.ownerId)
+        assertEquals(guest.clientRequestId, attached.clientRequestId)
+        assertTrue(attached.requiresReview)
+        assertFalse(attached.location.isConfirmed)
+        assertNull(attached.ugcRulesVersion)
+        assertNull(storage.guest)
+        draft.deleteDraft(guest.clientRequestId, DraftSlot.OfflineGuest)
+        draft.publishDraft()
+        draft.confirmPoint()
+        runCurrent()
+        assertFalse(draft.state.value.canPublish)
+        draft.acceptRules(true)
+        runCurrent()
+        assertTrue(draft.state.value.canPublish)
+        assertTrue(api.commands.isEmpty())
+        draft.publishDraft()
+        runCurrent()
+        assertEquals(guest.clientRequestId, api.commands.single().clientRequestId)
+    }
 
     @Test
     fun submittingSurvivesProcessDeathAndReplaysTheFrozenDraft() = runTest {

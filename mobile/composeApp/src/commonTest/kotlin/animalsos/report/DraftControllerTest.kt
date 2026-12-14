@@ -1,13 +1,17 @@
 package animalsos.report
 
+import animalsos.drafts.DraftChoice
 import animalsos.drafts.DraftRepository
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.TestDraftStorage
 import animalsos.location.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +25,105 @@ class DraftControllerTest {
     private var now = 1_700_000_000_000L
     private var nextId = 0
     private val storage = TestDraftStorage()
+
+    @Test
+    fun aDelayedAttachmentCannotClaimTheGuestAfterSignOutOrAccountChange() = runTest {
+        for (replacement in listOf(null, "demo-other-account")) {
+            val storage = TestDraftStorage()
+            val editor = DraftController(
+                DraftRepository(storage, { now }, { "demo-request-${++nextId}" }),
+                backgroundScope, openOnStart = false,
+            )
+            editor.openUnverifiedGuest()
+            runCurrent()
+            editor.editDescription("DEMO separate")
+            runCurrent()
+            editor.changeOwner("demo-account")
+            runCurrent()
+            val guest = assertNotNull(editor.state.value.draft)
+            assertEquals(DraftChoice.AttachGuest, editor.state.value.choice)
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            storage.beforeRead = {
+                started.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+            }
+            editor.chooseDraft(guest.clientRequestId, DraftChoice.AttachGuest)
+            runCurrent()
+            assertTrue(started.isCompleted)
+            editor.changeOwner(replacement)
+            assertNull(editor.state.value.draft)
+            storage.beforeRead = {}
+            release.complete(Unit)
+            runCurrent()
+            assertNull(storage.draft)
+            assertEquals(guest, storage.guest)
+            assertEquals(guest, editor.state.value.draft)
+            assertFalse(editor.state.value.canPublish)
+        }
+    }
+
+    @Test
+    fun retryingGuestDeletionCannotDeleteThePrimary() = runTest {
+        val editor = openBothDrafts()
+        val primary = assertNotNull(storage.draft)
+        val guest = assertNotNull(storage.guest)
+        storage.beforeDelete = { error("DEMO unavailable") }
+        editor.deleteDraft(guest.clientRequestId, DraftSlot.OfflineGuest)
+        runCurrent()
+        assertEquals(DraftErrorOperation.Delete, editor.state.value.errorOperation)
+        assertEquals(guest, storage.guest)
+        assertEquals(primary, storage.draft)
+        storage.beforeDelete = {}
+        editor.retry()
+        runCurrent()
+        assertNull(storage.guest)
+        assertEquals(primary, storage.draft)
+        assertEquals(primary, editor.state.value.draft)
+        assertNull(editor.state.value.choice)
+    }
+
+    @Test
+    fun failedGuestSaveDoesNotRetainTheSignedOutOwnersDraft() = runTest {
+        val editor = openBothDrafts()
+        storage.beforeWrite = { error("DEMO unavailable") }
+        editor.editDescription("DEMO pending local edit")
+        runCurrent()
+        assertEquals(DraftErrorOperation.Save, editor.state.value.errorOperation)
+        editor.changeOwner(null)
+        runCurrent()
+        assertNull(storage.draft)
+        assertNull(editor.state.value.draft)
+        assertEquals(DraftErrorOperation.Open, editor.state.value.errorOperation)
+        storage.beforeWrite = {}
+        editor.retry()
+        runCurrent()
+        assertEquals("DEMO pending local edit", editor.state.value.draft?.description)
+        assertNull(editor.state.value.draft?.ownerId)
+        assertNull(storage.draft)
+    }
+
+    private fun TestScope.openBothDrafts(): DraftController {
+        val first = controller()
+        first.changeOwner("demo-account")
+        runCurrent()
+        first.editDescription("DEMO original")
+        runCurrent()
+        val editor = DraftController(
+            DraftRepository(storage, { now }, { "demo-request-${++nextId}" }),
+            backgroundScope, openOnStart = false,
+        )
+        editor.openUnverifiedGuest()
+        runCurrent()
+        editor.editDescription("DEMO local")
+        runCurrent()
+        editor.changeOwner("demo-account")
+        runCurrent()
+        editor.chooseDraft(assertNotNull(storage.draft).clientRequestId, DraftChoice.OpenGuest)
+        runCurrent()
+        assertEquals(DraftSlot.OfflineGuest, editor.state.value.slot)
+        return editor
+    }
 
     @Test
     fun retryPersistsTheLatestVisibleFieldsWithoutTouchingActivityAgain() = runTest {

@@ -17,7 +17,8 @@ import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-private const val ActiveDraftSlot = 1
+internal const val ActiveDraftSlot = 1
+internal const val OfflineGuestSlot = 2
 internal const val DraftDatabaseName = "drafts.db"
 
 @Entity(tableName = "drafts")
@@ -46,14 +47,23 @@ internal data class DraftEntity(
 
 @Dao
 internal interface DraftDao {
-    @Query("SELECT * FROM drafts WHERE slot = $ActiveDraftSlot")
-    suspend fun read(): DraftEntity?
+    @Query("SELECT * FROM drafts WHERE slot = :slot")
+    suspend fun read(slot: Int): DraftEntity?
 
     @Upsert
     suspend fun write(draft: DraftEntity)
 
-    @Query("DELETE FROM drafts WHERE slot = $ActiveDraftSlot")
-    suspend fun delete()
+    @Query("DELETE FROM drafts WHERE slot = :slot")
+    suspend fun delete(slot: Int)
+
+    @Query("""
+        UPDATE drafts SET slot = $ActiveDraftSlot, owner_id = :ownerId,
+            point_confirmed = 0, requires_review = 1, ugc_rules_version = NULL
+        WHERE slot = $OfflineGuestSlot AND owner_id IS NULL AND state = 'Draft'
+          AND client_request_id = :requestId
+          AND NOT EXISTS (SELECT 1 FROM drafts WHERE slot = $ActiveDraftSlot)
+    """)
+    suspend fun attachGuest(requestId: String, ownerId: String): Int
 }
 
 @Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 4, exportSchema = true)

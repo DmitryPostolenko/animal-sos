@@ -6,10 +6,13 @@ import animalsos.cases.CaseConfiguration
 import animalsos.cases.CaseDetail
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
+import animalsos.drafts.DraftChoice
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.DraftState
+import animalsos.drafts.DraftTarget
 import animalsos.drafts.DraftUrgency
 import animalsos.drafts.withoutLocationError
 import animalsos.location.GeoPoint
@@ -18,9 +21,12 @@ import animalsos.policy.PolicyCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +36,7 @@ import kotlinx.coroutines.launch
 
 enum class DraftSaveStatus {
     Loading,
+    NewGuest,
     Saving,
     Saved,
     Error,
@@ -65,6 +72,8 @@ internal data class DraftPublication(
 
 internal data class DraftUiState(
     val draft: Draft? = null,
+    val slot: DraftSlot = DraftSlot.Primary,
+    val choice: DraftChoice? = null,
     val saveStatus: DraftSaveStatus = DraftSaveStatus.Loading,
     val observationInFuture: Boolean = false,
     val errorOperation: DraftErrorOperation? = null,
@@ -108,8 +117,10 @@ class DraftController internal constructor(
     private var version = 0L
     private var ownerVersion = 0L
     private var ownerId: String? = null
+    private var target = DraftTarget.Primary
     private var pendingTransfer: Draft? = null
-    private var pendingDeletion = false
+    private val pendingDeletions = mutableSetOf<DraftSlot>()
+    private var attachment: Job? = null
     private var publicationJob: Job? = null
     private var configurationJob: Job? = null
 
@@ -121,15 +132,33 @@ class DraftController internal constructor(
     }
 
     internal fun changeOwner(nextOwnerId: String?) {
-        if (ownerVersion != 0L && ownerId == nextOwnerId) return
+        if (ownerVersion != 0L && target != DraftTarget.Unverified && ownerId == nextOwnerId) return
         val nextVersion = resetOwner(nextOwnerId)
         operations.trySend { loadDraft(nextVersion) }
+    }
+
+    internal fun openUnverifiedGuest() {
+        if (target == DraftTarget.Unverified) return
+        val nextVersion = resetOwner(null, DraftTarget.Unverified)
+        operations.trySend { loadDraft(nextVersion) }
+    }
+
+    internal fun chooseDraft(requestId: String, choice: DraftChoice) {
+        val current = state.value
+        val draft = current.draft ?: return
+        if (current.choice != choice || draft.clientRequestId != requestId || target == DraftTarget.Unverified ||
+            current.saveStatus != DraftSaveStatus.Saved || draft.state == DraftState.Submitting ||
+            current.publishedCase != null || expireIfNeeded(draft)
+        ) return
+        val next = if (choice == DraftChoice.OpenGuest) DraftTarget.OfflineGuest else DraftTarget.Primary
+        val nextVersion = resetOwner(ownerId, next)
+        operations.trySend { loadDraft(nextVersion, requestId.takeIf { choice == DraftChoice.AttachGuest }) }
     }
 
     internal fun beginDeletedOwnerCleanup(owner: String) {
         check(ownerId == owner)
         resetOwner(null)
-        pendingDeletion = true
+        pendingDeletions += DraftSlot.Primary
     }
 
     internal suspend fun finishDeletedOwnerCleanup() {
@@ -137,7 +166,7 @@ class DraftController internal constructor(
         val expectedOwner = ownerVersion
         operations.send {
             val result = operationResult {
-                if (pendingDeletion) finishDeletion()
+                finishDeletion()
                 loadDraft(expectedOwner)
             }
             completed.completeWith(result)
@@ -145,15 +174,19 @@ class DraftController internal constructor(
         completed.await()
     }
 
-    private fun resetOwner(nextOwnerId: String?): Long {
+    private fun resetOwner(nextOwnerId: String?, nextTarget: DraftTarget = DraftTarget.Primary): Long {
+        attachment?.cancel()
         publicationJob?.cancel()
         configurationJob?.cancel()
         val current = state.value
         val guest = current.draft?.takeIf { it.ownerId == null && !repository.isExpired(it) }
-        pendingTransfer = guest?.takeIf {
-            nextOwnerId != null &&
-                (current.saveStatus == DraftSaveStatus.Saving || current.errorOperation == DraftErrorOperation.Save)
+        if (current.draft != null) {
+            pendingTransfer = guest?.takeIf {
+                (nextOwnerId != null || current.slot == DraftSlot.OfflineGuest) &&
+                    (current.saveStatus == DraftSaveStatus.Saving || current.errorOperation == DraftErrorOperation.Save)
+            }
         }
+        target = nextTarget
         ownerId = nextOwnerId
         val nextVersion = ++ownerVersion
         version++
@@ -220,10 +253,15 @@ class DraftController internal constructor(
         expireIfNeeded(draft)
     }
 
-    fun deleteDraft(expectedRequestId: String? = state.value.draft?.clientRequestId) {
+    fun deleteDraft(
+        expectedRequestId: String? = state.value.draft?.clientRequestId,
+        expectedSlot: DraftSlot = state.value.slot,
+    ) {
         val current = state.value
         val draft = current.draft ?: return
-        if (draft.state == DraftState.Draft && draft.clientRequestId == expectedRequestId) deleteDraft(current)
+        if (current.slot == expectedSlot && draft.state == DraftState.Draft && draft.clientRequestId == expectedRequestId) {
+            deleteDraft(current)
+        }
     }
 
     internal fun acceptRules(accepted: Boolean) {
@@ -244,7 +282,7 @@ class DraftController internal constructor(
     internal fun loadPublicationConfiguration() {
         val api = caseApi ?: return
         val current = state.value
-        if (ownerId == null || current.publication.loadingConfiguration) return
+        if (ownerId == null || current.draft?.ownerId != ownerId || current.publication.loadingConfiguration) return
         val expectedOwner = ownerVersion
         mutableState.value = current.copy(publication = current.publication.copy(loadingConfiguration = true))
         configurationJob = scope.launch {
@@ -344,7 +382,7 @@ class DraftController internal constructor(
     }
 
     private fun deleteDraft(recoveryState: DraftUiState) {
-        pendingDeletion = true
+        if (pendingDeletions.isEmpty()) pendingDeletions += state.value.slot
         version++
         mutableState.value = DraftUiState(
             publication = state.value.publication,
@@ -405,22 +443,43 @@ class DraftController internal constructor(
         }
     }
 
-    private suspend fun loadDraft(expectedOwnerVersion: Long) {
+    private suspend fun loadDraft(expectedOwnerVersion: Long, attachGuestId: String? = null) {
         if (expectedOwnerVersion != ownerVersion) return
         val targetOwner = ownerId
+        val requested = target
         val transfer = pendingTransfer
+        fun stillCurrent() = expectedOwnerVersion == ownerVersion && requested == target && targetOwner == ownerId
         val result = operationResult {
-            if (pendingDeletion) finishDeletion()
+            finishDeletion()
+            check(stillCurrent())
             if (transfer != null && !repository.isExpired(transfer)) {
+                if (requested != DraftTarget.Unverified) repository.purgePreviousOwner(targetOwner)
+                check(stillCurrent())
                 repository.save(transfer)
             }
-            if (expectedOwnerVersion == ownerVersion) pendingTransfer = null
-            val opened = repository.open(targetOwner)
+            check(stillCurrent())
+            if (pendingTransfer === transfer) pendingTransfer = null
+            if (attachGuestId != null) coroutineScope {
+                val task = async(start = CoroutineStart.LAZY) {
+                    check(stillCurrent())
+                    repository.attachGuest(attachGuestId, checkNotNull(targetOwner))
+                }
+                attachment = task
+                try {
+                    task.await()
+                } finally {
+                    attachment = null
+                }
+            }
+            check(stillCurrent())
+            val selection = repository.openEditor(targetOwner, requested)
+            check(stillCurrent())
+            val opened = selection.draft
             if (caseApi != null && opened.state != DraftState.Draft && opened.ugcRulesVersion == null) {
                 // Older builds had no publication operation or accepted rules version.
-                repository.save(opened.copy(state = DraftState.Draft))
+                selection.copy(draft = repository.save(opened.copy(state = DraftState.Draft)))
             } else {
-                opened
+                selection
             }
         }
         if (expectedOwnerVersion != ownerVersion) return
@@ -428,9 +487,11 @@ class DraftController internal constructor(
         mutableState.value = result.fold(
             onSuccess = {
                 DraftUiState(
-                    draft = it,
-                    saveStatus = DraftSaveStatus.Saved,
-                    observationInFuture = repository.isObservationInFuture(it.observedAtEpochMillis),
+                    draft = it.draft,
+                    slot = it.slot,
+                    choice = it.choice,
+                    saveStatus = if (it.newGuest) DraftSaveStatus.NewGuest else DraftSaveStatus.Saved,
+                    observationInFuture = repository.isObservationInFuture(it.draft.observedAtEpochMillis),
                     publication = current.publication,
                     publishedCase = current.publishedCase,
                 )
@@ -466,8 +527,10 @@ class DraftController internal constructor(
     }
 
     private suspend fun finishDeletion() {
-        repository.delete()
-        pendingDeletion = false
+        for (slot in pendingDeletions.toList()) {
+            repository.delete(slot)
+            pendingDeletions.remove(slot)
+        }
     }
 
     private suspend fun <T> operationResult(operation: suspend () -> T): Result<T> = try {

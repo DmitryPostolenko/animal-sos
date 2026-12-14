@@ -25,17 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import animalsos.AppController
 import animalsos.auth.AccountPage
 import animalsos.auth.AuthAction
-import animalsos.auth.AuthNotice
 import animalsos.auth.AuthStage
-import animalsos.auth.authNoticeText
-import animalsos.cases.BrowserText
 import animalsos.cases.CaseBlockNotice
 import animalsos.cases.MyCasesScreen
 import animalsos.cases.NearbyCasesScreen
@@ -55,7 +49,7 @@ import animalsos.resources.auth_restoring
 import animalsos.resources.case_tab_mine
 import animalsos.resources.case_tab_nearby
 import animalsos.resources.case_tab_report
-import animalsos.resources.draft_retry
+import animalsos.resources.draft_retry_session
 import animalsos.resources.inbox_title
 import animalsos.responder.ResponderScreen
 import org.jetbrains.compose.resources.stringResource
@@ -119,20 +113,16 @@ internal fun AppNavigation(controller: AppController, mapMode: MapPreviewMode, n
         AppHeader(openHelp, tab == AppTab.Help) { AuthAction(auth, cases, openResponder) }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                AppTab.Report -> if (account.stage == AuthStage.RestoreUnavailable) {
-                    Column(
-                        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val message = if (account.busy) stringResource(Res.string.auth_restoring)
-                            else authNoticeText(account.notice ?: AuthNotice.Unavailable)
-                        BrowserText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        ActionButton(stringResource(Res.string.draft_retry), "draft_session_retry", !account.busy, auth::restore)
-                    }
-                } else screenState.SaveableStateProvider(AppTab.Report.name) {
+                AppTab.Report -> screenState.SaveableStateProvider(AppTab.Report.name) {
+                    val retry: (@Composable () -> Unit)? = if (account.stage == AuthStage.RestoreUnavailable) {
+                        {
+                            val text = if (account.busy) Res.string.auth_restoring else Res.string.draft_retry_session
+                            ActionButton(stringResource(text), "draft_session_retry", !account.busy, auth::restore)
+                        }
+                    } else null
                     DraftScreen(
                         controller.draft, mapMode, controller.followUp, ownerId,
-                        accountAction = null, publicationAvailable = true, onContacts = openContacts,
+                        accountAction = retry, publicationAvailable = !verifying, onContacts = openContacts,
                     )
                 }
                 AppTab.Nearby -> NearbyCasesScreen(cases, nearbyMapMode, controller.followUp, ownerId)

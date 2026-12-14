@@ -4,6 +4,7 @@ import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftStorage
 import animalsos.drafts.DraftUrgency
@@ -16,13 +17,15 @@ import kotlinx.coroutines.withContext
 internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorage {
     private val dao by lazy { openDatabase().drafts() }
 
-    override suspend fun read(): Draft? = withContext(Dispatchers.IO) {
-        dao.read()?.toDraft()
+    override suspend fun read(slot: DraftSlot): Draft? = withContext(Dispatchers.IO) {
+        dao.read(slot.key)?.toDraft()
     }
 
-    override suspend fun write(draft: Draft) = withContext(Dispatchers.IO) {
+    override suspend fun write(draft: Draft, slot: DraftSlot) = withContext(Dispatchers.IO) {
+        require(slot == DraftSlot.Primary || (draft.ownerId == null && draft.state == DraftState.Draft))
         dao.write(
             DraftEntity(
+                slot = slot.key,
                 clientRequestId = draft.clientRequestId,
                 ownerId = draft.ownerId,
                 latitudeText = draft.location.latitudeText,
@@ -46,10 +49,20 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
         )
     }
 
-    override suspend fun delete() = withContext(Dispatchers.IO) {
-        dao.delete()
+    override suspend fun delete(slot: DraftSlot) = withContext(Dispatchers.IO) {
+        dao.delete(slot.key)
+    }
+
+    override suspend fun attachGuest(requestId: String, ownerId: String): Boolean = withContext(Dispatchers.IO) {
+        dao.attachGuest(requestId, ownerId) == 1
     }
 }
+
+private val DraftSlot.key: Int
+    get() = when (this) {
+        DraftSlot.Primary -> ActiveDraftSlot
+        DraftSlot.OfflineGuest -> OfflineGuestSlot
+    }
 
 private fun DraftEntity.toDraft(): Draft {
     val selection = LocationSelection(

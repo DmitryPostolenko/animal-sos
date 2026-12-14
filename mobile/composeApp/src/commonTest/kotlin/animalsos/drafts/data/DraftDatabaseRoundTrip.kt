@@ -10,6 +10,7 @@ import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftObservation
 import animalsos.drafts.DraftSituation
+import animalsos.drafts.DraftSlot
 import animalsos.drafts.DraftState
 import animalsos.drafts.DraftUrgency
 import animalsos.location.GeoPoint
@@ -20,7 +21,9 @@ import animalsos.notifications.ReportReply
 import animalsos.report.LocationSelection
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatabase) {
@@ -47,6 +50,11 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
         lastActivityEpochMillis = 1_700_000_000_002,
         state = DraftState.RetryNeeded,
     )
+    val guest = saved.copy(
+        clientRequestId = "00000000-0000-4000-8000-000000000003",
+        ownerId = null, state = DraftState.Draft, description = "DEMO guest",
+        requiresReview = false, ugcRulesVersion = null,
+    )
 
     var openAttempts = 0
     val openWithTemporaryFailure = {
@@ -67,13 +75,27 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
     withRoomStorage(openDatabase) { storage ->
         assertEquals(saved, storage.draftStorage.read())
         storage.draftStorage.write(edited.copy(location = edited.location.confirm()))
+        storage.draftStorage.write(guest, DraftSlot.OfflineGuest)
     }
     withRoomStorage(openDatabase) { storage ->
+        assertEquals(edited, storage.draftStorage.read())
+        assertEquals(guest, storage.draftStorage.read(DraftSlot.OfflineGuest))
+        assertFalse(storage.draftStorage.attachGuest(guest.clientRequestId, "demo-owner"))
         assertEquals(edited, storage.draftStorage.read())
         storage.draftStorage.delete()
     }
     withRoomStorage(openDatabase) { storage ->
         assertNull(storage.draftStorage.read())
+        assertFalse(storage.draftStorage.attachGuest(saved.clientRequestId, "demo-owner"))
+        assertTrue(storage.draftStorage.attachGuest(guest.clientRequestId, "demo-owner"))
+    }
+    withRoomStorage(openDatabase) { storage ->
+        assertNull(storage.draftStorage.read(DraftSlot.OfflineGuest))
+        assertEquals(
+            guest.copy(ownerId = "demo-owner", location = guest.location.copy(confirmedPoint = null), requiresReview = true),
+            storage.draftStorage.read(),
+        )
+        storage.draftStorage.delete()
     }
     verifyPublicCacheRoundTrip(openDatabase)
 }
