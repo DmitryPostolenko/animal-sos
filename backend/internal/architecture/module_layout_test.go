@@ -1,0 +1,47 @@
+package architecture
+
+import (
+	"go/parser"
+	"go/token"
+	"testing"
+)
+
+func TestModuleFirstLayouts(t *testing.T) {
+	for _, tc := range []struct {
+		dir, source string
+		allowed     bool
+	}{
+		{"internal/modules/geo/application/query", `import "context"`, true},
+		{"internal/modules/publicconfig/application/query", "type Settings struct { ID string `json:\"id\"` }", false},
+		{"internal/modules/geo/transport/http", "type Response struct { ID string `json:\"id\"` }", true},
+		{"internal/modules/geo/internal/application/query", `import "context"`, false},
+		{"internal/modules/geo/application/query/internal/helper", `import "context"`, false},
+		{"internal/modules/publicconfig/application/query", `import "` + modules + `geo/contract"`, true},
+		{"internal/modules/publicconfig/application/query", `import "` + modules + `geo/application/query"`, false},
+		{"internal/modules/cases/application/query", `import "context"`, false},
+		{"internal/modules/unknown/internal/domain", `import "context"`, false},
+		{"internal/modules/geo", `import "github.com/jackc/pgx/v5/pgxpool"`, false},
+		{"internal/modules/geo", `import "` + modules + `geo/wiring/postgres"`, false},
+		{"internal/modules/geo/wiring/postgres", `import "` + modules + `geo"`, true},
+		{"internal/modules/geo/wiring/postgres", `import "github.com/jackc/pgx/v5/pgxpool"`, true},
+		{"internal/modules/geo/wiring/postgres", `import "` + root + `generated/sqlc"`, false},
+		{"internal/modules/geo/wiring/postgres", `const query = "SELECT id FROM service_regions"`, false},
+		{"internal/modules/publicconfig/wiring/postgres", `import "github.com/jackc/pgx/v5/pgxpool"`, false},
+		{"internal/modules/geo/infrastructure/postgres", `import "github.com/jackc/pgx/v5/pgtype"`, true},
+		{"internal/modules/geo/infrastructure/cursor", `import "github.com/jackc/pgx/v5/pgtype"`, false},
+		{"internal/app", `import "` + modules + `geo/wiring/postgres"`, true},
+		{"internal/app", `import "` + modules + `geo/infrastructure/postgres"`, false},
+		{"internal/modules/geo/transport/http", `import gin "github.com/gin-gonic/gin"
+func Handle(c *gin.Context) {}`, true},
+		{"internal/modules/geo", `import gin "github.com/gin-gonic/gin"
+func Handle(c *gin.Context) {}`, false},
+	} {
+		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", "package fixture\n"+tc.source, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reason := packageViolation(tc.dir, file); (reason == "") != tc.allowed {
+			t.Errorf("%s with %s: allowed=%t, violation=%q", tc.dir, tc.source, tc.allowed, reason)
+		}
+	}
+}

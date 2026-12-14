@@ -37,25 +37,77 @@ func databaseImport(pkg string) bool {
 
 const modules = root + "modules/"
 
+// Legacy and direct layouts coexist only while whole modules are migrated.
+// Unknown owners and a second layout for a known owner must fail closed.
+var legacyModuleLayout = map[string]bool{
+	"cases": true, "deletion": true, "identity": true, "media": true,
+	"messaging": true, "moderation": true, "notifications": true,
+	"responders": true, "staff": true,
+}
+
+var directModuleLayout = map[string]bool{"geo": true, "publicconfig": true}
+
+func moduleLayer(module, sub string) (string, bool) {
+	if !legacyModuleLayout[module] && !directModuleLayout[module] {
+		return "", false
+	}
+	switch sub {
+	case "":
+		return "wiring", true
+	case "contract":
+		return "contract", true
+	case "wiring/postgres":
+		return "postgres-wiring", module == "geo"
+	}
+	if legacyModuleLayout[module] {
+		if !strings.HasPrefix(sub, "internal/") {
+			return "", false
+		}
+		sub = strings.TrimPrefix(sub, "internal/")
+	}
+	if slices.Contains(strings.Split(sub, "/"), "internal") {
+		return "", false
+	}
+	layer, _, _ := strings.Cut(sub, "/")
+	switch layer {
+	case "application", "domain", "infrastructure", "transport":
+		return layer, true
+	}
+	return "", false
+}
+
+func moduleSubtree(module string) string {
+	if legacyModuleLayout[module] {
+		return "/internal/"
+	}
+	return "/"
+}
+
 // Module roots wire their own packages. Only contract packages may cross
-// capabilities. No private layer can import its own composition root.
+// capabilities. Only the explicit driver assembly can import its composition root.
 func allowed(module, layer, pkg string) bool {
 	if pkg == root+"value" {
 		return true
 	}
 	if strings.HasPrefix(pkg, modules) {
 		owner, sub, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
-		if owner != module {
-			return sub == "contract" && layer != "domain" && layer != "contract"
-		}
-		if sub == "contract" {
-			return layer != "domain"
-		}
-		if !strings.HasPrefix(sub, "internal/") {
+		target, known := moduleLayer(owner, sub)
+		if !known {
 			return false
 		}
-		target, _, _ := strings.Cut(strings.TrimPrefix(sub, "internal/"), "/")
-		if target == layer || layer == "wiring" {
+		if owner != module {
+			return target == "contract" && layer != "domain" && layer != "contract"
+		}
+		if target == "contract" {
+			return layer != "domain"
+		}
+		if target == "postgres-wiring" {
+			return false
+		}
+		if target == "wiring" {
+			return layer == "postgres-wiring"
+		}
+		if target == layer || layer == "wiring" || layer == "postgres-wiring" {
 			return true
 		}
 		switch target {
@@ -80,7 +132,7 @@ func allowed(module, layer, pkg string) bool {
 			return layer != "domain"
 		}
 		return pureDependency(pkg)
-	case "transport", "infrastructure", "wiring":
+	case "transport", "infrastructure", "wiring", "postgres-wiring":
 		if layer == "transport" && databaseImport(pkg) {
 			return false
 		}
@@ -100,26 +152,17 @@ func allowed(module, layer, pkg string) bool {
 
 func moduleViolation(dir string, file *ast.File) string {
 	module, sub, _ := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
-	layer := "wiring"
-	switch {
-	case sub == "":
-	case sub == "contract":
-		layer = "contract"
-	case strings.HasPrefix(sub, "internal/"):
-		layer, _, _ = strings.Cut(strings.TrimPrefix(sub, "internal/"), "/")
-		switch layer {
-		case "application", "domain", "infrastructure", "transport":
-		default:
-			return "unknown private layer"
-		}
-	default:
-		return "only contract and composition may be public"
+	layer, ok := moduleLayer(module, sub)
+	if !ok {
+		return "unknown or misplaced module package"
 	}
 	imports := inspectImports(file)
 	for pkg, alias := range imports {
 		if databaseImport(pkg) && !postgresAdapter(dir) {
-			// A composition root may bind a transaction or pool, never a generated query.
-			if layer != "wiring" || (pkg != "github.com/jackc/pgx/v5" && pkg != "github.com/jackc/pgx/v5/pgxpool") {
+			// Only the explicit PostgreSQL assembly or a legacy module root may
+			// bind a transaction or pool; generated queries stay in the adapter.
+			assembly := layer == "postgres-wiring" || layer == "wiring" && legacyModuleLayout[module]
+			if !assembly || (pkg != "github.com/jackc/pgx/v5" && pkg != "github.com/jackc/pgx/v5/pgxpool") {
 				return "database dependency outside PostgreSQL adapter: " + pkg
 			}
 		}
@@ -171,8 +214,15 @@ func packageViolation(dir string, file *ast.File) string {
 		if alias == "." {
 			return "dot import hides dependency " + pkg
 		}
-		if strings.HasPrefix(pkg, modules) && dir != "internal/app" {
-			return "a platform package depends on a capability"
+		if strings.HasPrefix(pkg, modules) {
+			if dir != "internal/app" {
+				return "a platform package depends on a capability"
+			}
+			owner, sub, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
+			layer, valid := moduleLayer(owner, sub)
+			if !valid || (directModuleLayout[owner] && layer != "wiring" && layer != "contract" && layer != "postgres-wiring") {
+				return "application composition must use the module entry point or its explicit PostgreSQL assembly"
+			}
 		}
 		if pkg == root+"generated/sqlc" && dir != "internal/platform/database" {
 			return "generated queries outside database adapter"
@@ -188,24 +238,28 @@ func packageViolation(dir string, file *ast.File) string {
 // transport fixtures. Live integrations belong in the integration suite.
 func TestApplicationPorts(t *testing.T) {
 	files := os.DirFS("../modules")
-	err := fs.WalkDir(files, ".", func(path string, e fs.DirEntry, err error) error {
+	err := fs.WalkDir(files, ".", func(name string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if e.IsDir() || !strings.Contains(path, "/internal/application/") || !strings.HasSuffix(path, "_test.go") {
+		owner, suffix, _ := strings.Cut(name, "/")
+		layer, _ := moduleLayer(owner, path.Dir(suffix))
+		if e.IsDir() || layer != "application" || !strings.HasSuffix(name, "_test.go") {
 			return nil
 		}
-		data, err := fs.ReadFile(files, path)
+		data, err := fs.ReadFile(files, name)
 		if err != nil {
 			return err
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ImportsOnly)
+		file, err := parser.ParseFile(token.NewFileSet(), name, data, parser.ImportsOnly)
 		if err != nil {
 			return err
 		}
 		for dep := range inspectImports(file) {
-			if databaseImport(dep) || dep == "github.com/gin-gonic/gin" || strings.Contains(dep, "/internal/infrastructure/") || strings.Contains(dep, "/internal/transport/") {
-				t.Errorf("%s: application tests must use independent ports instead of %s", path, dep)
+			depOwner, depSub, _ := strings.Cut(strings.TrimPrefix(dep, modules), "/")
+			depLayer, _ := moduleLayer(depOwner, depSub)
+			if databaseImport(dep) || dep == "github.com/gin-gonic/gin" || depLayer == "infrastructure" || depLayer == "transport" || depLayer == "postgres-wiring" {
+				t.Errorf("%s: application tests must use independent ports instead of %s", name, dep)
 			}
 		}
 		return nil
@@ -236,12 +290,15 @@ func TestModuleBoundaries(t *testing.T) {
 		}
 	})
 	for pkg := range graph {
-		transport := strings.HasPrefix(pkg, modules) && strings.Contains(pkg+"/", "/internal/transport/")
-		if !transport && pkg != root+"platform" && !strings.HasPrefix(pkg, root+"platform/http") && pkg != root+"requestmeta" {
+		owner, sub, _ := strings.Cut(strings.TrimPrefix(pkg, modules), "/")
+		layer, _ := moduleLayer(owner, sub)
+		transport := layer == "transport"
+		directCore := directModuleLayout[owner] && (layer == "application" || layer == "domain" || layer == "contract" || layer == "wiring")
+		if !transport && !directCore && pkg != root+"platform" && !strings.HasPrefix(pkg, root+"platform/http") && pkg != root+"requestmeta" {
 			continue
 		}
 		if route := graph.databasePath(pkg, make(map[string]bool)); route != nil {
-			t.Errorf("database dependency in transport: %s", strings.Join(route, " -> "))
+			t.Errorf("database dependency in transport or direct module core: %s", strings.Join(route, " -> "))
 		}
 	}
 	for owner := range owners {
@@ -255,21 +312,22 @@ func (g dependencies) wiringViolation(owner string) string {
 	if len(g[owner]) == 0 {
 		return "missing composition root"
 	}
-	app, domain := owner+"/internal/application", owner+"/internal/domain"
+	subtree := owner + moduleSubtree(strings.TrimPrefix(owner, modules))
+	app, domain := subtree+"application", subtree+"domain"
 	if !g.reaches(owner, app, map[string]bool{}) {
 		return "application is not wired"
 	}
 	// ADR 0010: only this public projection may omit a domain. A query
 	// package name alone is not evidence of a stateless read.
 	if owner == modules+"publicconfig" {
-		query, http := app+"/query", owner+"/internal/transport/http"
+		query, http := app+"/query", subtree+"transport/http"
 		for _, pkg := range []string{query, http} {
 			if _, exists := g[pkg]; !exists || !slices.Contains(g[owner], pkg) {
 				return "public read must wire " + pkg
 			}
 		}
 		for pkg := range g {
-			if strings.HasPrefix(pkg, owner+"/internal/") && pkg != query && pkg != http && pkg != domain {
+			if strings.HasPrefix(pkg, subtree) && pkg != query && pkg != http && pkg != domain {
 				return "unexpected private package in public read: " + pkg
 			}
 		}
@@ -317,9 +375,9 @@ func TestDatabasePath(t *testing.T) {
 
 func TestSimpleReadWiring(t *testing.T) {
 	const owner = modules + "publicconfig"
-	const query = owner + "/internal/application/query"
-	const http = owner + "/internal/transport/http"
-	const domain = owner + "/internal/domain"
+	const query = owner + "/application/query"
+	const http = owner + "/transport/http"
+	const domain = owner + "/domain"
 	const helper = root + "platform/http"
 	for _, tc := range []struct {
 		name    string
@@ -333,8 +391,8 @@ func TestSimpleReadWiring(t *testing.T) {
 		{"missing query", dependencies{owner: {http}, http: {helper}}, false},
 		{"query only through transport", dependencies{owner: {http}}, false},
 		{"missing transport", dependencies{owner: {query}}, false},
-		{"command", dependencies{owner + "/internal/application/command": nil}, false},
-		{"repository", dependencies{owner + "/internal/infrastructure/postgres": nil}, false},
+		{"command", dependencies{owner + "/application/command": nil}, false},
+		{"repository", dependencies{owner + "/infrastructure/postgres": nil}, false},
 		{"pool in wiring", dependencies{owner: {query, http, "github.com/jackc/pgx/v5/pgxpool"}}, false},
 		{"indirect transaction", dependencies{helper: {root + "platform/unitofwork"}}, false},
 	} {

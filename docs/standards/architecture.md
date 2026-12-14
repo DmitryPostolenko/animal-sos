@@ -11,8 +11,11 @@ to internal/app. Keep the staff web entry point limited to mounting React.
 
 Under `backend/internal/modules`, use an explicit contract when other
 capabilities consume an operation. Keep domain, application, infrastructure
-and transport packages private to their module. Composition roots bind
-concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep
+and transport packages owned by their module. Geo and public configuration
+use direct layer directories under the module, with import guards replacing
+the nested Go `internal` boundary. The remaining legacy modules keep their
+older checked layout until migrated. See [ADR 0013](../adr/0013-module-first-query-ports.md).
+Composition roots bind concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep
 driver-specific results and scanning inside infrastructure. Use narrow
 interfaces at the consuming operation. A query returns a typed read model.
 

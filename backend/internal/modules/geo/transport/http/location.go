@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/application/query"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"

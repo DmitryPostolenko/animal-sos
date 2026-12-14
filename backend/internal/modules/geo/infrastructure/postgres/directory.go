@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/internal/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5/pgtype"
 )

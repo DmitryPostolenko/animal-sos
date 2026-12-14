@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"

@@ -4,13 +4,26 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 func postgresAdapter(dir string) bool {
-	return dir == "internal/app/internal/postgres" || (strings.HasPrefix(dir, "internal/modules/") && strings.Contains(dir+"/", "/internal/infrastructure/postgres/"))
+	if dir == "internal/app/internal/postgres" {
+		return true
+	}
+	owner, sub, ok := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
+	if !ok || !strings.HasPrefix(dir, "internal/modules/") {
+		return false
+	}
+	layer, valid := moduleLayer(owner, sub)
+	if !valid {
+		return false
+	}
+	prefix := strings.TrimPrefix(moduleSubtree(owner), "/") + "infrastructure/postgres"
+	return layer == "infrastructure" && (sub == prefix || strings.HasPrefix(sub, prefix+"/"))
 }
 
 // Reject driver results even when nested in a pointer, slice or generic result.
@@ -58,7 +71,10 @@ func checkFile(dir string, file *ast.File) string {
 	if (adapter || strings.HasPrefix(dir, "internal/modules/") || dir == "internal/app") && driverResult(file, imports) {
 		return "exported database result or driver alias"
 	}
-	transport := strings.Contains(dir+"/", "/internal/transport/http/") || dir == "internal/platform" || dir == "internal/platform/http" || dir == "internal/requestmeta"
+	owner, sub, _ := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
+	layer, _ := moduleLayer(owner, sub)
+	transport := layer == "transport" && strings.HasPrefix(strings.TrimPrefix(sub, "internal/")+"/", "transport/http/") ||
+		dir == "internal/platform" || dir == "internal/platform/http" || dir == "internal/requestmeta"
 	var violation string
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch node := n.(type) {
@@ -66,6 +82,13 @@ func checkFile(dir string, file *ast.File) string {
 			gin, http := imports["github.com/gin-gonic/gin"], imports["net/http"]
 			if !transport && (selector(node, gin, "Context") || selector(node, gin, "HandlerFunc") || selector(node, http, "ResponseWriter")) {
 				violation = "move HTTP handling to transport"
+			}
+		case *ast.Field:
+			if directModuleLayout[owner] && layer == "application" && node.Tag != nil {
+				tag, _ := strconv.Unquote(node.Tag.Value)
+				if _, ok := reflect.StructTag(tag).Lookup("json"); ok {
+					violation = "move HTTP response tags to transport"
+				}
 			}
 		case *ast.BasicLit:
 			if node.Kind != token.STRING || adapter || dir == "internal/platform/dbtx" {

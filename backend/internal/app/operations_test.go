@@ -126,6 +126,23 @@ func independentTest(fn *ast.FuncDecl) bool {
 	return ok && arg.Sel.Name == "T"
 }
 
+func isApplicationPath(suffix string) bool {
+	return strings.HasPrefix(strings.TrimPrefix(suffix, "internal/"), "application/")
+}
+
+func TestApplicationPathInventory(t *testing.T) {
+	for input, want := range map[string]bool{
+		"application/query/settings.go":                   true,
+		"internal/application/query/settings.go":          true,
+		"infrastructure/postgres/application/settings.go": false,
+		"internal/internal/application/query/settings.go": false,
+	} {
+		if got := isApplicationPath(input); got != want {
+			t.Errorf("%s: classified %t, want %t", input, got, want)
+		}
+	}
+}
+
 func TestApplicationInventory(t *testing.T) {
 	m := readMap(t)
 	observed := observedFunctions(t)
@@ -134,10 +151,10 @@ func TestApplicationInventory(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || !strings.Contains(path, "/internal/application/") || !strings.HasSuffix(path, ".go") {
+		owner, suffix, _ := strings.Cut(path, "/")
+		if entry.IsDir() || !isApplicationPath(suffix) || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		owner, _, _ := strings.Cut(path, "/")
 		set := token.NewFileSet()
 		file, err := parser.ParseFile(set, "../modules/"+path, nil, parser.SkipObjectResolution)
 		if err != nil {

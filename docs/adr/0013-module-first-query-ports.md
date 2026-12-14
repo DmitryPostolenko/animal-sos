@@ -1,0 +1,33 @@
+# ADR 0013 — Module-first layers and driver-free query composition
+
+Accepted 2026-12-14 for the initial geo and public configuration slice.
+This changes folder placement for these modules only and retains the
+ownership, access and transaction rules of [ADR 0006](0006-module-contracts.md)
+and the stateless read of [ADR 0010](0010-simple-query-boundaries.md).
+
+## Context
+
+The module roots mixed portable assembly with concrete clients. A second
+`internal` directory provided a useful compiler-enforced fence but added
+nesting. The public configuration read also defined HTTP fields in the
+application model. The product is and stays a modular monolith.
+
+## Decision
+
+Keep layers grouped by capability under `backend/internal/modules`. Use
+direct layer directories for geo and public configuration. The architecture
+checks enforce ownership for the direct layout and the named unconverted
+owners. Other capabilities use the canonical contracts. Application and
+transport cannot import foreign implementations or reach a driver.
+Application defines the narrow read ports; only the explicit PostgreSQL
+assembly adapts the existing data source and transaction bindings.
+Transport owns serialization. Keep the configured PostgreSQL implementation;
+do not add a runtime cache or weak fallback for current coverage.
+
+## Consequences
+
+Tests can compose queries with plain in-memory dependencies, and production
+still exercises PostgreSQL/PostGIS. This is not evidence for a different
+database, cached authorization, or different transaction semantics.
+Migrating additional owners requires updating the exact layout inventory
+and rechecking the import graph. Do not add empty layers for symmetry.
