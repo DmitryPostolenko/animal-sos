@@ -6,7 +6,6 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/query"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -30,7 +29,7 @@ func (s Store) Regions(ctx context.Context, after value.ID, limit int) ([]query.
 	}
 	out := make([]query.Region, 0, len(rows))
 	for _, r := range rows {
-		polygon, err := contract.PolygonFromGeoJSON([]byte(r.Polygon))
+		polygon, err := DecodePolygon([]byte(r.Polygon))
 		if err != nil {
 			return nil, err
 		}

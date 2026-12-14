@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -21,5 +22,29 @@ func TestProfileFields(t *testing.T) {
 	}
 	if _, ok := readPilotOnboarding([]byte(`{"usage_intent":"offer_help","region_id":"not-a-region"}`)); ok {
 		t.Fatal("malformed region treated as omitted")
+	}
+}
+
+func TestAreaCenterInput(t *testing.T) {
+	const area = `,"radius_m":1000,"availability":"available","region_id":"11111111-1111-4111-8111-111111111111"`
+	const application = `{"display_name":"DEMO","verification_contact":{"type":"email","value":"demo@example.invalid"},"animal_types":["dog"],"requested_capabilities":["transport"],"area_center":`
+	for _, point := range []string{
+		`{"lon":-180,"lat":90}`,
+		`null`, `{}`, `{"lon":0}`, `{"lat":1,"LON":0}`, `{"lat":0,"lon":1,"other":true}`,
+		`{"lat":0,"lat":1,"lon":2}`, `{"lat":1,"lon":null}`, `{"lat":91,"lon":2}`,
+	} {
+		want := point == `{"lon":-180,"lat":90}`
+		_, apply := readApplication([]byte(application + point + area + "}"))
+		_, onboard := readPilotOnboarding([]byte(`{"usage_intent":"both","area_center":` + point + area + "}"))
+		patch, edit := readPatch([]byte(`{"area_center":` + point + `,"radius_m":1000}`))
+		if apply != want || onboard != want || edit != want {
+			t.Fatalf("area center acceptance: apply=%v, onboard=%v, patch=%v; want %v", apply, onboard, edit, want)
+		}
+		if want {
+			data, err := json.Marshal(patch)
+			if err != nil || string(data) != `{"area_center":{"lat":90,"lon":-180},"radius_m":1000,"availability":null,"notification_preferences":null}` {
+				t.Fatal("canonical responder patch bytes changed")
+			}
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/internal/application"
+	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,6 +20,35 @@ func (s directoryHandler) listRegions(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// Decode nested points strictly without changing the command used for replay.
+type regionInput struct {
+	application.RegionCommand
+	Polygon [][]httpapi.PointInput `json:"polygon"`
+}
+
+func (in regionInput) command() (application.RegionCommand, bool) {
+	cmd := in.RegionCommand
+	if in.Polygon == nil {
+		return cmd, true
+	}
+	polygon := make(geo.Polygon, len(in.Polygon))
+	for i, ring := range in.Polygon {
+		if ring == nil {
+			continue
+		}
+		polygon[i] = make([]geo.Point, len(ring))
+		for j, input := range ring {
+			point := geo.Point(input)
+			if !point.Valid() {
+				return application.RegionCommand{}, false
+			}
+			polygon[i][j] = point
+		}
+	}
+	cmd.Polygon = &polygon
+	return cmd, true
+}
+
 func readRegionCommand(c *gin.Context, create bool) (application.RegionCommand, bool) {
 	fields := []string{"name", "polygon", "enabled", "timezone", "operator_hours", "locale"}
 	required, optional := []string{"reason"}, []string{"public_grid_m", "responder_radius_max_m"}
@@ -27,11 +57,14 @@ func readRegionCommand(c *gin.Context, create bool) (application.RegionCommand, 
 	} else {
 		optional = append(optional, fields...)
 	}
-	var command application.RegionCommand
-	if !readDirectoryObject(c, 2<<20, required, optional, nil, &command) {
+	var input regionInput
+	if !readDirectoryObject(c, 2<<20, required, optional, nil, &input) {
+		return application.RegionCommand{}, false
+	}
+	command, valid := input.command()
+	if !valid {
 		return command, false
 	}
-	var valid bool
 	command.Reason, valid = application.CleanDirectoryText(command.Reason, 500)
 	if !valid {
 		return command, false

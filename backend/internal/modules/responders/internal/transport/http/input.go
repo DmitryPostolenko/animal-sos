@@ -16,6 +16,7 @@ import (
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application/command"
+	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
 
@@ -96,6 +97,11 @@ func decodeObject(raw []byte, value any, nullable string, allowed ...string) err
 			return application.ErrInvalid
 		}
 		switch name {
+		case "area_center":
+			var point httpapi.PointInput
+			if json.Unmarshal(field, &point) != nil || !geo.Point(point).Valid() {
+				return application.ErrInvalid
+			}
 		case "verification_contact":
 			if _, err := geo.ObjectFields(field, "type", "value"); err != nil {
 				return application.ErrInvalid
