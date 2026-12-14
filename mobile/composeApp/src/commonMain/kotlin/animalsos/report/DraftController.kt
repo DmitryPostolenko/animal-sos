@@ -143,10 +143,12 @@ class DraftController internal constructor(
         operations.trySend { loadDraft(nextVersion) }
     }
 
-    internal fun chooseDraft(requestId: String, choice: DraftChoice) {
+    internal fun chooseDraft(requestId: String, choice: DraftChoice, renderedOwnerId: String?) {
         val current = state.value
         val draft = current.draft ?: return
-        if (current.choice != choice || draft.clientRequestId != requestId || target == DraftTarget.Unverified ||
+        // Two sessions can see the same unowned guest and the same choice.
+        if (renderedOwnerId != ownerId || (choice == DraftChoice.AttachGuest && renderedOwnerId == null) ||
+            current.choice != choice || draft.clientRequestId != requestId || target == DraftTarget.Unverified ||
             current.saveStatus != DraftSaveStatus.Saved || draft.state == DraftState.Submitting ||
             current.publishedCase != null || expireIfNeeded(draft)
         ) return

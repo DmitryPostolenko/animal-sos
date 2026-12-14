@@ -27,6 +27,35 @@ class DraftControllerTest {
     private val storage = TestDraftStorage()
 
     @Test
+    fun aButtonRenderedForAnotherAccountCannotAttachTheSameUnownedGuest() = runTest {
+        val editor = DraftController(
+            DraftRepository(storage, { now }, { "demo-request-${++nextId}" }),
+            backgroundScope, openOnStart = false,
+        )
+        editor.openUnverifiedGuest()
+        runCurrent()
+        editor.editDescription("DEMO guest")
+        runCurrent()
+        editor.changeOwner("demo-first")
+        runCurrent()
+        val request = assertNotNull(editor.state.value.draft).clientRequestId
+        assertEquals(DraftChoice.AttachGuest, editor.state.value.choice)
+        editor.changeOwner("demo-second")
+        runCurrent()
+        assertEquals(request, editor.state.value.draft?.clientRequestId)
+        assertEquals(DraftChoice.AttachGuest, editor.state.value.choice)
+        editor.chooseDraft(request, DraftChoice.AttachGuest, "demo-first")
+        runCurrent()
+        assertNull(storage.draft)
+        assertEquals(request, storage.guest?.clientRequestId)
+        editor.chooseDraft(request, DraftChoice.AttachGuest, "demo-second")
+        runCurrent()
+        assertEquals("demo-second", storage.draft?.ownerId)
+        assertEquals(request, storage.draft?.clientRequestId)
+        assertNull(storage.guest)
+    }
+
+    @Test
     fun aDelayedAttachmentCannotClaimTheGuestAfterSignOutOrAccountChange() = runTest {
         for (replacement in listOf(null, "demo-other-account")) {
             val storage = TestDraftStorage()
@@ -48,7 +77,7 @@ class DraftControllerTest {
                 started.complete(Unit)
                 withContext(NonCancellable) { release.await() }
             }
-            editor.chooseDraft(guest.clientRequestId, DraftChoice.AttachGuest)
+            editor.chooseDraft(guest.clientRequestId, DraftChoice.AttachGuest, "demo-account")
             runCurrent()
             assertTrue(started.isCompleted)
             editor.changeOwner(replacement)
@@ -119,7 +148,7 @@ class DraftControllerTest {
         runCurrent()
         editor.changeOwner("demo-account")
         runCurrent()
-        editor.chooseDraft(assertNotNull(storage.draft).clientRequestId, DraftChoice.OpenGuest)
+        editor.chooseDraft(assertNotNull(storage.draft).clientRequestId, DraftChoice.OpenGuest, "demo-account")
         runCurrent()
         assertEquals(DraftSlot.OfflineGuest, editor.state.value.slot)
         return editor

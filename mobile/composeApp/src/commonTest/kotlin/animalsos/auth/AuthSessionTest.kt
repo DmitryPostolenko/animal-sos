@@ -501,7 +501,7 @@ class AuthSessionTest {
         assertEquals(privateDraft.copy(requiresReview = true), restored)
         assertEquals(DraftChoice.OpenGuest, draft.state.value.choice)
         assertEquals("DEMO latest", draftStorage.guest?.description)
-        draft.chooseDraft(restored.clientRequestId, DraftChoice.OpenGuest)
+        draft.chooseDraft(restored.clientRequestId, DraftChoice.OpenGuest, profile.id)
         runCurrent()
         assertEquals(guest.clientRequestId, draft.state.value.draft?.clientRequestId)
         assertEquals("DEMO latest", draft.state.value.draft?.description)
@@ -529,7 +529,7 @@ class AuthSessionTest {
         api.onMe = { profile }
         auth.restore()
         runCurrent()
-        draft.chooseDraft(assertNotNull(draft.state.value.draft).clientRequestId, DraftChoice.OpenGuest)
+        draft.chooseDraft(assertNotNull(draft.state.value.draft).clientRequestId, DraftChoice.OpenGuest, profile.id)
         runCurrent()
         val guest = assertNotNull(draft.state.value.draft)
         assertNull(guest.ownerId)

@@ -102,7 +102,8 @@ internal fun DraftScreen(
     val state by controller.state.collectAsState()
     var stepName by rememberSaveable { mutableStateOf(DraftStep.What.name) }
     val step = DraftStep.valueOf(stepName)
-    var pendingDeletionId by remember(state.slot, ownerId) { mutableStateOf<String?>(null) }
+    val displayedSlot = state.slot
+    var pendingDeletionId by remember(displayedSlot, ownerId) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val draft = state.draft?.takeIf { it.ownerId == null || it.ownerId == ownerId }
     val published = state.publishedCase != null
@@ -163,7 +164,7 @@ internal fun DraftScreen(
                         state.saveStatus == DraftSaveStatus.Saved && draft.state != DraftState.Submitting,
                     ) {
                         focus.clearFocus()
-                        controller.chooseDraft(draft.clientRequestId, choice)
+                        controller.chooseDraft(draft.clientRequestId, choice, ownerId)
                     }
                 }
             }
@@ -273,7 +274,7 @@ internal fun DraftScreen(
                 ActionButton(stringResource(Res.string.draft_delete), "draft_delete_confirm") {
                     pendingDeletionId = null
                     selectStep(DraftStep.What)
-                    controller.deleteDraft(deletionId, state.slot)
+                    controller.deleteDraft(deletionId, displayedSlot)
                 }
                 ActionButton(stringResource(Res.string.draft_cancel), "draft_delete_cancel") {
                     pendingDeletionId = null
