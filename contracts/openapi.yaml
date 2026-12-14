@@ -2032,10 +2032,10 @@ paths:
   /admin/operations:
     get:
       operationId: summarizeStaffOperations
-      summary: Read operational counts and oldest pending job
-      description: Filter rows by current staff scope before pagination. Bind cursors to staff principal,
-        region scope and filters. Audit access using safe identifiers. Count only rows in scope and include
-        regionless jobs only for authorized admins. Provider acceptance does not mean delivery or reading.
+      summary: Read scoped job counts and the notification backlog advisory
+      description: Audit access using safe identifiers. Count only jobs within the current staff scope
+        and optional region. Only an unfiltered global admin can see regionless jobs. The backlog is a
+        snapshot of work due for processing, not an API readiness check or proof of delivery or reading.
       security:
       - StaffSession: []
       parameters:
@@ -9534,6 +9534,7 @@ components:
       - failed_jobs
       - undelivered_notifications
       - oldest_pending_job_due_at
+      - notification_backlog
       properties:
         failed_jobs:
           type: integer
@@ -9541,10 +9542,47 @@ components:
         undelivered_notifications:
           type: integer
           minimum: 0
+          description: Notification delivery jobs in ready, running, retrying or failed state, including future work.
         oldest_pending_job_due_at:
+          description: Earliest ready or retrying deadline across all job kinds, including future work.
           anyOf:
           - $ref: '#/components/schemas/Timestamp'
           - type: 'null'
+        notification_backlog:
+          type: object
+          additionalProperties: false
+          required:
+          - observed_at
+          - due_jobs
+          - oldest_overdue_seconds
+          - warning_jobs
+          - warning_seconds
+          - warning
+          properties:
+            observed_at:
+              $ref: '#/components/schemas/Timestamp'
+            due_jobs:
+              type: integer
+              minimum: 0
+              description: Count of notification_delivery jobs ready or retrying at observed_at.
+                Includes due outbox and push jobs, even if the worker will discard them. Pending jobs
+                are due at available_at and expired leases at lease_until. Excludes active leases,
+                future deadlines and terminal states.
+            oldest_overdue_seconds:
+              type: integer
+              minimum: 0
+              description: Whole seconds since the earliest deadline among due_jobs, zero if none.
+            warning_jobs:
+              type: integer
+              minimum: 1
+              description: Inclusive rehearsal depth threshold in jobs.
+            warning_seconds:
+              type: integer
+              minimum: 1
+              description: Inclusive rehearsal age threshold in seconds.
+            warning:
+              type: boolean
+              description: True when due_jobs reaches warning_jobs or oldest_overdue_seconds reaches warning_seconds.
     StaffQueuedReminder:
       type: object
       additionalProperties: false

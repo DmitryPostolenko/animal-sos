@@ -35,4 +35,7 @@ type QueueHealth struct {
 	FailedJobs               int64
 	UndeliveredNotifications int64
 	OldestPendingJobDueAt    *time.Time
+	ObservedAt               time.Time
+	DueNotificationJobs      int64
+	OldestDueNotificationAt  *time.Time
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	notices "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -39,9 +40,32 @@ func readTaskPage(ctx context.Context, tx OperationsStore, scope directoryScope,
 }
 
 type operationsSummary struct {
-	FailedJobs               int64      `json:"failed_jobs"`
-	UndeliveredNotifications int64      `json:"undelivered_notifications"`
-	OldestPendingJobDueAt    *time.Time `json:"oldest_pending_job_due_at"`
+	FailedJobs               int64               `json:"failed_jobs"`
+	UndeliveredNotifications int64               `json:"undelivered_notifications"`
+	OldestPendingJobDueAt    *time.Time          `json:"oldest_pending_job_due_at"`
+	NotificationBacklog      notificationBacklog `json:"notification_backlog"`
+}
+
+type notificationBacklog struct {
+	ObservedAt           time.Time `json:"observed_at"`
+	DueJobs              int64     `json:"due_jobs"`
+	OldestOverdueSeconds int64     `json:"oldest_overdue_seconds"`
+	WarningJobs          int64     `json:"warning_jobs"`
+	WarningSeconds       int64     `json:"warning_seconds"`
+	Warning              bool      `json:"warning"`
+}
+
+func notificationAdvisory(q notices.QueueHealth) notificationBacklog {
+	// Rehearsal triggers, not an SLO or a condition of API readiness.
+	b := notificationBacklog{
+		ObservedAt: q.ObservedAt.UTC(), DueJobs: q.DueNotificationJobs,
+		WarningJobs: 20, WarningSeconds: 60,
+	}
+	if due := q.OldestDueNotificationAt; due != nil {
+		b.OldestOverdueSeconds = int64(q.ObservedAt.Sub(*due) / time.Second)
+	}
+	b.Warning = b.DueJobs >= b.WarningJobs || b.OldestOverdueSeconds >= b.WarningSeconds
+	return b
 }
 
 func resolveTask(ctx context.Context, tx OperationsStore, scope directoryScope, request Request, event auditEntry) (OperatorTask, error) {
@@ -80,19 +104,23 @@ func (s Operations) OperationsSummary(
 			return denyDirectory(ctx, tx, actor, "job", "Operations region outside staff scope", errAccessDenied)
 		}
 		operationsRow, err := tx.Jobs().Operations(ctx, scope.global, scope.regions, f.RegionID)
-		summary.FailedJobs = operationsRow.FailedJobs
-		summary.UndeliveredNotifications = operationsRow.UndeliveredNotifications
-		summary.OldestPendingJobDueAt = operationsRow.OldestPendingJobDueAt
 		if err != nil {
 			return err
 		}
+		summary.FailedJobs = operationsRow.FailedJobs
+		summary.UndeliveredNotifications = operationsRow.UndeliveredNotifications
+		summary.OldestPendingJobDueAt = operationsRow.OldestPendingJobDueAt
+		summary.NotificationBacklog = notificationAdvisory(operationsRow)
 		region := f.RegionID
 		if !region.Valid && !scope.global && len(scope.regions) == 1 {
 			region = scope.regions[0]
 		}
 		return insertAudit(ctx, tx, auditEntry{ActorID: actor.AccountID, Action: "read_private", TargetType: "job", RegionID: region, Reason: "Staff operations summary read"})
 	})
-	return summary, err
+	if err != nil {
+		return operationsSummary{}, err
+	}
+	return summary, nil
 }
 
 func (s Operations) UpdateQueue(

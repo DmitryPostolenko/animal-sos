@@ -65,6 +65,8 @@ func TestCaseResponseContracts(t *testing.T) {
 	}
 
 	staff, session := f.moderationStaff(t)
+	capture("staff_operations", http.MethodGet, "/admin/operations",
+		staff.staff(http.MethodGet, "/operations?region_id="+f.regionID, nil, session, "")).want(t, http.StatusOK)
 	readStaff := func(name, suffix string) response {
 		return capture(name, http.MethodGet, "/admin"+detail+suffix, staff.staff(http.MethodGet, path+suffix, nil, session, ""))
 	}
@@ -130,8 +132,8 @@ func validateContractSamples(t *testing.T, samples []contractSample) {
 		}
 		t.Fatal("OpenAPI validator failed without a safe diagnostic")
 	}
-	if line != "OpenAPI live responses: 10 passed" {
-		t.Fatal("OpenAPI validator did not confirm all case responses")
+	if line != "OpenAPI live responses: 11 passed" {
+		t.Fatal("OpenAPI validator did not confirm all sampled responses")
 	}
 	t.Log(line)
 }

@@ -287,6 +287,12 @@ func testStaffOperatorResponse(t *testing.T) {
 	}
 	assertCaseFields(t, jobs.Items[0], "id", "region_id", "kind", "state", "attempts", "due_at", "last_safe_error")
 
+	// A real cancellation produces work in the other region. Neither a
+	// scoped summary nor the unfiltered staff summary may count that job.
+	foreign.assignmentCommand("/cases/"+other.ID+"/cancel", map[string]string{"cancel_reason": "mistake"}, access, newID(t), 1).want(t, http.StatusOK)
+	wantError(t, f.admin.staff(http.MethodGet, "/operations", nil, staffCredentials{}, ""), 401, "AUTH_REQUIRED")
+	wantError(t, f.admin.staff(http.MethodGet, "/operations?region_id="+foreign.regionID, nil, staff, ""), 403, "ACCESS_DENIED")
+	f.checkBacklog(t, staff, "", 0, false)
 	summary := decode[caseObject](t, f.admin.staff(http.MethodGet, "/operations?region_id="+url.QueryEscape(f.regionID), nil, staff, ""), http.StatusOK)
 	if string(summary["failed_jobs"]) != "1" {
 		t.Fatal("operational summary counted failures outside the current staff scope")
@@ -311,6 +317,7 @@ func testStaffOperatorResponse(t *testing.T) {
 		}
 	}
 	f.exec(t, "UPDATE public.staff_grants SET revoked_at=statement_timestamp() WHERE id=$1", grant)
+	wantError(t, f.admin.staff(http.MethodGet, "/operations", nil, staff, ""), 403, "ACCESS_DENIED")
 	wantError(t, f.admin.staff(http.MethodPost, retry, reason, staff, retryKey), 403, "ACCESS_DENIED")
 	wantError(t, f.admin.staff(http.MethodPost, taskPath, reason, staff, resolveKey), 403, "ACCESS_DENIED")
 }

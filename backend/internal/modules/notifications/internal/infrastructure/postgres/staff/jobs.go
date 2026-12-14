@@ -122,13 +122,23 @@ func (s Store) JobDetail(ctx context.Context, targetID value.ID, source string, 
 }
 
 func (s Store) Operations(ctx context.Context, globalScope bool, regions []value.ID, regionID value.ID) (contract.QueueHealth, error) {
+	// Use the worker's statement clock and lease deadline. A due job still
+	// needs disposition even if the worker subsequently discards its target.
 	row := s.tx.QueryRow(ctx, staffJobs+`
+			, scoped AS (
+				SELECT kind, state, due_at,
+					CASE WHEN kind = 'notification_delivery' AND state IN ('ready','retrying')
+						AND due_at <= statement_timestamp() THEN due_at END AS notification_due_at
+				FROM jobs WHERE ($1::boolean OR region_id = ANY($2::uuid[]))
+				 AND ($3::uuid IS NULL OR region_id = $3)
+			)
 			SELECT count(*) FILTER (WHERE state = 'failed'),
 			       count(*) FILTER (WHERE kind = 'notification_delivery' AND state IN ('ready','running','retrying','failed')),
-			       min(due_at) FILTER (WHERE state IN ('ready','retrying'))
-			FROM jobs WHERE ($1::boolean OR region_id = ANY($2::uuid[]))
-			 AND ($3::uuid IS NULL OR region_id = $3)`, globalScope, dbtx.UUIDs(regions), pgtype.UUID(regionID))
+			       min(due_at) FILTER (WHERE state IN ('ready','retrying')),
+			       statement_timestamp(), count(notification_due_at), min(notification_due_at)
+			FROM scoped`, globalScope, dbtx.UUIDs(regions), pgtype.UUID(regionID))
 	var out contract.QueueHealth
-	err := row.Scan(&out.FailedJobs, &out.UndeliveredNotifications, &out.OldestPendingJobDueAt)
+	err := row.Scan(&out.FailedJobs, &out.UndeliveredNotifications, &out.OldestPendingJobDueAt,
+		&out.ObservedAt, &out.DueNotificationJobs, &out.OldestDueNotificationAt)
 	return out, dbtx.Result(err)
 }

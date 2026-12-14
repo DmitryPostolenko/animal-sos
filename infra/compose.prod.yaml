@@ -215,6 +215,7 @@ services:
     volumes:
       - ./scripts/migrate:/deployment-migrate:ro
       - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ./scripts/migration-source.sh:/migrations/source.sh:ro
       - ../backend/db/migrations:/migrations/versions:ro
     networks: [database]
     depends_on:

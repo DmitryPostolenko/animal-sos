@@ -40,7 +40,7 @@ export ANIMAL_SOS_AUTH_IP_VERIFICATIONS_PER_HOUR=200
 "${compose[@]}" run --rm --no-deps --build case-publication-test
 # A skipped or renamed integration test must not pass this gate.
 "${compose[@]}" run --rm -T --no-deps --build live-contract-check | \
-  awk '{print} /OpenAPI live responses: 10 passed/ {validated=1} END {exit !validated}'
+  awk '{print} /OpenAPI live responses: 11 passed/ {validated=1} END {exit !validated}'
 
 # Control the clock and leases against PostGIS while the standard worker is idle.
 "${compose[@]}" run --rm --no-deps --build -e ASOS_NOTIFICATIONS=1 case-publication-test \

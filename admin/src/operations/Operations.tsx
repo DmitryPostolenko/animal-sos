@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { words } from "../cases/Cases";
+import type { Wire } from "../cases/wire.generated";
 import { DeletionJobs } from "../deletion/DeletionJobs";
 import { CommandForm, field, PageStatus, ReasonInput, reason, uuidPattern } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
@@ -25,11 +26,7 @@ type Job = {
   last_safe_error: string | null;
 };
 
-type Summary = {
-  failed_jobs: number;
-  undelivered_notifications: number;
-  oldest_pending_job_due_at: string | null;
-};
+type Summary = Wire["StaffOperationsSummary"];
 
 const taskKinds = ["no_candidates", "no_response", "stalled", "assignment_handoff", "account_deletion_review", "case_reopen_review", "moderation_appeal"];
 const jobKinds = ["dispatch", "notification_delivery", "media_processing", "case_escalation", "deletion", "retention"];
@@ -268,19 +265,50 @@ function JobSummary({ region, onSessionExpired, onRetry }: { region: string | nu
     );
   if (!summary) return <p role="status">Loading delivery summary…</p>;
   return (
-    <dl className="services">
-      <div className="service">
-        <dt>Failed jobs</dt>
-        <dd>{summary.failed_jobs}</dd>
-      </div>
-      <div className="service">
-        <dt>Undelivered notifications</dt>
-        <dd>{summary.undelivered_notifications}</dd>
-      </div>
-      <div className="service">
-        <dt>Oldest pending job due</dt>
-        <dd>{summary.oldest_pending_job_due_at ? new Date(summary.oldest_pending_job_due_at).toLocaleString() : "None"}</dd>
-      </div>
-    </dl>
+    <section aria-label="Delivery summary">
+      <h3>Notification backlog</h3>
+      <NotificationBacklog snapshot={summary.notification_backlog} />
+      <dl className="services">
+        <div className="service">
+          <dt>Failed jobs</dt>
+          <dd>{summary.failed_jobs}</dd>
+        </div>
+        <div className="service">
+          <dt>Undelivered notification jobs (including scheduled and failed)</dt>
+          <dd>{summary.undelivered_notifications}</dd>
+        </div>
+        <div className="service">
+          <dt>Oldest pending job due (all types)</dt>
+          <dd>{summary.oldest_pending_job_due_at ? new Date(summary.oldest_pending_job_due_at).toLocaleString() : "None"}</dd>
+        </div>
+      </dl>
+      <button type="button" className="secondary" onClick={onRetry}>
+        Refresh summary
+      </button>
+    </section>
+  );
+}
+
+function NotificationBacklog({ snapshot }: { snapshot: Summary["notification_backlog"] }) {
+  // An unavailable or older summary must not look like an empty queue.
+  if (
+    typeof snapshot?.warning !== "boolean" ||
+    !Number.isFinite(Date.parse(snapshot.observed_at)) ||
+    ![snapshot.due_jobs, snapshot.oldest_overdue_seconds].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    ![snapshot.warning_jobs, snapshot.warning_seconds].every((n) => Number.isSafeInteger(n) && n > 0)
+  ) {
+    return <p role="alert">Notification backlog unavailable.</p>;
+  }
+  return (
+    <>
+      <p className="summary" data-state={snapshot.warning ? "warning" : undefined} role="status">
+        {snapshot.warning ? "Backlog warning" : "Below warning thresholds"}: {snapshot.due_jobs} {snapshot.due_jobs === 1 ? "job" : "jobs"} due
+        {snapshot.due_jobs > 0 && ` · oldest ${snapshot.oldest_overdue_seconds} s overdue`}
+      </p>
+      <p>
+        As of <time dateTime={snapshot.observed_at}>{new Date(snapshot.observed_at).toLocaleString()}</time>. Rehearsal warning at {snapshot.warning_jobs} jobs
+        or {snapshot.warning_seconds} s overdue. Counts work due in this region or staff scope, not confirmed deliveries.
+      </p>
+    </>
   );
 }
