@@ -48,6 +48,7 @@ services:
         condition: service_healthy
     volumes:
       - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ./scripts/migration-source.sh:/migrations/source.sh:ro
       - ../backend/db/migrations:/migrations/versions:ro
     command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/migrations/run.sql"]
 
@@ -315,6 +316,7 @@ services:
         condition: service_healthy
     volumes:
       - ./scripts/migrate.sql:/migrations/run.sql:ro
+      - ./scripts/migration-source.sh:/migrations/source.sh:ro
       - ../backend/db/migrations:/migrations/versions:ro
       - ./scripts/check-migrations.sh:/checks/migrations.sh:ro
     command: ["/bin/sh", "/checks/migrations.sh"]

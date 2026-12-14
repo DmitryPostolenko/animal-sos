@@ -20,8 +20,10 @@ it("rejects a mismatched HTTP status or incomplete readiness data", async () => 
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(Response.json(status, { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ status: "ready" }));
+    .mockResolvedValueOnce(Response.json({ status: "ready" }))
+    .mockResolvedValueOnce(Response.json({ ...status, worker: "unavailable" }));
   vi.stubGlobal("fetch", fetch);
+  await expect(getReadiness(signal)).rejects.toThrow("Invalid readiness response");
   await expect(getReadiness(signal)).rejects.toThrow("Invalid readiness response");
   await expect(getReadiness(signal)).rejects.toThrow("Invalid readiness response");
 });

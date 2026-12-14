@@ -18,6 +18,7 @@ SCENARIOS = {
     "staff_events": ("GET", "/admin/cases/{id}/events", 200),
     "staff_completed": STAFF_DETAIL,
     "staff_deleted": STAFF_DETAIL,
+    "staff_operations": ("GET", "/admin/operations", 200),
 }
 PROJECTIONS = {"public": "PublicCase", "participant": "ParticipantCase"}
 

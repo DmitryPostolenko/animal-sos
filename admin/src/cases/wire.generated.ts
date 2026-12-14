@@ -257,6 +257,26 @@ export interface components {
             sensitivity: components["schemas"]["MediaSensitivity"];
             created_at: components["schemas"]["Timestamp"];
         };
+        StaffOperationsSummary: {
+            failed_jobs: number;
+            /** @description Notification delivery jobs in ready, running, retrying or failed state, including future work. */
+            undelivered_notifications: number;
+            /** @description Earliest ready or retrying deadline across all job kinds, including future work. */
+            oldest_pending_job_due_at: components["schemas"]["Timestamp"] | null;
+            notification_backlog: {
+                observed_at: components["schemas"]["Timestamp"];
+                /** @description Count of notification_delivery jobs ready or retrying at observed_at. Includes due outbox and push jobs, even if the worker will discard them. Pending jobs are due at available_at and expired leases at lease_until. Excludes active leases, future deadlines and terminal states. */
+                due_jobs: number;
+                /** @description Whole seconds since the earliest deadline among due_jobs, zero if none. */
+                oldest_overdue_seconds: number;
+                /** @description Inclusive rehearsal depth threshold in jobs. */
+                warning_jobs: number;
+                /** @description Inclusive rehearsal age threshold in seconds. */
+                warning_seconds: number;
+                /** @description True when due_jobs reaches warning_jobs or oldest_overdue_seconds reaches warning_seconds. */
+                warning: boolean;
+            };
+        };
     };
     responses: never;
     parameters: never;

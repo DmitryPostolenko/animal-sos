@@ -53,19 +53,20 @@ export function ReadinessPanel() {
 
   const readiness = view.kind === "loaded" ? view.readiness : null;
   const summary = {
-    loading: "Checking service status…",
-    failed: "The latest status could not be loaded. Try refreshing.",
-    ready: "Backend is ready.",
-    unavailable: "Some services are unavailable.",
+    loading: "Checking API readiness…",
+    failed: "No valid readiness response. Try refreshing.",
+    ready: "The API responded. Database and worker are ready.",
+    unavailable: "The API responded, but one or more services are unavailable.",
   };
   const state = readiness?.status ?? (view.kind === "loading" ? "loading" : "failed");
 
   return (
     <section className="status-card" aria-labelledby="readiness-heading">
-      <h2 id="readiness-heading">Service status</h2>
+      <h2 id="readiness-heading">API readiness</h2>
       <p className="summary" data-state={state} role="status">
         {summary[state]}
       </p>
+      <p>This check does not measure notification delays.</p>
       <dl className="services">
         {serviceNames.map(([key, label]) => {
           const status = readiness?.[key];

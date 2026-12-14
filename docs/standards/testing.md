@@ -44,7 +44,7 @@ PostgreSQL and the servers run in containers.
 | `make backend-lint` | Check command delegation, dependencies, routes, application coverage, gofmt, go vet, module integrity and depguard in Docker |
 | `make test-backend-race` | Run Go tests with the race detector and CGO enabled in the tooling container. Run PostGIS concurrency tests separately |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
-| `make test-integration` | Test fresh/replayed/failed migrations, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
+| `make test-integration` | Test fresh/replayed/failed migrations, applied-byte integrity and legacy detection, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
 | `make lint` | Check Go analysis, mock drift, SQL, shell scripts, workflow syntax and admin lint/format |
 | `make sql-lint` | Run PostgreSQL SQLFluff rules on migrations and [sqlc vet](https://docs.sqlc.dev/en/v1.31.1/howto/vet.html) on named queries |
 | `make mocks` | Regenerate Go test doubles from source directives in an isolated copy |
@@ -64,7 +64,7 @@ PostgreSQL and the servers run in containers.
 | `make test-mobile-auth` | Run sign-in, session and revocation scenarios with PostgreSQL and Mailpit. Verify nested work, committed denial and rollback with a one-connection pool. |
 | `make test-staff-auth` | Run staff sign-in, MFA, role, CSRF and audit scenarios in an isolated Compose project |
 | `make contract-check` | Check generated staff types, compare OpenAPI with the operation map, validate wire examples and run response validator regression tests in Docker |
-| `make admin-wire-generate` | Regenerate `admin/src/cases/wire.generated.ts` from the staff case schemas and their dependencies |
+| `make admin-wire-generate` | Regenerate `admin/src/cases/wire.generated.ts` from the selected staff schemas and their dependencies |
 | `make admin-wire-check` | Compare the committed types with fresh output without writing to the source tree |
 | `make admin-check` | Typecheck, build and run staff UI tests in Docker |
 | `make sqlc-generate` | Regenerate the committed query bindings in Docker |
@@ -90,8 +90,8 @@ make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 against the disposable reporting stack. It captures publication and replay,
 an unauthenticated rejection, anonymous and reporter reads, staff history
 and staff detail before assignment, after assignment, after completion and
-after a deletion marker. The marker is set directly on the synthetic row
-to observe the state before cleanup. Deletion workflows have separate tests.
+after a deletion marker, plus the authorized Staff Operations backlog summary.
+The marker is set directly on the synthetic row to observe the state before cleanup. Deletion workflows have separate tests.
 
 The [response validator](../../contracts/live_responses.py) selects the
 operation, status, content type and cache policy. It verifies the actual body
@@ -107,8 +107,8 @@ HEAD. It uses a private index and a temporary copy of tracked files. Local
 edits, ignored configuration and staged changes are excluded. The command
 needs a revision that contains the [suite](../../scripts/pr-check-suite.sh).
 
-The suite runs migration coverage, replay and atomic failure on disposable
-PostGIS, Go lint and architecture checks, Go tests, OpenAPI and generated staff type checks, sqlc
+The suite runs migration coverage, replay, checksum drift, legacy classification
+and atomic failure on disposable PostGIS, Go lint and architecture checks, Go tests, OpenAPI and generated staff type checks, sqlc
 regeneration and comparison, and the admin typecheck, build and tests.
 The database and migration runner share a loopback network. The Compose
 project, database, Go build volume and snapshot are removed on exit.

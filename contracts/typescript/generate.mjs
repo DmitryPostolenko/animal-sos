@@ -5,12 +5,12 @@ import { parse } from "yaml";
 const api = parse(readFileSync("/openapi.yaml", "utf8"));
 const schemas = Object.create(null);
 
-// Keep the staff case DTOs and their transitive dependencies out of unrelated API changes.
+// Keep the selected staff DTOs and their transitive dependencies out of unrelated API changes.
 function collect(node) {
   if (node === null || typeof node !== "object") return;
   if (node.$ref) {
     const name = node.$ref.match(/^#\/components\/schemas\/(\w+)$/)?.[1];
-    if (!name || !Object.hasOwn(api.components.schemas, name)) throw new Error("Unsupported case schema reference");
+    if (!name || !Object.hasOwn(api.components.schemas, name)) throw new Error("Unsupported staff schema reference");
     include(name);
   }
   for (const value of Object.values(node)) collect(value);
@@ -29,7 +29,7 @@ for (const name of [
   "StaffCaseAssignRequest", "StaffCaseCompare", "StaffCaseComparison", "StaffCaseMergeRequest",
   "StaffCaseProgressRequest", "StaffCaseCancelRequest", "StaffCaseCompleteRequest",
   "StaffCaseMessagesRequest", "CaseMessageList", "StaffMediaAccessRequest", "StaffMediaAccess",
-  "StaffMediaReviewItemPage",
+  "StaffMediaReviewItemPage", "StaffOperationsSummary",
 ]) include(name);
 
 const ast = await openapiTS(
@@ -44,7 +44,7 @@ switch (process.argv[2]) {
     writeFileSync(file, output);
     break;
   case "check":
-    if (readFileSync(file, "utf8") !== output) throw new Error("Staff case types differ from OpenAPI. Regenerate wire.generated.ts.");
+    if (readFileSync(file, "utf8") !== output) throw new Error("Staff types differ from OpenAPI. Regenerate wire.generated.ts.");
     break;
   default:
     throw new Error("Expected generate or check");

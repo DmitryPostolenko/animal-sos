@@ -13,6 +13,18 @@ answer. Its `/readyz` requires both the database and worker. Check the
 components independently before restarting anything. The public gateway
 excludes both health endpoints, so use internal access for those checks.
 
+The authorized Staff Operations summary shows due notification delivery jobs
+and the age of the oldest one in the selected region or staff scope. A valid
+internal probe response, even a `503`, is evidence that the API process
+answered. Report database/worker readiness and delivery backlog separately.
+An advisory warning starts at **20 due jobs or 60 seconds overdue**. This
+counts work ready for processing or retry, including expired leases eligible
+for pickup. Future jobs, work under an active lease and terminal jobs are
+not due. The warning does not guarantee provider delivery or change any
+readiness response. The internal lag p95 objective below is a separate measure.
+Validate the warning thresholds and operator response under the approved pilot
+profile before making a readiness policy change.
+
 | Symptom | Action | Recovery check |
 | --- | --- | --- |
 | API does not answer | Confirm the proxy route, API process, recent release and resource limits. Roll back the API image and matching configuration when the release is the cause. Retain the current database and volumes. | Check internal readiness and public config, list and contact endpoints. Use a synthetic account for a private flow in staging. |

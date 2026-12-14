@@ -31,7 +31,11 @@ export async function getReadiness(signal: AbortSignal): Promise<Readiness> {
 
   const readiness: unknown = await response.json();
   const expectedStatus = response.status === 200 ? "ready" : "unavailable";
-  if (!isReadiness(readiness) || readiness.status !== expectedStatus) {
+  if (
+    !isReadiness(readiness) ||
+    readiness.status !== expectedStatus ||
+    (readiness.database === "ready" && readiness.worker === "ready") !== (expectedStatus === "ready")
+  ) {
     throw new Error("Invalid readiness response");
   }
   return readiness;

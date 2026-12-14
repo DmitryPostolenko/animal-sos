@@ -171,7 +171,13 @@ it("opens a scoped operator case and requires fresh proof before job requeue", a
     if (url === "/api/v1/admin/cases") return page([]);
     if (url === `/api/v1/admin${casePath}`) return Response.json(caseDetail);
     if (url === `/api/v1/admin${casePath}/events`) return page([]);
-    if (url === "/api/v1/admin/operations") return Response.json({ failed_jobs: 1, undelivered_notifications: 1, oldest_pending_job_due_at: null });
+    if (url === "/api/v1/admin/operations")
+      return Response.json({
+        failed_jobs: 1,
+        undelivered_notifications: 1,
+        oldest_pending_job_due_at: null,
+        notification_backlog: { observed_at: at, due_jobs: 0, oldest_overdue_seconds: 0, warning_jobs: 20, warning_seconds: 60, warning: false },
+      });
     if (url === "/api/v1/admin/jobs")
       return page([
         { id: jobID, region_id: demoRegionId, kind: "notification_delivery", state: "failed", attempts: 5, due_at: at, last_safe_error: "TRANSIENT" },

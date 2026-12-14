@@ -45,10 +45,27 @@ The migration job runs separately from serving processes and provisions the
 runtime role with application-table permissions. The database administrator
 owns migrations and schema changes. A repeat migration preserves the already
 configured runtime-role password. Coordinate actual database role rotation
-with the mounted credentials and service restarts. Grant the initial staff
-role once to the authorized existing account with the `admin-bootstrap`
-tools service. Verify readiness and public read-only state after recovery or
-release. Preserve the independent journal and archive on rollback.
+with the mounted credentials and service restarts. Compare migration integrity
+before enabling a release. A digest mismatch or missing applied version is a
+stop condition: retain the database and independent backup, identify the exact
+SQL from the applied release artifact, and resolve the discrepancy before
+retrying. Do not edit the ledger to make a failed check pass.
+
+Entries applied before digest recording are legacy-unverified, not proof that
+the current files match. Record that state with the release evidence. To attest
+an older version, compare against independently retained evidence of the exact
+applied SQL and have the operator approve an explicit reconciliation; routine
+migration runs do not backfill historical digests from the checkout.
+
+After adopting the integrity ledger, keep the new migration runner for
+subsequent database changes. The previous runner cannot record a digest
+for a pending version. An application rollback should retain the database
+and use a known compatible image/configuration; do not use the rollback
+to rewrite migration history.
+
+Grant the initial staff role once to the authorized existing account with
+the `admin-bootstrap` tools service. Verify readiness and public read-only
+state after recovery or release. Preserve the independent journal and archive on rollback.
 
 ## Operation and telemetry
 

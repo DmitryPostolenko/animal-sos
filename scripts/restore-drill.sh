@@ -119,6 +119,7 @@ checkpoint_flags=(-e APP_ENV=dev -e DELETION_RECOVERY_MODE=true -e SMTP_MODE=off
 start_database "$source_db" "$source_net" asos32_source
 docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -e PGDATABASE=asos32_source \
   --mount "type=bind,source=$PWD/infra/scripts/migrate.sql,target=/migrations/run.sql,readonly" \
+  --mount "type=bind,source=$PWD/infra/scripts/migration-source.sh,target=/migrations/source.sh,readonly" \
   --mount "type=bind,source=$PWD/backend/db/migrations,target=/migrations/versions,readonly" \
   "$postgres_image" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -f /migrations/run.sql >/dev/null
 fixture "$source_net" "$source_url" seed "$source_journal"

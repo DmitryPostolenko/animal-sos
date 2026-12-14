@@ -77,6 +77,7 @@ h1 {
     background: #ebf5ed;
 }
 
+.summary[data-state="warning"],
 .summary[data-state="unavailable"],
 .summary[data-state="failed"] {
     background: #fff0eb;
@@ -86,6 +87,7 @@ h1 {
     color: var(--ready);
 }
 
+[data-state="warning"],
 [data-state="unavailable"],
 [data-state="failed"] {
     color: var(--unavailable);
