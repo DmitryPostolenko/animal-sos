@@ -11,6 +11,7 @@ export let container: HTMLDivElement;
 export let root: Root;
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fetchMock.mockReset());
   container = document.createElement("div");
@@ -60,6 +61,25 @@ export function expectPost(index: number, path: string, csrf: string | null, bod
 }
 
 export const demoRegionId = "00000000-0000-4000-8000-000000000001";
+export const demoRegion = {
+  id: demoRegionId,
+  name: "DEMO test region",
+  polygon: [
+    [
+      { lat: 0, lon: 0 },
+      { lat: 0, lon: 1 },
+      { lat: 1, lon: 0 },
+      { lat: 0, lon: 0 },
+    ],
+  ],
+  enabled: true,
+  timezone: "Etc/UTC",
+  locale: "en",
+  operator_hours: [{ day_of_week: 1, opens_at: "09:00", closes_at: "17:00" }],
+  public_grid_m: 500,
+  responder_radius_max_m: 50_000,
+};
+
 export function sessionResponse(role: "admin" | "moderator") {
   return Response.json({
     user_id: "demo-staff-id",

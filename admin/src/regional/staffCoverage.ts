@@ -20,10 +20,10 @@ export type CoverageSession = { csrf: string; onSessionExpired: () => void };
 type Page<T> = { items: T[]; next_cursor: string | null };
 type PageView<T> = { kind: "loading" } | { kind: "loaded"; page: Page<T> } | { kind: "failed"; message: string };
 
-type PageOptions = { enabled?: boolean; version?: number };
+type PageOptions = { enabled?: boolean; version?: number; initialFilters?: string };
 
-export function useStaffPages<T>(path: string, onSessionExpired: () => void, { enabled = true, version }: PageOptions = {}) {
-  const [query, setQuery] = useState({ filters: "", cursor: null as string | null });
+export function useStaffPages<T>(path: string, onSessionExpired: () => void, { enabled = true, version, initialFilters = "" }: PageOptions = {}) {
+  const [query, setQuery] = useState(() => ({ filters: initialFilters, cursor: null as string | null }));
   const [view, setView] = useState<PageView<T>>({ kind: "loading" });
 
   useEffect(() => {
