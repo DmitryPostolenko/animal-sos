@@ -55,15 +55,15 @@ Configuration SHA-256 was
 The source was `8023069857b88bab8e533f4522f81d8e1836d053`; it has the same
 runtime inputs as the image validation commit
 `b665944903ebe854757b84af425cd081fec8ee34`. The APK byte fixture was not
-built, signed or installed. The local object recovery fixture passed twice. The original database,
-journal and object volumes were unavailable to the recovery environment.
-The latest run restored two eligible derivative fixtures and kept six
+built, signed or installed. Three isolated local object recovery runs passed.
+The original database, journal and object volumes were unavailable to the
+recovery environment. Each run restored two eligible derivative fixtures and kept six
 expired, deleted or blocked derivatives absent. It rejected 11 invalid
 evidence scenarios, including an unknown cutoff, a partial journal,
 a superseded checkpoint and a previously valid object inventory paired
 with the wrong cutoff. It also verified repeated replay, cleanup, and
-API readiness only after reconciliation. The last observed RPO was
-six seconds and RTO was 16 seconds in the synthetic local rehearsal.
+API readiness only after reconciliation. The observed local RPO was six
+seconds; RTO ranged from 16 to 20 seconds. These are not hosted targets.
 
 The local tooling and rehearsal are evidenced; ASOS-078 remains open for an
 owner-approved signed build and the corresponding candidate and environment.

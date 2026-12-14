@@ -55,6 +55,10 @@ ports, and removes only its own Compose project and volumes.
 
 ## Recovery evidence has its own clock
 
+Use `make test-restore` for the standalone local drill. On a Docker host
+with an exhausted default address pool, select two previously checked, unused
+private subnets via `ASOS_RESTORE_SOURCE_SUBNET` and `ASOS_RESTORE_TARGET_SUBNET`.
+
 Before simulating loss, capture an independent encrypted backup, the approved
 private-object copy with content digests, escrow inputs, and a journal cutoff
 authenticated by the existing recovery tool. Record the independent digest
