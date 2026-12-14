@@ -1,6 +1,6 @@
 # ASOS-076 — Isolate offline guest editing and recover a pending chat send
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -24,10 +24,11 @@ outside this workflow.
   schema. Added explicit switch and guarded attachment when slot 1 is vacant.
 - [x] (2026-12-14) Stored a bounded pending command before sending. Fresh
   access and manual retry both use the original identities.
-- [x] (2026-12-14) Ran 198 Android host tests with no failures or skips,
-  compiled Android and iOS arm64 main/test, checked the generated SQLite SQL
-  in memory and verified that no Room schema changed.
-- [ ] Run committed server-only checks and secret scan.
+- [x] (2026-12-14) Ran 199 Android host tests with no failures or skips,
+  including a stale button from the prior account. Compiled Android main and
+  iOS arm64 main/test; validated generated SQLite statements in memory.
+- [x] (2026-12-14) Passed committed server-only checks and secret scan. No
+  native packaging, signing, device, live-provider or hosted CI action.
 
 ## Surprises & Discoveries
 
@@ -50,7 +51,14 @@ different confidentiality boundaries; do not move chat text into Room.
 
 ## Outcomes & Retrospective
 
-Pending implementation and verification.
+Mobile source `3c67bd62b149f1031922c16cc536d6a9f1dd184b` passed Android host and Android/iOS compilation.
+The host tests exercise isolated guest edits, stale actions and pending chat
+recovery with synthetic failure and acknowledgement. A disposable SQLite
+probe checked the exact guarded UPDATE and generated Android/iOS bind order.
+Room schema exports are unchanged, and native Room/device behavior is
+unverified. The unchanged server/admin tree passed the local server-only
+suite from the source snapshot `d6709e7710da6abb220e5078494987af890b6993`;
+no APK/AAB, signing, installation or provider test was attempted.
 
 ## Context and Orientation
 
