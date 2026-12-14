@@ -1,6 +1,6 @@
 # ASOS-075 — Restore staff case links and queue filters
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -22,7 +22,7 @@ write actions, login requirements or provider integrations. No pilot or deploy.
   and scoped named region filters.
 - [x] (2026-12-14) Grouped existing case workflows and tested the new navigation
   and canonical fragment on the local host.
-- [ ] Run and record the committed server PR checks.
+- [x] (2026-12-14) Passed the committed local PR snapshot and secret check.
 
 ## Surprises & Discoveries
 
@@ -41,7 +41,12 @@ both popstate and hashchange; deduplicating the URL prevents a double fetch.
 
 ## Outcomes & Retrospective
 
-Pending verification.
+On source `df0d373b3dd51940e5b602b0631a8c3051a06ead`, all 41 admin tests
+passed on the macOS host and the pinned Docker tooling. They include five
+codec tests and seven navigation workflows. TypeScript, Vite, Biome,
+`make pr-check`, `make secret-check` and whitespace checks passed. Browser
+evidence is a DOM runner with synthetic staff responses; no live account,
+device, pilot or deployment was used.
 
 ## Context and Orientation
 
