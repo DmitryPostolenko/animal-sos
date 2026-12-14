@@ -2,6 +2,7 @@
 
 Accepted 2026-12-12. Supersedes the outer package convention in
 [ADR 0005](0005-backend-module-boundaries.md) for all backend capabilities.
+[ADR 0010](0010-simple-query-boundaries.md) clarifies the limited read-only leaf shape.
 
 ## Problem
 
