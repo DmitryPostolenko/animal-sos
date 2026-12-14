@@ -25,6 +25,11 @@ addresses tied to the dedicated ingress subnet.
 
 ## Controlled release
 
+Record immutable artifact identity and review [candidate rehearsal evidence](../release/candidate-rehearsal.md)
+before approving a release. The Compose commands below are the existing
+build-based provisioning workflow; they do not prove deployment of the
+previously tested artifact without a rebuild.
+
 Once deployment is authorized, review the recovery readiness and provider
 checklist with the operator. The base manifest keeps reporting, SMTP, push
 and private media off. Built-in inbox and worker processing use the local

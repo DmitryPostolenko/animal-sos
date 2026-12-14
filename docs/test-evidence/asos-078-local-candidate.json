@@ -1,0 +1,65 @@
+{
+  "apk": {
+    "declared": {
+      "package": "dev.animalsos.spike",
+      "version_code": 1,
+      "version_name": "0.1.0-dev"
+    },
+    "kind": "synthetic-fixture",
+    "sha256": "a09fe896a45047d91abf346c1a8c90318d4ec79309a5d852ea897757e2151c75",
+    "signature": "not-verified"
+  },
+  "configuration_sha256": "3c8bee2d78087ac24d0f827469a41a492386bf778e403dffc37c975ea62bb1d9",
+  "images": {
+    "admin": {
+      "kind": "local-image-id",
+      "local_id": "sha256:5e558d1c748dd0b10830d34cde6a7bb5e3f1d38ec9c66032f3510737621672c6",
+      "platform": "linux/arm64",
+      "reference": "sha256:5e558d1c748dd0b10830d34cde6a7bb5e3f1d38ec9c66032f3510737621672c6"
+    },
+    "api": {
+      "kind": "local-image-id",
+      "local_id": "sha256:ae9f1943d736981422ed46b87bfe527ce83dfa6366bd27511606a67a6d5cbf13",
+      "platform": "linux/arm64",
+      "reference": "sha256:ae9f1943d736981422ed46b87bfe527ce83dfa6366bd27511606a67a6d5cbf13"
+    },
+    "auth-keys": {
+      "kind": "registry-digest",
+      "local_id": "sha256:6ec9fd05646e2ca3a87b9ff22dfe315d36de043c612f638c2c64369e13cf05ee",
+      "platform": "linux/amd64",
+      "reference": "postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef"
+    },
+    "mailpit": {
+      "kind": "registry-digest",
+      "local_id": "sha256:245e558b2e440962f2d646b6415fbb99b38761dc8a170e6646edf1113779965f",
+      "platform": "linux/arm64",
+      "reference": "axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231"
+    },
+    "migrate": {
+      "kind": "registry-digest",
+      "local_id": "sha256:6ec9fd05646e2ca3a87b9ff22dfe315d36de043c612f638c2c64369e13cf05ee",
+      "platform": "linux/amd64",
+      "reference": "postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef"
+    },
+    "postgres": {
+      "kind": "registry-digest",
+      "local_id": "sha256:6ec9fd05646e2ca3a87b9ff22dfe315d36de043c612f638c2c64369e13cf05ee",
+      "platform": "linux/amd64",
+      "reference": "postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef"
+    },
+    "worker": {
+      "kind": "local-image-id",
+      "local_id": "sha256:9922b83e92da19e4be63f80aafe1950a27264c193b1bbf5c4d0fb090a49bf9d5",
+      "platform": "linux/arm64",
+      "reference": "sha256:9922b83e92da19e4be63f80aafe1950a27264c193b1bbf5c4d0fb090a49bf9d5"
+    }
+  },
+  "migrations": {
+    "manifest_sha256": "2a8bfc9c60f80eae34473ee691257ace43b76fe01243cbad10ecd4c915604027",
+    "version": 23
+  },
+  "profile": "local-rehearsal-v1",
+  "source_commit": "8023069857b88bab8e533f4522f81d8e1836d053",
+  "subnet": "10.67.88.0/24",
+  "tested_commit": "b665944903ebe854757b84af425cd081fec8ee34"
+}

@@ -20,8 +20,14 @@ identities="$project-identities"
 pgpass="$project-pgpass"
 source_journal="$project-journal"
 restore_journal="$project-journal-copy"
+incomplete_journal="$project-incomplete-journal"
+source_objects="$project-source-objects"
+restore_objects="$project-restored-objects"
+object_copies="$project-object-copies"
 checkpoint_volume="$project-checkpoint"
 fixture_tools="$project-fixture-tools"
+volumes=("$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal"
+  "$incomplete_journal" "$source_objects" "$restore_objects" "$object_copies" "$checkpoint_volume" "$fixture_tools")
 label=dev.animalsos.restore-drill
 postgres_image='postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef'
 
@@ -33,7 +39,7 @@ cleanup() {
       docker rm -fv "$container" >/dev/null || result=1
     fi
   done
-  for volume in "$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal" "$checkpoint_volume" "$fixture_tools"; do
+  for volume in "${volumes[@]}"; do
     if [[ $(docker volume inspect --format "{{index .Labels \"$label\"}}" "$volume" 2>/dev/null) == "$project" ]]; then
       docker volume rm "$volume" >/dev/null || result=1
     fi
@@ -49,14 +55,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for network in "$source_net" "$restore_net"; do docker network create --internal --label "$label=$project" "$network" >/dev/null; done
-for volume in "$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal" "$checkpoint_volume" "$fixture_tools"; do
+# Explicit, non-overlapping local subnets are optional on crowded Docker hosts.
+docker network create --internal --label "$label=$project" ${ASOS_RESTORE_SOURCE_SUBNET:+--subnet="$ASOS_RESTORE_SOURCE_SUBNET"} "$source_net" >/dev/null
+docker network create --internal --label "$label=$project" ${ASOS_RESTORE_TARGET_SUBNET:+--subnet="$ASOS_RESTORE_TARGET_SUBNET"} "$restore_net" >/dev/null
+for volume in "${volumes[@]}"; do
   docker volume create --label "$label=$project" "$volume" >/dev/null
 done
 docker build --quiet --target tooling --tag "$tooling" backend >/dev/null
 docker build --quiet --target runtime --tag "$runtime" backend >/dev/null
 docker build --platform linux/amd64 --quiet --file infra/backup/Dockerfile --tag "$archive_tool" . >/dev/null
-docker run --rm --network none --mount "type=volume,source=$fixture_tools,target=/tools" \
+# The fixture runs as the unprivileged app UID in the pinned age tooling image.
+docker run --rm --network none -e GOARCH=amd64 --mount "type=volume,source=$fixture_tools,target=/tools" \
   "$tooling" go test -c -o /tools/restore-fixture ./internal/modules/deletion
 
 platform=(--platform linux/amd64)
@@ -73,11 +82,16 @@ printf '%s\n' "$fixture_password" | docker run --rm -i "${platform[@]}" --networ
 
 docker run --rm "${platform[@]}" --network none \
   --mount "type=volume,source=$recipients,target=/recipients" \
+  --mount "type=volume,source=$source_objects,target=/source-objects" \
+  --mount "type=volume,source=$restore_objects,target=/restore-objects" \
+  --mount "type=volume,source=$object_copies,target=/copies" \
   --mount "type=volume,source=$identities,target=/identities" "$archive_tool" sh -eu -c '
     umask 077
     age-keygen -o /identities/recovery 2>/dev/null
     age-keygen -o /identities/wrong 2>/dev/null
     age-keygen -y /identities/recovery > /recipients/backup
+    chmod 0700 /source-objects /restore-objects /copies
+    chown 65532:65532 /source-objects /restore-objects /copies /recipients/backup /identities/recovery
   '
 
 docker run --rm "${platform[@]}" --network none \
@@ -105,11 +119,24 @@ restore_url=$(url asos32_restored)
 key_mount=(--mount "type=volume,source=$keys,target=/run/auth-keys,readonly" -e DELETION_JOURNAL_KEY_FILE=/run/auth-keys/deletion-journal -e DELETION_JOURNAL_DIR=/journal)
 fixture() {
   local network=$1 database_url=$2 phase=$3 journal=$4
-  docker run --rm --network "$network" \
+  shift 4
+  local mounts=()
+  if [[ $network == "$source_net" ]]; then
+    mounts+=(--mount "type=volume,source=$source_objects,target=/objects"
+      --mount "type=volume,source=$object_copies,target=/copies"
+      --mount "type=volume,source=$recipients,target=/recipients,readonly")
+  else
+    mounts+=(--mount "type=volume,source=$restore_objects,target=/objects")
+    if [[ $phase == *-objects ]]; then
+      mounts+=(--mount "type=volume,source=$object_copies,target=/copies,readonly"
+        --mount "type=volume,source=$identities,target=/identities,readonly")
+    fi
+  fi
+  docker run --rm "${platform[@]}" --user 65532:65532 --network "$network" "${mounts[@]}" "$@" \
     -e "DATABASE_URL=$database_url" -e "ASOS_RESTORE_DRILL_PHASE=$phase" \
     "${key_mount[@]}" --mount "type=volume,source=$journal,target=/journal" \
     --mount "type=volume,source=$fixture_tools,target=/tools,readonly" \
-    "$runtime" /tools/restore-fixture -test.run='^TestRestoreDrillFixture$' -test.count=1
+    "$archive_tool" /tools/restore-fixture -test.run='^TestRestoreDrillFixture$' -test.count=1
 }
 archive_read=(--mount "type=volume,source=$archives,target=/archives,readonly")
 archive_write=(--mount "type=volume,source=$archives,target=/archives")
@@ -129,24 +156,39 @@ docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -
 backup_at=$(awk -F= '$1=="backup_started_epoch" {print $2}' "$work/backup")
 archive_digest=$(awk -F= '$1=="backup_archive_sha256" {print $2}' "$work/backup")
 [[ $backup_at =~ ^[0-9]+$ && $archive_digest =~ ^[0-9a-f]{64}$ ]]
+object_digest=$(fixture "$source_net" "$source_url" snapshot "$source_journal" | awk -F= '$1=="copy_sha256" {print $2}')
+[[ $object_digest =~ ^[0-9a-f]{64}$ ]]
+object_flags=(-e "ASOS_OBJECT_SHA256=$object_digest" -e "BACKUP_EXPECTED_SHA256=$archive_digest")
+
+# Freeze writers before each paired cutoff. The first authentic pair must no
+# longer qualify once post-backup revocations have changed the trusted cutoff.
+seal_cutoff() {
+  local name=$1
+  docker run --rm --network "$source_net" -e "DATABASE_URL=$source_url" \
+    "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$source_journal,target=/journal" \
+    "$runtime" /worker seal-deletion-journal > "$work/$name.json"
+  checkpoint_digest=$(docker run --rm -i "${platform[@]}" --network none "$postgres_image" \
+    sha256sum < "$work/$name.json" | awk '{print $1}')
+  [[ $checkpoint_digest =~ ^[0-9a-f]{64}$ ]]
+  docker run --rm -i "${platform[@]}" --network none \
+    --mount "type=volume,source=$checkpoint_volume,target=/checkpoint" "$postgres_image" sh -eu -c '
+      cat > "/checkpoint/$1.json"
+      chmod 0444 "/checkpoint/$1.json"
+    ' seal "$name" < "$work/$name.json"
+  inventory_digest=$(fixture "$source_net" "$source_url" inventory "$source_journal" "${object_flags[@]}" \
+    -e "ASOS_INVENTORY_NAME=$name" -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$checkpoint_digest" | awk -F= '$1=="copy_sha256" {print $2}')
+  [[ $inventory_digest =~ ^[0-9a-f]{64}$ ]]
+}
+seal_cutoff prior
+prior_inventory_digest=$inventory_digest
 fixture "$source_net" "$source_url" cutoff "$source_journal"
-docker run --rm --network "$source_net" -e "DATABASE_URL=$source_url" \
-  "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$source_journal,target=/journal" \
-  "$runtime" /worker seal-deletion-journal > "$work/journal-checkpoint.json"
-checkpoint_digest=$(docker run --rm -i "${platform[@]}" --network none "$postgres_image" \
-  sha256sum < "$work/journal-checkpoint.json" | awk '{print $1}')
-[[ $checkpoint_digest =~ ^[0-9a-f]{64}$ ]]
-docker run --rm -i "${platform[@]}" --network none \
-  --mount "type=volume,source=$checkpoint_volume,target=/checkpoint" "$postgres_image" sh -eu -c '
-    cat > /checkpoint/journal.json
-    chmod 0444 /checkpoint/journal.json
-  ' < "$work/journal-checkpoint.json"
+seal_cutoff journal
 
 copy_journal() {
-  local mode=$1
+  local mode=$1 target=$2
   docker run --rm "${platform[@]}" --network none \
     --mount "type=volume,source=$source_journal,target=/source,readonly" \
-    --mount "type=volume,source=$restore_journal,target=/target" "$postgres_image" sh -eu -c '
+    --mount "type=volume,source=$target,target=/target" "$postgres_image" sh -eu -c '
       chmod 0700 /target
       chown 65532:65532 /target
       cp -p /source/*.record /target/
@@ -155,7 +197,8 @@ copy_journal() {
       fi
     ' copy "$mode"
 }
-copy_journal incomplete
+copy_journal incomplete "$incomplete_journal"
+copy_journal complete "$restore_journal"
 
 restore() {
   local digest=$1 identity=$2 database=$3 snapshot=${4:-drill}
@@ -166,10 +209,14 @@ restore() {
 }
 replay() {
   docker run --rm --network "$restore_net" -e "DATABASE_URL=$restore_url" \
-    "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$restore_journal,target=/journal,readonly" \
+    "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=${2:-$restore_journal},target=/journal,readonly" \
     --mount "type=volume,source=$checkpoint_volume,target=/checkpoint,readonly" \
-    -e DELETION_JOURNAL_CHECKPOINT_FILE=/checkpoint/journal.json -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$1" \
+    -e "DELETION_JOURNAL_CHECKPOINT_FILE=/checkpoint/${3:-journal}.json" -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$1" \
     "$runtime" /worker replay-deletion-journal
+}
+recover_objects() {
+  fixture "$restore_net" "$restore_url" "$1" "$restore_journal" "${object_flags[@]}" \
+    -e "ASOS_INVENTORY_NAME=$2" -e "ASOS_INVENTORY_SHA256=$3" -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$checkpoint_digest"
 }
 expect_failure() {
   local name=$1 message=$2
@@ -188,9 +235,16 @@ expect_failure() {
 expect_failure 'a source checkpoint with a missing mirrored record' 'deletion journal checkpoint failed' \
   docker run --rm --network "$source_net" \
   -e "DATABASE_URL=$source_url" "${checkpoint_flags[@]}" "${key_mount[@]}" \
-  --mount "type=volume,source=$restore_journal,target=/journal" "$runtime" /worker seal-deletion-journal
+  --mount "type=volume,source=$incomplete_journal,target=/journal" "$runtime" /worker seal-deletion-journal
 docker stop "$source_db" >/dev/null
 outage_at=$(date -u +%s)
+# Nothing in the recovery phase may read a file from the original host.
+[[ $(docker container inspect --format "{{index .Config.Labels \"$label\"}}" "$source_db") == "$project" ]]
+docker rm -v "$source_db" >/dev/null
+for volume in "$source_journal" "$source_objects"; do
+  [[ $(docker volume inspect --format "{{index .Labels \"$label\"}}" "$volume") == "$project" ]]
+  docker volume rm "$volume" >/dev/null
+done
 
 start_database "$restore_db" "$restore_net" postgres
 [[ $(docker network inspect --format '{{.Internal}}' "$restore_net") == true ]]
@@ -204,9 +258,11 @@ expect_failure 'an existing restore database' 'Could not create a new recovery d
   restore "$archive_digest" recovery asos32_restored
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
 expect_failure 'a journal missing a record' 'deletion journal replay failed checkpoint or database validation' \
-  replay "$checkpoint_digest"
+  replay "$checkpoint_digest" "$incomplete_journal"
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
-copy_journal complete
+expect_failure 'an unknown cutoff' 'deletion journal replay failed checkpoint or database validation' replay ''
+expect_failure 'a superseded checkpoint' 'deletion journal replay failed checkpoint or database validation' \
+  replay "$checkpoint_digest" "$restore_journal" prior
 expect_failure 'a different checkpoint digest' 'deletion journal replay failed checkpoint or database validation' \
   replay "$wrong_digest"
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
@@ -215,10 +271,16 @@ expect_failure 'serving during recovery' 'serving is disabled during journal rec
   "${checkpoint_flags[@]}" "$runtime" /api
 replay "$checkpoint_digest"
 fixture "$restore_net" "$restore_url" verify "$restore_journal"
+expect_failure 'an untrusted object inventory' 'private copy digest mismatch' recover_objects restore-objects journal "$wrong_digest"
+expect_failure 'a previously valid object inventory' 'inventory does not match the selected cutoff and archives' \
+  recover_objects restore-objects prior "$prior_inventory_digest"
+recover_objects restore-objects journal "$inventory_digest"
 replay "$checkpoint_digest"
 fixture "$restore_net" "$restore_url" cleanup "$restore_journal"
 replay "$checkpoint_digest"
 fixture "$restore_net" "$restore_url" verify "$restore_journal"
+recover_objects verify-objects journal "$inventory_digest"
+printf '%s\n' 'Verified two private derivatives; six deleted, blocked or expired derivatives were excluded.'
 
 wait_for_service() {
   local container=$1 binary=$2
