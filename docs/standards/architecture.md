@@ -48,7 +48,8 @@ email only after committing the reservation.
 [Staff operations](../backend-operation-map.md#staff) check scope, step-up
 and replay before invoking the relevant module's transaction-bound contract.
 Keep account, content and report permissions separate. Write the audit record
-in the same transaction. [Erasure](../backend-operation-map.md#deletion)
+in the same transaction. Geo owns validation and mutation of service regions;
+staff retains the region lock, authorization and replay before the write. [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion
 marker before erasing a case and wait for pending objects before completion.

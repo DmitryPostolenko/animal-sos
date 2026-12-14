@@ -26,12 +26,7 @@ func (d *directoryDesk) LockRegion(context.Context, value.ID) (geo.StaffRegion, 
 	return geo.StaffRegion{ID: testID(2)}, nil
 }
 
-func (d *directoryDesk) CreateRegion(context.Context, geo.StaffCreateRegionParams) (geo.StaffRegion, error) {
-	d.changes++
-	return geo.StaffRegion{ID: testID(2)}, nil
-}
-
-func (d *directoryDesk) UpdateRegion(context.Context, geo.StaffUpdateRegionParams) (geo.StaffRegion, error) {
+func (d *directoryDesk) SaveRegion(context.Context, geo.RegionChange) (geo.StaffRegion, error) {
 	d.changes++
 	return geo.StaffRegion{ID: testID(2)}, nil
 }

@@ -27,50 +27,6 @@ func readStaffRegionPage(
 	return tx.Geo().RegionPage(ctx, scope.global, scope.regions, after, limit)
 }
 
-func validateRegionGeometry(ctx context.Context, tx DirectoryStore, polygon *geo.Polygon) (*string, error) {
-	if polygon == nil {
-		return nil, nil
-	}
-	geometry, err := polygon.GeoJSON()
-	if err != nil {
-		return nil, ErrInvalidInput
-	}
-	valid, err := tx.Geo().ValidateGeometry(ctx, geometry)
-	if err != nil {
-		return nil, err
-	}
-	if !valid {
-		return nil, ErrInvalidInput
-	}
-	return &geometry, nil
-}
-
-func writeStaffRegion(ctx context.Context, tx DirectoryStore, command RegionCommand, geometry *string) (geo.StaffRegion, error) {
-	if !command.ID.Valid {
-		return tx.Geo().CreateRegion(ctx, geo.StaffCreateRegionParams{
-			Name:                command.Name,
-			Geometry:            geometry,
-			Enabled:             command.Enabled,
-			Timezone:            command.Timezone,
-			OperatorHours:       command.OperatorHours,
-			Locale:              command.Locale,
-			PublicGridM:         command.PublicGridM,
-			ResponderRadiusMaxM: command.ResponderRadiusMaxM,
-		})
-	}
-	return tx.Geo().UpdateRegion(ctx, geo.StaffUpdateRegionParams{
-		ID:                  command.ID,
-		Name:                command.Name,
-		Geometry:            geometry,
-		Enabled:             command.Enabled,
-		Timezone:            command.Timezone,
-		OperatorHours:       command.OperatorHours,
-		Locale:              command.Locale,
-		PublicGridM:         command.PublicGridM,
-		ResponderRadiusMaxM: command.ResponderRadiusMaxM,
-	})
-}
-
 func (s Directory) SaveRegion(
 	ctx context.Context,
 	credentials Credentials,
@@ -114,11 +70,20 @@ func (s Directory) SaveRegion(
 			return err
 		}
 
-		geometry, err := validateRegionGeometry(ctx, tx, command.Polygon)
-		if err != nil {
-			return err
+		result, err = tx.Geo().SaveRegion(ctx, geo.RegionChange{
+			ID:                  command.ID,
+			Name:                command.Name,
+			Polygon:             command.Polygon,
+			Enabled:             command.Enabled,
+			Timezone:            command.Timezone,
+			OperatorHours:       command.OperatorHours,
+			Locale:              command.Locale,
+			PublicGridM:         command.PublicGridM,
+			ResponderRadiusMaxM: command.ResponderRadiusMaxM,
+		})
+		if errors.Is(err, geo.ErrInvalidRegionGeometry) {
+			return ErrInvalidInput
 		}
-		result, err = writeStaffRegion(ctx, tx, command, geometry)
 		if err != nil {
 			return err
 		}

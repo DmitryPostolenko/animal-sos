@@ -24,6 +24,14 @@ assembly adapts the existing data source and transaction bindings.
 Transport owns serialization. Keep the configured PostgreSQL implementation;
 do not add a runtime cache or weak fallback for current coverage.
 
+### Service region writes
+
+Staff invokes the typed geo command after authorization, step-up, locking and
+replay. The geo application validates the boundary and applies the change
+through a geo-owned storage port. PostgreSQL still validates topology. Both
+modules use the same staff-owned transaction; staff records the audit there.
+Public projections and the staff wire contract are unchanged.
+
 ## Consequences
 
 Tests can compose queries with plain in-memory dependencies, and production
