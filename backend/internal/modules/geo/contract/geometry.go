@@ -1,13 +1,13 @@
 package contract
 
 import (
-	"encoding/json"
-	"errors"
 	"math"
 	"regexp"
 	"slices"
 )
 
+// Point uses stable names and field order in persisted replay digests.
+// HTTP request parsing is deliberately separate from this shared value.
 type Point struct {
 	Lat float64 `json:"lat"`
 	Lon float64 `json:"lon"`
@@ -18,70 +18,27 @@ func (p Point) Valid() bool {
 		p.Lat >= -90 && p.Lat <= 90 && p.Lon >= -180 && p.Lon <= 180
 }
 
-func (p *Point) UnmarshalJSON(raw []byte) error {
-	fields, err := ObjectFields(raw, "lat", "lon")
-	if err != nil || len(fields) != 2 ||
-		json.Unmarshal(fields["lat"], &p.Lat) != nil ||
-		json.Unmarshal(fields["lon"], &p.Lon) != nil {
-		return ErrInvalidObject
-	}
-	if !p.Valid() {
-		return errors.New("point out of range")
-	}
-	return nil
-}
-
 type Polygon [][]Point
 
-type geoJSONPolygon struct {
-	Type        string         `json:"type"`
-	Coordinates [][][2]float64 `json:"coordinates"`
-}
-
-// GeoJSON validates ring shape and uses longitude-first order for PostGIS.
-// PostGIS validates topology, including holes and self-intersections.
-func (p Polygon) GeoJSON() (string, error) {
+// ValidShape enforces the pilot limits and coordinate rules. Spatial
+// topology, including hole placement and self-intersections, needs PostGIS.
+func (p Polygon) ValidShape() bool {
 	if len(p) < 1 || len(p) > 16 {
-		return "", errors.New("invalid ring count")
+		return false
 	}
-	geometry := geoJSONPolygon{Type: "Polygon", Coordinates: make([][][2]float64, len(p))}
 	points := 0
-	for i, ring := range p {
+	for _, ring := range p {
 		points += len(ring)
-		if points > 8000 {
-			return "", errors.New("too many polygon points")
+		if points > 8000 || len(ring) < 4 || len(ring) > 2000 || ring[0] != ring[len(ring)-1] {
+			return false
 		}
-		if len(ring) < 4 || len(ring) > 2000 || ring[0] != ring[len(ring)-1] {
-			return "", errors.New("invalid or open ring")
-		}
-		geometry.Coordinates[i] = make([][2]float64, len(ring))
 		for j, point := range ring {
 			if !point.Valid() || (j > 0 && math.Abs(point.Lon-ring[j-1].Lon) > 180) {
-				return "", errors.New("unsupported pilot polygon")
+				return false
 			}
-			geometry.Coordinates[i][j] = [2]float64{point.Lon, point.Lat}
 		}
 	}
-	data, err := json.Marshal(geometry)
-	return string(data), err
-}
-
-func PolygonFromGeoJSON(raw []byte) (Polygon, error) {
-	var geometry geoJSONPolygon
-	if err := json.Unmarshal(raw, &geometry); err != nil {
-		return nil, err
-	}
-	if geometry.Type != "Polygon" {
-		return nil, errors.New("invalid region geometry")
-	}
-	polygon := make(Polygon, len(geometry.Coordinates))
-	for i, ring := range geometry.Coordinates {
-		polygon[i] = make([]Point, len(ring))
-		for j, coordinate := range ring {
-			polygon[i][j] = Point{Lat: coordinate[1], Lon: coordinate[0]}
-		}
-	}
-	return polygon, nil
+	return true
 }
 
 type Interval struct {

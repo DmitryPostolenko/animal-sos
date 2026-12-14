@@ -32,6 +32,19 @@ through a geo-owned storage port. PostgreSQL still validates topology. Both
 modules use the same staff-owned transaction; staff records the audit there.
 Public projections and the staff wire contract are unchanged.
 
+### Geometry formats
+
+Keep `Point` and `Polygon` as shared geo contract values. Passive coordinate
+tags and field order preserve existing case, responder and staff command
+digests. They are not an input validator. Geo, responder and staff HTTP
+requests use the shared strict point input, followed by the geo bounds check.
+Case locations retain their own flat parser for source and confirmation.
+
+The region command checks ring shape and dispatches a typed change. Only the
+PostgreSQL adapter encodes longitude-first GeoJSON, validates topology and
+uses that same encoding in the write. An omitted polygon skips both encoding
+and validation. Public and staff readers use the same database decoder.
+
 ## Consequences
 
 Tests can compose queries with plain in-memory dependencies, and production

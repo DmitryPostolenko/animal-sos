@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -35,14 +36,14 @@ func (s Coverage) PublicPoint(ctx context.Context, region value.ID, p contract.P
 }
 
 func (s Coverage) Within(ctx context.Context, id value.ID, center, candidate contract.Point, radius int) (bool, error) {
-	if !center.Valid() || !candidate.Valid() || radius < 1000 || radius > 50000 {
+	if !center.Valid() || !candidate.Valid() || !domain.ValidRadius(radius) {
 		return false, nil
 	}
 	return s.Reader.WithinRadius(ctx, id, center, candidate, int32(radius))
 }
 
 func (s Coverage) ValidArea(ctx context.Context, id value.ID, p contract.Point, radius int32) (bool, error) {
-	if !id.Valid || !p.Valid() || radius < 1000 || radius > 50000 {
+	if !id.Valid || !p.Valid() || !domain.ValidRadius(int(radius)) {
 		return false, nil
 	}
 	return s.Reader.CoversArea(ctx, id, p, radius)

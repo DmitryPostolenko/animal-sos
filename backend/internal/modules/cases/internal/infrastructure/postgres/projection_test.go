@@ -6,6 +6,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/application/model"
+	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -43,4 +44,23 @@ func TestProjectionFields(t *testing.T) {
 		t.Fatal("participant event lost authorized details")
 	}
 	assertFields(ProjectSafeEvent(row), "id", "type", "created_at")
+}
+
+func TestPointProjectionBytes(t *testing.T) {
+	public := &geo.Point{Lat: 1, Lon: 2}
+	exact := &model.Location{Point: geo.Point{Lat: 3, Lon: 4}, Source: "manual"}
+	for _, test := range []struct {
+		value           any
+		point, location string
+	}{
+		{model.PublicCase{}, "null", ""},
+		{model.PublicCase{ApproximatePoint: public}, `{"lat":1,"lon":2}`, ""},
+		{model.ParticipantCase{ApproximatePoint: public, Location: exact}, `{"lat":1,"lon":2}`, `{"lat":3,"lon":4,"source":"manual","accuracy_m":null}`},
+	} {
+		data, err := json.Marshal(test.value)
+		var fields map[string]json.RawMessage
+		if err != nil || json.Unmarshal(data, &fields) != nil || string(fields["approximate_point"]) != test.point || string(fields["location"]) != test.location {
+			t.Fatalf("unexpected public or private point projection: %T", test.value)
+		}
+	}
 }

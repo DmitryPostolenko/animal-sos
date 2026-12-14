@@ -52,9 +52,9 @@ func (s Handler) Register(routes *gin.RouterGroup) {
 
 func (s Handler) validate(c *gin.Context) {
 	fields, err := requestObject(c, "point", "region_id")
-	var point contract.Point
+	point, validPoint := requestPoint(fields["point"])
 	region, validRegion := requestedRegion(fields, false)
-	if err != nil || !validRegion || json.Unmarshal(fields["point"], &point) != nil {
+	if err != nil || !validRegion || !validPoint {
 		httpapi.Problem(c, http.StatusBadRequest, "VALIDATION_FAILED", 0)
 		return
 	}
@@ -95,8 +95,8 @@ func (s Handler) reverse(c *gin.Context) {
 	}
 	fields, err := requestObject(c, "point", "region_id", "locale")
 	region, locale, valid := geocodeInput(fields)
-	var point contract.Point
-	if err != nil || !valid || json.Unmarshal(fields["point"], &point) != nil {
+	point, validPoint := requestPoint(fields["point"])
+	if err != nil || !valid || !validPoint {
 		httpapi.Problem(c, http.StatusBadRequest, "VALIDATION_FAILED", 0)
 		return
 	}
@@ -106,6 +106,15 @@ func (s Handler) reverse(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"result": result})
+}
+
+func requestPoint(raw []byte) (contract.Point, bool) {
+	var input httpapi.PointInput
+	if json.Unmarshal(raw, &input) != nil {
+		return contract.Point{}, false
+	}
+	point := contract.Point(input)
+	return point, point.Valid()
 }
 
 func requestObject(c *gin.Context, allowed ...string) (map[string]json.RawMessage, error) {

@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
@@ -11,30 +10,19 @@ import (
 )
 
 type regionStore struct {
-	calls []string
-	write RegionWrite
-	valid bool
+	call  string
+	write contract.RegionChange
 	err   error
 }
 
-func (s *regionStore) ValidateGeometry(_ context.Context, geometry string) (bool, error) {
-	s.calls = append(s.calls, "validate")
-	if geometry == "" {
-		panic("empty geometry")
-	}
-	return s.valid, s.err
+func (s *regionStore) CreateRegion(_ context.Context, p contract.RegionChange) (contract.StaffRegion, error) {
+	s.call, s.write = "create", p
+	return contract.StaffRegion{}, s.err
 }
 
-func (s *regionStore) CreateRegion(_ context.Context, p RegionWrite) (contract.StaffRegion, error) {
-	s.calls = append(s.calls, "create")
-	s.write = p
-	return contract.StaffRegion{Name: *p.Name}, nil
-}
-
-func (s *regionStore) UpdateRegion(_ context.Context, p RegionWrite) (contract.StaffRegion, error) {
-	s.calls = append(s.calls, "update")
-	s.write = p
-	return contract.StaffRegion{ID: p.ID, Enabled: *p.Enabled}, nil
+func (s *regionStore) UpdateRegion(_ context.Context, p contract.RegionChange) (contract.StaffRegion, error) {
+	s.call, s.write = "update", p
+	return contract.StaffRegion{ID: p.ID}, s.err
 }
 
 func TestSaveRegion(t *testing.T) {
@@ -47,31 +35,28 @@ func TestSaveRegion(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		change       contract.RegionChange
-		valid        bool
 		storageError error
 		wantErr      error
-		calls        []string
+		call         string
 	}{
-		{name: "create", change: contract.RegionChange{Name: &name, Polygon: &valid}, valid: true, calls: []string{"validate", "create"}},
-		{name: "disable without replacing boundary", change: contract.RegionChange{ID: id, Enabled: &enabled}, calls: []string{"update"}},
+		{name: "create", change: contract.RegionChange{Name: &name, Polygon: &valid}, call: "create"},
+		{name: "replace boundary", change: contract.RegionChange{ID: id, Polygon: &valid}, call: "update"},
+		{name: "disable without replacing boundary", change: contract.RegionChange{ID: id, Enabled: &enabled}, call: "update"},
 		{name: "reject malformed boundary before storage", change: contract.RegionChange{Polygon: &malformed}, wantErr: contract.ErrInvalidRegionGeometry},
-		{name: "reject invalid topology before write", change: contract.RegionChange{Polygon: &valid}, wantErr: contract.ErrInvalidRegionGeometry, calls: []string{"validate"}},
-		{name: "propagate validation outage", change: contract.RegionChange{Polygon: &valid}, storageError: failed, wantErr: failed, calls: []string{"validate"}},
+		{name: "propagate invalid topology", change: contract.RegionChange{Polygon: &valid}, storageError: contract.ErrInvalidRegionGeometry, wantErr: contract.ErrInvalidRegionGeometry, call: "create"},
+		{name: "propagate outage", change: contract.RegionChange{ID: id, Polygon: &valid}, storageError: failed, wantErr: failed, call: "update"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := &regionStore{valid: tc.valid, err: tc.storageError}
+			store := &regionStore{err: tc.storageError}
 			got, err := (RegionChanges{Store: store}).Save(t.Context(), tc.change)
-			if !errors.Is(err, tc.wantErr) || !slices.Equal(store.calls, tc.calls) {
-				t.Fatalf("calls = %v, error = %v; want %v, %v", store.calls, err, tc.calls, tc.wantErr)
+			if !errors.Is(err, tc.wantErr) || store.call != tc.call {
+				t.Fatalf("call = %q, error = %v; want %q, %v", store.call, err, tc.call, tc.wantErr)
 			}
-			if err != nil {
-				return
+			if store.call != "" && store.write != tc.change {
+				t.Fatal("typed change or omitted fields were not preserved")
 			}
-			if tc.change.ID.Valid && (got.ID != tc.change.ID || got.Enabled || store.write.Enabled == nil || store.write.Geometry != nil) {
-				t.Fatalf("disable lost patch semantics: result %+v, write %+v", got, store.write)
-			}
-			if !tc.change.ID.Valid && (got.Name != name || store.write.Geometry == nil) {
-				t.Fatalf("create did not forward name and validated geometry: result %+v, write %+v", got, store.write)
+			if err == nil && got.ID != tc.change.ID {
+				t.Fatal("lost region identity")
 			}
 		})
 	}

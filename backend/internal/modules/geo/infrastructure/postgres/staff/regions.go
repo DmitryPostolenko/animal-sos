@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/infrastructure/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -41,23 +41,43 @@ func (s Store) Region(ctx context.Context, replayID value.ID) (contract.StaffReg
 	return scanStaffRegion(row)
 }
 
-func (s Store) ValidateGeometry(ctx context.Context, geometry string) (bool, error) {
+func (s Store) checkedGeometry(ctx context.Context, polygon *contract.Polygon) (*string, error) {
+	if polygon == nil {
+		return nil, nil
+	}
+	geometry, err := postgres.EncodePolygon(*polygon)
+	if err != nil {
+		return nil, contract.ErrInvalidRegionGeometry
+	}
 	row := s.tx.QueryRow(ctx, "SELECT ST_IsValid(ST_GeomFromGeoJSON($1::text), 0)", geometry)
-	var out bool
-	err := row.Scan(&out)
-	return out, dbtx.Result(err)
+	var valid bool
+	if err := row.Scan(&valid); err != nil {
+		return nil, dbtx.Result(err)
+	}
+	if !valid {
+		return nil, contract.ErrInvalidRegionGeometry
+	}
+	return &geometry, nil
 }
 
-func (s Store) CreateRegion(ctx context.Context, p command.RegionWrite) (contract.StaffRegion, error) {
+func (s Store) CreateRegion(ctx context.Context, p contract.RegionChange) (contract.StaffRegion, error) {
+	geometry, err := s.checkedGeometry(ctx, p.Polygon)
+	if err != nil {
+		return contract.StaffRegion{}, err
+	}
 	row := s.tx.QueryRow(ctx, `
 			INSERT INTO public.service_regions (name, polygon, enabled, timezone, operator_hours, locale, policy_config)
 			VALUES ($1, ST_GeomFromGeoJSON($2::text), $3, $4, $5, $6,
 				jsonb_build_object('public_grid_m', $7::integer, 'responder_radius_max_m', $8::integer))
-			RETURNING `+staffRegionColumns, p.Name, p.Geometry, p.Enabled, p.Timezone, p.OperatorHours, p.Locale, p.PublicGridM, p.ResponderRadiusMaxM)
+			RETURNING `+staffRegionColumns, p.Name, geometry, p.Enabled, p.Timezone, p.OperatorHours, p.Locale, p.PublicGridM, p.ResponderRadiusMaxM)
 	return scanStaffRegion(row)
 }
 
-func (s Store) UpdateRegion(ctx context.Context, p command.RegionWrite) (contract.StaffRegion, error) {
+func (s Store) UpdateRegion(ctx context.Context, p contract.RegionChange) (contract.StaffRegion, error) {
+	geometry, err := s.checkedGeometry(ctx, p.Polygon)
+	if err != nil {
+		return contract.StaffRegion{}, err
+	}
 	row := s.tx.QueryRow(ctx, `
 		UPDATE public.service_regions
 		SET name = coalesce($2, name), polygon = coalesce(ST_GeomFromGeoJSON($3::text), polygon),
@@ -65,7 +85,7 @@ func (s Store) UpdateRegion(ctx context.Context, p command.RegionWrite) (contrac
 			operator_hours = coalesce($6, operator_hours), locale = coalesce($7, locale),
 			policy_config = policy_config || jsonb_strip_nulls(
 				jsonb_build_object('public_grid_m', $8::integer, 'responder_radius_max_m', $9::integer))
-		WHERE id = $1 RETURNING `+staffRegionColumns, pgtype.UUID(p.ID), p.Name, p.Geometry, p.Enabled, p.Timezone, p.OperatorHours, p.Locale, p.PublicGridM, p.ResponderRadiusMaxM)
+		WHERE id = $1 RETURNING `+staffRegionColumns, pgtype.UUID(p.ID), p.Name, geometry, p.Enabled, p.Timezone, p.OperatorHours, p.Locale, p.PublicGridM, p.ResponderRadiusMaxM)
 	return scanStaffRegion(row)
 }
 
@@ -80,7 +100,7 @@ func scanStaffRegion(row pgx.Row) (contract.StaffRegion, error) {
 	if err != nil {
 		return region, err
 	}
-	region.Polygon, err = contract.PolygonFromGeoJSON(geometry)
+	region.Polygon, err = postgres.DecodePolygon(geometry)
 	return region, err
 }
 

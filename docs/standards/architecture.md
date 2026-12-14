@@ -137,7 +137,13 @@ timer so the scheduler never handles database queries.
 ## Geodata and permissions
 
 Use PostGIS geography(Point,4326), GiST, lon/lat in SQL and named lat/lon fields
-in JSON. Public bounding-box and radius searches, clustering and sorting use only
+in JSON. Decode standalone and nested point inputs with the [HTTP point
+decoder](../../backend/internal/platform/http/point.go) and check geo bounds.
+Keep case locations on their dedicated parser, which also checks confirmation.
+Preserve point field order in replay digests. Keep ring shape checks in geo
+and GeoJSON conversion inside the PostgreSQL adapter.
+
+Public bounding-box and radius searches, clustering and sorting use only
 the public projection. Exact points, private text, participant contacts, chat and media are
 served according to current access rights. Directory contacts are separate
 records that staff approve for public display. Their verification state is derived
