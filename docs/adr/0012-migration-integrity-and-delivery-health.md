@@ -40,3 +40,5 @@ Use independent release evidence to reconcile legacy migration history.
 On drift or missing history, investigate before running the release again.
 The operator can tell work delay from a process or dependency failure
 without gating API traffic on a queue threshold.
+
+See [ExecPlan 074](../plans/completed/074-migration-integrity-and-delivery-health.md) for validation.

@@ -57,6 +57,12 @@ an older version, compare against independently retained evidence of the exact
 applied SQL and have the operator approve an explicit reconciliation; routine
 migration runs do not backfill historical digests from the checkout.
 
+After adopting the integrity ledger, keep the new migration runner for
+subsequent database changes. The previous runner cannot record a digest
+for a pending version. An application rollback should retain the database
+and use a known compatible image/configuration; do not use the rollback
+to rewrite migration history.
+
 Grant the initial staff role once to the authorized existing account with
 the `admin-bootstrap` tools service. Verify readiness and public read-only
 state after recovery or release. Preserve the independent journal and archive on rollback.

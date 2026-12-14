@@ -1,6 +1,6 @@
 # ASOS-077 — Applied migration integrity and delivery backlog
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -16,9 +16,9 @@ No claim that previously untracked migration bytes have been proven.
 ## Progress
 
 - [x] (2026-12-14) Verified ASOS-076 is merged at `3bc1915a877a0ba87f556496eab49bbcc2a1baba`.
-- [ ] Verify immutable applied bytes and classify older ledger rows honestly.
-- [ ] Surface overdue deliveries within fresh staff and region authorization.
-- [ ] Run adoption, replay, rollback, delay and access checks in isolation.
+- [x] (2026-12-14) Verified immutable applied bytes and explicit legacy classification.
+- [x] (2026-12-14) Verified the scoped staff backlog summary and advisory UI.
+- [x] (2026-12-14) Passed isolated adoption, replay, rollback, delay and access checks.
 
 ## Surprises & Discoveries
 
@@ -35,7 +35,21 @@ scheduled notification work from overdue notification delivery.
 
 ## Outcomes & Retrospective
 
-Pending implementation and evidence.
+Source snapshot `b665944903ebe854757b84af425cd081fec8ee34` passed
+`make pr-check`, ShellCheck and secret scanning: PostgreSQL verified all 23
+file digests, Go lint found no issues, OpenAPI checked 119 operations, sqlc
+bindings matched, and 44 admin tests passed. The full local integration
+harness passed 46 top-level cases and 11 actual OpenAPI responses, including
+both notification warning boundaries, delayed and active leases, restricted
+regions, grant revocation, and unchanged readiness while delivery is delayed.
+
+The isolated recovery drill also passed PostgreSQL restore, revocation replay,
+cleanup, and readiness. It rejected wider access with incomplete journal
+evidence, wrong digests and an incorrect decryption key. The integration and
+restore harnesses used disposable explicit subnets only because Docker's
+default address pool was exhausted. No test used real providers, physical
+devices, release credentials, or production. These observations do not
+establish pilot thresholds or real delivery.
 
 ## Context and Orientation
 
@@ -76,8 +90,8 @@ integration tests against a temporary Compose project.
   changed previously recorded file blocks all pending changes.
 - Legacy rows remain distinguishable from verified rows. A failing migration
   rolls back together with the ledger change.
-- Future, terminal and in-flight work are not counted as eligible overdue
-  delivery. Test boundary comparisons and regional isolation.
+- Future, terminal and work under an active lease are not counted as due
+  delivery; expired leases count when eligible for pickup. Test boundary comparisons and regional isolation.
 - The same API readiness cases continue returning the same status; queue
   diagnostics remain scoped to authorized staff. No production validation.
 
@@ -101,4 +115,5 @@ evidence. ASOS-078 and ASOS-079 are separate release and device work.
 
 ## Artifacts and Notes
 
-Capture exact tests, baseline status, and proof references here at completion.
+See [ADR 0012](../../adr/0012-migration-integrity-and-delivery-health.md),
+[deployment](../../runbooks/deployment.md) and [provider failure](../../runbooks/provider-failure.md).
