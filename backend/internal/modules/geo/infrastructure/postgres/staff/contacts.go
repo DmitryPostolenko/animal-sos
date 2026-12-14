@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -60,20 +61,20 @@ func (s Store) ContactTime(ctx context.Context) (time.Time, error) {
 	return out, dbtx.Result(err)
 }
 
-func (s Store) InsertContact(ctx context.Context, p contract.StaffInsertContactParams) (contract.ContactRecord, error) {
+func (s Store) InsertContact(ctx context.Context, p domain.RegionalContact) (contract.ContactRecord, error) {
 	row := s.tx.QueryRow(ctx, `
 			INSERT INTO public.regional_contacts
 				(region_id, category, capabilities, organization_name, name, phone, url, hours, verified_at, expires_at, is_demo)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+staffContactColumns, pgtype.UUID(p.RegionID), p.Category, p.Capabilities, p.OrganizationName, p.IndividualName, p.Phone, p.URL, p.Hours, p.VerifiedAt, p.ExpiresAt, p.IsDemo)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+staffContactColumns, pgtype.UUID(p.RegionID), p.Details.Category, p.Details.Capabilities, p.Details.OrganizationName, p.Details.IndividualName, p.Details.Phone, p.Details.URL, storedContactHours(p.Details.Hours), p.Verification.VerifiedAt, p.Verification.ExpiresAt, p.IsDemo)
 	return scanStaffContact(row)
 }
 
-func (s Store) UpdateContact(ctx context.Context, p contract.StaffUpdateContactParams) (contract.ContactRecord, error) {
+func (s Store) UpdateContact(ctx context.Context, p domain.RegionalContact) (contract.ContactRecord, error) {
 	row := s.tx.QueryRow(ctx, `
 		UPDATE public.regional_contacts
 		SET category = $2, capabilities = $3, organization_name = $4, name = $5, phone = $6, url = $7,
 			hours = $8, verified_at = $9, expires_at = $10, is_demo = $11
-		WHERE id = $1 RETURNING `+staffContactColumns, pgtype.UUID(p.ID), p.Category, p.Capabilities, p.OrganizationName, p.IndividualName, p.Phone, p.URL, p.Hours, p.VerifiedAt, p.ExpiresAt, p.IsDemo)
+		WHERE id = $1 RETURNING `+staffContactColumns, pgtype.UUID(p.ID), p.Details.Category, p.Details.Capabilities, p.Details.OrganizationName, p.Details.IndividualName, p.Details.Phone, p.Details.URL, storedContactHours(p.Details.Hours), p.Verification.VerifiedAt, p.Verification.ExpiresAt, p.IsDemo)
 	return scanStaffContact(row)
 }
 
@@ -105,4 +106,15 @@ func scanStaffContact(row pgx.Row) (contract.ContactRecord, error) {
 	contact.VerifiedAt = contact.VerifiedAt.UTC()
 	contact.ExpiresAt = contact.ExpiresAt.UTC()
 	return contact, nil
+}
+
+func storedContactHours(intervals []domain.ContactInterval) contract.Hours {
+	if intervals == nil {
+		return nil
+	}
+	hours := make(contract.Hours, len(intervals))
+	for i, interval := range intervals {
+		hours[i] = contract.Interval(interval)
+	}
+	return hours
 }

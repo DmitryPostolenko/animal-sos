@@ -103,7 +103,7 @@ The decision, case handoff, notice, receipt and audit share one transaction.
 ## Geo
 
 [Coverage and directory queries](../backend/internal/modules/geo/application/query)
-and [geocoding and region commands](../backend/internal/modules/geo/application/command)
+and [geocoding and directory commands](../backend/internal/modules/geo/application/command)
 use the [geo contract](../backend/internal/modules/geo/contract). The same
 projection applies to publication and staff visibility changes.
 
@@ -118,6 +118,7 @@ projection applies to publication and staff visibility changes.
 | Check regional proximity | query.Coverage.Within | TestPublicArea |
 | Validate a responder area | query.Coverage.ValidArea | TestPublicArea |
 | Apply a service region change in the staff transaction | command.RegionChanges.Save | TestSaveRegion |
+| Apply a regional contact change in the staff transaction | command.ContactChanges.Save | TestSaveContact |
 
 ## Public configuration
 

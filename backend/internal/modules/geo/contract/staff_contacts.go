@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"errors"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -38,30 +39,23 @@ type StaffContactPageParams struct {
 	Limit       int
 }
 
-type StaffInsertContactParams struct {
-	RegionID         value.ID
-	Category         string
-	Capabilities     []string
-	OrganizationName *string
-	IndividualName   *string
-	Phone            *string
-	URL              *string
-	Hours            Hours
-	VerifiedAt       time.Time
-	ExpiresAt        time.Time
-	IsDemo           bool
+var ErrInvalidContactChange = errors.New("invalid regional contact change")
+
+// ContactTextChange distinguishes an omitted field from an explicit clear.
+type ContactTextChange struct {
+	Present bool
+	Value   *string
 }
 
-type StaffUpdateContactParams struct {
-	ID               value.ID
-	Category         string
-	Capabilities     []string
-	OrganizationName *string
-	IndividualName   *string
-	Phone            *string
-	URL              *string
-	Hours            Hours
-	VerifiedAt       time.Time
-	ExpiresAt        time.Time
-	IsDemo           bool
+// ContactChange contains only the fields that geo can mutate.
+type ContactChange struct {
+	Category         *string
+	Capabilities     *[]string
+	OrganizationName ContactTextChange
+	IndividualName   ContactTextChange
+	Phone            ContactTextChange
+	URL              ContactTextChange
+	Hours            *Hours
+	VerifiedAt       *time.Time
+	ExpiresAt        *time.Time
 }

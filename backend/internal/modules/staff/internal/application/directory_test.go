@@ -43,15 +43,15 @@ func (d *directoryDesk) LockContact(context.Context, value.ID, bool, []value.ID)
 	return d.record, nil
 }
 
-func (d *directoryDesk) ContactTime(context.Context) (time.Time, error) { return time.Unix(3, 0), nil }
-func (d *directoryDesk) InsertContact(_ context.Context, p geo.StaffInsertContactParams) (geo.ContactRecord, error) {
+func (d *directoryDesk) SaveContact(_ context.Context, current geo.ContactRecord, change geo.ContactChange) (geo.ContactRecord, error) {
 	d.changes++
-	d.record = geo.ContactRecord{StaffContact: geo.StaffContact{ID: testID(7), RegionID: p.RegionID, OrganizationName: p.OrganizationName, URL: p.URL, VerifiedAt: p.VerifiedAt, ExpiresAt: p.ExpiresAt}}
-	return d.record, nil
-}
-
-func (d *directoryDesk) UpdateContact(context.Context, geo.StaffUpdateContactParams) (geo.ContactRecord, error) {
-	d.changes++
+	if !current.ID.Valid {
+		d.record = geo.ContactRecord{StaffContact: geo.StaffContact{
+			ID: testID(7), RegionID: current.RegionID,
+			OrganizationName: change.OrganizationName.Value, URL: change.URL.Value,
+			VerifiedAt: *change.VerifiedAt, ExpiresAt: *change.ExpiresAt,
+		}}
+	}
 	return d.record, nil
 }
 

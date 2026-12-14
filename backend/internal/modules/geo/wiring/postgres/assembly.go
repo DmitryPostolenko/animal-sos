@@ -36,16 +36,21 @@ func AreaCheck(tx pgx.Tx) contract.AreaCheck {
 
 type staffDirectory struct {
 	staff.Store
-	regions command.RegionChanges
+	regions  command.RegionChanges
+	contacts command.ContactChanges
 }
 
 func (s staffDirectory) SaveRegion(ctx context.Context, change contract.RegionChange) (contract.StaffRegion, error) {
 	return s.regions.Save(ctx, change)
 }
 
+func (s staffDirectory) SaveContact(ctx context.Context, current contract.ContactRecord, change contract.ContactChange) (contract.ContactRecord, error) {
+	return s.contacts.Save(ctx, current, change)
+}
+
 func StaffGeo(tx pgx.Tx) contract.Directory {
 	store := staff.Bind(tx)
-	return staffDirectory{Store: store, regions: command.RegionChanges{Store: store}}
+	return staffDirectory{Store: store, regions: command.RegionChanges{Store: store}, contacts: command.ContactChanges{Store: store}}
 }
 
 func Regions(pool *pgxpool.Pool) contract.EnabledRegions { return adapter.New(pool) }
