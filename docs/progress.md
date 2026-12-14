@@ -1,8 +1,14 @@
 # Progress
 
-Updated 13 December 2026.
+Updated 14 December 2026.
 
 ## Current state
+
+[ASOS-074](plans/completed/071-simple-query-boundaries.md) — Public configuration
+projects the same typed response without a synthetic domain layer. The
+[verified leaf boundary](adr/0010-simple-query-boundaries.md) keeps query and
+transport wiring and excludes mutation and database dependencies. Local
+regression and integration checks passed.
 
 [ASOS-073](plans/completed/070-staff-case-contracts.md) — The [staff case contract](adr/0009-staff-case-contracts.md) now carries typed detail and history from PostgreSQL to the HTTP handlers. The staff UI consumes generated OpenAPI types. Ten responses from the local API matched their schemas, including a replay, denied access and a completed case before and after the deletion marker.
 
@@ -174,7 +180,7 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-[ASOS-074](implementation-plan.md#pilot-reliability-follow-up) will test the architecture rules against valid simple queries and forbidden dependencies or transaction boundaries. ASOS-076 records planned guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
+ASOS-075 is next: restore operator case links and filters with fresh authorization. ASOS-076 records planned guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.

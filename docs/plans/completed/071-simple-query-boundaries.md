@@ -1,6 +1,6 @@
 # ASOS-074 — Keep simple reads simple
 
-Status: Active
+Status: Completed
 
 ## Purpose / Big Picture
 
@@ -22,7 +22,8 @@ use pilot data, or execute later ASOS plans in this PR.
   configuration route. Verified the current and failed region reads through HTTP.
 - [x] (2026-12-14) Added ADR 0010 and positive/negative fixtures for the
   stateless leaf, its ports and transaction exclusions.
-- [ ] Run local checks and record their limits.
+- [x] (2026-12-14) Passed focused tests, race checks, the local PR suite,
+  secret scanning and the real local integration suite.
 
 ## Surprises & Discoveries
 
@@ -40,7 +41,14 @@ without modifying the repository scripts or existing networks.
 
 ## Outcomes & Retrospective
 
-Pending verification.
+Local source snapshot `7dea3008f398f593b54be29daa246635c78a7041` passed
+`make pr-check` and `make secret-check`. Go race reported 57 passing package
+suites. The integration flow passed 46 top-level cases and ten actual
+responses matched OpenAPI. Its only harness adjustment was to use three
+disposable internal subnets after Docker ran out of default allocations.
+No provider credentials, native devices, production services or hosted checks
+were used. Code and behavior did not change between this snapshot and the
+completion record.
 
 ## Context and Orientation
 
