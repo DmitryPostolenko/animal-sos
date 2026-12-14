@@ -5,6 +5,7 @@ import {
   clickButton,
   container,
   demoMfaCode,
+  demoRegion,
   demoRegionId,
   demoSessionCsrf,
   fetchMock,
@@ -28,6 +29,7 @@ function mockWorkspace(detail: () => typeof caseDetail | typeof openCase, respon
   fetchMock.mockImplementation(async (url) => {
     const route = String(url).replace("/api/v1/admin", "");
     if (route === "/me") return sessionResponse("moderator");
+    if (route === "/regions") return page([demoRegion]);
     if (route === "/audit" || route === `${path}/events`) return page([]);
     if (route === "/operator-tasks")
       return page([

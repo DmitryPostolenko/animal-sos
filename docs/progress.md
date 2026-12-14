@@ -4,6 +4,11 @@ Updated 14 December 2026.
 
 ## Current state
 
+[ASOS-075](plans/completed/072-staff-case-links.md) — Operator case links
+restore case and queue filters through fresh scoped reads. The named region
+filter retains the saved route without broadening its scope. Workflow tests
+verify reload, Back/Forward, and access loss.
+
 [ASOS-074](plans/completed/071-simple-query-boundaries.md) — Public configuration
 projects the same typed response without a synthetic domain layer. The
 [verified leaf boundary](adr/0010-simple-query-boundaries.md) keeps query and
@@ -180,7 +185,7 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-ASOS-075 is next: restore operator case links and filters with fresh authorization. ASOS-076 records planned guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
+ASOS-076 is next: implement guest draft isolation and manual chat retry after process loss. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.

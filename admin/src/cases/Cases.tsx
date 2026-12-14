@@ -1,16 +1,17 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { field, PageStatus, uuidPattern } from "../regional/CoverageFields";
+import { PageStatus } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
 import { CaseActions } from "./CaseActions";
 import { CaseChat } from "./CaseChat";
 import { StaffCasePhotos } from "./CasePhotos";
+import { CaseRegionFilter } from "./CaseRegionFilter";
+import { caseFilterQuery, caseFiltersFromForm, type CaseRoute, caseRouteHash, caseStatuses } from "./caseRoute";
 import type { Wire } from "./wire.generated";
 
 type CaseItem = Wire["StaffCaseSummaryPage"]["items"][number];
 export type CaseDetail = Wire["StaffCase"];
 type CaseEvent = Wire["CaseEventList"]["items"][number];
-const statuses: Wire["CaseStatus"][] = ["open", "accepted", "in_progress", "completed", "cancelled"];
 
 export function words(value: string) {
   return value.replaceAll("_", " ");
@@ -19,31 +20,28 @@ function date(value: string) {
   return new Date(value).toLocaleString();
 }
 
-export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSession & { initialCaseId?: string; canRemoveCase: boolean }) {
-  const queue = useStaffPages<CaseItem>("/cases", session.onSessionExpired);
-  const [id, setID] = useState(initialCaseId ?? "");
+export function Cases({
+  route,
+  onRoute,
+  canRemoveCase,
+  ...session
+}: CoverageSession & { route: CaseRoute; onRoute: (route: CaseRoute) => void; canRemoveCase: boolean }) {
+  const queue = useStaffPages<CaseItem>("/cases", session.onSessionExpired, { initialFilters: caseFilterQuery(route.filters) });
+  const id = route.caseID;
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams();
-    for (const name of ["region_id", "status"]) {
-      const value = field(data, name);
-      if (value) params.set(name, value);
-    }
-    for (const name of ["unassigned", "urgent", "stale"]) {
-      if (data.has(name)) params.set(name, "true");
-    }
-    setID("");
-    queue.load(params.toString());
+    const filters = caseFiltersFromForm(new FormData(event.currentTarget));
+    onRoute({ filters });
+    if (caseFilterQuery(filters) === caseFilterQuery(route.filters)) queue.load();
   }
   function refresh() {
     setRevision((n) => n + 1);
     queue.load(queue.query.filters, queue.query.cursor);
   }
   function removed() {
-    setID("");
+    onRoute({ filters: route.filters });
     setNotice("Case removal requested.");
     queue.load();
   }
@@ -52,23 +50,21 @@ export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSess
       <h2>Case coordination</h2>
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={applyFilters} className="coverage-editor">
-        <label>
-          Region ID <input name="region_id" pattern={uuidPattern} />
-        </label>
+        <CaseRegionFilter initialRegion={route.filters.regionID} onSessionExpired={session.onSessionExpired} />
         <label>
           Status{" "}
-          <select name="status" defaultValue="">
+          <select name="status" defaultValue={route.filters.status ?? ""}>
             <option value="">All statuses</option>
-            {statuses.map((value) => (
+            {caseStatuses.map((value) => (
               <option value={value} key={value}>
                 {words(value)}
               </option>
             ))}
           </select>
         </label>
-        {["unassigned", "urgent", "stale"].map((name) => (
+        {(["unassigned", "urgent", "stale"] as const).map((name) => (
           <label key={name}>
-            <input type="checkbox" name={name} /> {words(name)}
+            <input type="checkbox" name={name} defaultChecked={route.filters[name]} /> {words(name)}
           </label>
         ))}
         <button type="submit">Filter cases</button>
@@ -81,8 +77,8 @@ export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSess
                 type="button"
                 className="secondary"
                 onClick={() => {
-                  setID(item.id);
-                  setRevision((n) => n + 1);
+                  onRoute({ ...route, caseID: item.id });
+                  if (item.id === id) setRevision((n) => n + 1);
                 }}
               >
                 {item.id}
@@ -103,7 +99,7 @@ export function Cases({ initialCaseId, canRemoveCase, ...session }: CoverageSess
         </ul>
       )}
       <PageStatus list={queue} label="cases" />
-      {id && <CaseView key={id + revision} id={id} refresh={refresh} canRemoveCase={canRemoveCase} onRemoved={removed} {...session} />}
+      {id && <CaseView key={`${caseRouteHash(route)}:${revision}`} id={id} refresh={refresh} canRemoveCase={canRemoveCase} onRemoved={removed} {...session} />}
     </section>
   );
 }
