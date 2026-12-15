@@ -52,7 +52,15 @@ func (d *queueDesk) LockJobCase(context.Context, value.ID, bool, []value.ID) (va
 	return testID(2), nil
 }
 
-func (d *queueDesk) Requeue(context.Context, value.ID, string, value.ID) (int64, error) {
+func (d *queueDesk) CaseOutbox() cases.OutboxRequeuer { return d }
+
+func (d *queueDesk) RequeueCaseJob(context.Context, cases.OutboxRequeue) (int64, error) {
+	return d.recordRequeue()
+}
+func (d *queueDesk) RequeuePush(context.Context, value.ID) (int64, error) {
+	return d.recordRequeue()
+}
+func (d *queueDesk) recordRequeue() (int64, error) {
 	d.requeued++
 	return d.allowed, nil
 }

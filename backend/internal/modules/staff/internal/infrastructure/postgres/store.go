@@ -41,6 +41,7 @@ type Bindings struct {
 	MessageInbox      func(pgx.Tx) notices.MessageInbox
 	AccountStatus     func(pgx.Tx) identity.AccountStatusWriter
 	TaskResolver      func(pgx.Tx) cases.OperatorTaskResolver
+	CaseOutbox        func(pgx.Tx) cases.OutboxRequeuer
 }
 
 type Store struct {
@@ -70,6 +71,8 @@ func (s Store) MessageInbox() notices.MessageInbox            { return s.bind.Me
 func (s Store) AccountStatus() identity.AccountStatusWriter   { return s.bind.AccountStatus(s.tx) }
 
 func (s Store) TaskResolver() cases.OperatorTaskResolver { return s.bind.TaskResolver(s.tx) }
+
+func (s Store) CaseOutbox() cases.OutboxRequeuer { return s.bind.CaseOutbox(s.tx) }
 
 func (s Store) LimitWait(ctx context.Context) error {
 	return dbtx.SetLockTimeout(ctx, s.tx)

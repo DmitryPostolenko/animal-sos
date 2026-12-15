@@ -338,9 +338,13 @@ func testStaffOperatorResponse(t *testing.T) {
 	f.newAssignmentResponder(t, cmd.Location)
 	waiting := f.publishForResponse(t, owner, cmd)
 	f.deliverNotice(t, f.dispatchNotice(t, waiting.ID, "created", 1))
-	jobID, _, _ := f.responseDeadline(t, waiting.ID, 1)
+	jobID, _, scheduled := f.responseDeadline(t, waiting.ID, 1)
 	f.exec(t, `UPDATE public.outbox_jobs SET status='failed', attempts=5, last_error_code='ATTEMPTS_EXHAUSTED' WHERE id=ANY($1::uuid[])`,
 		[]string{jobID, outsideJob})
+	// A failed job may be available before its durable response observation.
+	// Requeue must honor the later deadline, not merely preserve availability.
+	previousAvailability := scheduled.Add(-90 * time.Second)
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at=$2 WHERE id=$1", jobID, previousAvailability)
 	jobsReply := f.admin.staff(http.MethodGet, "/jobs?state=failed&limit=1", nil, staff, "")
 	assertCaseNoStore(t, jobsReply)
 	jobs := decode[regionalPage[caseObject]](t, jobsReply, http.StatusOK)
@@ -366,12 +370,83 @@ func testStaffOperatorResponse(t *testing.T) {
 	wantError(t, f.admin.staff(http.MethodPost, retry, reason, staff, retryKey), 403, "STAFF_STEP_UP_REQUIRED")
 	f.admin.regionalStepUp(t, staff, factor)
 	wantError(t, f.admin.staff(http.MethodPost, "/jobs/"+outsideJob+"/requeue", reason, staff, newID(t)), 404, "NOT_FOUND")
-	for range 2 {
-		job := decode[caseObject](t, f.admin.staff(http.MethodPost, retry, reason, staff, retryKey), http.StatusOK)
-		if caseString(job, "id") != jobID || caseString(job, "state") != "ready" || string(job["attempts"]) != "0" {
-			t.Fatal("requeue did not reset the original job with one replayable result")
+	requeue := func() response { return f.admin.staff(http.MethodPost, retry, reason, staff, retryKey) }
+	beforeRetry := f.readCaseOutboxRequeueEffects(t, jobID)
+	if beforeRetry.status != "failed" || beforeRetry.errorCode != "ATTEMPTS_EXHAUSTED" || beforeRetry.attempts != 5 ||
+		beforeRetry.kind != "evaluate_case_response" || !beforeRetry.availableAt.Equal(previousAvailability) ||
+		!beforeRetry.responseDue.Equal(scheduled) || !beforeRetry.responseDue.After(time.Now()) ||
+		beforeRetry.jobGeneration != beforeRetry.caseGeneration || beforeRetry.receipts != 0 || beforeRetry.audits != 0 {
+		t.Fatalf("unexpected future response job before retry: %+v", beforeRetry)
+	}
+	t.Run("late outbox retry audit restores the failed job and its deadline", func(t *testing.T) {
+		f.failLateCaseOutboxRequeueAudit(t)
+		wantError(t, requeue(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readCaseOutboxRequeueEffects(t, jobID); got != beforeRetry {
+			t.Fatalf("late audit changed the original failed job, deadline or receipt: got %+v, before %+v", got, beforeRetry)
+		}
+		failed := decode[regionalPage[caseObject]](t, f.admin.staff(http.MethodGet,
+			"/jobs?kind=case_escalation&state=failed", nil, staff, ""), http.StatusOK)
+		if len(failed.Items) != 1 || caseString(failed.Items[0], "id") != jobID ||
+			caseString(failed.Items[0], "last_safe_error") != "ATTEMPTS_EXHAUSTED" {
+			t.Fatal("late failure removed the failed job from the scoped queue")
+		}
+	})
+	firstRetry, sameRetry := race(requeue)
+	for _, reply := range []response{firstRetry, sameRetry} {
+		job := decode[caseObject](t, reply, http.StatusOK)
+		due, err := time.Parse(time.RFC3339Nano, caseString(job, "due_at"))
+		if caseString(job, "id") != jobID || caseString(job, "state") != "ready" || string(job["attempts"]) != "0" ||
+			string(job["last_safe_error"]) != "null" || err != nil || !due.Equal(scheduled) {
+			t.Fatal("retry did not reset the same job and preserve the actual future response deadline")
 		}
 	}
+	afterRetry := f.readCaseOutboxRequeueEffects(t, jobID)
+	wantRetry := beforeRetry
+	wantRetry.status, wantRetry.errorCode, wantRetry.attempts, wantRetry.availableAt = "pending", "", 0, scheduled.UTC()
+	wantRetry.receipts, wantRetry.audits = 1, 1
+	if afterRetry != wantRetry {
+		t.Fatalf("successful requeue changed more than the retry budget and availability: got %+v, wantRetry %+v", afterRetry, wantRetry)
+	}
+	changed := map[string]string{"reason": "Different synthetic outbox retry reason"}
+	wantError(t, f.admin.staff(http.MethodPost, retry, changed, staff, retryKey), 409, "IDEMPOTENCY_KEY_REUSED")
+	wantError(t, f.admin.staff(http.MethodPost, retry, reason, staff, newID(t)), 409, "JOB_NOT_RETRYABLE")
+
+	t.Run("obsolete dispatch blocks a fresh retry but not the current scoped replay", func(t *testing.T) {
+		f.patchCase("/cases/"+waiting.ID, map[string]any{"observations": []string{"visible_injury"}}, access, newID(t), `"1"`).
+			want(t, http.StatusOK)
+		f.exec(t, "UPDATE public.outbox_jobs SET status='failed',attempts=5,last_error_code='ATTEMPTS_EXHAUSTED' WHERE id=$1", jobID)
+		old := f.readCaseOutboxRequeueEffects(t, jobID)
+		if old.caseStatus != "open" || old.caseGeneration != afterRetry.caseGeneration+1 ||
+			old.jobGeneration != afterRetry.jobGeneration || old.isCurrentDispatch || old.status != "failed" {
+			t.Fatalf("the real reporter edit did not leave the old job outside current dispatch: %+v", old)
+		}
+		wantError(t, f.admin.staff(http.MethodPost, retry, reason, staff, newID(t)), 409, "JOB_NOT_RETRYABLE")
+		current := decode[caseObject](t, requeue(), http.StatusOK)
+		if caseString(current, "id") != jobID || caseString(current, "state") != "failed" || string(current["attempts"]) != "5" {
+			t.Fatal("old requeue receipt did not return the current scoped failed job")
+		}
+		if got := f.readCaseOutboxRequeueEffects(t, jobID); got != old {
+			t.Fatal("obsolete fresh request or old replay rewrote the job or Staff records")
+		}
+	})
+	t.Run("outbox retry rejects a message whose assignment audience ended", func(t *testing.T) {
+		chat := f.assignedChat(t)
+		messageJob := chat.queueMessageNotice(t, chat.reporter)
+		f.exec(t, "UPDATE public.outbox_jobs SET status='failed',attempts=5,last_error_code='ATTEMPTS_EXHAUSTED' WHERE id=$1", messageJob)
+		if live := f.readCaseOutboxRequeueEffects(t, messageJob); live.kind != "case_message" || live.audience != 1 || live.status != "failed" {
+			t.Fatalf("test message did not have one current delivery recipient: %+v", live)
+		}
+		chat.assignmentCommand(chat.path+"/release", map[string]string{"reason": "DEMO release changes message audience"},
+			chat.assignee.access, newID(t), 2).want(t, http.StatusOK)
+		stale := f.readCaseOutboxRequeueEffects(t, messageJob)
+		if stale.audience != 0 || stale.status != "failed" || stale.receipts != 0 || stale.audits != 0 {
+			t.Fatalf("real release did not remove the previous message audience: %+v", stale)
+		}
+		wantError(t, f.admin.staff(http.MethodPost, "/jobs/"+messageJob+"/requeue", reason, staff, newID(t)), 409, "JOB_NOT_RETRYABLE")
+		if got := f.readCaseOutboxRequeueEffects(t, messageJob); got != stale {
+			t.Fatal("retry rewrote a failed message with no current audience or created Staff records")
+		}
+	})
 	for _, cmd := range []struct{ action, target string }{{"requeue", jobID}, {"resolve_task", taskID}} {
 		var n int
 		if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM public.staff_audit_events WHERE actor_id=$1 AND region_id=$2 AND target_id=$3 AND action=$4`,
@@ -379,6 +454,8 @@ func testStaffOperatorResponse(t *testing.T) {
 			t.Fatal("command or replay did not preserve exactly one scoped audit event")
 		}
 	}
+	f.admin.expireRegionalStepUp(t, staff)
+	wantError(t, requeue(), 403, "STAFF_STEP_UP_REQUIRED")
 	f.exec(t, "UPDATE public.staff_grants SET revoked_at=statement_timestamp() WHERE id=$1", grant)
 	wantError(t, f.admin.staff(http.MethodGet, "/operations", nil, staff, ""), 403, "ACCESS_DENIED")
 	wantError(t, f.admin.staff(http.MethodPost, retry, reason, staff, retryKey), 403, "ACCESS_DENIED")

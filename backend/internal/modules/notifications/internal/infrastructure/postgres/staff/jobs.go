@@ -51,27 +51,6 @@ const requeuePush = `UPDATE public.outbound_push_jobs j
 		('ATTEMPTS_EXHAUSTED','TRANSIENT','THROTTLED','PROVIDER_AUTH','TOKEN_UNAVAILABLE')
 	AND EXISTS (SELECT 1 FROM public.live_push_job_grants g WHERE g.id=j.id)`
 
-const requeueOutbox = `UPDATE public.outbox_jobs j
-	SET status='pending', attempts=0, last_error_code=NULL,
-		available_at=CASE WHEN j.kind='evaluate_case_response'
-			THEN greatest(clock_timestamp(), j.available_at, (
-				SELECT o.due_at FROM public.case_response_observations o
-				WHERE o.case_id=$2 AND o.dispatch_generation=j.dispatch_generation))
-			ELSE clock_timestamp() END
-	WHERE j.id=$1 AND j.status='failed' AND j.last_error_code='ATTEMPTS_EXHAUSTED'
-	AND CASE WHEN j.kind IN ('evaluate_case_dispatch','evaluate_case_response') THEN
-		EXISTS (SELECT 1 FROM public.current_dispatch_jobs g WHERE g.id=j.id)
-		AND CASE WHEN j.kind='evaluate_case_dispatch' THEN NOT EXISTS (
-			SELECT 1 FROM public.case_response_observations o
-			WHERE o.case_id=$2 AND o.dispatch_generation=j.dispatch_generation)
-		ELSE EXISTS (
-			SELECT 1 FROM public.case_response_observations o
-			WHERE o.case_id=$2 AND o.dispatch_generation=j.dispatch_generation AND o.due_at IS NOT NULL)
-			AND NOT EXISTS (SELECT 1 FROM public.operator_tasks t WHERE t.case_id=$2
-				AND t.dispatch_generation=j.dispatch_generation AND t.kind IN ('no_candidates','no_response'))
-		END
-	ELSE EXISTS (SELECT 1 FROM public.participant_job_audience a WHERE a.job_id=j.id) END`
-
 func (s Store) JobPage(ctx context.Context, p contract.StaffJobPageParams) ([]contract.JobSummary, error) {
 	rows, err := s.tx.Query(ctx, staffJobs+`SELECT `+jobColumns+` FROM jobs
 		WHERE ($1::boolean OR region_id=ANY($2::uuid[])) AND ($3::uuid IS NULL OR region_id=$3)
@@ -104,11 +83,7 @@ func (s Store) LockJobCase(ctx context.Context, caseID value.ID, globalScope boo
 	return out, dbtx.Result(err)
 }
 
-func (s Store) Requeue(ctx context.Context, targetID value.ID, source string, caseID value.ID) (int64, error) {
-	if source == "outbox" {
-		tag, err := s.tx.Exec(ctx, requeueOutbox, pgtype.UUID(targetID), pgtype.UUID(caseID))
-		return tag.RowsAffected(), err
-	}
+func (s Store) RequeuePush(ctx context.Context, targetID value.ID) (int64, error) {
 	tag, err := s.tx.Exec(ctx, requeuePush, pgtype.UUID(targetID))
 	return tag.RowsAffected(), err
 }

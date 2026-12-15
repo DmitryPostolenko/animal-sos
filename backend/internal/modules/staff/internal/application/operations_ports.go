@@ -11,6 +11,7 @@ import (
 type OperationsStore interface {
 	ChangeStore
 	Jobs() notices.Jobs
+	CaseOutbox() cases.OutboxRequeuer
 	LockTask(ctx context.Context, targetID value.ID, globalScope bool, regions []value.ID) (OperatorTask, error)
 	TaskResolver() cases.OperatorTaskResolver
 	TaskPage(ctx context.Context, p TaskPageParams) ([]OperatorTask, error)
