@@ -5,17 +5,20 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
+	moderationpolicy "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
+	"github.com/jackc/pgx/v5"
 )
 
 func RunAPI(args []string) int { return run(config.API, args, configureAPI) }
@@ -60,7 +63,10 @@ func configureAPI(_ context.Context, p *process) error {
 	staffRoutes, err := staff.New(pool, access.StaffOrigin, access.StaffKey, staff.Dependencies{
 		Start: auth.StartStaff, Rules: cases.Rules(), Media: mediaStore,
 		Bindings: staff.Bindings{
-			Proofs: auth.Staff, Lifecycle: cases.Bind, Coverage: geo.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
+			Proofs: auth.Staff, Lifecycle: cases.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
+			Visibility: func(tx pgx.Tx) casecontract.CaseVisibility {
+				return cases.StaffVisibility(tx, moderationpolicy.CaseVisibility, geo.Bind)
+			},
 			Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
 			Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
 		},

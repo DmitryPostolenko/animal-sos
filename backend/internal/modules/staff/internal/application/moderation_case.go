@@ -2,84 +2,10 @@ package application
 
 import (
 	"context"
-	"errors"
-	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
-	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
-
-func (s Moderation) applyCaseModeration(ctx context.Context, tx ModerationStore, actor value.ID, item lockedStaffCase, action string) error {
-	current, err := tx.Cases().ReadCaseModeration(ctx, item.ID)
-	if err != nil {
-		return err
-	}
-	nextVisibility, nextState, ok := moderation.CaseVisibility(current.State, current.Situation, action)
-	if !ok {
-		return staffTransitionDenied
-	}
-	if nextVisibility == current.Visibility && nextState == current.State {
-		return nil
-	}
-
-	q := tx.Cases()
-	assignment, err := q.Assignment(ctx, item.ID)
-	if err != nil && !errors.Is(err, value.ErrMissing) {
-		return err
-	}
-	hidden := nextVisibility == "hidden"
-	release := hidden && assignment.Valid
-	if item.Version == MaxStaffCaseVersion || (release && item.Version == MaxStaffCaseVersion-1) {
-		return staffTransitionDenied
-	}
-	var publicPoint *geo.Point
-	if nextVisibility == "listed" && current.Animal != "bird" && current.Animal != "wild_mammal" && current.Animal != "reptile" {
-		publicPoint, err = tx.Coverage().PublicPoint(ctx, item.RegionID, geo.Point{Lat: current.Lat, Lon: current.Lon}, false)
-		if err != nil {
-			return err
-		}
-	}
-	at, err := q.Clock(ctx)
-	if err != nil {
-		return err
-	}
-	if release {
-		if err = tx.Lifecycle().Revoke(ctx, item.ID, assignment, actor, cases.VisibilityModerated, at); err != nil {
-			return err
-		}
-	}
-	relisted := nextVisibility == "listed" && current.Visibility != "listed" && item.Status == "open"
-	err = tx.Cases().ModerateCase(ctx, cases.StaffModerateCaseParams{
-		ID:             item.ID,
-		NextVisibility: nextVisibility,
-		NextState:      nextState,
-		At:             &at,
-		Relisted:       relisted,
-	})
-	if err != nil {
-		return err
-	}
-	var lat, lon *float64
-	if publicPoint != nil {
-		lat, lon = &publicPoint.Lat, &publicPoint.Lon
-	}
-	err = tx.Cases().ChangeVisibility(ctx, item.ID, lon, lat)
-	if err != nil {
-		return err
-	}
-	event, err := q.RecordModeration(ctx, item.ID, actor, at)
-	if err != nil {
-		return err
-	}
-	if hidden && (item.Status == "open" || release) {
-		return q.Handoff(ctx, item.ID)
-	}
-	if relisted {
-		return q.Dispatch(ctx, event, at)
-	}
-	return nil
-}
 
 type ModerateCaseInput struct {
 	Action  string `json:"action"`
@@ -118,7 +44,11 @@ func (s Moderation) ApplyVisibility(
 			if entry.Version != version {
 				return staffCaseVersionConflict
 			}
-			if err = s.applyCaseModeration(ctx, tx, actor.AccountID, entry, command.Action); err != nil {
+			err = tx.Visibility().Apply(ctx, cases.StaffVisibilityChange{Case: entry, Actor: actor.AccountID, Action: command.Action})
+			if err == cases.ErrVisibilityNotAllowed {
+				return staffTransitionDenied
+			}
+			if err != nil {
 				return err
 			}
 			if err = request.record(ctx, tx, id, auditEntry{ActorID: actor.AccountID, TargetID: id,

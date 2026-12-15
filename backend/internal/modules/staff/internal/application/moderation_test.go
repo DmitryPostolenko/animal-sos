@@ -6,7 +6,6 @@ import (
 	"time"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
-	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -14,31 +13,24 @@ import (
 type moderationDesk struct {
 	caseDesk
 	reviewPort
-	changed    bool
-	dropped    string
-	prohibited bool
+	changed           bool
+	dropped           string
+	prohibited        bool
+	visibilityChanges []cases.StaffVisibilityChange
 }
 
 func (d *moderationDesk) Accounts() moderation.Accounts            { return d }
 func (d *moderationDesk) Content() moderation.Content              { return d }
 func (d *moderationDesk) Cases() cases.CaseAccess                  { return d }
-func (d *moderationDesk) Coverage() geo.Coverage                   { return nil }
+func (d *moderationDesk) Visibility() cases.CaseVisibility         { return d }
 func (d *moderationDesk) Clock(context.Context) (time.Time, error) { return time.Unix(100, 0), nil }
 func (d *moderationDesk) Assignment(context.Context, value.ID) (value.ID, error) {
 	return value.ID{}, value.ErrMissing
 }
 func (d *moderationDesk) Handoff(context.Context, value.ID) error { d.handoffs++; return nil }
-func (d *moderationDesk) ReadCaseModeration(context.Context, value.ID) (cases.StaffReadCaseModerationResult, error) {
-	return cases.StaffReadCaseModerationResult{Visibility: "listed", State: "normal"}, nil
-}
-func (d *moderationDesk) ModerateCase(context.Context, cases.StaffModerateCaseParams) error {
+func (d *moderationDesk) Apply(_ context.Context, change cases.StaffVisibilityChange) error {
+	d.visibilityChanges = append(d.visibilityChanges, change)
 	return nil
-}
-func (d *moderationDesk) ChangeVisibility(context.Context, value.ID, *float64, *float64) error {
-	return nil
-}
-func (d *moderationDesk) RecordModeration(context.Context, value.ID, value.ID, time.Time) (value.ID, error) {
-	return testID(6), nil
 }
 func (d *moderationDesk) LockModerationAccount(context.Context, value.ID) (moderation.StaffLockModerationAccountResult, error) {
 	return moderation.StaffLockModerationAccountResult{ID: testID(4), Status: "active"}, nil
@@ -143,7 +135,22 @@ func TestContentModeration(t *testing.T) {
 	if _, err := s.ReviewMessage(ctx, c, id, request("hide"), ModerateMessageInput{Action: "hide"}, "reason"); err != nil || d.dropped != "jobs inbox" {
 		t.Fatal(err, d.dropped)
 	}
-	if _, err := s.ApplyVisibility(ctx, c, id, request("visibility"), 1, ModerateCaseInput{Action: "hide"}, "reason"); err != nil || d.handoffs != 1 {
-		t.Fatal(err, d.handoffs)
+	input := ModerateCaseInput{Action: "hide"}
+	key := request("visibility")
+	beforeReads := d.reads
+	if _, err := s.ApplyVisibility(ctx, c, id, key, 2, input, "reason"); err != staffCaseVersionConflict || len(d.visibilityChanges) != 0 {
+		t.Fatal("stale version reached Cases", err)
+	}
+	for range 2 {
+		if _, err := s.ApplyVisibility(ctx, c, id, key, 1, input, "reason"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := cases.StaffVisibilityChange{
+		Case:  cases.StaffLockedCase{ID: id, RegionID: testID(2), Status: "open", Version: 1},
+		Actor: testID(1), Action: "hide",
+	}
+	if len(d.visibilityChanges) != 1 || d.visibilityChanges[0] != want || d.reads != beforeReads+2 {
+		t.Fatalf("visibility dispatch or replay diverged: %+v, %d private reads", d.visibilityChanges, d.reads)
 	}
 }
