@@ -9,6 +9,7 @@ import (
 	"time"
 
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -35,8 +36,8 @@ func (s *sink) ClaimCaseJobs(_ context.Context, p casecontract.OutboxClaim) ([]L
 	s.leases = s.leases[1:]
 	return next, nil
 }
-func (s *sink) Retry(_ context.Context, _ Lease, attempts, delay int32) error {
-	if attempts != 5 || delay < 500 {
+func (s *sink) RetryCaseJob(_ context.Context, p casecontract.OutboxRetry) error {
+	if p.MaxAttempts != 5 || p.DelayMillis < 500 {
 		return errors.New("retry outside window")
 	}
 	s.retried++
@@ -75,7 +76,7 @@ func (s *sink) Stalled(context.Context, ResponseThresholds, int32) ([]StalledCas
 	return s.pending, nil
 }
 func (s *sink) outbox() Outbox {
-	return Outbox{Claimer: s, Queue: s, Thresholds: ResponseThresholds{Urgent: time.Minute, Standard: time.Hour},
+	return Outbox{Claimer: s, Retrier: s, Queue: s, Thresholds: ResponseThresholds{Urgent: time.Minute, Standard: time.Hour},
 		Work: func(ctx context.Context, fn func(context.Context, Delivery) error) error {
 			before := *s
 			if err := fn(ctx, s); err != nil {
@@ -168,6 +169,72 @@ func TestOutbox(t *testing.T) {
 	if _, err := queue.Process(ctx); !errors.Is(err, context.Canceled) || s.retried != 1 {
 		t.Fatal("processed after cancellation")
 	}
+}
+
+type caseRetrySink struct {
+	ctx      context.Context
+	requests []casecontract.OutboxRetry
+	err      error
+	after    func() bool
+	outside  bool
+}
+
+func (s *caseRetrySink) RetryCaseJob(ctx context.Context, p casecontract.OutboxRetry) error {
+	s.ctx = ctx
+	s.requests = append(s.requests, p)
+	s.outside = s.after()
+	return s.err
+}
+
+func TestOutboxRetriesThroughCaseOwner(t *testing.T) {
+	lease := Lease{
+		ID:         value.ID{Valid: true, Bytes: [16]byte{1, 2, 3, 4}},
+		LeaseToken: value.ID{Valid: true, Bytes: [16]byte{5}},
+		Attempts:   3,
+	}
+	failedDelivery := errors.New("synthetic failed delivery")
+	failedRetry := errors.New("synthetic failed retry")
+	newWorker := func() Outbox {
+		return (&sink{leases: []Lease{lease}, failures: map[value.ID]error{lease.ID: failedDelivery}}).outbox()
+	}
+	t.Run("original policy and both errors after rollback", func(t *testing.T) {
+		queue := newWorker()
+		work := queue.Work
+		finished := false
+		queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+			err := work(ctx, fn)
+			finished = true
+			return err
+		}
+		owner := &caseRetrySink{err: failedRetry, after: func() bool { return finished }}
+		queue.Retrier = owner
+		ctx := t.Context()
+		n, err := queue.Process(ctx)
+		want := casecontract.OutboxRetry{
+			JobID: lease.ID, LeaseToken: lease.LeaseToken, MaxAttempts: 5, DelayMillis: domain.RetryDelayMillis(lease.ID.Bytes, lease.Attempts),
+		}
+		if n != 1 || !errors.Is(err, failedDelivery) || !errors.Is(err, failedRetry) ||
+			!slices.Equal(owner.requests, []casecontract.OutboxRetry{want}) || !owner.outside || owner.ctx != ctx {
+			t.Fatalf("failed delivery did not retry the exact lease through Cases after rollback: %v", err)
+		}
+	})
+	t.Run("cancellation after delivery suppresses retry", func(t *testing.T) {
+		queue := newWorker()
+		work := queue.Work
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+			err := work(ctx, fn)
+			cancel()
+			return err
+		}
+		owner := &caseRetrySink{after: func() bool { return true }}
+		queue.Retrier = owner
+		n, err := queue.Process(ctx)
+		if n != 1 || !errors.Is(err, context.Canceled) || !errors.Is(err, failedDelivery) || len(owner.requests) != 0 {
+			t.Fatalf("canceled delivery should preserve the failure without retry: %v", err)
+		}
+	})
 }
 
 type acknowledgementSink struct {

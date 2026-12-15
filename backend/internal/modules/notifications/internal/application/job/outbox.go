@@ -37,7 +37,6 @@ type Event struct {
 }
 
 type Queue interface {
-	Retry(ctx context.Context, item Lease, attempts, delay int32) error
 	Moderation(ctx context.Context, limit int) (int, error)
 }
 
@@ -50,6 +49,7 @@ type Delivery interface {
 
 type Outbox struct {
 	Claimer    casecontract.OutboxClaimer
+	Retrier    casecontract.OutboxRetrier
 	Queue      Queue
 	Work       application.Work[Delivery]
 	Thresholds ResponseThresholds
@@ -90,7 +90,10 @@ func (s Outbox) Process(ctx context.Context) (int, error) {
 				batchErr = errors.Join(batchErr, err)
 				break
 			}
-			retryErr := s.Queue.Retry(ctx, item, maxAttempts, domain.RetryDelayMillis(item.ID.Bytes, item.Attempts))
+			retryErr := s.Retrier.RetryCaseJob(ctx, casecontract.OutboxRetry{
+				JobID: item.ID, LeaseToken: item.LeaseToken, MaxAttempts: maxAttempts,
+				DelayMillis: domain.RetryDelayMillis(item.ID.Bytes, item.Attempts),
+			})
 			batchErr = errors.Join(batchErr, err, retryErr)
 		}
 	}

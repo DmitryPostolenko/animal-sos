@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// WorkerOutboxClaim executes the atomic lease statement directly on the worker pool.
-func WorkerOutboxClaim(pool *pgxpool.Pool) contract.OutboxClaimer {
-	return postgres.NewOutboxClaims(pool)
+// WorkerOutboxLeases executes claim and retry directly on the worker pool.
+func WorkerOutboxLeases(pool *pgxpool.Pool) contract.OutboxLeaseQueue {
+	return postgres.NewOutboxLeases(pool)
 }

@@ -180,8 +180,11 @@ receipt and audit. Existing triggers revoke prior media grants.
 
 [Device and inbox operations](../backend/internal/modules/notifications/internal/application)
 bind access to the current installation or recipient. Delivery requests
-outbox leases from [Cases](../backend/internal/modules/cases/outbox_claim.go)
-using the same due-order, batch and lease policy. It delegates
+outbox leases from [Cases](../backend/internal/modules/cases/outbox_worker.go)
+using the same due-order, batch and lease policy. After rollback, Delivery
+passes the current lease, unchanged attempt budget and computed delay to
+that pooled Cases adapter. Retry under an expired or replaced lease is
+a no-op. Delivery delegates
 outbox acknowledgement to [Cases](../backend/internal/modules/cases/outbox_acknowledgement.go)
 in the same transaction as the inbox write and response state. Cases
 rechecks the exact lease at completion; losing it rolls back those effects.
@@ -201,7 +204,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | GET /notifications/:id | query.Inbox.Detail | TestInbox |
 | POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
 | Claim a bounded batch | job.Outbox.Claim | TestOutboxClaimsThroughCaseOwner |
-| Deliver and retry independently | job.Outbox.Process | TestOutbox |
+| Deliver and retry independently | job.Outbox.Process | TestOutbox, TestOutboxRetriesThroughCaseOwner |
 | Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestResponseSignals |
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |

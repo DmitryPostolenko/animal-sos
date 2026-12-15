@@ -30,10 +30,6 @@ func (s Queue) Work(acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) ap
 	}
 }
 
-func (s Queue) Retry(ctx context.Context, item job.Lease, attempts, delay int32) error {
-	return s.q.RetryNotificationJob(ctx, sqlc.RetryNotificationJobParams{ID: pgtype.UUID(item.ID), LeaseToken: pgtype.UUID(item.LeaseToken), MaxAttempts: attempts, DelayMs: delay})
-}
-
 func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
 	tag, err := s.pool.Exec(ctx, `
 		WITH pending AS MATERIALIZED (
