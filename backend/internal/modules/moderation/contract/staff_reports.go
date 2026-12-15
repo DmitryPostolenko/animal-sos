@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"errors"
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -64,7 +65,15 @@ type StaffLatestAppealResult struct {
 	Created     time.Time
 }
 
-type StaffReadDecisionResult struct {
+// ErrDecisionNotAllowed is returned before any storage change.
+var ErrDecisionNotAllowed = errors.New("TRANSITION_NOT_ALLOWED")
+
+type DecideReportParams struct {
+	Report, Reporter, Actor value.ID
+	Status, Action, Reason  string
+}
+
+type ReportDecision struct {
 	ID      value.ID
 	Report  value.ID
 	Status  string

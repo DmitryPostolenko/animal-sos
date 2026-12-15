@@ -43,10 +43,9 @@ type Reports interface {
 	LockReportCase(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error)
 	ReportDetail(ctx context.Context, id value.ID) (StaffReportDetailResult, error)
 	LatestAppeal(ctx context.Context, id value.ID) (StaffLatestAppealResult, error)
-	InsertDecision(ctx context.Context, id value.ID, action string, actor value.ID, reason string) (value.ID, error)
-	DecideReport(ctx context.Context, id value.ID, action string, decisionID value.ID) error
-	SendDecision(ctx context.Context, owner value.ID, id value.ID) error
-	ReadDecision(ctx context.Context, id value.ID, reportID value.ID) (StaffReadDecisionResult, error)
+	// DecideReport uses the current facts locked by ReportCase in this transaction.
+	DecideReport(ctx context.Context, p DecideReportParams) (ReportDecision, error)
+	ReadDecision(ctx context.Context, id value.ID, reportID value.ID) (ReportDecision, error)
 	LockAppeal(ctx context.Context, replay value.ID, id value.ID) (StaffLockAppealResult, error)
 	DecideAppeal(ctx context.Context, p StaffDecideAppealParams) (StaffDecideAppealResult, error)
 	ApplyAppeal(ctx context.Context, id value.ID) error

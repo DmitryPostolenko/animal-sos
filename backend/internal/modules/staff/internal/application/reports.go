@@ -109,34 +109,18 @@ type ReportInput struct {
 }
 
 func decideReport(ctx context.Context, tx ReviewsStore, r scopedReport, actor value.ID, body ReportInput, replay value.ID) (reportDecision, error) {
-	var out reportDecision
-	id := replay
-	if !id.Valid {
-		if r.Status != "pending_review" {
-			return out, staffTransitionDenied
-		}
-		insertDecisionValue, err := tx.Reports().InsertDecision(ctx, r.ID, body.Action, actor, body.Reason)
-		id = insertDecisionValue
-		if err != nil {
-			return out, err
-		}
-		err = tx.Reports().DecideReport(ctx, r.ID, body.Action, id)
-		if err != nil {
-			return out, err
-		}
-		err = tx.Reports().SendDecision(ctx, r.Owner, r.ID)
-		if err != nil {
-			return out, err
-		}
+	reports := tx.Reports()
+	if replay.Valid {
+		decision, err := reports.ReadDecision(ctx, replay, r.ID)
+		return reportDecision(decision), err
 	}
-	readDecisionRow, err := tx.Reports().ReadDecision(ctx, id, r.ID)
-	out.ID = readDecisionRow.ID
-	out.Report = readDecisionRow.Report
-	out.Status = readDecisionRow.Status
-	out.Action = readDecisionRow.Action
-	out.Actor = readDecisionRow.Actor
-	out.Decided = readDecisionRow.Decided
-	return out, err
+	decision, err := reports.DecideReport(ctx, moderation.DecideReportParams{
+		Report: r.ID, Reporter: r.Owner, Actor: actor, Status: r.Status, Action: body.Action, Reason: body.Reason,
+	})
+	if err == moderation.ErrDecisionNotAllowed {
+		return reportDecision{}, staffTransitionDenied
+	}
+	return reportDecision(decision), err
 }
 
 func decideAppeal(ctx context.Context, tx ReviewsStore, r scopedReport, actor value.ID, body ReportInput, replay value.ID) (appealReceipt, error) {
