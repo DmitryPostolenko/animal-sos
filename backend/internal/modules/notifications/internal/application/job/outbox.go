@@ -27,14 +27,7 @@ var inboxJobKinds = []string{
 
 type Lease = casecontract.OutboxLease
 
-type Event struct {
-	Kind, EventType, Urgency                     string
-	CaseID                                       value.ID
-	DispatchGeneration                           int32
-	Evaluated, ResponseSignaled, CurrentDispatch bool
-	SourceAt                                     time.Time
-	DueAt                                        *time.Time
-}
+type Event = casecontract.CaseJobEvent
 
 type Queue interface {
 	Moderation(ctx context.Context, limit int) (int, error)

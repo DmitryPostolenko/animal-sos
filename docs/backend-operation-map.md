@@ -185,9 +185,11 @@ using the same due-order, batch and lease policy. After rollback, Delivery
 passes the current lease, unchanged attempt budget and computed delay to
 that pooled Cases adapter. Retry under an expired or replaced lease is
 a no-op. Delivery delegates
-outbox acknowledgement to [Cases](../backend/internal/modules/cases/outbox_delivery.go)
+the fenced event read and acknowledgement to [Cases](../backend/internal/modules/cases/outbox_delivery.go)
 in the same transaction as the inbox write and response state. Cases
-persists the response observation with its nullable due time. For a
+locks the case and region in the first statement before locking the exact
+leased job, as the [PostGIS lock-order fixture](../backend/internal/integration/notification_fence_test.go)
+verifies. Cases persists the observation with its nullable due time. For a
 waiting observation, the same Cases binding then schedules the
 deduplicated deadline job. Cases rechecks the exact lease at completion; losing it
 rolls back the notice, observation and schedule.

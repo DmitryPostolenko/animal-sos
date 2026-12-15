@@ -27,10 +27,10 @@ func NewPushProvider(ctx context.Context, mode, project string) (PushProvider, e
 	return provider.NewPushProvider(ctx, mode, project)
 }
 
-func Outbox(pool *pgxpool.Pool, leases casecontract.OutboxLeaseQueue, caseWrites func(pgx.Tx) casecontract.OutboxDeliveryWrites) job.Outbox {
+func Outbox(pool *pgxpool.Pool, leases casecontract.OutboxLeaseQueue, caseOps func(pgx.Tx) casecontract.OutboxDeliveryOperations) job.Outbox {
 	queue := postgres.NewQueue(pool)
 	return job.Outbox{
-		Claimer: leases, Retrier: leases, Work: queue.Work(caseWrites), Queue: queue,
+		Claimer: leases, Retrier: leases, Work: queue.Work(caseOps), Queue: queue,
 		Thresholds: ResponseThresholds{Urgent: 15 * time.Minute, Standard: time.Hour},
 	}
 }
@@ -39,8 +39,8 @@ func Push(pool *pgxpool.Pool, codec *DeviceTokenCodec, sender PushProvider) job.
 	return job.Push{Queue: postgres.NewQueue(pool), Provider: sender, Open: codec.Open}
 }
 
-func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, thresholds ResponseThresholds, leases casecontract.OutboxLeaseQueue, caseWrites func(pgx.Tx) casecontract.OutboxDeliveryWrites) {
-	outbox := Outbox(pool, leases, caseWrites)
+func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, thresholds ResponseThresholds, leases casecontract.OutboxLeaseQueue, caseOps func(pgx.Tx) casecontract.OutboxDeliveryOperations) {
+	outbox := Outbox(pool, leases, caseOps)
 	outbox.Thresholds = thresholds
 	worker.Run(ctx, logger, outbox)
 }
