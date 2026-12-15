@@ -128,6 +128,8 @@ func TestOperatorResponseIntegration(t *testing.T) {
 	t.Run("late signal failure rolls back the paused-candidate observation", testResponseObservationRollback)
 	t.Run("reporter signal rolls back at the inbox boundary", testOperatorSignalInboxRollback)
 	t.Run("task conflict suppresses derived operator event and inbox", testOperatorSignalTaskConflict)
+	t.Run("two workers serialize the real response lease", testOperatorSignalContendedLease)
+	t.Run("independent signal transactions contend on one task key", testOperatorSignalUniqueContention)
 	t.Run("fresh dispatch preserves a preexisting response schedule key", testResponseScheduleDuplicate)
 	t.Run("renewed assignment activity clears the stalled task", func(t *testing.T) {
 		f := newCaseTestFixture(t, true)
