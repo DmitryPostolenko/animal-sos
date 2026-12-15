@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 )
@@ -17,6 +18,7 @@ func TestModerationActionsIntegration(t *testing.T) {
 	t.Run("restrict preserves coordination and hide transfers it to an operator", testCaseModeration)
 	t.Run("restrict holds an ordinary assignment without granting private access", testRestrictedOrdinaryAssignment)
 	t.Run("hidden message cannot escape through polling, replay or inbox", testMessageModeration)
+	t.Run("message sanction fences a held delivery lease", testMessageModerationFencesLease)
 	t.Run("the current report owner gets one safe in-app reply", testReportNoticeProjection)
 	t.Run("warning and suspension protect the current recipient and transition together", testAccountModeration)
 }
@@ -117,6 +119,12 @@ func testCaseModeration(t *testing.T) {
 	})
 }
 
+type staffMessageDecision struct {
+	ID        string    `json:"id"`
+	State     string    `json:"state"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 func testMessageModeration(t *testing.T) {
 	f := newCaseTestFixture(t, true)
 	chat := f.assignedChat(t)
@@ -125,28 +133,193 @@ func testMessageModeration(t *testing.T) {
 	key := newID(t)
 	message := chat.send(t, command, chat.reporter, key)
 	visible := assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
-	var job string
-	err := f.db.QueryRow(f.ctx, `SELECT j.id FROM public.outbox_jobs j
-		JOIN public.case_messages m ON m.event_id=j.event_id WHERE m.id=$1 AND j.kind='case_message'`, message.ID).Scan(&job)
-	if err != nil {
-		t.Fatal("message delivery job is missing")
-	}
+	job := f.messageSanctionJob(t, message.ID)
 	f.deliverNotice(t, job)
+	f.assertNoticeJob(t, job, "done", 1, 1)
 	inboxID := f.noticeID(t, job, chat.assignee.id)
+	inbox := func() response {
+		return f.api(http.MethodGet, "/notifications/"+inboxID, nil, chat.assignee.access, "")
+	}
+	inbox().want(t, http.StatusOK)
 	path := "/messages/" + message.ID + "/moderation"
-	staff.staff(http.MethodPost, path, map[string]string{"action": "hide", "reason": "DEMO moderation"}, session, newID(t)).want(t, http.StatusOK)
-	wantError(t, chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(visible.After)), http.StatusBadRequest, "VALIDATION_FAILED")
-	hidden := assertMessagePage(t, chat.list(chat.assignee, ""))
+	hide := map[string]string{"action": "hide", "reason": "DEMO moderation"}
+	hideKey := newID(t)
+	hideMessage := func() response { return staff.staff(http.MethodPost, path, hide, session, hideKey) }
+	before := f.readMessageSanctionEffects(t, message.ID)
+	if before.state != "visible" || before.moderatedAt != "" || before.revision != 0 ||
+		before.jobStatus != "done" || before.notices != 1 || before.receipts != 0 || before.audits != 0 {
+		t.Fatalf("expected one committed notice and an unmoderated message, received %+v", before)
+	}
+	pollUsingOldCursor := func() response { return chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(visible.After)) }
+	t.Run("late message audit failure restores the delivered inbox and old cursor", func(t *testing.T) {
+		f.failLateMessageSanctionAudit(t)
+		wantError(t, hideMessage(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readMessageSanctionEffects(t, message.ID); got != before {
+			t.Fatalf("late audit changed message, revision, job, inbox or receipt: got %+v, before %+v", got, before)
+		}
+		inbox().want(t, http.StatusOK)
+		assertMessagePage(t, pollUsingOldCursor())
+		assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
+	})
+
+	first, retry := race(hideMessage)
+	hidden := decode[staffMessageDecision](t, first, http.StatusOK)
+	if hidden.ID != message.ID || hidden.State != "hidden" || hidden.UpdatedAt.IsZero() ||
+		decode[staffMessageDecision](t, retry, http.StatusOK) != hidden {
+		t.Fatal("same-key retry did not return the one committed hidden state")
+	}
+	after := f.readMessageSanctionEffects(t, message.ID)
+	want := before
+	want.state, want.revision, want.notices, want.receipts, want.audits = "hidden", 1, 0, 1, 1
+	want.moderatedAt = after.moderatedAt
+	if after.moderatedAt == "" || after != want {
+		t.Fatalf("hide should change the message once, delete its inbox and leave the done job alone: got %+v, want %+v", after, want)
+	}
+	wantError(t, pollUsingOldCursor(), http.StatusBadRequest, "VALIDATION_FAILED")
+	hiddenPage := assertMessagePage(t, chat.list(chat.assignee, ""))
 	wantError(t, chat.post(command, chat.reporter, key), http.StatusNotFound, "NOT_FOUND")
-	wantError(t, f.api(http.MethodGet, "/notifications/"+inboxID, nil, chat.assignee.access, ""), http.StatusNotFound, "NOT_FOUND")
-	staff.staff(http.MethodPost, path, map[string]string{"action": "restore", "reason": "DEMO review complete"}, session, newID(t)).want(t, http.StatusOK)
-	wantError(t, chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(hidden.After)), http.StatusBadRequest, "VALIDATION_FAILED")
+	wantError(t, inbox(), http.StatusNotFound, "NOT_FOUND")
+	restore := map[string]string{"action": "restore", "reason": "DEMO review complete"}
+	restored := decode[staffMessageDecision](t, staff.staff(http.MethodPost, path, restore, session, newID(t)), http.StatusOK)
+	if restored.ID != message.ID || restored.State != "visible" || restored.UpdatedAt.Before(hidden.UpdatedAt) {
+		t.Fatal("restoring the message did not return its current visible state")
+	}
+	wantError(t, chat.list(chat.assignee, "?after_cursor="+url.QueryEscape(hiddenPage.After)), http.StatusBadRequest, "VALIDATION_FAILED")
 	assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
 	chat.post(command, chat.reporter, key).want(t, http.StatusCreated)
+	t.Run("old hide receipt returns the current restored message", func(t *testing.T) {
+		before := f.readMessageSanctionEffects(t, message.ID)
+		if before.state != "visible" || before.revision != 2 || before.jobStatus != "done" || before.notices != 0 ||
+			before.receipts != 2 || before.audits != 2 {
+			t.Fatalf("restoring unexpectedly changed delivery or receipts: %+v", before)
+		}
+		if got := decode[staffMessageDecision](t, hideMessage(), http.StatusOK); got != restored {
+			t.Fatal("old hide replay did not return the current visible message")
+		}
+		if got := f.readMessageSanctionEffects(t, message.ID); got != before {
+			t.Fatal("old hide replay performed new writes")
+		}
+	})
 	staff.staff(http.MethodPost, path, map[string]string{"action": "remove", "reason": "DEMO confirmed violation"}, session, newID(t)).want(t, http.StatusOK)
 	wantError(t, staff.staff(http.MethodPost, path, map[string]string{"action": "restore", "reason": "DEMO denied"}, session, newID(t)),
 		http.StatusConflict, "TRANSITION_NOT_ALLOWED")
 	assertMessagePage(t, chat.list(chat.assignee, ""))
+	t.Run("message sanction replay requires current scope and fresh MFA", func(t *testing.T) {
+		foreign := staff.staffRegion(t)
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, foreign)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, hideMessage(), http.StatusNotFound, "NOT_FOUND")
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID)
+		staff.expireRegionalStepUp(t, session)
+		wantError(t, hideMessage(), http.StatusForbidden, "STAFF_STEP_UP_REQUIRED")
+	})
+}
+
+func testMessageModerationFencesLease(t *testing.T) {
+	f := newCaseTestFixture(t, true)
+	chat := f.assignedChat(t)
+	staff, session := f.moderationStaff(t)
+	message := chat.send(t, caseMessageCommand{chat.assignment, newID(t), "DEMO leased message"}, chat.reporter, newID(t))
+	job := f.messageSanctionJob(t, message.ID)
+	other := chat.queueMessageNotice(t, chat.assignee)
+	held := f.claimNotice(t, job)
+	f.assertNoticeJob(t, job, "leased", 1, 0)
+
+	path := "/messages/" + message.ID + "/moderation"
+	hide := map[string]string{"action": "hide", "reason": "DEMO hide while delivery holds the lease"}
+	key := newID(t)
+	hideMessage := func() response { return staff.staff(http.MethodPost, path, hide, session, key) }
+	t.Run("late message audit failure also restores the same lease", func(t *testing.T) {
+		before := f.readMessageSanctionEffects(t, message.ID)
+		if before.leaseToken != held.LeaseToken.String() || !before.leaseUntil {
+			t.Fatal("the real worker lease was not current before the rollback test")
+		}
+		f.failLateMessageSanctionAudit(t)
+		wantError(t, hideMessage(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readMessageSanctionEffects(t, message.ID); got != before {
+			t.Fatalf("late audit did not restore the original lease, message and receipt: got %+v, before %+v", got, before)
+		}
+	})
+	hideMessage().want(t, http.StatusOK)
+	f.assertNoticeJob(t, job, "superseded", 1, 0)
+	retired := f.readMessageSanctionEffects(t, message.ID)
+	if retired.leaseToken != "" || retired.leaseUntil || retired.jobError != "GRANT_OR_EVENT_STALE" {
+		t.Fatalf("hide did not fully retire the held message lease: %+v", retired)
+	}
+	f.processNotice(t, held)
+	f.assertNoticeJob(t, job, "superseded", 1, 0)
+	restore := map[string]string{"action": "restore", "reason": "DEMO check original lease after restore"}
+	staff.staff(http.MethodPost, path, restore, session, newID(t)).want(t, http.StatusOK)
+	f.processNotice(t, held)
+	f.assertNoticeJob(t, job, "superseded", 1, 0)
+	f.assertNoticeJob(t, other, "pending", 0, 0)
+}
+
+func (f caseTestFixture) messageSanctionJob(t *testing.T, message string) string {
+	t.Helper()
+	var job string
+	err := f.db.QueryRow(f.ctx, `SELECT j.id FROM public.outbox_jobs j
+		JOIN public.case_messages m ON m.event_id=j.event_id WHERE m.id=$1 AND j.kind='case_message'`, message).Scan(&job)
+	if err != nil {
+		t.Fatal("message delivery job is missing")
+	}
+	return job
+}
+
+type messageSanctionEffects struct {
+	state, moderatedAt, jobStatus, jobError, leaseToken string
+	leaseUntil                                          bool
+	revision                                            int64
+	notices, receipts, audits                           int
+}
+
+func (f caseTestFixture) readMessageSanctionEffects(t *testing.T, message string) messageSanctionEffects {
+	t.Helper()
+	var out messageSanctionEffects
+	err := f.db.QueryRow(f.ctx, `SELECT m.moderation_state,coalesce(m.moderated_at::text,''),c.chat_moderation_revision,
+		j.status,coalesce(j.last_error_code,''),coalesce(j.lease_token::text,''),j.lease_until IS NOT NULL,
+		(SELECT count(*) FROM public.in_app_notifications WHERE event_id=m.event_id AND type='case_message_received'),
+		(SELECT count(*) FROM public.staff_directory_requests WHERE result_id=m.id AND operation='moderate_message'),
+		(SELECT count(*) FROM public.staff_audit_events WHERE target_id=m.id AND target_type='message' AND action='moderate')
+		FROM public.case_messages m JOIN public.cases c ON c.id=m.case_id
+		JOIN public.outbox_jobs j ON j.event_id=m.event_id AND j.kind='case_message'
+		WHERE m.id=$1`, message).Scan(&out.state, &out.moderatedAt, &out.revision, &out.jobStatus, &out.jobError,
+		&out.leaseToken, &out.leaseUntil, &out.notices, &out.receipts, &out.audits)
+	if err != nil {
+		t.Fatalf("could not inspect synthetic message sanction effects: %v", err)
+	}
+	return out
+}
+
+func (f caseTestFixture) failLateMessageSanctionAudit(t *testing.T) {
+	t.Helper()
+	// Require the hide, history revision and receipt as well as each fixture's
+	// original delivery effect being removed or fenced.
+	f.caseDDL(t, `CREATE FUNCTION public.demo_fail_message_sanction_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF EXISTS (
+				SELECT 1 FROM public.case_messages m JOIN public.cases c ON c.id=m.case_id
+				JOIN public.outbox_jobs j ON j.event_id=m.event_id AND j.kind='case_message'
+				JOIN public.staff_directory_requests q ON q.result_id=m.id AND q.actor_id=NEW.actor_id
+				WHERE m.id=NEW.target_id AND m.moderation_state='hidden' AND m.moderated_at IS NOT NULL
+				  AND c.chat_moderation_revision=1 AND q.operation='moderate_message'
+				  AND ((NEW.reason='DEMO moderation' AND j.status='done') OR
+				       (NEW.reason='DEMO hide while delivery holds the lease' AND j.status='superseded'
+				        AND j.lease_token IS NULL AND j.lease_until IS NULL AND j.last_error_code='GRANT_OR_EVENT_STALE'))
+				  AND NOT EXISTS (SELECT 1 FROM public.in_app_notifications
+				                  WHERE event_id=m.event_id AND type='case_message_received')
+			) THEN
+				RAISE EXCEPTION 'DEMO late message sanction audit failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_fail_message_sanction_audit()") })
+	f.caseDDL(t, `CREATE TRIGGER demo_fail_message_sanction_audit BEFORE INSERT ON public.staff_audit_events
+		FOR EACH ROW WHEN (NEW.action='moderate' AND NEW.target_type='message'
+		                   AND NEW.reason IN ('DEMO moderation','DEMO hide while delivery holds the lease'))
+		EXECUTE FUNCTION public.demo_fail_message_sanction_audit()`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_message_sanction_audit ON public.staff_audit_events") })
 }
 
 func testAccountModeration(t *testing.T) {

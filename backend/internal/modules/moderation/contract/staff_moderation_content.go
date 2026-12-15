@@ -42,8 +42,3 @@ type StaffLockMessageResult struct {
 	State     string
 	UpdatedAt *time.Time
 }
-
-type StaffModerateMessageResult struct {
-	State     string
-	UpdatedAt *time.Time
-}

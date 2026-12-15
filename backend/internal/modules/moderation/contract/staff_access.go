@@ -30,10 +30,7 @@ type Content interface {
 	MediaReviewPage(ctx context.Context, p StaffMediaReviewPageParams) ([]StaffMediaReviewItem, error)
 	LockReviewMedia(ctx context.Context, id value.ID, caseID value.ID) (StaffLockReviewMediaResult, error)
 	LockMessage(ctx context.Context, id value.ID, caseID value.ID) (StaffLockMessageResult, error)
-	ModerateMessage(ctx context.Context, id value.ID, next string) (StaffModerateMessageResult, error)
 	ContentCase(ctx context.Context, id value.ID, kind string) (value.ID, error)
-	CancelMessageJobs(ctx context.Context, eventID value.ID) error
-	RemoveMessageNotifications(ctx context.Context, eventID value.ID) error
 }
 
 type Reports interface {

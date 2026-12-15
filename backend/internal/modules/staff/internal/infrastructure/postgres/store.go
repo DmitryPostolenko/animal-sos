@@ -35,7 +35,10 @@ type Bindings struct {
 	Messages     func(pgx.Tx) messaging.StaffHistory
 	Erase        func(pgx.Tx) erasure.Erasure
 
-	MediaModeration func(pgx.Tx) media.ModerationWriter
+	MediaModeration   func(pgx.Tx) media.ModerationWriter
+	MessageModeration func(pgx.Tx) messaging.ModerationWriter
+	MessageJobs       func(pgx.Tx) cases.MessageJobs
+	MessageInbox      func(pgx.Tx) notices.MessageInbox
 }
 
 type Store struct {
@@ -58,6 +61,10 @@ func (s Store) Visibility() cases.CaseVisibility        { return s.bind.Visibili
 func (s Store) Proofs() identity.StaffProofs            { return s.bind.Proofs(s.tx) }
 func (s Store) Messages() messaging.StaffHistory        { return s.bind.Messages(s.tx) }
 func (s Store) Erase() erasure.Erasure                  { return s.bind.Erase(s.tx) }
+
+func (s Store) MessageModeration() messaging.ModerationWriter { return s.bind.MessageModeration(s.tx) }
+func (s Store) MessageJobs() cases.MessageJobs                { return s.bind.MessageJobs(s.tx) }
+func (s Store) MessageInbox() notices.MessageInbox            { return s.bind.MessageInbox(s.tx) }
 
 func (s Store) LimitWait(ctx context.Context) error {
 	return dbtx.SetLockTimeout(ctx, s.tx)

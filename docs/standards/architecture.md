@@ -66,6 +66,12 @@ and the existing private read. Rescue.Media owns the media decision write.
 Staff keeps the existing case and media locks, Moderation policy, replay,
 receipt and audit. The Media writer uses the current transaction and does
 not need object storage.
+For a message sanction, Messaging changes the locked message. For a hidden
+or removed state, Cases retires only that event's message job and Delivery
+removes its inbox notice, in that order. Staff keeps the current scope,
+step-up, case-before-message locks, policy check, replay, receipt and audit.
+The three owners use the original Staff transaction. Restore does not
+requeue the retired notice.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

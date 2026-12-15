@@ -44,14 +44,6 @@ func (s Store) LockMessage(ctx context.Context, id value.ID, caseID value.ID) (c
 	return out, dbtx.Result(err)
 }
 
-func (s Store) ModerateMessage(ctx context.Context, id value.ID, next string) (contract.StaffModerateMessageResult, error) {
-	row := s.tx.QueryRow(ctx, `UPDATE public.case_messages SET moderation_state=$2,moderated_at=clock_timestamp()
-			WHERE id=$1 RETURNING moderation_state,moderated_at`, pgtype.UUID(id), next)
-	var out contract.StaffModerateMessageResult
-	err := row.Scan(&out.State, &out.UpdatedAt)
-	return out, dbtx.Result(err)
-}
-
 func (s Store) ContentCase(ctx context.Context, id value.ID, kind string) (value.ID, error) {
 	query := `SELECT m.case_id FROM public.case_messages m JOIN public.cases c ON c.id=m.case_id
 		WHERE m.id=$1 AND (c.closed_at IS NULL OR c.closed_at>clock_timestamp()-interval '90 days')`
@@ -64,16 +56,4 @@ func (s Store) ContentCase(ctx context.Context, id value.ID, kind string) (value
 	var out value.ID
 	err := row.Scan((*pgtype.UUID)(&out))
 	return out, dbtx.Result(err)
-}
-
-func (s Store) CancelMessageJobs(ctx context.Context, eventID value.ID) error {
-	_, err := s.tx.Exec(ctx, `UPDATE public.outbox_jobs
-		SET status='superseded',lease_until=NULL,lease_token=NULL,last_error_code='GRANT_OR_EVENT_STALE'
-		WHERE event_id=$1 AND kind='case_message' AND status IN ('pending','leased','failed')`, pgtype.UUID(eventID))
-	return err
-}
-
-func (s Store) RemoveMessageNotifications(ctx context.Context, eventID value.ID) error {
-	_, err := s.tx.Exec(ctx, "DELETE FROM public.in_app_notifications WHERE event_id=$1 AND type='case_message_received'", pgtype.UUID(eventID))
-	return err
 }

@@ -35,10 +35,10 @@ func lockModeratedContent(ctx context.Context, tx ModerationStore, actor Princip
 }
 
 func dropModeratedMessageDelivery(ctx context.Context, tx ModerationStore, eventID value.ID) error {
-	if err := tx.Content().CancelMessageJobs(ctx, eventID); err != nil {
+	if err := tx.MessageJobs().SupersedeCaseMessage(ctx, eventID); err != nil {
 		return err
 	}
-	return tx.Content().RemoveMessageNotifications(ctx, eventID)
+	return tx.MessageInbox().RemoveCaseMessageNotice(ctx, eventID)
 }
 
 type DecideMediaInput struct {
@@ -150,7 +150,7 @@ func (s Moderation) ReviewMessage(
 		if !ok {
 			return staffTransitionDenied
 		}
-		moderateMessageRow, err := tx.Content().ModerateMessage(ctx, id, next)
+		moderateMessageRow, err := tx.MessageModeration().ApplyMessageDecision(ctx, id, next)
 		result.State = moderateMessageRow.State
 		result.UpdatedAt = moderateMessageRow.UpdatedAt
 		if err != nil {
