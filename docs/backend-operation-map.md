@@ -150,7 +150,10 @@ A staff read participates in the authorization and audit transaction.
 [Media operations](../backend/internal/modules/media/internal/application)
 separate upload reservation, immutable attachment, temporary access, deletion
 and background work. The signed request rows cover the local HTTPS storage service
-outside the API group.
+outside the API group. The [staff decision writer](../backend/internal/modules/media/staff_moderation.go)
+applies the authorized decision inside the Staff transaction. It reports the
+trigger-adjusted media state. Staff retains scope, step-up, locks, policy,
+receipt and audit. Existing triggers revoke prior media grants.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -270,7 +273,7 @@ command.
 | POST /admin/cases/:id/moderation | application.Moderation.ApplyVisibility | TestContentModeration |
 | POST /admin/messages/:id/moderation | application.Moderation.ReviewMessage | TestContentModeration |
 | GET /admin/media | application.Moderation.ListMedia | TestContentModeration |
-| POST /admin/media/:id/decision | application.Moderation.ReviewMedia | TestContentModeration |
+| POST /admin/media/:id/decision | application.Moderation.ReviewMedia | TestContentModeration, TestMediaDecisionUsesOwnerWriter |
 | GET /admin/users/:id | application.Moderation.ModerationAccountDetail | TestAccountModeration |
 | GET /admin/users/:id/blocks | application.Moderation.ModerationBlocks | TestAccountModeration |
 | POST /admin/users/:id/contact | application.Moderation.ModerationContact | TestAccountModeration |

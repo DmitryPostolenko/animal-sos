@@ -62,7 +62,10 @@ Cases owns the visibility command and any linked release, handoff and
 dispatch. It uses the pure Moderation decision policy and calls Geo for an
 allowed public projection without returning the exact point to Staff for
 this command. Staff still owns the locks, version, replay, receipt, audits
-and the existing private read.
+and the existing private read. Rescue.Media owns the media decision write.
+Staff keeps the existing case and media locks, Moderation policy, replay,
+receipt and audit. The Media writer uses the current transaction and does
+not need object storage.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

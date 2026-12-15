@@ -36,12 +36,6 @@ type StaffLockReviewMediaResult struct {
 	Sensitivity string
 }
 
-type StaffApplyMediaDecisionResult struct {
-	Processing  string
-	Moderation  string
-	Sensitivity string
-}
-
 type StaffLockMessageResult struct {
 	ID        value.ID
 	EventID   value.ID

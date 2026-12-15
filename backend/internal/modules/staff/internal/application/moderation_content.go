@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -82,10 +83,12 @@ func (s Moderation) ReviewMedia(
 		if !result.Allows(command.Moderation, command.Sensitivity) {
 			return staffTransitionDenied
 		}
-		applyMediaDecisionRow, err := tx.Content().ApplyMediaDecision(ctx, id, command.Moderation, command.Sensitivity)
-		result.Processing = applyMediaDecisionRow.Processing
-		result.Moderation = applyMediaDecisionRow.Moderation
-		result.Sensitivity = applyMediaDecisionRow.Sensitivity
+		stored, err := tx.MediaModeration().ApplyDecision(ctx, media.ModerationDecision{
+			MediaID: id, Moderation: command.Moderation, Sensitivity: command.Sensitivity,
+		})
+		result.Processing = stored.Processing
+		result.Moderation = stored.Moderation
+		result.Sensitivity = stored.Sensitivity
 		if err != nil {
 			return err
 		}

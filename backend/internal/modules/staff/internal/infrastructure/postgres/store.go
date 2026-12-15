@@ -8,6 +8,7 @@ import (
 	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	notices "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
@@ -33,6 +34,8 @@ type Bindings struct {
 	Proofs       func(pgx.Tx) identity.StaffProofs
 	Messages     func(pgx.Tx) messaging.StaffHistory
 	Erase        func(pgx.Tx) erasure.Erasure
+
+	MediaModeration func(pgx.Tx) media.ModerationWriter
 }
 
 type Store struct {
@@ -44,6 +47,7 @@ func (s Store) Geo() geo.Directory                      { return s.bind.Geo(s.tx
 func (s Store) Cases() cases.CaseAccess                 { return s.bind.Cases(s.tx) }
 func (s Store) Accounts() moderation.Accounts           { return s.bind.Review(s.tx) }
 func (s Store) Content() moderation.Content             { return s.bind.Review(s.tx) }
+func (s Store) MediaModeration() media.ModerationWriter { return s.bind.MediaModeration(s.tx) }
 func (s Store) Reports() moderation.Reports             { return s.bind.Review(s.tx) }
 func (s Store) Applicants() verification.Applicants     { return s.bind.Applicants(s.tx) }
 func (s Store) Jobs() notices.Jobs                      { return s.bind.Jobs(s.tx) }
