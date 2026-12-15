@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 type deletionJobs struct{ held, pending, failed, done, superseded, other string }
@@ -26,12 +27,18 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 	chat.exec(t, `UPDATE public.outbox_jobs SET status='superseded',last_error_code='DEMO_ALREADY_RETIRED' WHERE id=$1`, already)
 	jobs := deletionJobs{held, pending, failed, done, already, otherJob}
 
+	var originalGeneration int
+	if err := chat.db.QueryRow(chat.ctx, "SELECT dispatch_generation FROM public.cases WHERE id=$1",
+		chat.item.ID).Scan(&originalGeneration); err != nil {
+		t.Fatal("could not inspect the original dispatch generation")
+	}
+	reviewGeneration := originalGeneration + 1
 	before := chat.deletionCaseSnapshot(t)
 	doneBefore := chat.deletionJobSnapshot(t, done)
 	alreadyBefore := chat.deletionJobSnapshot(t, already)
 	otherBefore := chat.deletionJobSnapshot(t, otherJob)
 	journalBefore := countDeletionFiles(t)
-	removeFault := chat.failBeforeDeletionJournal(t, jobs)
+	removeFault := chat.failBeforeDeletionJournal(t, jobs, reviewGeneration)
 	request().want(t, http.StatusServiceUnavailable)
 	assertCleanupDB(t, chat.caseTestFixture, "failure did not reach the fenced private journal insert",
 		`SELECT last_value=1 AND is_called FROM public.demo_erasure_boundary_witness`)
@@ -46,7 +53,17 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 	}
 
 	removeFault()
+	var beforeRetry time.Time
+	if err := chat.db.QueryRow(chat.ctx, "SELECT clock_timestamp()").Scan(&beforeRetry); err != nil {
+		t.Fatal("could not anchor the retry to the database clock")
+	}
 	request().want(t, http.StatusNoContent)
+	assertCleanupDB(t, chat.caseTestFixture, "retry did not insert one open review for the current case generation and region",
+		`SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=$2
+			AND t.dispatch_generation=c.dispatch_generation AND t.activity_version=0
+			AND t.resolved_at IS NULL AND t.due_at >= $3 AND t.due_at <= clock_timestamp())
+		FROM public.operator_tasks t JOIN public.cases c ON c.id=t.case_id
+		WHERE t.case_id=$1 AND t.kind='account_deletion_review'`, chat.item.ID, reviewGeneration, beforeRetry)
 	assertCleanupDB(t, chat.caseTestFixture, "intake did not retire only live jobs and persist one request",
 		`SELECT (SELECT count(*)=3 AND bool_and(status='superseded' AND lease_token IS NULL AND lease_until IS NULL
 			AND last_error_code='GRANT_OR_EVENT_STALE') FROM public.outbox_jobs WHERE id IN ($2,$3,$4))
@@ -143,7 +160,7 @@ func (chat caseMessageFixture) deletionCaseSnapshot(t *testing.T) string {
 	return snapshot
 }
 
-func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs deletionJobs) func() {
+func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs deletionJobs, generation int) func() {
 	t.Helper()
 	chat.caseDDL(t, "CREATE SEQUENCE public.demo_erasure_boundary_witness")
 	t.Cleanup(func() { chat.caseDDL(t, "DROP SEQUENCE public.demo_erasure_boundary_witness") })
@@ -161,7 +178,11 @@ func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs dele
 			AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE case_id=NEW.target_id)
 			AND EXISTS(SELECT 1 FROM public.cases WHERE id=NEW.target_id AND visibility='hidden' AND deletion_requested_at IS NOT NULL)
 			AND EXISTS(SELECT 1 FROM public.case_assignments WHERE case_id=NEW.target_id AND ended_at IS NOT NULL)
-			AND EXISTS(SELECT 1 FROM public.operator_tasks WHERE case_id=NEW.target_id AND kind='account_deletion_review')
+			AND (SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=%d
+				AND t.dispatch_generation=c.dispatch_generation AND t.activity_version=0
+				AND t.due_at IS NOT NULL AND t.resolved_at IS NULL)
+				FROM public.operator_tasks t JOIN public.cases c ON c.id=t.case_id
+				WHERE t.case_id=NEW.target_id AND t.kind='account_deletion_review')
 			AND EXISTS(SELECT 1 FROM public.deletion_jobs WHERE id=NEW.job_id AND case_id=NEW.target_id)
 			AND EXISTS(SELECT 1 FROM public.staff_directory_requests q JOIN public.staff_audit_events a ON a.actor_id=q.actor_id
 				WHERE q.operation='delete_case' AND q.result_id=NEW.target_id
@@ -172,7 +193,7 @@ func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs dele
 		END IF;
 		RETURN NEW;
 	END;
-	$$`, chat.item.ID, jobs.held, jobs.pending, jobs.failed, jobs.done, jobs.superseded, jobs.other))
+	$$`, chat.item.ID, jobs.held, jobs.pending, jobs.failed, jobs.done, jobs.superseded, jobs.other, generation))
 	t.Cleanup(func() { chat.caseDDL(t, "DROP FUNCTION public.demo_fail_deletion_journal()") })
 	chat.caseDDL(t, `CREATE TRIGGER demo_fail_deletion_journal BEFORE INSERT ON public.privacy_journal_entries
 		FOR EACH ROW EXECUTE FUNCTION public.demo_fail_deletion_journal()`)

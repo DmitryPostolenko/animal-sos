@@ -78,12 +78,6 @@ func revokeCaseAccess(ctx context.Context, tx pgx.Tx, id pgtype.UUID, at pgtype.
 		WHERE id=$1`, id, at)
 }
 
-func closeTasks(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `INSERT INTO public.operator_tasks (region_id,case_id,kind,dispatch_generation,due_at)
-			SELECT region_id,id,'account_deletion_review',dispatch_generation,clock_timestamp()
-			FROM public.cases WHERE id=$1 ON CONFLICT DO NOTHING`, id)
-}
-
 func hideMedia(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgconn.CommandTag, error) {
 	return tx.Exec(ctx, `UPDATE public.case_media SET processing_state='deleted' WHERE case_id=$1 AND processing_state<>'deleted'`, id)
 }

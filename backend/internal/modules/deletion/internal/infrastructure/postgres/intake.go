@@ -92,7 +92,7 @@ func (s Store) HideCase(ctx context.Context, incident value.ID, at time.Time, op
 		return err
 	}
 	if open {
-		if _, err := closeTasks(ctx, s.tx, id); err != nil {
+		if err := s.jobs.QueueErasureReviewTask(ctx, incident); err != nil {
 			return err
 		}
 	}
