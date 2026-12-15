@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -90,17 +91,72 @@ func (f fixture) testUnboundDeletionProof(t *testing.T) {
 
 func (f fixture) testWebDeletionProof(t *testing.T) {
 	email := demoEmail(t)
-	f.exec(t, "INSERT INTO identity_accounts(email,locale,status) VALUES ($1,'en','suspended')", email)
+	target, region, notice := newID(t), newID(t), newID(t)
+	f.exec(t, `INSERT INTO public.service_regions(id,name,polygon,timezone,locale)
+		VALUES($1,'DEMO suspension region',ST_MakeEnvelope(0,0,1,1,4326),'UTC','en')`, region)
+	f.exec(t, `INSERT INTO public.identity_accounts(id,email,locale,status,suspension_region_id)
+		VALUES($1,$2,'en','suspended',$3)`, target, email, region)
+	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,recipient_id,type,account_warning_key)
+		VALUES($1,gen_random_uuid(),$2,'account_warning','moderation.safety_warning')`, notice, target)
 	other := f.signIn(t, demoEmail(t), "")
 	ch, code := f.deletionMail(t, email, webChallengePath, "")
 	wantError(t, f.confirmAccount(myConfirmationPath, other.Access, ch.ID, code), 401, "AUTH_CHALLENGE_INVALID")
+	fixture := caseTestFixture{fixture: f}
+	record := recipientMainJournalID(target)
+	recipientJournalFile(t, record, false)
+	removeFault := fixture.failSuspendedAccountJournal(t, target, region, notice)
+	f.confirmAccount(webConfirmationPath, other.Access, ch.ID, code).want(t, http.StatusServiceUnavailable)
+	assertCleanupDB(t, fixture, "late fault did not observe cleared region and recipient inbox",
+		"SELECT last_value=1 AND is_called FROM public.demo_suspended_intake_witness")
+	assertCleanupDB(t, fixture, "failed intake changed the suspended account, proof, recipient inbox or durable rows",
+		`SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='suspended' AND suspension_region_id=$2)
+		AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$3 AND recipient_id=$1)
+		AND EXISTS(SELECT 1 FROM public.identity_challenges WHERE id=$4 AND consumed_at IS NULL AND invalidated_at IS NULL)
+		AND NOT EXISTS(SELECT 1 FROM public.deletion_jobs WHERE account_id=$1)
+		AND NOT EXISTS(SELECT 1 FROM public.privacy_journal_entries WHERE id=$5)`, target, region, notice, ch.ID, record)
+	recipientJournalFile(t, record, false)
+	removeFault()
 	a, b := race(func() response { return f.confirmAccount(webConfirmationPath, other.Access, ch.ID, code) })
 	if a.status != 202 {
 		a, b = b, a
 	}
 	assertDeletionReceipt(t, a)
 	wantError(t, b, 401, "AUTH_CHALLENGE_INVALID")
+	assertCleanupDB(t, fixture, "confirmed suspended intake did not clear region once, or lost the original job region",
+		`SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='deletion_pending' AND suspension_region_id IS NULL)
+		AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$3)
+		AND (SELECT count(*)=1 FROM public.deletion_jobs WHERE id=$4 AND account_id=$1 AND region_id=$2)
+		AND (SELECT count(*)=1 FROM public.privacy_journal_entries WHERE id=$4 AND target_id=$1 AND kind='delete_account')`, target, region, notice, record)
+	recipientJournalFile(t, record, true)
+	t.Log("suspended intake rollback preserved original region and proof; retry cleared region once")
 	f.api("GET", "/me", nil, other.Access, "").want(t, 200)
+}
+
+func (f caseTestFixture) failSuspendedAccountJournal(t *testing.T, target, region, notice string) func() {
+	t.Helper()
+	f.caseDDL(t, "CREATE SEQUENCE public.demo_suspended_intake_witness")
+	t.Cleanup(func() { f.caseDDL(t, "DROP SEQUENCE public.demo_suspended_intake_witness") })
+	f.caseDDL(t, fmt.Sprintf(`CREATE FUNCTION public.demo_suspended_intake_fault() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN
+		IF NEW.kind='delete_account' AND NEW.target_id='%s'
+			AND EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=NEW.target_id AND status='deletion_pending' AND suspension_region_id IS NULL)
+			AND EXISTS(SELECT 1 FROM public.deletion_jobs WHERE id=NEW.job_id AND region_id='%s')
+			AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id='%s')
+		THEN
+			PERFORM nextval('public.demo_suspended_intake_witness');
+			RAISE EXCEPTION 'DEMO late suspended account journal failure';
+		END IF;
+		RETURN NEW;
+	END
+	$$`, target, region, notice))
+	t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_suspended_intake_fault()") })
+	f.caseDDL(t, `CREATE TRIGGER demo_suspended_intake_fault BEFORE INSERT ON public.privacy_journal_entries
+		FOR EACH ROW EXECUTE FUNCTION public.demo_suspended_intake_fault()`)
+	remove := func() {
+		f.caseDDL(t, "DROP TRIGGER IF EXISTS demo_suspended_intake_fault ON public.privacy_journal_entries")
+	}
+	t.Cleanup(remove)
+	return remove
 }
 
 func (f fixture) testMobileDeletionProof(t *testing.T) {
@@ -195,7 +251,7 @@ func (f fixture) testDeletionProofRollback(t *testing.T) {
 	}
 	router := gin.New()
 	// This fixture has its own proof key and deliberately unavailable journal.
-	deletion.New(f.db, nil, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
+	deletion.New(f.db, nil, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
 	server := httptest.NewServer(router)
 	defer server.Close()
 
