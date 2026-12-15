@@ -21,7 +21,4 @@ func TestModerationDecisions(t *testing.T) {
 	if (StaffMediaState{Processing: "pending"}).Allows("allowed_restricted", "non_graphic") {
 		t.Fatal("unprocessed media was released")
 	}
-	if ValidReply("pending_review", "reports.review_complete") || !ValidReply("dismissed", "reports.dismissed") {
-		t.Fatal("reply did not match decision")
-	}
 }

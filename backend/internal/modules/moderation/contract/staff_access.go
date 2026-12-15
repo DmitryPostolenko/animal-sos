@@ -49,6 +49,7 @@ type Reports interface {
 	// DecideAppeal uses the current decision ID from the report locked by ReportCase.
 	DecideAppeal(ctx context.Context, p DecideAppealParams) (AppealDecision, error)
 	ReadAppealDecision(ctx context.Context, appeal value.ID, report value.ID) (AppealDecision, error)
-	FindReportReply(ctx context.Context, replay value.ID, owner value.ID, id value.ID) (StaffFindReportReplyResult, error)
-	InsertReportReply(ctx context.Context, owner value.ID, id value.ID, key string) (StaffInsertReportReplyResult, error)
+	FindReportReply(ctx context.Context, notice value.ID, reporter value.ID, report value.ID) (ReportReply, error)
+	// QueueReportReply uses the reporter and status of the report locked by ReportCase.
+	QueueReportReply(ctx context.Context, p QueueReportReplyParams) (ReportReply, error)
 }

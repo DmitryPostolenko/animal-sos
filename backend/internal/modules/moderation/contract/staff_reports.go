@@ -84,13 +84,15 @@ type AppealDecision struct {
 	Status string
 }
 
-type StaffFindReportReplyResult struct {
-	ID      value.ID
-	State   string
-	Created time.Time
+// ErrReplyNotAllowed is returned before writing an incompatible reply.
+var ErrReplyNotAllowed = errors.New("TRANSITION_NOT_ALLOWED")
+
+type QueueReportReplyParams struct {
+	Report, Reporter   value.ID
+	Status, MessageKey string
 }
 
-type StaffInsertReportReplyResult struct {
+type ReportReply struct {
 	ID      value.ID
 	State   string
 	Created time.Time

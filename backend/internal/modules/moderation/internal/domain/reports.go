@@ -25,6 +25,18 @@ func (a AppealAction) Valid() bool {
 	return a == AffirmAppeal || a == ReopenReview
 }
 
+func AllowsReportReply(status, key string) bool {
+	switch status {
+	case "pending_review":
+		return key == "reports.received"
+	case "resolved":
+		return key == "reports.review_complete" || key == "reports.action_taken"
+	case "dismissed":
+		return key == "reports.review_complete" || key == "reports.dismissed"
+	}
+	return false
+}
+
 var (
 	ErrConflict = errors.New("TRANSITION_NOT_ALLOWED")
 	ErrReused   = errors.New("IDEMPOTENCY_KEY_REUSED")

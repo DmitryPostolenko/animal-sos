@@ -139,22 +139,18 @@ func decideAppeal(ctx context.Context, tx ReviewsStore, r scopedReport, actor va
 }
 
 func queueReportReply(ctx context.Context, tx ReviewsStore, r scopedReport, key string, replay value.ID) (reportReply, error) {
-	var out reportReply
+	reports := tx.Reports()
 	if replay.Valid {
-		findReportReplyRow, err := tx.Reports().FindReportReply(ctx, replay, r.Owner, r.ID)
-		out.ID = findReportReplyRow.ID
-		out.State = findReportReplyRow.State
-		out.Created = findReportReplyRow.Created
-		return out, err
+		reply, err := reports.FindReportReply(ctx, replay, r.Owner, r.ID)
+		return reportReply(reply), err
 	}
-	if !moderation.ValidReply(r.Status, key) {
-		return out, staffTransitionDenied
+	reply, err := reports.QueueReportReply(ctx, moderation.QueueReportReplyParams{
+		Report: r.ID, Reporter: r.Owner, Status: r.Status, MessageKey: key,
+	})
+	if err == moderation.ErrReplyNotAllowed {
+		return reportReply{}, staffTransitionDenied
 	}
-	insertReportReplyRow, err := tx.Reports().InsertReportReply(ctx, r.Owner, r.ID, key)
-	out.ID = insertReportReplyRow.ID
-	out.State = insertReportReplyRow.State
-	out.Created = insertReportReplyRow.Created
-	return out, err
+	return reportReply(reply), err
 }
 
 func (s Reviews) ReportDetail(
