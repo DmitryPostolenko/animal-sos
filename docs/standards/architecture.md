@@ -113,8 +113,9 @@ fingerprint and count. Retire the [registered entry](../../backend/internal/arch
 when the owning contract replaces the write; do not broaden it to let new
 code pass.
 [Erasure](../backend-operation-map.md#deletion)
-requires a valid proof or a scoped staff command. If the locked case has not
-closed, Erasure asks Cases to queue its operator review after hiding the case
+requires a valid proof or a scoped staff command. Cases hides the case at
+the erasure request time, keeping an earlier marker and capping its version.
+If the locked case has not closed, Erasure then asks Cases to queue its review
 and before changing media, inbox or case-outbox data. The task uses the
 current region and dispatch generation. Rescue.Media marks the case's
 attachments deleted without accessing object storage. Delivery then

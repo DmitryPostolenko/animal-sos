@@ -66,6 +66,7 @@ func (f caseTestFixture) testDeletionReviewTaskGuards(t *testing.T, request func
 		assertCleanupDB(t, f, "request replay attempted a second review insert",
 			"SELECT last_value=1 AND is_called FROM public.demo_erasure_review_insert")
 	})
+	t.Run("capped case intake retains the earlier mark", func(t *testing.T) { f.testErasureMaxVersion(t, request) })
 }
 
 func (f caseTestFixture) witnessErasureReviewInsert(t *testing.T, id string) {

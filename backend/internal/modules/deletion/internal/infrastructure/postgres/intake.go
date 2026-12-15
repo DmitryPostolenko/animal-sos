@@ -20,17 +20,18 @@ import (
 )
 
 type Store struct {
-	tx       pgx.Tx
-	revoke   cases.Revoker
-	jobs     cases.ErasureJobs
-	inbox    delivery.CaseErasureInbox
-	grants   workforce.ErasureGrants
-	media    media.Erasure
-	identity identity.ErasureStatusWriter
+	tx         pgx.Tx
+	revoke     cases.Revoker
+	jobs       cases.ErasureJobs
+	inbox      delivery.CaseErasureInbox
+	grants     workforce.ErasureGrants
+	media      media.Erasure
+	identity   identity.ErasureStatusWriter
+	caseAccess cases.ErasureAccessWriter
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter, caseAccess cases.ErasureAccessWriter) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus, caseAccess: caseAccess}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -95,8 +96,7 @@ func (s Store) Revoke(ctx context.Context, incident, assignment, actor value.ID,
 }
 
 func (s Store) HideCase(ctx context.Context, incident value.ID, at time.Time, open bool) error {
-	id := pgtype.UUID(incident)
-	if _, err := revokeCaseAccess(ctx, s.tx, id, pgtype.Timestamptz{Time: at, Valid: true}); err != nil {
+	if err := s.caseAccess.HideForErasure(ctx, incident, at); err != nil {
 		return err
 	}
 	if open {
