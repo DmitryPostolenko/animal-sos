@@ -70,10 +70,6 @@ func revokeCaseAccess(ctx context.Context, tx pgx.Tx, id pgtype.UUID, at pgtype.
 		WHERE id=$1`, id, at)
 }
 
-func hideMedia(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `UPDATE public.case_media SET processing_state='deleted' WHERE case_id=$1 AND processing_state<>'deleted'`, id)
-}
-
 func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtype.UUID, id pgtype.UUID) (pgconn.CommandTag, error) {
 	return tx.Exec(ctx, `WITH tracked AS (
         INSERT INTO public.deletion_job_objects (job_id,object_key)

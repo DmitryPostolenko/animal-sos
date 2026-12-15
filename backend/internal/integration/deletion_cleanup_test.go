@@ -41,7 +41,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -200,6 +200,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 
 	t.Run("case deletion leaves its author and their other cases active", func(t *testing.T) {
 		id := cleanupCase(t, f, peer)
+		photo := f.seedIntakePhoto(t, id, peer, "ready")
+		// This fixture has no object files. Other tests cover the pending registry.
+		f.exec(t, "DELETE FROM public.media_object_cleanup WHERE object_key IN ($1,$2,$3)", photo.source, photo.full, photo.preview)
 		var item, actor pgtype.UUID
 		if err := item.Scan(id); err != nil {
 			t.Fatal(err)
@@ -213,6 +216,8 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		assertCleanupDB(t, f, "intake did not mark ready media deleted before cleanup",
+			"SELECT processing_state='deleted' AND processed_key IS NULL AND preview_key IS NULL FROM public.case_media WHERE id=$1", photo.id)
 		tickCleanup(t, f, service)
 		assertCleanupDB(t, f, "case deletion affected its author or unrelated case", `SELECT
 			EXISTS(SELECT 1 FROM public.deletion_jobs WHERE case_id=$1 AND status='completed' AND completed_at IS NOT NULL)
