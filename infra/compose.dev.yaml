@@ -269,6 +269,7 @@ services:
     volumes:
       - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro
       - ../backend/db/migrations:/src/db/migrations:ro
+      - ../backend/db/queries:/src/db/queries:ro
       - ../backend/internal/architecture/testdata/context-ownership.md:/src/internal/architecture/testdata/context-ownership.md:ro
     build:
       context: ../backend
@@ -288,6 +289,7 @@ services:
     volumes:
       - ../docs/backend-operation-map.md:/docs/backend-operation-map.md:ro
       - ../backend/db/migrations:/src/db/migrations:ro
+      - ../backend/db/queries:/src/db/queries:ro
       - ../backend/internal/architecture/testdata/context-ownership.md:/src/internal/architecture/testdata/context-ownership.md:ro
     network_mode: none
     build:

@@ -105,6 +105,13 @@ projection remain separate. Cases also reads the fenced job in the same
 delivery transaction: the combined case/region lock statement completes
 before the exact job lock. Delivery treats a missing row or invalid fence
 as a lost lease, not a technical failure.
+The [Rescue write guard](../../backend/internal/architecture/rescue_writer_guard_test.go)
+rejects new foreign static Go and generated SQL INSERT/UPDATE/DELETE sites
+for the case outbox, operator tasks and response observations. An existing
+exception is scoped to its file, function, direct usage, table, verb, full SQL
+fingerprint and count. Retire the [registered entry](../../backend/internal/architecture/testdata/rescue-write-exceptions.md)
+when the owning contract replaces the write; do not broaden it to let new
+code pass.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion
