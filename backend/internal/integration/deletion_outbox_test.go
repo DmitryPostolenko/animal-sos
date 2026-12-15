@@ -206,7 +206,9 @@ func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs dele
 			AND (SELECT status='superseded' FROM public.outbox_jobs WHERE id='%s')
 			AND (SELECT status='pending' FROM public.outbox_jobs WHERE id='%s')
 			AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE case_id=NEW.target_id)
-			AND EXISTS(SELECT 1 FROM public.cases WHERE id=NEW.target_id AND visibility='hidden' AND deletion_requested_at IS NOT NULL)
+			AND EXISTS(SELECT 1 FROM public.cases c JOIN public.deletion_jobs j ON j.case_id=c.id
+				WHERE c.id=NEW.target_id AND j.id=NEW.job_id AND c.visibility='hidden' AND c.moderation_state='hidden'
+					AND c.deletion_requested_at=j.requested_at AND c.updated_at=j.requested_at)
 			AND EXISTS(SELECT 1 FROM public.case_assignments WHERE case_id=NEW.target_id AND ended_at IS NOT NULL)
 			AND (SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=%d
 				AND t.dispatch_generation=c.dispatch_generation AND t.activity_version=0

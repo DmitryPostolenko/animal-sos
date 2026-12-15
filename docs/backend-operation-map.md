@@ -337,8 +337,9 @@ and separate account, content and report ports for staff actions.
 The [deletion routes](../backend/internal/modules/deletion/internal/transport/http/routes.go)
 delegate both email challenges directly to the identity operation listed
 above. [Confirmation and maintenance](../backend/internal/modules/deletion/internal/application)
-keep proof consumption and intake atomic. When intake hides a case that was
-open under its lock, the [Cases port](../backend/internal/modules/cases/contract/erasure_jobs.go)
+keep proof consumption and intake atomic. The [Cases access port](../backend/internal/modules/cases/contract/erasure_access.go)
+hides the case at the request time and preserves an earlier deletion marker.
+For a case open under its lock, the [Cases jobs port](../backend/internal/modules/cases/contract/erasure_jobs.go)
 queues the operator review using the current region and dispatch generation.
 The [Media port](../backend/internal/modules/media/contract/erasure.go)
 marks existing case attachments deleted in the intake transaction. The [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)

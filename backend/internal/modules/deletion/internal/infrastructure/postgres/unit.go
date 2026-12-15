@@ -24,10 +24,11 @@ type Unit struct {
 	Grants      func(pgx.Tx) workforce.ErasureGrants
 	Media       func(pgx.Tx) media.Erasure
 	Identity    func(pgx.Tx) identity.ErasureStatusWriter
+	CaseAccess  func(pgx.Tx) cases.ErasureAccessWriter
 }
 
 func (u Unit) Store(tx pgx.Tx) Store {
-	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx))
+	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx), u.CaseAccess(tx))
 }
 
 func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {

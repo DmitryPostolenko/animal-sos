@@ -60,12 +60,6 @@ func createJob(ctx context.Context, tx pgx.Tx, p CreateJobParams) (pgconn.Comman
 		VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp())`, p.ID, p.Account, p.CaseID, p.Region, p.RequestedAt, p.CleanupDueAt)
 }
 
-func revokeCaseAccess(ctx context.Context, tx pgx.Tx, id pgtype.UUID, at pgtype.Timestamptz) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `UPDATE public.cases SET deletion_requested_at=coalesce(deletion_requested_at,$2),
-		visibility='hidden',moderation_state='hidden',version=least(version+1,9007199254740991),updated_at=$2
-		WHERE id=$1`, id, at)
-}
-
 func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtype.UUID, id pgtype.UUID) (pgconn.CommandTag, error) {
 	return tx.Exec(ctx, `WITH tracked AS (
         INSERT INTO public.deletion_job_objects (job_id,object_key)

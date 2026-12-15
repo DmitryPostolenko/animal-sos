@@ -38,8 +38,9 @@ func New(
 	grants func(pgx.Tx) workforce.ErasureGrants,
 	photos func(pgx.Tx) media.Erasure,
 	accountStatus func(pgx.Tx) identity.ErasureStatusWriter,
+	caseAccess func(pgx.Tx) cases.ErasureAccessWriter,
 ) *Service {
-	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus}
+	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus, CaseAccess: caseAccess}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
 		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool}},

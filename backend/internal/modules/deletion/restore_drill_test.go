@@ -200,7 +200,7 @@ func drillDeletionService(t *testing.T, pool *pgxpool.Pool) *Service {
 	if err != nil {
 		t.Fatal("could not open the synthetic restore journal")
 	}
-	return New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus)
+	return New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess)
 }
 
 func assertDrill(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
