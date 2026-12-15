@@ -7,6 +7,7 @@ import (
 	"time"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -246,7 +247,9 @@ func (s Moderation) UpdateAccountStatus(
 					return err
 				}
 			}
-			if err = tx.Accounts().ChangeUserStatus(ctx, id, command.Status, result.region); err != nil {
+			if err = tx.AccountStatus().ChangeAccountStatus(ctx, identity.AccountStatusChange{
+				AccountID: id, Status: command.Status, RegionID: result.region,
+			}); err != nil {
 				return err
 			}
 			result.Status = command.Status

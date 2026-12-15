@@ -208,7 +208,10 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 
 [Staff operations](../backend/internal/modules/staff/internal/application)
 check the session, permissions, region, step-up and replay in the same unit
-of work as a protected change. The staff route prefix is included below.
+of work as a protected change. The
+[Identity status writer](../backend/internal/modules/identity/staff_status.go)
+uses that transaction after Staff's protected-target checks, replay and
+any required Rescue coordination. The staff route prefix is included below.
 Case reads use separate projections for detail, history and candidates.
 Content access checks the grant again after storage returns the bytes.
 For a new report decision, Staff calls the
@@ -282,7 +285,7 @@ command.
 | GET /admin/users/:id | application.Moderation.ModerationAccountDetail | TestAccountModeration |
 | GET /admin/users/:id/blocks | application.Moderation.ModerationBlocks | TestAccountModeration |
 | POST /admin/users/:id/contact | application.Moderation.ModerationContact | TestAccountModeration |
-| POST /admin/users/:id/status | application.Moderation.UpdateAccountStatus | TestAccountModeration |
+| POST /admin/users/:id/status | application.Moderation.UpdateAccountStatus | TestAccountModeration, TestAccountStatusUsesIdentityWriter |
 | POST /admin/users/:id/warn | application.Moderation.IssueWarning | TestAccountModeration |
 | POST /admin/media/:id/access | application.Media.GrantMediaAccess | TestStaffMedia |
 | GET /admin/media/:id/stream | application.Media.Stream | TestStaffMedia |

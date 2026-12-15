@@ -72,12 +72,6 @@ func (s Store) BlockPage(ctx context.Context, p contract.StaffBlockPageParams) (
 	})
 }
 
-func (s Store) ChangeUserStatus(ctx context.Context, id value.ID, status string, region value.ID) error {
-	_, err := s.tx.Exec(ctx, `UPDATE public.identity_accounts SET status=$2,
-				suspension_region_id=CASE WHEN $2='suspended' THEN $3::uuid END WHERE id=$1`, pgtype.UUID(id), status, pgtype.UUID(region))
-	return err
-}
-
 func (s Store) CheckStaffGrants(ctx context.Context, id value.ID) (contract.StaffCheckStaffGrantsResult, error) {
 	row := s.tx.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM public.staff_grants WHERE account_id=$1 AND revoked_at IS NULL),
