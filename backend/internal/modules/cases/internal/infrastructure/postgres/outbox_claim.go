@@ -9,13 +9,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type OutboxClaims struct{ q *sqlc.Queries }
+type OutboxLeases struct{ q *sqlc.Queries }
 
-func NewOutboxClaims(pool *pgxpool.Pool) OutboxClaims {
-	return OutboxClaims{q: sqlc.New(pool)}
+func NewOutboxLeases(pool *pgxpool.Pool) OutboxLeases {
+	return OutboxLeases{q: sqlc.New(pool)}
 }
 
-func (s OutboxClaims) ClaimCaseJobs(ctx context.Context, p contract.OutboxClaim) ([]contract.OutboxLease, error) {
+func (s OutboxLeases) ClaimCaseJobs(ctx context.Context, p contract.OutboxClaim) ([]contract.OutboxLease, error) {
 	rows, err := s.q.ClaimNotificationJobs(ctx, sqlc.ClaimNotificationJobsParams{
 		Kinds: p.Kinds, BatchSize: p.BatchSize, MaxAttempts: p.MaxAttempts, LeaseSeconds: p.LeaseSeconds,
 	})

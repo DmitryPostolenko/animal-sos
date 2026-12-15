@@ -92,7 +92,10 @@ response effects; zero rows roll back those effects, without a retry
 for the lost lease. Cases also acquires outbox leases with the existing
 atomic pool statement. Delivery still chooses the inbox kinds, batch size,
 attempt budget and lease duration; the serial worker does not refill a
-slot consumed by an exhausted row. Worker retry remains unchanged.
+slot consumed by an exhausted row. Cases records worker retry directly
+on the same pool after a failed delivery transaction. Delivery still
+computes the delay and joins errors. The retry write accepts only the
+current unexpired lease; a stale lease leaves the row unchanged.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion
