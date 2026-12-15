@@ -198,6 +198,10 @@ check the session, permissions, region, step-up and replay in the same unit
 of work as a protected change. The staff route prefix is included below.
 Case reads use separate projections for detail, history and candidates.
 Content access checks the grant again after storage returns the bytes.
+For a new report decision, Staff calls the
+[Moderation command](../backend/internal/modules/moderation/internal/application/decide_report.go)
+after scope, step-up and replay checks. Moderation owns the pending
+transition and notice; Staff retains the receipt and audit in the same transaction.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -277,6 +281,7 @@ and separate account, content and report ports for staff actions.
 | POST /reports | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
 | POST /reports/:id/appeal | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
 | Authorize before checking the operation receipt | application.Apply | TestReportAuthorizationPrecedesReceipts |
+| Apply a pending report decision and queue its notice | application.DecideReport | TestDecideReport |
 
 ## Deletion
 

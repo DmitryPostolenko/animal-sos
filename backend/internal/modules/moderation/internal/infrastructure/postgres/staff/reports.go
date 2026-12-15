@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -64,7 +65,14 @@ func (s Store) LatestAppeal(ctx context.Context, id value.ID) (contract.StaffLat
 	return out, dbtx.Result(err)
 }
 
-func (s Store) InsertDecision(ctx context.Context, id value.ID, action string, actor value.ID, reason string) (value.ID, error) {
+func (s Store) DecideReport(ctx context.Context, p contract.DecideReportParams) (contract.ReportDecision, error) {
+	return application.DecideReport(ctx, reportDecisionStore{s}, p)
+}
+
+// Only the report decision application coordinates these writes.
+type reportDecisionStore struct{ Store }
+
+func (s reportDecisionStore) InsertDecision(ctx context.Context, id value.ID, action string, actor value.ID, reason string) (value.ID, error) {
 	row := s.tx.QueryRow(ctx, `INSERT INTO public.report_decisions(report_id,action,actor_id,reason)
             VALUES($1,$2,$3,$4) RETURNING id`, pgtype.UUID(id), action, pgtype.UUID(actor), reason)
 	var out value.ID
@@ -72,22 +80,22 @@ func (s Store) InsertDecision(ctx context.Context, id value.ID, action string, a
 	return out, dbtx.Result(err)
 }
 
-func (s Store) DecideReport(ctx context.Context, id value.ID, action string, decisionID value.ID) error {
+func (s reportDecisionStore) SetDecision(ctx context.Context, id value.ID, action string, decisionID value.ID) error {
 	_, err := s.tx.Exec(ctx, `UPDATE public.reports SET status=CASE WHEN $2::text='uphold' THEN 'resolved' ELSE 'dismissed' END,
             current_decision_id=$3 WHERE id=$1`, pgtype.UUID(id), action, pgtype.UUID(decisionID))
 	return err
 }
 
-func (s Store) SendDecision(ctx context.Context, owner value.ID, id value.ID) error {
+func (s reportDecisionStore) QueueDecisionNotice(ctx context.Context, owner value.ID, id value.ID) error {
 	_, err := s.tx.Exec(ctx, `INSERT INTO public.moderation_notices(recipient_id,report_id,message_key)
             VALUES($1,$2,'reports.review_complete')`, pgtype.UUID(owner), pgtype.UUID(id))
 	return err
 }
 
-func (s Store) ReadDecision(ctx context.Context, id value.ID, reportID value.ID) (contract.StaffReadDecisionResult, error) {
+func (s Store) ReadDecision(ctx context.Context, id value.ID, reportID value.ID) (contract.ReportDecision, error) {
 	row := s.tx.QueryRow(ctx, `SELECT id,report_id,CASE WHEN action='uphold' THEN 'resolved' ELSE 'dismissed' END,
         action,actor_id,decided_at FROM public.report_decisions WHERE id=$1 AND report_id=$2`, pgtype.UUID(id), pgtype.UUID(reportID))
-	var out contract.StaffReadDecisionResult
+	var out contract.ReportDecision
 	err := row.Scan((*pgtype.UUID)(&out.ID), (*pgtype.UUID)(&out.Report), &out.Status, &out.Action, (*pgtype.UUID)(&out.Actor), &out.Decided)
 	return out, dbtx.Result(err)
 }

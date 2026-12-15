@@ -14,6 +14,7 @@ type reportDesk struct {
 	reviewPort
 	replies   int
 	decisions int
+	replays   int
 	reopened  bool
 }
 
@@ -39,15 +40,14 @@ func (d *reportDesk) LatestAppeal(context.Context, value.ID) (moderation.StaffLa
 	return moderation.StaffLatestAppealResult{}, value.ErrMissing
 }
 
-func (d *reportDesk) InsertDecision(context.Context, value.ID, string, value.ID, string) (value.ID, error) {
+func (d *reportDesk) DecideReport(_ context.Context, p moderation.DecideReportParams) (moderation.ReportDecision, error) {
 	d.decisions++
-	return testID(7), nil
+	return moderation.ReportDecision{ID: testID(7), Report: p.Report, Actor: p.Actor, Action: p.Action}, nil
 }
 
-func (d *reportDesk) DecideReport(context.Context, value.ID, string, value.ID) error { return nil }
-func (d *reportDesk) SendDecision(context.Context, value.ID, value.ID) error         { return nil }
-func (d *reportDesk) ReadDecision(context.Context, value.ID, value.ID) (moderation.StaffReadDecisionResult, error) {
-	return moderation.StaffReadDecisionResult{ID: testID(7)}, nil
+func (d *reportDesk) ReadDecision(_ context.Context, id, report value.ID) (moderation.ReportDecision, error) {
+	d.replays++
+	return moderation.ReportDecision{ID: id, Report: report}, nil
 }
 
 func (d *reportDesk) DecideAppeal(context.Context, moderation.StaffDecideAppealParams) (moderation.StaffDecideAppealResult, error) {
@@ -79,7 +79,7 @@ func TestStaffReports(t *testing.T) {
 			t.Fatal(op, err)
 		}
 	}
-	if !d.reopened || d.decisions != 1 || d.replies != 1 {
+	if !d.reopened || d.decisions != 1 || d.replays != 1 || d.replies != 1 {
 		t.Fatal("report decisions or replies diverged")
 	}
 }

@@ -12,6 +12,26 @@ type moderationReceipt struct {
 	Status string `json:"status"`
 }
 
+type reportDecisionEffects struct {
+	status, decision                   string
+	decisions, notices, receipts, logs int
+}
+
+func expectReportDecisionEffects(t *testing.T, f caseTestFixture, id, actor string, want reportDecisionEffects) {
+	t.Helper()
+	var got reportDecisionEffects
+	err := f.db.QueryRow(f.ctx, `SELECT r.status, coalesce(r.current_decision_id::text, ''),
+		(SELECT count(*) FROM public.report_decisions WHERE report_id=r.id),
+		(SELECT count(*) FROM public.moderation_notices WHERE report_id=r.id AND message_key='reports.review_complete'),
+		(SELECT count(*) FROM public.staff_directory_requests WHERE actor_id=$2 AND operation='decide_report'),
+		(SELECT count(*) FROM public.staff_audit_events WHERE actor_id=$2 AND target_type='report' AND target_id=r.id AND action='moderate')
+		FROM public.reports r WHERE r.id=$1`, id, actor).
+		Scan(&got.status, &got.decision, &got.decisions, &got.notices, &got.receipts, &got.logs)
+	if err != nil || got != want {
+		t.Fatalf("report decision effects: got %+v, want %+v, query error: %v", got, want, err)
+	}
+}
+
 func reportBody(kind, id string) map[string]string {
 	return map[string]string{"target_type": kind, "target_id": id, "reason": "other", "explanation": "DEMO private complaint evidence"}
 }
@@ -125,23 +145,50 @@ func testReportReview(t *testing.T) {
 		}
 		wantError(t, decide(), 409, "REQUEST_IN_PROGRESS")
 	})
-	t.Run("outbox failure rolls back the review", func(t *testing.T) {
+	t.Run("notice failure rolls back the review", func(t *testing.T) {
 		f.caseDDL(t, "ALTER TABLE public.moderation_notices ADD CONSTRAINT demo_fail_report_notice CHECK(message_key <> 'reports.review_complete') NOT VALID")
 		t.Cleanup(func() { f.caseDDL(t, "ALTER TABLE public.moderation_notices DROP CONSTRAINT demo_fail_report_notice") })
 		wantError(t, decide(), 503, "PROVIDER_UNAVAILABLE")
-		var failedCleanly bool
-		if err := f.db.QueryRow(f.ctx, `SELECT r.status='pending_review' AND NOT EXISTS
-            (SELECT 1 FROM public.report_decisions d WHERE d.report_id=r.id) AND NOT EXISTS
-            (SELECT 1 FROM public.staff_audit_events e WHERE e.target_id=r.id AND e.action='moderate')
-            FROM public.reports r WHERE r.id=$1`, r.ID).Scan(&failedCleanly); err != nil || !failedCleanly {
-			t.Fatal("failed notification left a partial decision")
-		}
+		expectReportDecisionEffects(t, f, r.ID, staffID, reportDecisionEffects{status: "pending_review"})
 	})
+	t.Run("audit failure after notice and receipt rolls back the decision", func(t *testing.T) {
+		f.caseDDL(t, `CREATE FUNCTION public.demo_fail_report_decision_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				IF EXISTS (
+					SELECT 1 FROM public.reports r JOIN public.staff_directory_requests q
+					ON q.result_id=r.current_decision_id AND q.actor_id=NEW.actor_id AND q.operation='decide_report'
+					JOIN public.moderation_notices n
+					ON n.report_id=r.id AND n.recipient_id=r.reporter_id AND n.message_key='reports.review_complete'
+					WHERE r.id=NEW.target_id AND r.status='resolved'
+				) THEN
+					RAISE EXCEPTION 'DEMO late decision audit failure';
+				END IF;
+				RETURN NEW;
+			END;
+			$$`)
+		t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_fail_report_decision_audit()") })
+		f.caseDDL(t, `CREATE TRIGGER demo_fail_report_decision_audit BEFORE INSERT ON public.staff_audit_events
+			FOR EACH ROW WHEN (NEW.action='moderate' AND NEW.target_type='report')
+			EXECUTE FUNCTION public.demo_fail_report_decision_audit()`)
+		t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_report_decision_audit ON public.staff_audit_events") })
+		wantError(t, decide(), 503, "PROVIDER_UNAVAILABLE")
+		expectReportDecisionEffects(t, f, r.ID, staffID, reportDecisionEffects{status: "pending_review"})
+	})
+	// Retry the same key and body after the late failure; both callers receive
+	// the one decision for which the notice, receipt and audit committed.
 	first, again := race(decide)
 	d1, d2 := decode[moderationReceipt](t, first, 200), decode[moderationReceipt](t, again, 200)
 	if d1 != d2 || d1.ID == "" || d1.Status != "resolved" {
 		t.Fatal("decision replay did not preserve identity")
 	}
+	committed := reportDecisionEffects{status: "resolved", decision: d1.ID, decisions: 1, notices: 1, receipts: 1, logs: 1}
+	expectReportDecisionEffects(t, f, r.ID, staffID, committed)
+	t.Run("decision replay requires current case scope", func(t *testing.T) {
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, scope.regionID)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, decide(), 404, "NOT_FOUND")
+		expectReportDecisionEffects(t, f, r.ID, staffID, committed)
+	})
 	if current := decode[moderationReceipt](t, submit(report, httpKey), 201); current.ID != r.ID || current.Status != "resolved" {
 		t.Fatal("mobile replay returned stale receipt")
 	}
@@ -188,8 +235,7 @@ func testReportReview(t *testing.T) {
 	if current := decode[moderationReceipt](t, submit(report, httpKey), 201); current.Status != "pending_review" {
 		t.Fatal("review did not reopen the complaint")
 	}
-	decisionBody["action"] = "dismiss"
-	post(path+"/decision", decisionBody, staff, newID(t)).want(t, 200)
+	post(path+"/decision", map[string]string{"action": "dismiss", "reason": decisionBody["reason"]}, staff, newID(t)).want(t, 200)
 	if next := decode[moderationReceipt](t, appeal(chat.assignee.access, newID(t)), 201); next.ID == a1.ID {
 		t.Fatal("a new final decision did not get a separate appeal")
 	}
@@ -205,6 +251,7 @@ func testReportReview(t *testing.T) {
 	}
 	scope.grantResponderReviewer(t, staffID)
 	f.exec(t, "UPDATE public.staff_grants SET revoked_at=clock_timestamp() WHERE id=$1", grant)
+	wantError(t, decide(), 404, "NOT_FOUND")
 	wantError(t, post(path+"/reply", reply, staff, replyKey), 404, "NOT_FOUND")
 	var denied int
 	if err := f.db.QueryRow(f.ctx, "SELECT count(*) FROM public.staff_audit_events WHERE action='deny_access' AND target_type='report' AND target_id=$1", r.ID).Scan(&denied); err != nil || denied < 2 {
