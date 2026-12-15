@@ -84,6 +84,10 @@ var sqlcHeader = regexp.MustCompile(`(?m)^[\t ]*--[\t ]*name:[\t ]+([A-Za-z_][A-
 var sqlcRescueGoName = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
 
 func rescueCanonicalQueries(files fs.FS) (map[string]canonicalWrite, error) {
+	return boundedCanonicalQueries(files, rescueSQL)
+}
+
+func boundedCanonicalQueries(files fs.FS, inspect sqlWriteInspector) (map[string]canonicalWrite, error) {
 	const dir = "db/queries"
 	paths, err := fs.Glob(files, dir+"/*.sql")
 	if err != nil {
@@ -102,7 +106,7 @@ func rescueCanonicalQueries(files fs.FS) (map[string]canonicalWrite, error) {
 			if i+1 < len(markers) {
 				end = markers[i+1][0]
 			}
-			writes, hash := rescueSQL(text[marker[1]:end])
+			writes, hash := inspect(text[marker[1]:end])
 			if len(writes) == 0 {
 				continue
 			}
@@ -162,11 +166,15 @@ const rescueExceptionsHeader = "| Go file | Scope | SQL source | Use | Table | V
 var rescueSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func rescueExceptions(doc string) (map[writeSite]int, error) {
-	if strings.Count(doc, rescueExceptionsStart) != 1 || strings.Count(doc, rescueExceptionsEnd) != 1 {
+	return boundedWriteExceptions(doc, rescueExceptionsStart, rescueExceptionsEnd, rescueTables)
+}
+
+func boundedWriteExceptions(doc, start, end string, tables []string) (map[writeSite]int, error) {
+	if strings.Count(doc, start) != 1 || strings.Count(doc, end) != 1 {
 		return nil, fmt.Errorf("expected one marked Rescue write exception inventory")
 	}
-	_, after, _ := strings.Cut(doc, rescueExceptionsStart)
-	body, _, ok := strings.Cut(after, rescueExceptionsEnd)
+	_, after, _ := strings.Cut(doc, start)
+	body, _, ok := strings.Cut(after, end)
 	if !ok {
 		return nil, fmt.Errorf("Rescue write exception markers are out of order")
 	}
@@ -192,7 +200,7 @@ func rescueExceptions(doc string) (map[writeSite]int, error) {
 		count, err := strconv.Atoi(cols[8])
 		if err != nil || count <= 0 || !rescueSHA256.MatchString(site.hash) ||
 			!directDebtUse(site) ||
-			!slices.Contains(rescueTables, site.table) || !slices.Contains([]string{"INSERT", "UPDATE", "DELETE"}, site.verb) ||
+			!slices.Contains(tables, site.table) || !slices.Contains([]string{"INSERT", "UPDATE", "DELETE"}, site.verb) ||
 			!strings.HasPrefix(site.file, "internal/") || filepath.ToSlash(filepath.Clean(site.file)) != site.file ||
 			strings.TrimSpace(cols[9]) == "" || strings.TrimSpace(cols[10]) == "" || strings.TrimSpace(cols[11]) == "" {
 			return nil, fmt.Errorf("invalid Rescue write exception row: %s", line)

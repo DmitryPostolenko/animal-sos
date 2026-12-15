@@ -31,6 +31,12 @@ type exportPackage struct {
 }
 
 func productionRescueSites(ctx context.Context, queries map[string]canonicalWrite) (map[writeSite]int, error) {
+	return productionBoundedWriteSites(ctx, queries, rescueSQL)
+}
+
+type sqlWriteInspector func(string) ([]sqlWrite, string)
+
+func productionBoundedWriteSites(ctx context.Context, queries map[string]canonicalWrite, inspect sqlWriteInspector) (map[writeSite]int, error) {
 	// Use real Go export data, including aliases and method selection, rather
 	// than matching the selector spelling or guessing a field's receiver.
 	cmd := exec.CommandContext(ctx, "go", "list", "-mod=readonly", "-deps", "-export",
@@ -91,7 +97,7 @@ func productionRescueSites(ctx context.Context, queries map[string]canonicalWrit
 		if len(files) == 0 {
 			continue
 		}
-		found, err := rescueGoSites(&check, fset, p.ImportPath, files, queries)
+		found, err := boundedGoWriteSites(&check, fset, p.ImportPath, files, queries, inspect)
 		if err != nil {
 			return nil, fmt.Errorf("inspect %s: %w", p.ImportPath, err)
 		}
@@ -103,6 +109,10 @@ func productionRescueSites(ctx context.Context, queries map[string]canonicalWrit
 }
 
 func rescueGoSites(check *types.Config, fset *token.FileSet, importPath string, files []*ast.File, queries map[string]canonicalWrite) (map[writeSite]int, error) {
+	return boundedGoWriteSites(check, fset, importPath, files, queries, rescueSQL)
+}
+
+func boundedGoWriteSites(check *types.Config, fset *token.FileSet, importPath string, files []*ast.File, queries map[string]canonicalWrite, inspect sqlWriteInspector) (map[writeSite]int, error) {
 	info := types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
@@ -142,7 +152,7 @@ func rescueGoSites(check *types.Config, fset *token.FileSet, importPath string, 
 					}
 				}
 				if value := info.Types[expr].Value; value != nil && value.Kind() == constant.String {
-					writes, hash := rescueSQL(constant.StringVal(value))
+					writes, hash := inspect(constant.StringVal(value))
 					if len(writes) > 0 {
 						use := inlineSQLUse(expr, enclosingGoCall(stack))
 						for _, w := range writes {

@@ -13,12 +13,18 @@ type ResponseEvaluationScheduler interface {
 	ScheduleResponseEvaluation(ctx context.Context, p ResponseEvaluationSchedule) error
 }
 
+// OperatorSignalWriter records a single scoped case signal in the caller's transaction.
+type OperatorSignalWriter interface {
+	Signal(ctx context.Context, caseID value.ID, kind string, due time.Time) error
+}
+
 // OutboxDeliveryOperations are the Cases operations bound to the delivery transaction.
 type OutboxDeliveryOperations interface {
 	CaseJobReader
 	OutboxAcknowledger
 	ResponseEvaluationScheduler
 	ResponseObserver
+	OperatorSignalWriter
 }
 
 type ResponseEvaluationSchedule struct {

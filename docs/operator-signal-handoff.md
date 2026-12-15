@@ -1,9 +1,12 @@
 # Operator signal ownership: evidence and proposed next step
 
-This is a design note, not an implementation decision. The existing
-[RecordOperatorSignal](../backend/db/queries/case_response.sql) and its
-[registered exception](../backend/internal/architecture/testdata/rescue-write-exceptions.md)
-remain unchanged.
+ExecPlan 109 characterized the original Delivery adapter. ExecPlan 110
+implements the first option below: Rescue owns the call, the single
+[RecordOperatorSignal](../backend/db/queries/case_response.sql) is byte
+unchanged, and its conditional inbox leg is covered by the exact
+[reciprocal agreement](../backend/internal/architecture/testdata/operator-signal-reciprocity.md).
+Other [registered Rescue debt](../backend/internal/architecture/testdata/rescue-write-exceptions.md)
+remains unchanged.
 
 ## Existing boundary
 
@@ -42,7 +45,7 @@ abort the original unit of work, including any preceding observation.
 - The full late-inbox rollback, caller-specific stalled output, and
   after-fence task conflict are characterized separately by ExecPlan 108.
 
-## Options for a later ownership change
+## Options considered in ExecPlan 109
 
 1. **Recommend a Rescue-led, single atomic statement with explicit Delivery
    participation.** Keep the statement together, at the same caller sites and
@@ -64,7 +67,7 @@ abort the original unit of work, including any preceding observation.
    ID between Go calls or emitting later does not establish equivalence.
    A future split needs its own accepted behavior and evidence.
 
-A later transfer must preserve both caller sites, ordering and actual locks;
+This transfer preserves both caller sites, ordering and actual locks;
 the original single-statement snapshot and statement timestamp; the full
 conflict key and suppression of dependent outputs; one correct reporter inbox
 or none for stalled; rollback at inbox failure; original observation,

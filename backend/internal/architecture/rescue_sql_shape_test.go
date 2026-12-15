@@ -30,6 +30,10 @@ func (t sqlToken) identifier() string {
 }
 
 func rescueSQL(source string) ([]sqlWrite, string) {
+	return boundedSQLWrites(source, rescueTables)
+}
+
+func boundedSQLWrites(source string, tables []string) ([]sqlWrite, string) {
 	tokens := sqlTokens(source)
 	if len(tokens) == 0 || tokens[0].kind != 'w' {
 		return nil, ""
@@ -60,7 +64,7 @@ func rescueSQL(source string) ([]sqlWrite, string) {
 		default:
 			continue
 		}
-		table, end := rescueSQLTarget(tokens, after)
+		table, end := boundedSQLTarget(tokens, after, tables)
 		if table != "" && (token.text != "update" || updateHasSet(tokens[end:])) {
 			writes = append(writes, sqlWrite{table, strings.ToUpper(token.text)})
 		}
@@ -77,7 +81,7 @@ func rescueSQL(source string) ([]sqlWrite, string) {
 	return writes, fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(normalized, "\x00"))))
 }
 
-func rescueSQLTarget(tokens []sqlToken, i int) (string, int) {
+func boundedSQLTarget(tokens []sqlToken, i int, tables []string) (string, int) {
 	if i < len(tokens) && tokens[i].word("only") {
 		i++
 	}
@@ -93,7 +97,7 @@ func rescueSQLTarget(tokens []sqlToken, i int) (string, int) {
 		table = tokens[i+1].identifier()
 		i += 2
 	}
-	for _, watched := range rescueTables {
+	for _, watched := range tables {
 		if table == watched {
 			return table, i
 		}
