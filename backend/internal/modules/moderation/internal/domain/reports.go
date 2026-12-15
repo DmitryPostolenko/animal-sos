@@ -14,6 +14,17 @@ func AllowsReportDecision(status, action string) bool {
 	return status == "pending_review" && (action == "uphold" || action == "dismiss")
 }
 
+type AppealAction string
+
+const (
+	AffirmAppeal AppealAction = "affirm"
+	ReopenReview AppealAction = "reopen_review"
+)
+
+func (a AppealAction) Valid() bool {
+	return a == AffirmAppeal || a == ReopenReview
+}
+
 var (
 	ErrConflict = errors.New("TRANSITION_NOT_ALLOWED")
 	ErrReused   = errors.New("IDEMPOTENCY_KEY_REUSED")

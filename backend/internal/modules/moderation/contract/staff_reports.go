@@ -33,14 +33,6 @@ type StaffReportPageParams struct {
 	Limit       int
 }
 
-type StaffDecideAppealParams struct {
-	ID       value.ID
-	Decision value.ID
-	Action   string
-	Actor    value.ID
-	Reason   string
-}
-
 type StaffReportCaseResult struct {
 	ID       value.ID
 	Region   value.ID
@@ -82,12 +74,12 @@ type ReportDecision struct {
 	Decided time.Time
 }
 
-type StaffLockAppealResult struct {
-	ID     value.ID
-	Status string
+type DecideAppealParams struct {
+	Report, Decision, Actor value.ID
+	Action, Reason          string
 }
 
-type StaffDecideAppealResult struct {
+type AppealDecision struct {
 	ID     value.ID
 	Status string
 }

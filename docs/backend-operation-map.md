@@ -202,6 +202,9 @@ For a new report decision, Staff calls the
 [Moderation command](../backend/internal/modules/moderation/internal/application/decide_report.go)
 after scope, step-up and replay checks. Moderation owns the pending
 transition and notice; Staff retains the receipt and audit in the same transaction.
+For an appeal, the [Moderation command](../backend/internal/modules/moderation/internal/application/decide_appeal.go)
+decides the current pending appeal and, when required, reopens the report.
+Staff retains the same scope, step-up, replay, receipt and audit obligations.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -282,6 +285,7 @@ and separate account, content and report ports for staff actions.
 | POST /reports/:id/appeal | application.Reports.Submit | TestReportSubmission, TestReportAuthorizationPrecedesReceipts |
 | Authorize before checking the operation receipt | application.Apply | TestReportAuthorizationPrecedesReceipts |
 | Apply a pending report decision and queue its notice | application.DecideReport | TestDecideReport |
+| Decide the pending appeal and reopen the report when required | application.DecideAppeal | TestDecideAppeal |
 
 ## Deletion
 

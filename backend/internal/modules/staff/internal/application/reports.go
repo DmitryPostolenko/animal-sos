@@ -124,29 +124,18 @@ func decideReport(ctx context.Context, tx ReviewsStore, r scopedReport, actor va
 }
 
 func decideAppeal(ctx context.Context, tx ReviewsStore, r scopedReport, actor value.ID, body ReportInput, replay value.ID) (appealReceipt, error) {
-	var out appealReceipt
+	reports := tx.Reports()
 	if replay.Valid {
-		lockAppealRow, err := tx.Reports().LockAppeal(ctx, replay, r.ID)
-		out.ID = lockAppealRow.ID
-		out.Status = lockAppealRow.Status
-		return out, err
+		decision, err := reports.ReadAppealDecision(ctx, replay, r.ID)
+		return appealReceipt(decision), err
 	}
-	decideAppealRow, err := tx.Reports().DecideAppeal(ctx, moderation.StaffDecideAppealParams{
-		ID:       r.ID,
-		Decision: r.Decision,
-		Action:   body.Action,
-		Actor:    actor,
-		Reason:   body.Reason,
+	decision, err := reports.DecideAppeal(ctx, moderation.DecideAppealParams{
+		Report: r.ID, Decision: r.Decision, Actor: actor, Action: body.Action, Reason: body.Reason,
 	})
-	out.ID = decideAppealRow.ID
-	out.Status = decideAppealRow.Status
-	if errors.Is(err, value.ErrMissing) {
-		return out, staffTransitionDenied
+	if err == moderation.ErrDecisionNotAllowed {
+		return appealReceipt{}, staffTransitionDenied
 	}
-	if err == nil && body.Action == "reopen_review" {
-		err = tx.Reports().ApplyAppeal(ctx, r.ID)
-	}
-	return out, err
+	return appealReceipt(decision), err
 }
 
 func queueReportReply(ctx context.Context, tx ReviewsStore, r scopedReport, key string, replay value.ID) (reportReply, error) {
