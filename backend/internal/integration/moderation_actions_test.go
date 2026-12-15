@@ -342,10 +342,10 @@ func testAccountModeration(t *testing.T) {
 	if string(first["id"]) != string(again["id"]) {
 		t.Fatal("warning replay produced different outbox entries")
 	}
-	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxAcknowledgement).Moderation(f.ctx); err != nil {
+	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Moderation(f.ctx); err != nil {
 		t.Fatalf("warning projection failed: %v", err)
 	}
-	if count, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxAcknowledgement).Moderation(f.ctx); err != nil || count != 0 {
+	if count, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Moderation(f.ctx); err != nil || count != 0 {
 		t.Fatalf("warning projection replay wrote %d jobs, err=%v", count, err)
 	}
 	var noticeID string
@@ -457,7 +457,7 @@ func testReportNoticeProjection(t *testing.T) {
 	command := map[string]string{"action": "dismiss", "reason": "DEMO report reviewed"}
 	staff.staff(http.MethodPost, path, command, session, key).want(t, http.StatusOK)
 	staff.staff(http.MethodPost, path, command, session, key).want(t, http.StatusOK)
-	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxAcknowledgement).Moderation(f.ctx); err != nil {
+	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Moderation(f.ctx); err != nil {
 		t.Fatalf("report notice processing failed: %v", err)
 	}
 	var id string

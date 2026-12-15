@@ -22,10 +22,10 @@ type Queue struct {
 
 func NewQueue(pool *pgxpool.Pool) Queue { return Queue{pool: pool, q: sqlc.New(pool)} }
 
-func (s Queue) Work(acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) application.Work[job.Delivery] {
+func (s Queue) Work(caseWrites func(pgx.Tx) casecontract.OutboxDeliveryWrites) application.Work[job.Delivery] {
 	return func(ctx context.Context, run func(context.Context, job.Delivery) error) error {
 		return unitofwork.Run(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-			return run(ctx, Delivery{q: sqlc.New(tx), OutboxAcknowledger: acknowledge(tx)})
+			return run(ctx, Delivery{q: sqlc.New(tx), OutboxDeliveryWrites: caseWrites(tx)})
 		})
 	}
 }
@@ -52,7 +52,7 @@ func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
 }
 
 type Delivery struct {
-	casecontract.OutboxAcknowledger
+	casecontract.OutboxDeliveryWrites
 	q *sqlc.Queries
 }
 

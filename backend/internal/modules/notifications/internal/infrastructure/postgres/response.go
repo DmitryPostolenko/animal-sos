@@ -27,10 +27,6 @@ func (s Delivery) Signal(ctx context.Context, id value.ID, kind string, due time
 	return s.q.RecordOperatorSignal(ctx, sqlc.RecordOperatorSignalParams{CaseID: pgtype.UUID(id), Kind: kind, DueAt: pgtype.Timestamptz{Time: due, Valid: true}})
 }
 
-func (s Delivery) Schedule(ctx context.Context, event value.ID, generation int32, due time.Time) error {
-	return s.q.ScheduleResponseEvaluation(ctx, sqlc.ScheduleResponseEvaluationParams{EventID: pgtype.UUID(event), DispatchGeneration: generation, DueAt: pgtype.Timestamptz{Time: due, Valid: true}})
-}
-
 func (s Delivery) Candidates(ctx context.Context, id value.ID) (bool, error) {
 	ok, err := s.q.HasResponseCandidates(ctx, pgtype.UUID(id))
 	return ok, fence(err)

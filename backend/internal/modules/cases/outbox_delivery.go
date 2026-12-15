@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// WorkerOutboxAcknowledgement uses the delivery transaction and its existing locks.
-func WorkerOutboxAcknowledgement(tx pgx.Tx) contract.OutboxAcknowledger {
-	return postgres.BindOutboxAcknowledgement(tx)
+// WorkerOutboxDelivery binds case-outbox writes to the original delivery transaction.
+func WorkerOutboxDelivery(tx pgx.Tx) contract.OutboxDeliveryWrites {
+	return postgres.BindOutboxDelivery(tx)
 }

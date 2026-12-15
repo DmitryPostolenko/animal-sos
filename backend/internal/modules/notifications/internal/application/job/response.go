@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -25,10 +26,10 @@ type StalledCase struct {
 }
 
 type Responses interface {
+	casecontract.ResponseEvaluationScheduler
 	Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error)
 	Observe(ctx context.Context, id value.ID, generation int32, state string, due *time.Time) error
 	Signal(ctx context.Context, id value.ID, kind string, due time.Time) error
-	Schedule(ctx context.Context, event value.ID, generation int32, due time.Time) error
 	Candidates(ctx context.Context, id value.ID) (bool, error)
 	Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error)
 }
@@ -52,7 +53,9 @@ func (s Outbox) dispatch(ctx context.Context, r Responses, eventID value.ID, eve
 	if err = r.Observe(ctx, event.CaseID, event.DispatchGeneration, "waiting_for_acceptance", &due); err != nil {
 		return err
 	}
-	return r.Schedule(ctx, eventID, event.DispatchGeneration, due)
+	return r.ScheduleResponseEvaluation(ctx, casecontract.ResponseEvaluationSchedule{
+		EventID: eventID, DispatchGeneration: event.DispatchGeneration, DueAt: due,
+	})
 }
 
 func evaluate(ctx context.Context, r Responses, event Event) error {
