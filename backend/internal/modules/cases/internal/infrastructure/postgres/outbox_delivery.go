@@ -9,13 +9,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type OutboxAcknowledgement struct{ q *sqlc.Queries }
+type OutboxDelivery struct{ q *sqlc.Queries }
 
-func BindOutboxAcknowledgement(tx pgx.Tx) OutboxAcknowledgement {
-	return OutboxAcknowledgement{q: sqlc.New(tx)}
+func BindOutboxDelivery(tx pgx.Tx) OutboxDelivery {
+	return OutboxDelivery{q: sqlc.New(tx)}
 }
 
-func (s OutboxAcknowledgement) AcknowledgeCaseJob(ctx context.Context, p contract.OutboxAcknowledgement) (bool, error) {
+func (s OutboxDelivery) AcknowledgeCaseJob(ctx context.Context, p contract.OutboxAcknowledgement) (bool, error) {
 	n, err := s.q.FinishNotificationJob(ctx, sqlc.FinishNotificationJobParams{
 		ID: pgtype.UUID(p.JobID), LeaseToken: pgtype.UUID(p.LeaseToken), Outcome: string(p.Outcome),
 	})

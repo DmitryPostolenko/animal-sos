@@ -118,6 +118,8 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		})
 	}
 
+	t.Run("late dispatch acknowledgement rolls back the response schedule", testResponseScheduleRollback)
+	t.Run("fresh dispatch preserves a preexisting response schedule key", testResponseScheduleDuplicate)
 	t.Run("renewed assignment activity clears the stalled task", func(t *testing.T) {
 		f := newCaseTestFixture(t, true)
 		ownerID, access := f.reporter(t)
@@ -128,7 +130,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		f.assignmentCommand(path+"/claim", nil, responder.access, newID(t), 1).want(t, http.StatusOK)
 		f.exec(t, "UPDATE public.cases SET updated_at=clock_timestamp()-interval '16 minutes' WHERE id=$1", item.ID)
 		for range 2 {
-			if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxAcknowledgement).Process(f.ctx); err != nil {
+			if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Process(f.ctx); err != nil {
 				t.Fatalf("could not check stale assignment activity: %v", err)
 			}
 		}

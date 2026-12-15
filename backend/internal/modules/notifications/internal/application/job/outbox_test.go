@@ -67,8 +67,8 @@ func (s *sink) Signal(_ context.Context, _ value.ID, kind string, due time.Time)
 	s.due = due
 	return nil
 }
-func (s *sink) Schedule(_ context.Context, _ value.ID, _ int32, due time.Time) error {
-	s.due = due
+func (s *sink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
+	s.due = p.DueAt
 	return nil
 }
 func (s *sink) Candidates(context.Context, value.ID) (bool, error) { return s.candidates, nil }
@@ -273,6 +273,62 @@ func TestOutboxAcknowledgesCaseLease(t *testing.T) {
 			if err != nil || !slices.Equal(s.noticeBeforeAck, []string{tc.notice}) ||
 				!slices.Equal(s.requests, []casecontract.OutboxAcknowledgement{want}) {
 				t.Fatalf("delivery did not acknowledge the original lease once through its case owner: %v", err)
+			}
+		})
+	}
+}
+
+type responseScheduleSink struct {
+	*sink
+	requests          []casecontract.ResponseEvaluationSchedule
+	err               error
+	afterObserve      bool
+	beforeAcknowledge bool
+	observedDue       time.Time
+}
+
+func (s *responseScheduleSink) Observe(ctx context.Context, id value.ID, generation int32, state string, due *time.Time) error {
+	if due != nil {
+		s.observedDue = *due
+	}
+	return s.sink.Observe(ctx, id, generation, state, due)
+}
+
+func (s *responseScheduleSink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
+	s.requests = append(s.requests, p)
+	s.afterObserve = s.observations == 1 && s.kind == "waiting_for_acceptance" && s.observedDue.Equal(p.DueAt)
+	s.beforeAcknowledge = s.status == ""
+	return s.err
+}
+
+func TestOutboxSchedulesResponseThroughCases(t *testing.T) {
+	now := time.Unix(100, 0)
+	failed := errors.New("synthetic failed schedule")
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status string
+	}{
+		{"verified waiting observation then schedule then acknowledge", nil, "done"},
+		{"failed schedule does not acknowledge", failed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eventID := value.ID{Valid: true, Bytes: [16]byte{1}}
+			otherID := value.ID{Valid: true, Bytes: [16]byte{2}}
+			s := &responseScheduleSink{sink: &sink{
+				candidates: true,
+				current: Event{Kind: "evaluate_case_dispatch", CaseID: otherID, SourceAt: now,
+					CurrentDispatch: true, Urgency: "urgent", DispatchGeneration: 5},
+			}, err: tc.err}
+			queue := s.outbox()
+			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+				return fn(ctx, s)
+			}
+			err := queue.Deliver(t.Context(), Lease{ID: otherID, EventID: eventID})
+			want := casecontract.ResponseEvaluationSchedule{EventID: eventID, DispatchGeneration: 5, DueAt: now.Add(time.Minute)}
+			if !slices.Equal(s.requests, []casecontract.ResponseEvaluationSchedule{want}) || !s.afterObserve ||
+				!s.beforeAcknowledge || s.status != tc.status || !errors.Is(err, tc.err) {
+				t.Fatalf("dispatch did not schedule through Cases after observing and before acknowledgement: %v", err)
 			}
 		})
 	}
