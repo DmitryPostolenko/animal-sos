@@ -3,6 +3,9 @@
 Accepted 2026-12-12. Supersedes the outer package convention in
 [ADR 0005](0005-backend-module-boundaries.md) for all backend capabilities.
 [ADR 0010](0010-simple-query-boundaries.md) clarifies the limited read-only leaf shape.
+[ADR 0014](0014-backend-context-boundaries.md) defines the coarser target
+contexts and target table ownership. This ADR still describes the baseline
+capability layout and transaction rules until each slice is migrated.
 
 ## Problem
 

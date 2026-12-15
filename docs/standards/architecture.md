@@ -3,7 +3,10 @@
 ## Backend
 
 Use a modular Go/Gin monolith. The API and worker can run in separate processes.
-[ADR 0006](../adr/0006-module-contracts.md) defines module ownership,
+[ADR 0014](../adr/0014-backend-context-boundaries.md) defines target business
+contexts and table ownership; it does not claim that every current code path
+already follows those boundaries.
+[ADR 0006](../adr/0006-module-contracts.md) defines baseline capability ownership,
 dependency rules and migration acceptance. The earlier
 [module inventory](../adr/0005-backend-module-boundaries.md) describes
 the starting implementation. Keep production commands limited to delegating

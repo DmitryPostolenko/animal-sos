@@ -604,7 +604,21 @@ API/worker → store verification APIs (if server validation is selected)
 
 ### 11.2. Module boundaries
 
-`identity`, `cases`, `responders`, `geo`, `media`, `messaging`, `notifications`, `moderation`, `support`, `admin`. Each module contains domain logic and use cases, persistence, and transport adapters. Do not send push notifications or execute multistep business logic from an HTTP handler.
+Organize the Go backend as one deployable system with explicit business
+contexts: **Rescue** owns SOS lifecycles, assignments and case communication;
+**Participants** owns identity and responder enrollment, credentials and
+eligibility facts; **Moderation** owns reports, decisions, appeals and sanction
+policy. Geo, delivery, privileged workforce and erasure are supporting
+capabilities with their own state. Staff UI and routes are entry points, not
+owners of the actions they invoke. Public configuration is a read model.
+Platform support remains independent of rescue and access.
+
+The [context ADR](adr/0014-backend-context-boundaries.md) records current
+capabilities versus target ownership, including data and transaction seams.
+The modules are in-process boundaries, not separate deployments. Keep current
+entrypoints, public APIs and the shared PostgreSQL/PostGIS transaction. A
+context does not change another context's state directly. Do not send push
+notifications or execute multistep business logic from an HTTP handler.
 
 Do not use event sourcing: the current tables are the source of state; event history explains changes. Do not build a general-purpose enterprise framework, generic repositories for every table, or a custom queue on top of multiple brokers. Simple interfaces at external system boundaries are acceptable.
 
@@ -630,7 +644,7 @@ animal-sos/
   backend/
     cmd/api/
     cmd/worker/
-    internal/{identity,cases,responders,geo,media,messaging,notifications,moderation,support,admin}/
+    internal/modules/{rescue,participants,moderation,geo,workforce,delivery,erasure}/ # target; see ADR 0014
     internal/platform/{db,config,http,logging,clock,ids}/
     db/{migrations,queries}/
     internal/generated/sqlc/
@@ -844,7 +858,7 @@ The coordinates above are illustrative; this is not a real SOS. Include the curr
 
 ### 13.4. Claiming a case: required transactional algorithm
 
-1. Check the current session, responder approval, area, capabilities, and blocks; the client cannot select another user's `responder_id`.
+1. Check the current session, responder eligibility under §6.1, area, capabilities, and blocks; the client cannot select another user's `responder_id`.
 2. Start a transaction. Lock or conditionally update `cases` while checking `status=open`, moderation, and version. If the profile can change concurrently, recheck critical permissions in the transaction or lock the relevant records consistently.
 3. Insert the active assignment. The partial unique index is the final safeguard against races.
 4. Update the status and version, add the `assigned` event, and insert a notification outbox entry.
