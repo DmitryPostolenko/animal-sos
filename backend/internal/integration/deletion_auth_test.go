@@ -192,7 +192,7 @@ func (f fixture) testDeletionProofRollback(t *testing.T) {
 	}
 	router := gin.New()
 	// This fixture has its own proof key and deliberately unavailable journal.
-	deletion.New(f.db, nil, cases.Revocations).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
+	deletion.New(f.db, nil, cases.Revocations, cases.ErasureJobs).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
 	server := httptest.NewServer(router)
 	defer server.Close()
 

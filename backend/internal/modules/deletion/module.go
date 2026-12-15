@@ -26,8 +26,8 @@ type Proofs struct {
 	Bind  func(pgx.Tx) identity.VerifyDeletion
 }
 
-func New(pool *pgxpool.Pool, archive *Journal, revoker func(pgx.Tx) cases.Revoker) *Service {
-	unit := postgres.Unit{Pool: pool, Revocations: revoker}
+func New(pool *pgxpool.Pool, archive *Journal, revoker func(pgx.Tx) cases.Revoker, jobs func(pgx.Tx) cases.ErasureJobs) *Service {
+	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
 		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool}},

@@ -18,9 +18,12 @@ import (
 type Store struct {
 	tx     pgx.Tx
 	revoke cases.Revoker
+	jobs   cases.ErasureJobs
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker) Store { return Store{tx, revoke} }
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs}
+}
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
 	err := lockAccountForDeletion(ctx, s.tx, pgtype.UUID(id)).Scan(&status)
@@ -99,8 +102,7 @@ func (s Store) HideCase(ctx context.Context, incident value.ID, at time.Time, op
 	if _, err := clearCaseNotifications(ctx, s.tx, id); err != nil {
 		return err
 	}
-	_, err := cancelDeliveries(ctx, s.tx, id)
-	return err
+	return s.jobs.RetireCaseJobsForErasure(ctx, incident)
 }
 
 func (s Store) UpdateRevision(ctx context.Context, id value.ID) error {

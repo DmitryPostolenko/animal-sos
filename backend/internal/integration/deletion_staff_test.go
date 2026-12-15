@@ -28,8 +28,13 @@ func TestStaffDeletionIntegration(t *testing.T) {
 	staff.regionalStepUp(t, administrator, factor)
 	wantError(t, staff.staff(http.MethodPost, path, body, administrator, key), 428, "VERSION_REQUIRED")
 	wantError(t, staff.staffLifecycleCommand(path, body, administrator, key, 1), 409, "VERSION_CONFLICT")
-	staff.staffLifecycleCommand(path, body, administrator, key, 2).want(t, 204)
-	staff.staffLifecycleCommand(path, body, administrator, key, 2).want(t, 204)
+	if !t.Run("late journal failure restores the original delivery lease", func(t *testing.T) {
+		chat.testDeletionJobRetirement(t, func() response {
+			return staff.staffLifecycleCommand(path, body, administrator, key, 2)
+		})
+	}) {
+		return
+	}
 	wantError(t, f.api(http.MethodGet, chat.path, nil, chat.reporter.access, ""), 404, "NOT_FOUND")
 	wantError(t, chat.list(chat.assignee, ""), 404, "NOT_FOUND")
 	var recorded bool

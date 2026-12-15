@@ -77,7 +77,7 @@ func runJournalRecovery(action string) error {
 		return errors.New("failed to initialize the recovery database pool")
 	}
 	defer pool.Close()
-	service := deletion.New(pool, journal, cases.Revocations)
+	service := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs)
 	if action == "seal-deletion-journal" {
 		cutoff, err := service.SealCheckpoint(ctx)
 		if err != nil {

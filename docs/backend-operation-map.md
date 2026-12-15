@@ -337,9 +337,13 @@ and separate account, content and report ports for staff actions.
 The [deletion routes](../backend/internal/modules/deletion/internal/transport/http/routes.go)
 delegate both email challenges directly to the identity operation listed
 above. [Confirmation and maintenance](../backend/internal/modules/deletion/internal/application)
-keep proof consumption and intake atomic. An account cleanup attempt erases
-at most one authored case before yielding its lease. The worker checks the
-deletion marker and waits for object cleanup before completing the job.
+keep proof consumption and intake atomic. When intake hides a case, it
+clears the inbox before retiring the case's outstanding deliveries through
+the [Cases port](../backend/internal/modules/cases/contract/erasure_jobs.go)
+in the same transaction. Staff, an account's authored-case intake and
+journal replay share this path. An account cleanup attempt erases at most
+one authored case before yielding its lease. The worker checks the deletion
+marker and waits for object cleanup before completing the job.
 
 | Operation | Use case | Independent test |
 |---|---|---|

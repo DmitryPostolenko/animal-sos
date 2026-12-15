@@ -33,7 +33,7 @@ func configureWorker(ctx context.Context, p *process) error {
 		return err
 	}
 	pool, logger := p.pool, p.logger
-	erasure := deletion.New(pool, journal, cases.Revocations)
+	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs)
 	sweep := retention.Sweep{
 		func(ctx context.Context) error { return identity.Prune(ctx, pool) },
 		func(ctx context.Context) error { return staff.Prune(ctx, pool) },
