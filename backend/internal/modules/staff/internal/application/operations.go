@@ -80,7 +80,7 @@ func resolveTask(ctx context.Context, tx OperationsStore, scope directoryScope, 
 	if t.State != "open" {
 		return t, staffTransitionDenied
 	}
-	if err := tx.ResolveTask(ctx, t.ID); err != nil {
+	if err := tx.TaskResolver().ResolveOperatorTask(ctx, t.ID); err != nil {
 		return t, err
 	}
 	t.State = "resolved"

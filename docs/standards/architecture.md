@@ -76,6 +76,10 @@ Identity owns the write of account status and suspension region. The Staff
 transaction still applies the role lock and protected-account guard before
 replay, handles Rescue coordination before suspension and records the receipt
 and audit afterward. The existing revocation triggers share that transaction.
+Rescue owns manual operator task resolution. Staff checks the task's stored
+region and locks the task before replay. The Cases writer uses that same
+transaction and does not lock or change the parent case. Case-triggered task
+retirement and job requeue remain separate.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion
