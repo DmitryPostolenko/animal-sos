@@ -3,7 +3,9 @@ package application
 import (
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
+	notices "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 )
 
 type ModerationStore interface {
@@ -15,6 +17,9 @@ type ModerationStore interface {
 	Accounts() moderation.Accounts
 	Content() moderation.Content
 	MediaModeration() media.ModerationWriter
+	MessageModeration() messaging.ModerationWriter
+	MessageJobs() cases.MessageJobs
+	MessageInbox() notices.MessageInbox
 }
 
 type Moderation struct {

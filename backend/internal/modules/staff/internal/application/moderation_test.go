@@ -3,12 +3,15 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
+	notices "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -21,6 +24,12 @@ type moderationDesk struct {
 	mediaDecisions    []media.ModerationDecision
 	mediaWriteError   error
 	visibilityChanges []cases.StaffVisibilityChange
+
+	messageCalls   []messageSanctionWrite
+	messageFailAt  string
+	messageFailure error
+	messageState   string
+	messageAt      *time.Time
 }
 
 func (d *moderationDesk) Accounts() moderation.Accounts            { return d }
@@ -80,18 +89,46 @@ func (d *moderationDesk) ApplyDecision(_ context.Context, p media.ModerationDeci
 	return media.ModerationResult{Processing: "failed", Moderation: p.Moderation, Sensitivity: p.Sensitivity}, d.mediaWriteError
 }
 func (d *moderationDesk) LockMessage(context.Context, value.ID, value.ID) (moderation.StaffLockMessageResult, error) {
-	return moderation.StaffLockMessageResult{ID: testID(4), State: "visible", EventID: testID(6)}, nil
+	state := d.messageState
+	if state == "" {
+		state = "visible"
+	}
+	return moderation.StaffLockMessageResult{ID: testID(4), State: state, EventID: testID(6), UpdatedAt: d.messageAt}, nil
 }
-func (d *moderationDesk) ModerateMessage(context.Context, value.ID, string) (moderation.StaffModerateMessageResult, error) {
-	return moderation.StaffModerateMessageResult{State: "hidden"}, nil
+
+type messageSanctionWrite struct {
+	owner string
+	id    value.ID
+	state string
 }
-func (d *moderationDesk) CancelMessageJobs(context.Context, value.ID) error {
+
+func (d *moderationDesk) MessageModeration() messaging.ModerationWriter { return d }
+func (d *moderationDesk) MessageJobs() cases.MessageJobs                { return d }
+func (d *moderationDesk) MessageInbox() notices.MessageInbox            { return d }
+
+func (d *moderationDesk) recordMessageWrite(owner string, id value.ID, state string) error {
+	d.messageCalls = append(d.messageCalls, messageSanctionWrite{owner, id, state})
+	if d.messageFailAt == owner {
+		return d.messageFailure
+	}
+	return nil
+}
+
+func (d *moderationDesk) ApplyMessageDecision(_ context.Context, id value.ID, state string) (messaging.ModerationResult, error) {
+	if err := d.recordMessageWrite("messaging", id, state); err != nil {
+		return messaging.ModerationResult{}, err
+	}
+	now := time.Unix(200, 0)
+	d.messageState, d.messageAt = state, &now
+	return messaging.ModerationResult{State: state, UpdatedAt: &now}, nil
+}
+func (d *moderationDesk) SupersedeCaseMessage(_ context.Context, event value.ID) error {
 	d.dropped += "jobs "
-	return nil
+	return d.recordMessageWrite("jobs", event, "")
 }
-func (d *moderationDesk) RemoveMessageNotifications(context.Context, value.ID) error {
+func (d *moderationDesk) RemoveCaseMessageNotice(_ context.Context, event value.ID) error {
 	d.dropped += "inbox"
-	return nil
+	return d.recordMessageWrite("inbox", event, "")
 }
 
 func TestAccountModeration(t *testing.T) {
@@ -188,4 +225,44 @@ func TestMediaDecisionUsesOwnerWriter(t *testing.T) {
 		d.receipt == nil || d.receipt.ResultID != id || d.actions() != "moderate" {
 		t.Fatal("only fresh requests should reach the owner and only success should record a receipt and audit")
 	}
+}
+
+func TestMessageSanctionUsesOwnerWrites(t *testing.T) {
+	ctx, c, id, event := t.Context(), signedIn(), testID(4), testID(6)
+	hide := ModerateMessageInput{Action: "hide"}
+	wantWrites := []messageSanctionWrite{
+		{"messaging", id, "hidden"}, {"jobs", event, ""}, {"inbox", event, ""},
+	}
+	for i, failed := range wantWrites {
+		t.Run(failed.owner+" failure stops the workflow before audit", func(t *testing.T) {
+			problem := errors.New("owner write failed")
+			d := &moderationDesk{messageFailAt: failed.owner, messageFailure: problem}
+			s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
+			_, err := s.ReviewMessage(ctx, c, id, request("moderate_message"), hide, "reason")
+			if err != problem || d.receipt != nil || len(d.audit) != 0 || !slices.Equal(d.messageCalls, wantWrites[:i+1]) {
+				t.Fatalf("owner failure should stop subsequent writes and receipt/audit: got err %v, sequence %+v", err, d.messageCalls)
+			}
+		})
+	}
+	t.Run("success replays without writes and restores without delivery cleanup", func(t *testing.T) {
+		d := &moderationDesk{}
+		s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
+		key := request("moderate_message")
+		for range 2 {
+			got, err := s.ReviewMessage(ctx, c, id, key, hide, "reason")
+			if err != nil || got.ID != id || got.State != "hidden" || got.UpdatedAt == nil || got.UpdatedAt.Unix() != 200 {
+				t.Fatalf("wanted the owner's stored state on both fresh request and replay: got %+v, err %v", got, err)
+			}
+		}
+		if !slices.Equal(d.messageCalls, wantWrites) || d.receipt == nil || d.receipt.ResultID != id || d.actions() != "moderate" {
+			t.Fatal("hidden decision did not call each owner once in order before recording")
+		}
+		d.messageCalls = nil
+		key.KeyDigest = []byte("restore")
+		got, err := s.ReviewMessage(ctx, c, id, key, ModerateMessageInput{Action: "restore"}, "reason")
+		if err != nil || got.State != "visible" || !slices.Equal(d.messageCalls, []messageSanctionWrite{{"messaging", id, "visible"}}) ||
+			d.actions() != "moderate,moderate" {
+			t.Fatal("restoring should update the message without touching delivery")
+		}
+	})
 }

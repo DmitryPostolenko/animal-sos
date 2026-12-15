@@ -137,6 +137,11 @@ checks the active assignment before looking up either replay identifier.
 [History](../backend/internal/modules/messaging/internal/application/query)
 binds a participant cursor to the current audience and moderation revision.
 A staff read participates in the authorization and audit transaction.
+A [staff message decision](../backend/internal/modules/messaging/staff_moderation.go)
+changes the current message after scoped authorization and replay checks.
+A hide or removal also retires that event's case-message job and removes
+the inbox notice through their owners in the same transaction. Restore
+only updates the message.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -271,7 +276,7 @@ command.
 | POST /admin/reports/:id/appeal/decision | application.Reviews.ApplyReportAction | TestStaffReports |
 | POST /admin/reports/:id/reply | application.Reviews.ApplyReportAction | TestStaffReports |
 | POST /admin/cases/:id/moderation | application.Moderation.ApplyVisibility | TestContentModeration |
-| POST /admin/messages/:id/moderation | application.Moderation.ReviewMessage | TestContentModeration |
+| POST /admin/messages/:id/moderation | application.Moderation.ReviewMessage | TestContentModeration, TestMessageSanctionUsesOwnerWrites |
 | GET /admin/media | application.Moderation.ListMedia | TestContentModeration |
 | POST /admin/media/:id/decision | application.Moderation.ReviewMedia | TestContentModeration, TestMediaDecisionUsesOwnerWriter |
 | GET /admin/users/:id | application.Moderation.ModerationAccountDetail | TestAccountModeration |
