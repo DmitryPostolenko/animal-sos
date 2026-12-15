@@ -14,6 +14,7 @@ func TestModerationActionsIntegration(t *testing.T) {
 		t.Skip("requires the disposable API, staff API, PostGIS and Mailpit")
 	}
 	t.Run("restrict preserves coordination and hide transfers it to an operator", testCaseModeration)
+	t.Run("restrict holds an ordinary assignment without granting private access", testRestrictedOrdinaryAssignment)
 	t.Run("hidden message cannot escape through polling, replay or inbox", testMessageModeration)
 	t.Run("the current report owner gets one safe in-app reply", testReportNoticeProjection)
 	t.Run("warning and suspension protect the current recipient and transition together", testAccountModeration)
@@ -37,13 +38,7 @@ func testCaseModeration(t *testing.T) {
 	path := chat.path + "/moderation"
 	restrict := map[string]string{"action": "restrict", "reason": "DEMO review a safety report"}
 	key := newID(t)
-	type staffCaseState struct {
-		Status     string `json:"status"`
-		Visibility string `json:"visibility"`
-		Moderation string `json:"moderation_state"`
-		Version    int    `json:"version"`
-	}
-	restricted := decode[staffCaseState](t, staff.staffLifecycleCommand(path, restrict, session, key, 2), http.StatusOK)
+	restricted := decode[staffVisibilityState](t, staff.staffLifecycleCommand(path, restrict, session, key, 2), http.StatusOK)
 	if restricted.Status != "accepted" || restricted.Visibility != "restricted" || restricted.Moderation != "under_review" || restricted.Version != 3 {
 		t.Fatal("restriction did not keep the current coordination")
 	}
@@ -52,9 +47,33 @@ func testCaseModeration(t *testing.T) {
 	chat.list(chat.assignee, "").want(t, http.StatusOK)
 	hide := map[string]string{"action": "hide", "reason": "DEMO operator handoff"}
 	wantError(t, staff.staffLifecycleCommand(path, hide, session, newID(t), 2), http.StatusConflict, "VERSION_CONFLICT")
-	hidden := decode[staffCaseState](t, staff.staffLifecycleCommand(path, hide, session, newID(t), 3), http.StatusOK)
+	hideKey := newID(t)
+	hideCase := func() response { return staff.staffLifecycleCommand(path, hide, session, hideKey, 3) }
+	beforeHide := f.readCaseVisibilityEffects(t, chat.item.ID)
+	if beforeHide.publicPosition != "" {
+		t.Fatal("restriction left a public position in storage")
+	}
+	t.Run("late visibility audit failure restores the case assignment and receipt", func(t *testing.T) {
+		f.failLateCaseVisibilityAudit(t)
+		wantError(t, hideCase(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readCaseVisibilityEffects(t, chat.item.ID); got != beforeHide {
+			t.Fatalf("late visibility audit changed case effects: got %+v, before %+v", got, beforeHide)
+		}
+		chat.list(chat.assignee, "").want(t, http.StatusOK)
+	})
+	first, retry := race(hideCase)
+	hidden := decode[staffVisibilityState](t, first, http.StatusOK)
 	if hidden.Status != "open" || hidden.Visibility != "hidden" || hidden.Moderation != "blocked" || hidden.Version != 5 {
 		t.Fatal("hiding did not release the assignee and retain the case")
+	}
+	if got := decode[staffVisibilityState](t, retry, http.StatusOK); got != hidden {
+		t.Fatal("concurrent hide replay did not read the one hidden case")
+	}
+	afterHide := f.readCaseVisibilityEffects(t, chat.item.ID)
+	if afterHide.assignment != "" || afterHide.endReason != "case_visibility_moderated" || afterHide.events != beforeHide.events+2 ||
+		afterHide.jobs != beforeHide.jobs+2 || afterHide.handoffs != beforeHide.handoffs+1 ||
+		afterHide.receipts != beforeHide.receipts+1 || afterHide.writes != beforeHide.writes+1 || afterHide.reads != beforeHide.reads+2 {
+		t.Fatalf("unexpected visibility effects after hide replay: got %+v, before %+v", afterHide, beforeHide)
 	}
 	wantError(t, chat.list(chat.assignee, ""), http.StatusNotFound, "NOT_FOUND")
 	if f.operatorTaskCount(t, chat.item.ID, "assignment_handoff") != 1 {
@@ -62,7 +81,7 @@ func testCaseModeration(t *testing.T) {
 	}
 	staff.staff(http.MethodGet, "/operator-tasks?kind=assignment_handoff&state=open", nil, session, "").want(t, http.StatusOK)
 	restore := map[string]string{"action": "restore", "reason": "DEMO verified safe listing"}
-	restored := decode[staffCaseState](t, staff.staffLifecycleCommand(path, restore, session, newID(t), 5), http.StatusOK)
+	restored := decode[staffVisibilityState](t, staff.staffLifecycleCommand(path, restore, session, newID(t), 5), http.StatusOK)
 	if restored.Status != "open" || restored.Visibility != "listed" || restored.Moderation != "normal" || restored.Version != 6 {
 		t.Fatal("restoring did not reopen access at the expected version")
 	}
@@ -73,6 +92,28 @@ func testCaseModeration(t *testing.T) {
 	if err != nil || dispatches != 1 {
 		t.Fatal("restored case did not start exactly one new dispatch")
 	}
+	t.Run("old visibility receipt rereads the current projection without another write", func(t *testing.T) {
+		want := f.readCaseVisibilityEffects(t, chat.item.ID)
+		if want.publicPosition == "" {
+			t.Fatal("restoring the ordinary case did not regenerate its public position")
+		}
+		want.reads++
+		if got := decode[staffVisibilityState](t, hideCase(), http.StatusOK); got != restored {
+			t.Fatal("the old hide receipt did not return the current restored case")
+		}
+		if got := f.readCaseVisibilityEffects(t, chat.item.ID); got != want {
+			t.Fatalf("old hide receipt wrote more than a private-read audit: got %+v, want %+v", got, want)
+		}
+	})
+	t.Run("visibility replay requires current scope and fresh MFA", func(t *testing.T) {
+		foreignRegion := staff.staffRegion(t)
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, foreignRegion)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, hideCase(), http.StatusNotFound, "NOT_FOUND")
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID)
+		staff.expireRegionalStepUp(t, session)
+		wantError(t, hideCase(), http.StatusForbidden, "STAFF_STEP_UP_REQUIRED")
+	})
 }
 
 func testMessageModeration(t *testing.T) {

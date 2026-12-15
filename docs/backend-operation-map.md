@@ -39,6 +39,7 @@ in the caller's transaction.
 | Appoint or replace a responder | command.Staff.Appoint | TestStaffAppointmentAndRevocation, TestReplacement |
 | Transition a case as staff | command.Staff.Transition | TestStaffLifecycle |
 | Recheck a responder's current assignments | command.Staff.RevokeIncompatible | TestStaffAppointmentAndRevocation |
+| Apply case visibility and coordinate its case writes | command.Visibility.Apply | TestVisibility |
 | Revoke a grant for suspension, erasure or moderation | command.Staff.Revoke | TestStaffAppointmentAndRevocation |
 | Apply authenticated work and handle commit failure | application.Execute | TestExecuteDiscardsFailedCommit |
 | Lock the case and candidate pair | command.Staff.LockPair | TestStaffPairLock |
@@ -213,6 +214,12 @@ The [manual reply command](../backend/internal/modules/moderation/internal/appli
 queues a status-appropriate notice for the complaint reporter. Staff checks
 CSRF, current scope and replay, and records the receipt and private audit
 reason in the same transaction. Manual replies do not require fresh step-up.
+For case visibility, Staff authorizes, holds the current case/scope locks,
+checks replay and, for a fresh request, the version before calling the
+[Cases command](../backend/internal/modules/cases/internal/application/command/visibility.go).
+Staff records the receipt, audits and current private projection in the same
+transaction. Cases keeps the exact point used for Geo projection inside its
+command.
 
 | Operation | Use case | Independent test |
 |---|---|---|

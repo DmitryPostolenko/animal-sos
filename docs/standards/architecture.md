@@ -58,6 +58,11 @@ receipt and audit; manual replies do not require fresh step-up. Geo owns
 service-region changes and regional contact verification. For those changes,
 Staff retains authorization, scope, locking and replay before the write, and
 records the audit in the same transaction.
+Cases owns the visibility command and any linked release, handoff and
+dispatch. It uses the pure Moderation decision policy and calls Geo for an
+allowed public projection without returning the exact point to Staff for
+this command. Staff still owns the locks, version, replay, receipt, audits
+and the existing private read.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

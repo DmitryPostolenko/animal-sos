@@ -29,7 +29,7 @@ type Bindings struct {
 	Requests     func(pgx.Tx) erasure.Requests
 	Verification func(pgx.Tx) verification.Verification
 	Lifecycle    func(pgx.Tx) cases.StaffOperations
-	Coverage     func(pgx.Tx) geo.Coverage
+	Visibility   func(pgx.Tx) cases.CaseVisibility
 	Proofs       func(pgx.Tx) identity.StaffProofs
 	Messages     func(pgx.Tx) messaging.StaffHistory
 	Erase        func(pgx.Tx) erasure.Erasure
@@ -50,7 +50,7 @@ func (s Store) Jobs() notices.Jobs                      { return s.bind.Jobs(s.t
 func (s Store) Requests() erasure.Requests              { return s.bind.Requests(s.tx) }
 func (s Store) Verification() verification.Verification { return s.bind.Verification(s.tx) }
 func (s Store) Lifecycle() cases.StaffOperations        { return s.bind.Lifecycle(s.tx) }
-func (s Store) Coverage() geo.Coverage                  { return s.bind.Coverage(s.tx) }
+func (s Store) Visibility() cases.CaseVisibility        { return s.bind.Visibility(s.tx) }
 func (s Store) Proofs() identity.StaffProofs            { return s.bind.Proofs(s.tx) }
 func (s Store) Messages() messaging.StaffHistory        { return s.bind.Messages(s.tx) }
 func (s Store) Erase() erasure.Erasure                  { return s.bind.Erase(s.tx) }
