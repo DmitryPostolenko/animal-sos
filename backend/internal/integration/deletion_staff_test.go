@@ -48,6 +48,10 @@ func TestStaffDeletionIntegration(t *testing.T) {
 		t.Fatal("case deletion failed to record the operator handoff")
 	}
 
+	f.testDeletionReviewTaskGuards(t, func(caseID, key string, version int) response {
+		return staff.staffLifecycleCommand("/cases/"+caseID+"/deletion-request", body, administrator, key, version)
+	})
+
 	active := f.assignedChat(t)
 	path = "/users/" + active.assignee.id + "/deletion-request"
 	key = newID(t)

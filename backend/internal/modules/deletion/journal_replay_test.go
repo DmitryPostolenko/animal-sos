@@ -163,7 +163,12 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	exec(recovered, "DELETE FROM public.deletion_jobs WHERE id=$1", badID)
 	check("SELECT count(*)=0 FROM public.privacy_journal_entries")
 
-	for range 2 {
+	var replayStarted time.Time
+	if err := recovered.QueryRow(t.Context(), "SELECT clock_timestamp()").Scan(&replayStarted); err != nil {
+		t.Fatal("could not anchor recovery to the database clock")
+	}
+	var firstTaskDue time.Time
+	for i := range 2 {
 		if err := replay.ReplayJournal(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -179,6 +184,16 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
 		check("SELECT ended_at IS NOT NULL FROM public.case_assignments WHERE id=$1", assignment)
+		check(`SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=c.dispatch_generation
+			AND t.activity_version=0 AND t.resolved_at IS NULL AND t.due_at >= $2 AND t.due_at <= clock_timestamp())
+			FROM public.operator_tasks t JOIN public.cases c ON c.id=t.case_id
+			WHERE t.case_id=$1 AND t.kind='account_deletion_review'`, incident, replayStarted)
+		var due time.Time
+		if err := recovered.QueryRow(t.Context(), `SELECT due_at FROM public.operator_tasks
+			WHERE case_id=$1 AND kind='account_deletion_review'`, incident).Scan(&due); err != nil || (i > 0 && !due.Equal(firstTaskDue)) {
+			t.Fatal("ledger replay changed the original recovered review deadline")
+		}
+		firstTaskDue = due
 		check(`SELECT status='superseded' AND attempts=1 AND lease_until IS NULL AND lease_token IS NULL
 			AND last_error_code='GRANT_OR_EVENT_STALE' FROM public.outbox_jobs WHERE id=$1`, caseJob)
 		check("SELECT count(*)=1 AND bool_and(actor_id IS NULL) FROM public.case_events WHERE assignment_id=$1 AND type='assignment_released'", assignment)

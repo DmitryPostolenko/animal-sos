@@ -99,7 +99,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	assertCleanupDB(t, f, "missed unattached media candidate", `SELECT EXISTS(SELECT 1 FROM public.deletion_job_objects WHERE job_id=$1 AND object_key=$2)`, job, late)
 	assertCleanupDB(t, f, "failed to fence identity and coordination before cleanup", `SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='deletion_pending')
 		AND EXISTS(SELECT 1 FROM public.identity_families WHERE account_id=$1 AND revoked_at IS NOT NULL)
-		AND EXISTS(SELECT 1 FROM public.operator_tasks WHERE case_id=$2 AND kind='account_deletion_review' AND resolved_at IS NULL)
+		AND EXISTS(SELECT 1 FROM public.operator_tasks t JOIN public.cases c ON c.id=t.case_id
+			WHERE t.case_id=$2 AND t.kind='account_deletion_review' AND t.resolved_at IS NULL
+			AND t.region_id=c.region_id AND t.dispatch_generation=c.dispatch_generation AND t.activity_version=0 AND t.due_at IS NOT NULL)
 		AND EXISTS(SELECT 1 FROM public.outbox_jobs WHERE id=$3 AND status='superseded'
 			AND lease_token IS NULL AND lease_until IS NULL AND last_error_code='GRANT_OR_EVENT_STALE')`, owner, authored, outboxJob)
 

@@ -113,13 +113,15 @@ fingerprint and count. Retire the [registered entry](../../backend/internal/arch
 when the owning contract replaces the write; do not broaden it to let new
 code pass.
 [Erasure](../backend-operation-map.md#deletion)
-requires a valid proof or a scoped staff command. After inbox clearance,
-Erasure asks Cases to retire pending, leased and failed jobs for that case.
-The Cases writer shares the intake transaction, including during serializable
-journal recovery. Staff receipt and audit still precede intake, and the
-journal file still follows the database journal insert. A worker must recheck
-the deletion marker before erasing a case and wait for pending objects before
-completion.
+requires a valid proof or a scoped staff command. If the locked case has not
+closed, Erasure asks Cases to queue its operator review after hiding the case
+and before changing media, inbox or case-outbox data. The task uses the
+current region and dispatch generation. After inbox clearance, Cases retires
+pending, leased and failed jobs for that case. Both writes use the original
+intake transaction, including during serializable journal recovery. Staff
+receipt and audit still precede intake, and a fresh journal file follows
+the database journal insert. A worker must recheck the deletion marker
+before erasing a case and wait for pending objects before completion.
 
 Use the [geo contract](../../backend/internal/modules/geo/contract) for
 regional coverage, public projection and responder area checks. Bind it to
