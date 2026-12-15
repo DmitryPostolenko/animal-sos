@@ -69,6 +69,10 @@ the current transaction when a write depends on the result. The
 [verification command](../backend-operation-map.md#responders) receives the
 locked profile after staff authorization. Recheck an approved area and
 revoke incompatible case assignments before writing the review receipt.
+Record the responder review inbox entry through the transaction-bound
+Notifications contract, using the original review ID, applicant ID and review
+time. The caller still commits the profile, releases, notice, receipt and audit
+together.
 
 Read environment settings in `platform/config` and construct pools in
 [`platform/database`](../../backend/internal/platform/database). Health routes

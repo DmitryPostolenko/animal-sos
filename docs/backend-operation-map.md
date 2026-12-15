@@ -174,6 +174,9 @@ bind access to the current installation or recipient. The outbox acknowledges
 an event in the same transaction as the inbox write and response state.
 A push attempt claims a single target and releases the database before a
 provider call. Moderation notices stay in the private inbox.
+The [responder review notice](../backend/internal/modules/notifications/internal/application/command/responder_decision.go)
+joins the Staff review transaction after the Participants decision and Rescue
+assignment checks. It uses the review ID, applicant ID and persisted review time.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -187,6 +190,7 @@ provider call. Moderation notices stay in the private inbox.
 | Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutbox, TestResponseSignals |
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
+| Record a responder review inbox notice | command.RecordResponderDecision | TestRecordResponderDecision |
 | Send a current push target | job.Push.Next | TestPush |
 | Resolve the current account | application.Authorized | TestDevices |
 | Resolve the target before delivery | application.Deliver | TestDeliverStopsBeforeCallingProvider |

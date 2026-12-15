@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -13,6 +15,7 @@ import (
 type reviews struct {
 	calls                    string
 	actor, applicant, review value.ID
+	reviewedAt               time.Time
 }
 
 func (r *reviews) Apply(_ context.Context, id value.ID, in contract.Decision, clear bool) (contract.Review, error) {
@@ -20,7 +23,7 @@ func (r *reviews) Apply(_ context.Context, id value.ID, in contract.Decision, cl
 		return contract.Review{}, errors.New("incorrect decision")
 	}
 	r.calls += "write "
-	return contract.Review{ID: r.review, ReviewerID: r.actor}, nil
+	return contract.Review{ID: r.review, ReviewerID: r.actor, ReviewedAt: r.reviewedAt}, nil
 }
 
 func (r *reviews) Lookup(_ context.Context, id, applicant, actor value.ID) (contract.Review, error) {
@@ -28,21 +31,13 @@ func (r *reviews) Lookup(_ context.Context, id, applicant, actor value.ID) (cont
 		return contract.Review{}, errors.New("scope")
 	}
 	r.calls += "lookup "
-	return contract.Review{ID: id, ReviewerID: actor}, nil
-}
-
-func (r *reviews) Notice(_ context.Context, id value.ID, review contract.Review) error {
-	if id != r.applicant || review.ID != r.review {
-		return errors.New("wrong notice")
-	}
-	r.calls += "notice "
-	return nil
+	return contract.Review{ID: id, ReviewerID: actor, ReviewedAt: r.reviewedAt}, nil
 }
 
 func TestVerification(t *testing.T) {
 	id := func(b byte) value.ID { return value.ID{Valid: true, Bytes: [16]byte{b}} }
-	r := &reviews{actor: id(1), applicant: id(2), review: id(3)}
-	var revokeErr error
+	r := &reviews{actor: id(1), applicant: id(2), review: id(3), reviewedAt: time.Unix(1700000000, 123456000).UTC()}
+	var revokeErr, noticeErr error
 	s := Verification{Reviews: r, Area: func(_ context.Context, region value.ID, _ geo.Point, radius int32) (bool, error) {
 		r.calls += "area "
 		return region == id(4) && radius == 2000, nil
@@ -53,6 +48,13 @@ func TestVerification(t *testing.T) {
 			}
 			r.calls += "revoke "
 			return revokeErr
+		},
+		Notice: func(_ context.Context, notice notifications.ResponderDecisionNotice) error {
+			if notice.ReviewID != r.review || notice.ApplicantID != r.applicant || notice.ReviewedAt != r.reviewedAt {
+				t.Fatal("notice did not carry the original review, applicant and review time")
+			}
+			r.calls += "notice "
+			return noticeErr
 		}}
 	app := contract.Applicant{ID: r.applicant, Region: id(4), Status: "pending_review", Requested: []string{"transport"}, ProposalID: id(5), Proposal: &contract.Area{Radius: 2000}}
 	in := contract.Decision{Actor: r.actor, Outcome: "approved", Approved: app.Requested, Selected: new("stale")}
@@ -81,6 +83,10 @@ func TestVerification(t *testing.T) {
 	revokeErr = nil
 	if _, err := run(); err != nil || r.calls != "write revoke notice " {
 		t.Fatal("suspension skipped handoff")
+	}
+	noticeErr = errors.New("notice storage failed")
+	if got, err := run(); err != noticeErr || got.ID.Valid || r.calls != "write revoke notice " {
+		t.Fatal("notice failure did not abort the decision")
 	}
 	in.Actor = app.ID
 	if _, err := run(); !errors.Is(err, contract.ErrTransition) || r.calls != "" {

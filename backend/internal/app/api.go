@@ -47,7 +47,10 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	routes := router.Group("/api/v1")
 	auth.Register(routes)
-	volunteers := responders.New(pool, responders.Dependencies{Account: identity.ActiveAccount, Area: geo.AreaCheck, Cases: cases.Bind}, access.CaseKey)
+	volunteers := responders.New(pool, responders.Dependencies{
+		Account: identity.ActiveAccount, Area: geo.AreaCheck, Cases: cases.Bind,
+		Notices: notifications.ResponderDecisionNotices,
+	}, access.CaseKey)
 	chat, err := messaging.New(pool, messaging.Dependencies{Account: identity.ActiveAccount, Lock: cases.LockForMessage}, messaging.Config{
 		Enabled: cfg.ReportsEnabled, Key: access.CaseKey, StaffKey: access.StaffKey,
 	})
