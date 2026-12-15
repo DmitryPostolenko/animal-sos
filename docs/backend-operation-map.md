@@ -344,8 +344,9 @@ The [Media port](../backend/internal/modules/media/contract/erasure.go)
 marks existing case attachments deleted in the intake transaction. The [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)
 clears the case inbox and PostgreSQL cascades only its associated push jobs.
 Cases then retires outstanding case-outbox deliveries. Account intake also
-clears the departing recipient's whole inbox through Delivery, after account
-marking and without clearing another recipient's entries. The bound
+clears the departing recipient's whole inbox through Delivery, after the
+[Identity mark](../backend/internal/modules/identity/contract/erasure_status.go)
+clears the old suspension region, without clearing another recipient's entries. The bound
 [Workforce command](../backend/internal/modules/staff/contract/erasure_grants.go)
 then revokes that account's active grants at database time. The account
 mark and per-grant journal triggers keep their current effects. Staff,

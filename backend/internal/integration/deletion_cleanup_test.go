@@ -8,6 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
@@ -41,7 +42,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))

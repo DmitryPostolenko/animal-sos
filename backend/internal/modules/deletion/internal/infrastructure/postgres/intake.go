@@ -10,6 +10,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
@@ -19,16 +20,17 @@ import (
 )
 
 type Store struct {
-	tx     pgx.Tx
-	revoke cases.Revoker
-	jobs   cases.ErasureJobs
-	inbox  delivery.CaseErasureInbox
-	grants workforce.ErasureGrants
-	media  media.Erasure
+	tx       pgx.Tx
+	revoke   cases.Revoker
+	jobs     cases.ErasureJobs
+	inbox    delivery.CaseErasureInbox
+	grants   workforce.ErasureGrants
+	media    media.Erasure
+	identity identity.ErasureStatusWriter
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -117,8 +119,7 @@ func (s Store) UpdateRevision(ctx context.Context, id value.ID) error {
 }
 
 func (s Store) DisableAccount(ctx context.Context, account value.ID) error {
-	id := pgtype.UUID(account)
-	if _, err := markAccount(ctx, s.tx, id); err != nil {
+	if err := s.identity.MarkDeletionPending(ctx, account); err != nil {
 		return err
 	}
 	if err := s.inbox.ClearRecipientNotifications(ctx, account); err != nil {
