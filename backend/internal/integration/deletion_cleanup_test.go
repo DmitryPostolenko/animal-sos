@@ -10,6 +10,7 @@ import (
 	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,7 +40,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -47,6 +48,13 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	other := cleanupCase(t, f, peer)
 	f.exec(t, `INSERT INTO public.case_events(case_id,sequence,type,actor_id,visibility_class,safe_payload,private_note,created_at)
 		VALUES($1,1,'created',$2,'staff','{"legacy":"DEMO private event"}','DEMO note',clock_timestamp())`, authored, owner)
+	caseNotice, standalone := newID(t), newID(t)
+	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,case_id,recipient_id,type)
+		SELECT $2,id,case_id,$3,'case_status_changed' FROM public.case_events WHERE case_id=$1 AND type='created'`, authored, caseNotice, peer)
+	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,recipient_id,type,account_warning_key)
+		VALUES($1,gen_random_uuid(),$2,'account_warning','moderation.safety_warning')`, standalone, peer)
+	assertCleanupDB(t, f, "missing other-recipient case and account-only inbox controls",
+		"SELECT count(*)=2 FROM public.in_app_notifications WHERE id IN ($1,$2)", caseNotice, standalone)
 	outboxJob := newID(t)
 	f.exec(t, `INSERT INTO public.outbox_jobs(id,event_id,kind,dedup_key,available_at)
 		SELECT $2,id,'evaluate_case_dispatch','demo_erasure_dispatch:'||id::text,now()
@@ -103,7 +111,10 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 			WHERE t.case_id=$2 AND t.kind='account_deletion_review' AND t.resolved_at IS NULL
 			AND t.region_id=c.region_id AND t.dispatch_generation=c.dispatch_generation AND t.activity_version=0 AND t.due_at IS NOT NULL)
 		AND EXISTS(SELECT 1 FROM public.outbox_jobs WHERE id=$3 AND status='superseded'
-			AND lease_token IS NULL AND lease_until IS NULL AND last_error_code='GRANT_OR_EVENT_STALE')`, owner, authored, outboxJob)
+			AND lease_token IS NULL AND lease_until IS NULL AND last_error_code='GRANT_OR_EVENT_STALE')
+		AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$4)
+		AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$5 AND recipient_id<>$1 AND case_id IS NULL)`,
+		owner, authored, outboxJob, caseNotice, standalone)
 
 	err = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.deletion_jobs WHERE id=$1 FOR UPDATE", job); err != nil {

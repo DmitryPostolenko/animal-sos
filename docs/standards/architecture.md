@@ -116,9 +116,11 @@ code pass.
 requires a valid proof or a scoped staff command. If the locked case has not
 closed, Erasure asks Cases to queue its operator review after hiding the case
 and before changing media, inbox or case-outbox data. The task uses the
-current region and dispatch generation. After inbox clearance, Cases retires
-pending, leased and failed jobs for that case. Both writes use the original
-intake transaction, including during serializable journal recovery. Staff
+current region and dispatch generation. After the media change, Delivery
+removes only that case's inbox rows. The existing FK removes their outbound
+push jobs without changing the device. Cases then retires pending, leased
+and failed outbox jobs for that case. These writes use the original intake
+transaction, including during serializable journal recovery. Staff
 receipt and audit still precede intake, and a fresh journal file follows
 the database journal insert. A worker must recheck the deletion marker
 before erasing a case and wait for pending objects before completion.

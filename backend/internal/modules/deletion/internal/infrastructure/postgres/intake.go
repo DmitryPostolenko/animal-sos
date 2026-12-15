@@ -10,6 +10,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
+	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -19,10 +20,11 @@ type Store struct {
 	tx     pgx.Tx
 	revoke cases.Revoker
 	jobs   cases.ErasureJobs
+	inbox  delivery.CaseErasureInbox
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -99,7 +101,7 @@ func (s Store) HideCase(ctx context.Context, incident value.ID, at time.Time, op
 	if _, err := hideMedia(ctx, s.tx, id); err != nil {
 		return err
 	}
-	if _, err := clearCaseNotifications(ctx, s.tx, id); err != nil {
+	if err := s.inbox.ClearCaseNotifications(ctx, incident); err != nil {
 		return err
 	}
 	return s.jobs.RetireCaseJobsForErasure(ctx, incident)
