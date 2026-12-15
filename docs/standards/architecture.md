@@ -80,6 +80,11 @@ Rescue owns manual operator task resolution. Staff checks the task's stored
 region and locks the task before replay. The Cases writer uses that same
 transaction and does not lock or change the parent case. Case-triggered task
 retirement and job requeue remain separate.
+For a staff job retry, Staff uses the current scoped database source to
+select the owner, not the displayed kind. Cases resets case-outbox jobs;
+Delivery resets only push jobs. The existing case/region share locks,
+retry filters, projection and Staff receipt and audit remain in one
+transaction. Worker retry and lease logic is independent.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	notices "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -47,7 +48,12 @@ func requeueJob(ctx context.Context, tx OperationsStore, scope directoryScope, r
 		return result, err
 	}
 	if !replay.Valid {
-		tag, err := tx.Jobs().Requeue(ctx, event.TargetID, source, caseID)
+		var tag int64
+		if source == "outbox" {
+			tag, err = tx.CaseOutbox().RequeueCaseJob(ctx, cases.OutboxRequeue{JobID: event.TargetID, CaseID: caseID})
+		} else {
+			tag, err = tx.Jobs().RequeuePush(ctx, event.TargetID)
+		}
 		if err != nil {
 			return result, err
 		}

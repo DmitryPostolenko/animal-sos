@@ -12,6 +12,6 @@ type Jobs interface {
 	JobPage(ctx context.Context, p StaffJobPageParams) ([]JobSummary, error)
 	JobSource(ctx context.Context, targetID value.ID, globalScope bool, regions []value.ID) (StaffJobSourceResult, error)
 	LockJobCase(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error)
-	Requeue(ctx context.Context, targetID value.ID, source string, caseID value.ID) (int64, error)
+	RequeuePush(ctx context.Context, targetID value.ID) (int64, error)
 	JobDetail(ctx context.Context, targetID value.ID, source string, globalScope bool, regions []value.ID) (JobSummary, error)
 }
