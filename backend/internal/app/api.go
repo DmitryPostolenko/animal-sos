@@ -75,6 +75,7 @@ func configureAPI(_ context.Context, p *process) error {
 			MessageJobs:       cases.CaseMessageJobs,
 			MessageInbox:      notifications.CaseMessageInbox,
 			AccountStatus:     identity.StaffAccountStatus,
+			TaskResolver:      cases.StaffTaskResolution,
 		},
 	})
 	if err != nil {

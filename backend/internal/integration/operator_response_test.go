@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestOperatorResponseIntegration(t *testing.T) {
@@ -260,12 +261,74 @@ func testStaffOperatorResponse(t *testing.T) {
 	withoutCSRF := staffCredentials{cookie: staff.cookie}
 	wantError(t, f.admin.staff(http.MethodPost, taskPath, reason, withoutCSRF, newID(t)), 403, "CSRF_INVALID")
 	resolveKey := newID(t)
-	for range 2 {
-		resolved := decode[caseObject](t, f.admin.staff(http.MethodPost, taskPath, reason, staff, resolveKey), http.StatusOK)
-		if caseString(resolved, "id") != taskID || caseString(resolved, "state") != "resolved" {
-			t.Fatal("resolve did not return the original resolved task")
+	resolve := func() response { return f.admin.staff(http.MethodPost, taskPath, reason, staff, resolveKey) }
+	taskBefore := f.readTaskResolutionEffects(t, taskID)
+	if taskBefore.resolvedAt != "" || taskBefore.caseStatus != "open" || taskBefore.responseState != "no_candidates" ||
+		taskBefore.receipts != 0 || taskBefore.audits != 0 {
+		t.Fatalf("expected an unmodified real no-candidates task before resolution: %+v", taskBefore)
+	}
+	f.admin.expireRegionalStepUp(t, staff)
+	t.Run("late task audit failure leaves the real task open", func(t *testing.T) {
+		f.failLateTaskResolutionAudit(t)
+		wantError(t, resolve(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readTaskResolutionEffects(t, taskID); got != taskBefore {
+			t.Fatalf("late resolution audit changed task or case effects: got %+v, before %+v", got, taskBefore)
+		}
+		open := tasks("?kind=no_candidates&state=open")
+		if len(open.Items) != 1 || caseString(open.Items[0], "id") != taskID {
+			t.Fatal("failed resolve removed the original task from the open list")
+		}
+	})
+	assertResolved := func(t *testing.T, r response) {
+		t.Helper()
+		resolved := decode[caseObject](t, r, http.StatusOK)
+		assertCaseFields(t, resolved, "id", "region_id", "kind", "case_id", "created_at", "due_at", "state")
+		if caseString(resolved, "id") != taskID || caseString(resolved, "region_id") != f.regionID ||
+			caseString(resolved, "state") != "resolved" {
+			t.Fatal("resolve did not return the original scoped resolved task")
 		}
 	}
+	t.Run("resolve retries once without locking the parent case or requiring fresh MFA", func(t *testing.T) {
+		// Case transitions may lock the case and then retire tasks. The
+		// manual Staff action must not wait on that parent case lock.
+		if err := pgx.BeginFunc(f.ctx, f.db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(f.ctx, "SELECT id FROM public.cases WHERE id=$1 FOR UPDATE", current.ID); err != nil {
+				return err
+			}
+			first, retry := race(resolve)
+			assertResolved(t, first)
+			assertResolved(t, retry)
+			return nil
+		}); err != nil {
+			t.Fatalf("could not hold the synthetic parent case lock: %v", err)
+		}
+	})
+	resolvedEffects := f.readTaskResolutionEffects(t, taskID)
+	want := taskBefore
+	want.resolvedAt, want.receipts, want.audits = resolvedEffects.resolvedAt, 1, 1
+	if want.resolvedAt == "" || resolvedEffects != want {
+		t.Fatalf("resolution should update only the task and Staff records once: got %+v, want %+v", resolvedEffects, want)
+	}
+	t.Run("task replay checks the reason and current stored region", func(t *testing.T) {
+		padded := map[string]string{"reason": "  " + reason["reason"] + "  "}
+		assertResolved(t, f.admin.staff(http.MethodPost, taskPath, padded, staff, resolveKey))
+		changed := map[string]string{"reason": "Different synthetic resolution reason"}
+		wantError(t, f.admin.staff(http.MethodPost, taskPath, changed, staff, resolveKey), 409, "IDEMPOTENCY_KEY_REUSED")
+		wantError(t, f.admin.staff(http.MethodPost, taskPath, reason, staff, newID(t)), 409, "TRANSITION_NOT_ALLOWED")
+		// The stored task region, not a current parent location, authorizes replay.
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", current.ID, foreign.regionID)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", current.ID, f.regionID) })
+		assertResolved(t, resolve())
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", current.ID, f.regionID)
+		f.exec(t, "UPDATE public.operator_tasks SET region_id=$2 WHERE id=$1", taskID, foreign.regionID)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.operator_tasks SET region_id=$2 WHERE id=$1", taskID, f.regionID) })
+		wantError(t, resolve(), 404, "NOT_FOUND")
+		f.exec(t, "UPDATE public.operator_tasks SET region_id=$2 WHERE id=$1", taskID, f.regionID)
+		assertResolved(t, resolve())
+		if got := f.readTaskResolutionEffects(t, taskID); got != resolvedEffects {
+			t.Fatalf("replay or rejection rewrote a resolved task or its queue effects: got %+v, want %+v", got, resolvedEffects)
+		}
+	})
 	f.assertCaseResponse(t, current.ID, access, "open", "no_candidates")
 	if len(tasks("?state=open").Items) != 0 {
 		t.Fatal("resolved task remained in the open scope")

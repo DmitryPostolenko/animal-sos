@@ -208,7 +208,9 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 
 [Staff operations](../backend/internal/modules/staff/internal/application)
 check the session, permissions, region, step-up and replay in the same unit
-of work as a protected change. The
+of work as a protected change. The [manual task resolution writer](../backend/internal/modules/cases/operator_task.go)
+uses the same transaction after Staff locks the scoped task and checks
+replay. It does not touch the parent case. The
 [Identity status writer](../backend/internal/modules/identity/staff_status.go)
 uses that transaction after Staff's protected-target checks, replay and
 any required Rescue coordination. The staff route prefix is included below.
@@ -269,7 +271,7 @@ command.
 | POST /admin/cases/:id/compare | application.Casework.ApplyCaseAction | TestStaffCases |
 | POST /admin/cases/:id/merge | application.Casework.ApplyCaseAction | TestStaffCases |
 | GET /admin/operator-tasks | application.Operations.ListTasks | TestStaffQueues |
-| POST /admin/operator-tasks/:id/resolve | application.Operations.UpdateQueue | TestStaffQueues |
+| POST /admin/operator-tasks/:id/resolve | application.Operations.UpdateQueue | TestStaffQueues, TestTaskResolveUsesRescueWriter |
 | GET /admin/jobs | application.Operations.ListJobs | TestStaffQueues |
 | POST /admin/jobs/:id/requeue | application.Operations.UpdateQueue | TestStaffQueues |
 | GET /admin/operations | application.Operations.OperationsSummary | TestStaffQueues |

@@ -36,8 +36,3 @@ func (s Store) LockTask(ctx context.Context, targetID value.ID, globalScope bool
 	err := row.Scan((*pgtype.UUID)(&out.ID), (*pgtype.UUID)(&out.RegionID), &out.Kind, (*pgtype.UUID)(&out.CaseID), &out.CreatedAt, &out.DueAt, &out.State)
 	return out, dbtx.Result(err)
 }
-
-func (s Store) ResolveTask(ctx context.Context, id value.ID) error {
-	_, err := s.tx.Exec(ctx, "UPDATE public.operator_tasks SET resolved_at=clock_timestamp() WHERE id=$1", pgtype.UUID(id))
-	return err
-}
