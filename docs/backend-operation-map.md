@@ -179,8 +179,12 @@ receipt and audit. Existing triggers revoke prior media grants.
 ## Notifications
 
 [Device and inbox operations](../backend/internal/modules/notifications/internal/application)
-bind access to the current installation or recipient. The outbox acknowledges
-an event in the same transaction as the inbox write and response state.
+bind access to the current installation or recipient. Delivery delegates
+outbox acknowledgement to [Cases](../backend/internal/modules/cases/outbox_acknowledgement.go)
+in the same transaction as the inbox write and response state. Cases
+rechecks the exact lease at completion; losing it rolls back those effects.
+The [PostGIS notification suite](../backend/internal/integration/notifications_test.go)
+characterizes expiry after a real inbox insert.
 A push attempt claims a single target and releases the database before a
 provider call. Moderation notices stay in the private inbox.
 The [responder review notice](../backend/internal/modules/notifications/internal/application/command/responder_decision.go)
@@ -196,7 +200,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
 | Claim a bounded batch | job.Outbox.Claim | TestOutbox |
 | Deliver and retry independently | job.Outbox.Process | TestOutbox |
-| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutbox, TestResponseSignals |
+| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestResponseSignals |
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Record a responder review inbox notice | command.RecordResponderDecision | TestRecordResponderDecision |

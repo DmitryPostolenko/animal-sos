@@ -85,6 +85,11 @@ select the owner, not the displayed kind. Cases resets case-outbox jobs;
 Delivery resets only push jobs. The existing case/region share locks,
 retry filters, projection and Staff receipt and audit remain in one
 transaction. Worker retry and lease logic is independent.
+Cases owns acknowledging its leased outbox job. Delivery passes the job
+ID, token and outcome through the Cases contract using the existing
+delivery transaction. The final fence rechecks expiry after inbox and
+response effects; zero rows roll back those effects, without a retry
+for the lost lease. Worker claim and retry are unchanged.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application/job"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -20,10 +22,12 @@ type Queue struct {
 
 func NewQueue(pool *pgxpool.Pool) Queue { return Queue{pool: pool, q: sqlc.New(pool)} }
 
-func (s Queue) Work(ctx context.Context, run func(context.Context, job.Delivery) error) error {
-	return unitofwork.Run(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		return run(ctx, Delivery{q: sqlc.New(tx)})
-	})
+func (s Queue) Work(acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) application.Work[job.Delivery] {
+	return func(ctx context.Context, run func(context.Context, job.Delivery) error) error {
+		return unitofwork.Run(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+			return run(ctx, Delivery{q: sqlc.New(tx), OutboxAcknowledger: acknowledge(tx)})
+		})
+	}
 }
 
 func (s Queue) Claim(ctx context.Context, kinds []string, limit, attempts, seconds int32) ([]job.Lease, error) {
@@ -63,7 +67,10 @@ func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
 	return int(tag.RowsAffected()), err
 }
 
-type Delivery struct{ q *sqlc.Queries }
+type Delivery struct {
+	casecontract.OutboxAcknowledger
+	q *sqlc.Queries
+}
 
 // Block and assignment changes lock the case before touching its jobs.
 func (s Delivery) Event(ctx context.Context, item job.Lease) (job.Event, error) {
@@ -93,9 +100,4 @@ func fence(err error) error {
 func (s Delivery) Notify(ctx context.Context, id value.ID, notice string) (bool, error) {
 	current, err := s.q.DeliverParticipantNotifications(ctx, sqlc.DeliverParticipantNotificationsParams{JobID: pgtype.UUID(id), NoticeType: notice})
 	return current, fence(err)
-}
-
-func (s Delivery) Finish(ctx context.Context, item job.Lease, status string) (bool, error) {
-	n, err := s.q.FinishNotificationJob(ctx, sqlc.FinishNotificationJobParams{ID: pgtype.UUID(item.ID), LeaseToken: pgtype.UUID(item.LeaseToken), Outcome: status})
-	return n > 0, err
 }

@@ -52,7 +52,7 @@ func configureDelivery(ctx context.Context, p *process) error {
 		return nil
 	}
 	p.jobs = append(p.jobs, func(ctx context.Context) {
-		notifications.RunWorker(ctx, p.pool, p.logger, notifications.ResponseThresholds(p.cfg.ResponseThresholds))
+		notifications.RunWorker(ctx, p.pool, p.logger, notifications.ResponseThresholds(p.cfg.ResponseThresholds), cases.WorkerOutboxAcknowledgement)
 	})
 	if p.cfg.PushMode == "off" {
 		return nil
