@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasurebatch"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -19,7 +20,10 @@ type cleanupJob struct {
 
 // Queue advances one job. A row lock owns the attempt; the savepoint
 // lets a failed erasure roll back without losing its durable retry schedule.
-type Queue struct{ Pool *pgxpool.Pool }
+type Queue struct {
+	Pool        *pgxpool.Pool
+	Observation erasurebatch.CaseObservationDeletion
+}
 
 func (s Queue) Attempt(ctx context.Context, apply func(context.Context, application.CleanupStore, bool) error) (bool, error) {
 	var found bool
@@ -41,7 +45,7 @@ func (s Queue) Attempt(ctx context.Context, apply func(context.Context, applicat
 			if _, err := setCleanupTimeouts(ctx, work); err != nil {
 				return err
 			}
-			return apply(ctx, cleanupStore{job: job, tx: work}, job.erased)
+			return apply(ctx, cleanupStore{job: job, tx: work, observation: s.Observation}, job.erased)
 		})
 		if failure == nil {
 			return nil
@@ -53,8 +57,9 @@ func (s Queue) Attempt(ctx context.Context, apply func(context.Context, applicat
 }
 
 type cleanupStore struct {
-	job cleanupJob
-	tx  pgx.Tx
+	job         cleanupJob
+	tx          pgx.Tx
+	observation erasurebatch.CaseObservationDeletion
 }
 
 func (r cleanupStore) TargetCase() value.ID { return value.ID(r.job.caseID) }
@@ -82,7 +87,7 @@ func (r cleanupStore) NextAuthoredCase(ctx context.Context) (value.ID, bool, err
 }
 
 func (r cleanupStore) EraseCase(ctx context.Context, id value.ID) error {
-	return eraseCase(ctx, r.tx, pgtype.UUID(id))
+	return eraseCase(ctx, r.tx, pgtype.UUID(id), r.observation)
 }
 
 func (r cleanupStore) EraseAccount(ctx context.Context) error {
@@ -131,7 +136,7 @@ func (s Queue) PruneCase(ctx context.Context) (bool, error) {
 			return err
 		}
 		found = true
-		return eraseCase(ctx, tx, id)
+		return eraseCase(ctx, tx, id, s.Observation)
 	})
 	return found, err
 }

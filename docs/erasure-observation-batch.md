@@ -1,6 +1,6 @@
 # Case erasure observation deletion: batch boundary evidence
 
-No ownership transfer is implemented here. Both case cleanup and retention
+ExecPlan 112 moves only the fourth statement's source to Cases. Both case cleanup and retention
 invoke [eraseCase](../backend/internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go).
 The exact observation deletion is `DELETE FROM public.case_response_observations WHERE case_id=$1`.
 
@@ -57,15 +57,18 @@ not infer any of those writes from an API visibility projection.
   Retention processes at most 16 eligible cases per sweep. The successful
   retry redacts only the target; the unrelated case's row versions match.
 
-## Future owner handoff constraints
+## Ownership handoff and constraints
 
-A later Cases/Rescue owner operation must keep the exact case-only UUID,
-batch ordinal, one SendBatch and result drain, preceding report scrub
-and existing caller transaction. Preserve the job lock, savepoint/local
+Cases owns the exact case-only statement in its PostgreSQL adapter.
+App composition passes its sealed value to one Erasure service, with no
+general statement, batch or transaction injection. Erasure reads the
+validated statement only at ordinal four. One SendBatch and result drain,
+preceding report scrub and existing caller transaction are unchanged. Preserve the job lock, savepoint/local
 timeouts and durable retry separately from ordinary retention's rollback.
-No public domain port should expose SQL text, pgx.Batch or a driver
-transaction. If a trusted internal composition cannot supply the exact
-operation in the existing single batch, keep the existing narrow ledger
-entry instead of issuing a separate SQL call. This is evidence for a future
-decision, not approval to move the write. Other eraseCase/eraseAccount
+No public application or domain contract exposes SQL or a driver. The
+bounded gate requires the Cases producer and actual constructor binding,
+one validated accessor in the original slot, both cleanup/prune paths
+and the original batch shape. It rejects missing, moved, duplicate or
+extra statements and wrong contributors. Existing static SQL scanner
+still attributes the literal to Cases. Other eraseCase/eraseAccount
 operations and ownership exceptions remain unchanged.

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasurebatch"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -38,7 +39,11 @@ func redactReports(ctx context.Context, tx pgx.Tx, account, id pgtype.UUID) erro
 	return err
 }
 
-func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
+func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, observation erasurebatch.CaseObservationDeletion) error {
+	observationSQL, err := observation.CaseObservationSQL()
+	if err != nil {
+		return err
+	}
 	if err := redactReports(ctx, tx, pgtype.UUID{}, id); err != nil {
 		return err
 	}
@@ -52,7 +57,7 @@ func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 			JOIN public.case_events e ON e.id=j.event_id WHERE e.case_id=$1))`,
 		`DELETE FROM public.outbox_jobs j USING public.case_events e WHERE e.id=j.event_id AND e.case_id=$1`,
 		`DELETE FROM public.in_app_notifications WHERE case_id=$1`,
-		`DELETE FROM public.case_response_observations WHERE case_id=$1`,
+		observationSQL,
 		`DELETE FROM public.case_follows WHERE case_id=$1`,
 		`DELETE FROM public.case_transition_requests WHERE case_id=$1`,
 		`DELETE FROM public.case_review_requests WHERE case_id=$1`,
