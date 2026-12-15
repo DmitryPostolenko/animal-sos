@@ -126,6 +126,8 @@ func TestOperatorResponseIntegration(t *testing.T) {
 
 	t.Run("late dispatch acknowledgement rolls back the response schedule", testResponseScheduleRollback)
 	t.Run("late signal failure rolls back the paused-candidate observation", testResponseObservationRollback)
+	t.Run("reporter signal rolls back at the inbox boundary", testOperatorSignalInboxRollback)
+	t.Run("task conflict suppresses derived operator event and inbox", testOperatorSignalTaskConflict)
 	t.Run("fresh dispatch preserves a preexisting response schedule key", testResponseScheduleDuplicate)
 	t.Run("renewed assignment activity clears the stalled task", func(t *testing.T) {
 		f := newCaseTestFixture(t, true)
@@ -144,6 +146,12 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		if f.operatorTaskCount(t, item.ID, "stalled") != 1 {
 			t.Fatal("stalled assignment did not raise a unique task")
 		}
+		assertCleanupDB(t, f, "stalled signal must add exactly one staff event and no inbox",
+			`SELECT (SELECT count(*)=1 AND bool_and(e.visibility_class='staff')
+				FROM public.case_events e WHERE e.case_id=$1 AND e.type='stalled')
+				AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications n JOIN public.case_events e ON e.id=n.event_id
+					WHERE e.case_id=$1 AND e.type='stalled')
+				AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE case_id=$1 AND type='stalled')`, item.ID)
 		f.assignmentCommand(path+"/progress", map[string]string{"event": "departed"}, responder.access, newID(t), 2).want(t, http.StatusOK)
 		var cleared bool
 		if err := f.db.QueryRow(f.ctx, "SELECT resolved_at IS NOT NULL FROM public.operator_tasks WHERE case_id=$1 AND kind='stalled'",

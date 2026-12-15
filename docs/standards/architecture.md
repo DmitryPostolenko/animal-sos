@@ -101,7 +101,12 @@ deadline job in the same transaction as the inbox and acknowledgement.
 Delivery still chooses the state, due time and order. The observation
 preserves its nullable due time; the no-response signal with a retained
 candidate does not write it. The mixed operator signal and moderation
-projection remain separate. Cases also reads the fenced job in the same
+projection remain separate. The existing operator signal keeps its worker
+case fence and one statement: task RETURNING feeds the event, whose
+RETURNING ID feeds the reporter inbox for no candidates or no response.
+A duplicate task key emits nothing downstream; stalled emits a staff
+event without inbox. The event uses the SQL statement clock. Inbox failure
+rolls back the enclosing observation and retains the original lease. Cases also reads the fenced job in the same
 delivery transaction: the combined case/region lock statement completes
 before the exact job lock. Delivery treats a missing row or invalid fence
 as a lost lease, not a technical failure.
