@@ -13,8 +13,9 @@ type ResponseEvaluationScheduler interface {
 	ScheduleResponseEvaluation(ctx context.Context, p ResponseEvaluationSchedule) error
 }
 
-// OutboxDeliveryWrites are the Cases writes bound to the delivery transaction.
-type OutboxDeliveryWrites interface {
+// OutboxDeliveryOperations are the Cases operations bound to the delivery transaction.
+type OutboxDeliveryOperations interface {
+	CaseJobReader
 	OutboxAcknowledger
 	ResponseEvaluationScheduler
 	ResponseObserver

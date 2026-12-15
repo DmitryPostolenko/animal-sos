@@ -101,7 +101,10 @@ deadline job in the same transaction as the inbox and acknowledgement.
 Delivery still chooses the state, due time and order. The observation
 preserves its nullable due time; the no-response signal with a retained
 candidate does not write it. The mixed operator signal and moderation
-projection remain separate.
+projection remain separate. Cases also reads the fenced job in the same
+delivery transaction: the combined case/region lock statement completes
+before the exact job lock. Delivery treats a missing row or invalid fence
+as a lost lease, not a technical failure.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

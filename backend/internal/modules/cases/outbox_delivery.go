@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// WorkerOutboxDelivery binds case-outbox writes to the original delivery transaction.
-func WorkerOutboxDelivery(tx pgx.Tx) contract.OutboxDeliveryWrites {
+// WorkerOutboxDelivery binds case-outbox operations to the original delivery transaction.
+func WorkerOutboxDelivery(tx pgx.Tx) contract.OutboxDeliveryOperations {
 	return postgres.BindOutboxDelivery(tx)
 }

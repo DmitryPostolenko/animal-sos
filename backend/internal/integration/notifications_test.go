@@ -33,6 +33,8 @@ func TestNotificationIntegration(t *testing.T) {
 		{"stale eligibility link returns only the current allowed status", caseTestFixture.testStaleEligibilityStatus},
 		{"blocked delivery leaves waiting work available", caseTestFixture.testSerialNoticeClaims},
 		{"lease contention, expiry, and committed delivery replay", caseTestFixture.testNotificationLeaseRecovery},
+		{"fenced delivery waits on the case before locking the job", caseTestFixture.testFencedCaseJobLockOrder},
+		{"missing or mismatched event preserves the current leases", caseTestFixture.testFencedCaseJobEventMiss},
 		{"exhausted claim slot does not consume the next due job", caseTestFixture.testExhaustedNoticeClaim},
 		{"expiry after inbox insert rolls back acknowledgement", caseTestFixture.testNotificationLateLeaseExpiry},
 		{"worker retry only changes a current unexpired lease", caseTestFixture.testNotificationRetryFence},

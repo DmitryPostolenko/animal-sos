@@ -22,10 +22,10 @@ type Queue struct {
 
 func NewQueue(pool *pgxpool.Pool) Queue { return Queue{pool: pool, q: sqlc.New(pool)} }
 
-func (s Queue) Work(caseWrites func(pgx.Tx) casecontract.OutboxDeliveryWrites) application.Work[job.Delivery] {
+func (s Queue) Work(caseOps func(pgx.Tx) casecontract.OutboxDeliveryOperations) application.Work[job.Delivery] {
 	return func(ctx context.Context, run func(context.Context, job.Delivery) error) error {
 		return unitofwork.Run(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-			return run(ctx, Delivery{q: sqlc.New(tx), OutboxDeliveryWrites: caseWrites(tx)})
+			return run(ctx, Delivery{q: sqlc.New(tx), OutboxDeliveryOperations: caseOps(tx)})
 		})
 	}
 }
@@ -52,24 +52,19 @@ func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
 }
 
 type Delivery struct {
-	casecontract.OutboxDeliveryWrites
+	casecontract.OutboxDeliveryOperations
 	q *sqlc.Queries
 }
 
-// Block and assignment changes lock the case before touching its jobs.
 func (s Delivery) Event(ctx context.Context, item job.Lease) (job.Event, error) {
-	eventID := pgtype.UUID(item.EventID)
-	if _, err := s.q.LockNotificationCase(ctx, eventID); err != nil {
-		return job.Event{}, fence(err)
-	}
-	row, err := s.q.ReadFencedNotification(ctx, sqlc.ReadFencedNotificationParams{ID: pgtype.UUID(item.ID), EventID: eventID, LeaseToken: pgtype.UUID(item.LeaseToken)})
+	event, found, err := s.ReadFencedCaseJob(ctx, casecontract.CaseJobFence{
+		JobID: item.ID, EventID: item.EventID, LeaseToken: item.LeaseToken,
+	})
 	if err != nil {
-		return job.Event{}, fence(err)
+		return job.Event{}, err
 	}
-	event := job.Event{Kind: row.Kind, EventType: row.EventType, Urgency: row.Urgency, CaseID: value.ID(row.CaseID), SourceAt: row.SourceAt.Time, DispatchGeneration: row.DispatchGeneration,
-		CurrentDispatch: row.CurrentDispatch, Evaluated: row.Evaluated, ResponseSignaled: row.ResponseSignaled}
-	if row.DueAt.Valid {
-		event.DueAt = &row.DueAt.Time
+	if !found {
+		return job.Event{}, job.ErrLeaseLost
 	}
 	return event, nil
 }
