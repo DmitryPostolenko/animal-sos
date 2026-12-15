@@ -100,23 +100,29 @@ func (s Store) ReadDecision(ctx context.Context, id value.ID, reportID value.ID)
 	return out, dbtx.Result(err)
 }
 
-func (s Store) LockAppeal(ctx context.Context, replay value.ID, id value.ID) (contract.StaffLockAppealResult, error) {
-	row := s.tx.QueryRow(ctx, "SELECT id,status FROM public.report_appeals WHERE id=$1 AND report_id=$2", pgtype.UUID(replay), pgtype.UUID(id))
-	var out contract.StaffLockAppealResult
+func (s Store) ReadAppealDecision(ctx context.Context, appeal value.ID, report value.ID) (contract.AppealDecision, error) {
+	row := s.tx.QueryRow(ctx, "SELECT id,status FROM public.report_appeals WHERE id=$1 AND report_id=$2", pgtype.UUID(appeal), pgtype.UUID(report))
+	var out contract.AppealDecision
 	err := row.Scan((*pgtype.UUID)(&out.ID), &out.Status)
 	return out, dbtx.Result(err)
 }
 
-func (s Store) DecideAppeal(ctx context.Context, p contract.StaffDecideAppealParams) (contract.StaffDecideAppealResult, error) {
+func (s Store) DecideAppeal(ctx context.Context, p contract.DecideAppealParams) (contract.AppealDecision, error) {
+	return application.DecideAppeal(ctx, appealDecisionStore{s.tx}, p)
+}
+
+type appealDecisionStore struct{ tx pgx.Tx }
+
+func (s appealDecisionStore) ResolvePendingAppeal(ctx context.Context, p contract.DecideAppealParams) (contract.AppealDecision, error) {
 	row := s.tx.QueryRow(ctx, `UPDATE public.report_appeals SET action=$3,actor_id=$4,reason=$5,decided_at=clock_timestamp(),
         status=CASE WHEN $3='affirm' THEN 'dismissed' ELSE 'resolved' END
-        WHERE report_id=$1 AND decision_id=$2 AND status='pending_review' RETURNING id,status`, pgtype.UUID(p.ID), pgtype.UUID(p.Decision), p.Action, pgtype.UUID(p.Actor), p.Reason)
-	var out contract.StaffDecideAppealResult
+        WHERE report_id=$1 AND decision_id=$2 AND status='pending_review' RETURNING id,status`, pgtype.UUID(p.Report), pgtype.UUID(p.Decision), p.Action, pgtype.UUID(p.Actor), p.Reason)
+	var out contract.AppealDecision
 	err := row.Scan((*pgtype.UUID)(&out.ID), &out.Status)
 	return out, dbtx.Result(err)
 }
 
-func (s Store) ApplyAppeal(ctx context.Context, id value.ID) error {
+func (s appealDecisionStore) ReopenReport(ctx context.Context, id value.ID) error {
 	_, err := s.tx.Exec(ctx, "UPDATE public.reports SET status='pending_review',current_decision_id=NULL WHERE id=$1", pgtype.UUID(id))
 	return err
 }

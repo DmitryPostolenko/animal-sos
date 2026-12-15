@@ -46,9 +46,9 @@ type Reports interface {
 	// DecideReport uses the current facts locked by ReportCase in this transaction.
 	DecideReport(ctx context.Context, p DecideReportParams) (ReportDecision, error)
 	ReadDecision(ctx context.Context, id value.ID, reportID value.ID) (ReportDecision, error)
-	LockAppeal(ctx context.Context, replay value.ID, id value.ID) (StaffLockAppealResult, error)
-	DecideAppeal(ctx context.Context, p StaffDecideAppealParams) (StaffDecideAppealResult, error)
-	ApplyAppeal(ctx context.Context, id value.ID) error
+	// DecideAppeal uses the current decision ID from the report locked by ReportCase.
+	DecideAppeal(ctx context.Context, p DecideAppealParams) (AppealDecision, error)
+	ReadAppealDecision(ctx context.Context, appeal value.ID, report value.ID) (AppealDecision, error)
 	FindReportReply(ctx context.Context, replay value.ID, owner value.ID, id value.ID) (StaffFindReportReplyResult, error)
 	InsertReportReply(ctx context.Context, owner value.ID, id value.ID, key string) (StaffInsertReportReplyResult, error)
 }
