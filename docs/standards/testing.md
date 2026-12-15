@@ -160,7 +160,12 @@ and locking behavior still requires the PostGIS integration suite.
 Run `make backend-lint` to enforce the [module rules](../adr/0006-module-contracts.md)
 and check the [operation map](../backend-operation-map.md). The Docker
 service mounts this file read-only. The staged snapshot used by the hooks
-includes the map. Keep the following in sync when changing the backend.
+includes the map. The backend-test and backend-lint services also mount
+canonical SQL queries read-only for the [Rescue writer guard](../../backend/internal/architecture/rescue_writer_guard_test.go).
+The guard uses Go receiver types, not method names, and separately checks
+known static SQL forms. Scope and database effects outside it are listed in
+the [exception ledger](../../backend/internal/architecture/testdata/rescue-write-exceptions.md).
+Keep the following in sync when changing the backend.
 
 1. Document each registered product route with its method, Gin path,
    application entry point and independent test. The router test builds

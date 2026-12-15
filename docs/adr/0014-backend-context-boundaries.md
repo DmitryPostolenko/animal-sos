@@ -38,10 +38,18 @@ migration files. It does not inspect a live database, handle arbitrary DDL,
 or certify who currently writes. A future rename or drop must update the
 validation alongside the migration.
 
+The separate [Rescue writer guard](../../backend/internal/architecture/rescue_writer_guard_test.go)
+checks production Go INSERT/UPDATE/DELETE sites for `outbox_jobs`,
+`operator_tasks` and `case_response_observations`, including generated
+sqlc methods and writable CTEs. Cases, Messaging and Media are the same
+Rescue owner. Each existing foreign site has an exact, retireable entry in
+the [write exception ledger](../../backend/internal/architecture/testdata/rescue-write-exceptions.md).
+It does not guard any other table or database-native effect.
+
 ## Order and gates
 
 1. Document current route and job to owner to mutation to rollback/assertion; keep the three-column operation map parser compatible. Register shared reads, foreign writes, FK/trigger effects, grant and journal exceptions with owner, retirement condition and test. Negative fixtures must reject an unregistered operation, disallowed implementation import and foreign writes including writable CTEs.
 2. Freeze current behavior before moving code. For each slice, characterize the affected path before moving it: a failed audit/receipt after a successful notice write; replay after scope change; double claim and the block/message race; replacement with a failing outbox insert; visibility and re-grant; journal recovery. Extend existing [report](../../backend/internal/integration/reports_test.go), [assignment](../../backend/internal/integration/case_lifecycle_test.go) and [sanction](../../backend/internal/integration/moderation_actions_test.go) tests where coverage is missing. Failures roll back as today; explicit durable denials are not generic successes.
 3. Move only decide_report first. Current authority, scope, elevated authentication and replay remain outside the report transition, in that order as required today. One owner applies a pending-only decision and one notice. Receipt and audit remain in the same physical transaction. No sanctions, appeal changes, renames or API changes.
 4. Appeals and manual replies separately; then profile/assignment, visibility, distinct sanctions, case outbox/task lifecycle, delivery, erasure/restore. Each change removes an explicitly listed exception and retains a no-data-migration rollback.
-5. Per-owner direct layers only as needed: contract, domain, application, transport, infrastructure and wiring. Only composition imports implementations. A local workflow composes owner operations in the same transaction. No generic data service, driver types in business contracts or nested module internal directories. Later slices must enforce isolation with import and SQL ownership checks, not naming. The initial inventory test does not enforce SQL ownership. Extract only when every affected cross-owner transaction, FK, trigger, projection, timeout, deduplication and recovery guarantee has a replacement. A stateless push transport is a better first trial than moving authorization out of process.
+5. Per-owner direct layers only as needed: contract, domain, application, transport, infrastructure and wiring. Only composition imports implementations. A local workflow composes owner operations in the same transaction. No generic data service, driver types in business contracts or nested module internal directories. Enforce isolation with import and SQL ownership checks, not naming. The initial inventory test does not enforce SQL ownership; the three-table Rescue guard is the first enforcement cohort. Extract only when every affected cross-owner transaction, FK, trigger, projection, timeout, deduplication and recovery guarantee has a replacement. A stateless push transport is a better first trial than moving authorization out of process.
