@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -46,8 +47,8 @@ func (s *sink) Notify(_ context.Context, _ value.ID, kind string) (bool, error) 
 	s.kind = kind
 	return true, nil
 }
-func (s *sink) Finish(_ context.Context, _ Lease, status string) (bool, error) {
-	s.status = status
+func (s *sink) AcknowledgeCaseJob(_ context.Context, p casecontract.OutboxAcknowledgement) (bool, error) {
+	s.status = string(p.Outcome)
 	return !s.lost, nil
 }
 func (s *sink) Dispatch(_ context.Context, _, _ value.ID, kind string) (bool, error) {
@@ -106,6 +107,47 @@ func TestOutbox(t *testing.T) {
 	cancel()
 	if _, err := queue.Process(ctx); !errors.Is(err, context.Canceled) || s.retried != 1 {
 		t.Fatal("processed after cancellation")
+	}
+}
+
+type acknowledgementSink struct {
+	*sink
+	requests        []casecontract.OutboxAcknowledgement
+	noticeBeforeAck []string
+}
+
+func (s *acknowledgementSink) AcknowledgeCaseJob(_ context.Context, p casecontract.OutboxAcknowledgement) (bool, error) {
+	s.requests = append(s.requests, p)
+	s.noticeBeforeAck = append(s.noticeBeforeAck, s.kind)
+	return true, nil
+}
+
+func TestOutboxAcknowledgesCaseLease(t *testing.T) {
+	for _, tc := range []struct {
+		kind, notice string
+		outcome      casecontract.OutboxOutcome
+	}{
+		{"case_message", "case_message_received", casecontract.OutboxDone},
+		{"evaluate_case_dispatch", "", casecontract.OutboxSuperseded},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			s := &acknowledgementSink{sink: &sink{current: Event{Kind: tc.kind}}}
+			queue := s.outbox()
+			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+				return fn(ctx, s)
+			}
+			lease := Lease{
+				ID:         value.ID{Valid: true, Bytes: [16]byte{1}},
+				EventID:    value.ID{Valid: true, Bytes: [16]byte{2}},
+				LeaseToken: value.ID{Valid: true, Bytes: [16]byte{3}},
+			}
+			err := queue.Deliver(t.Context(), lease)
+			want := casecontract.OutboxAcknowledgement{JobID: lease.ID, LeaseToken: lease.LeaseToken, Outcome: tc.outcome}
+			if err != nil || !slices.Equal(s.noticeBeforeAck, []string{tc.notice}) ||
+				!slices.Equal(s.requests, []casecontract.OutboxAcknowledgement{want}) {
+				t.Fatalf("delivery did not acknowledge the original lease once through its case owner: %v", err)
+			}
+		})
 	}
 }
 

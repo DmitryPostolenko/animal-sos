@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -46,9 +47,9 @@ type Queue interface {
 
 type Delivery interface {
 	Responses
+	casecontract.OutboxAcknowledger
 	Event(context.Context, Lease) (Event, error)
 	Notify(context.Context, value.ID, string) (bool, error)
-	Finish(context.Context, Lease, string) (bool, error)
 }
 
 type Outbox struct {
@@ -111,11 +112,13 @@ func (s Outbox) Deliver(ctx context.Context, item Lease) error {
 		if err != nil {
 			return err
 		}
-		status := "done"
+		outcome := casecontract.OutboxDone
 		if !current {
-			status = "superseded"
+			outcome = casecontract.OutboxSuperseded
 		}
-		done, err := r.Finish(ctx, item, status)
+		done, err := r.AcknowledgeCaseJob(ctx, casecontract.OutboxAcknowledgement{
+			JobID: item.ID, LeaseToken: item.LeaseToken, Outcome: outcome,
+		})
 		if err != nil {
 			return err
 		}

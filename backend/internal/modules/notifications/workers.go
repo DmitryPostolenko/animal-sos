@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"time"
 
+	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application/job"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/infrastructure/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/infrastructure/provider"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/transport/worker"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,17 +27,17 @@ func NewPushProvider(ctx context.Context, mode, project string) (PushProvider, e
 	return provider.NewPushProvider(ctx, mode, project)
 }
 
-func Outbox(pool *pgxpool.Pool) job.Outbox {
+func Outbox(pool *pgxpool.Pool, acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) job.Outbox {
 	queue := postgres.NewQueue(pool)
-	return job.Outbox{Work: queue.Work, Queue: queue, Thresholds: ResponseThresholds{Urgent: 15 * time.Minute, Standard: time.Hour}}
+	return job.Outbox{Work: queue.Work(acknowledge), Queue: queue, Thresholds: ResponseThresholds{Urgent: 15 * time.Minute, Standard: time.Hour}}
 }
 
 func Push(pool *pgxpool.Pool, codec *DeviceTokenCodec, sender PushProvider) job.Push {
 	return job.Push{Queue: postgres.NewQueue(pool), Provider: sender, Open: codec.Open}
 }
 
-func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, thresholds ResponseThresholds) {
-	outbox := Outbox(pool)
+func RunWorker(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, thresholds ResponseThresholds, acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) {
+	outbox := Outbox(pool, acknowledge)
 	outbox.Thresholds = thresholds
 	worker.Run(ctx, logger, outbox)
 }
