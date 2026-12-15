@@ -9,6 +9,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -59,6 +60,10 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		VALUES ($1,$2,now()) RETURNING id`, incident, staff)
 	event := id(`INSERT INTO public.case_events(case_id,sequence,type,visibility_class,created_at)
 		VALUES ($1,1,'created','staff',now()) RETURNING id`, incident)
+	caseNotice := id(`INSERT INTO public.in_app_notifications(event_id,case_id,recipient_id,type)
+		VALUES($1,$2,$3,'case_status_changed') RETURNING id`, event, incident, reporter)
+	standalone := id(`INSERT INTO public.in_app_notifications(event_id,recipient_id,type,account_warning_key)
+		VALUES(gen_random_uuid(),$1,'account_warning','moderation.safety_warning') RETURNING id`, reporter)
 	caseJob := id(`INSERT INTO public.outbox_jobs(event_id,kind,dedup_key,available_at,status,attempts,lease_until,lease_token)
 		VALUES ($1::uuid,'evaluate_case_dispatch','demo_recovery_dispatch:'||$1::uuid::text,now(),'leased',1,now()+interval '1 hour',gen_random_uuid())
 		RETURNING id`, event)
@@ -85,7 +90,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal, cases.Revocations, cases.ErasureJobs)
+	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.Bind(tx).StartAccount(t.Context(), value.ID(victim)); err != nil {
 			return err
@@ -118,7 +123,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs)
+	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool
@@ -133,6 +138,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
+		check("SELECT count(*)=2 FROM public.in_app_notifications WHERE id IN ($1,$2)", caseNotice, standalone)
 		check("SELECT status='leased' AND lease_until IS NOT NULL AND lease_token IS NOT NULL FROM public.outbox_jobs WHERE id=$1", caseJob)
 	}
 	badID := id("SELECT gen_random_uuid()")
@@ -183,6 +189,9 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
+		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$1)
+			AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$2 AND recipient_id=$3 AND case_id IS NULL)`,
+			caseNotice, standalone, reporter)
 		check("SELECT ended_at IS NOT NULL FROM public.case_assignments WHERE id=$1", assignment)
 		check(`SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=c.dispatch_generation
 			AND t.activity_version=0 AND t.resolved_at IS NULL AND t.due_at >= $2 AND t.due_at <= clock_timestamp())

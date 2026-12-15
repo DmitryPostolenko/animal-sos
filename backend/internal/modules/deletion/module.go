@@ -7,6 +7,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/infrastructure/journal"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/infrastructure/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -26,8 +27,14 @@ type Proofs struct {
 	Bind  func(pgx.Tx) identity.VerifyDeletion
 }
 
-func New(pool *pgxpool.Pool, archive *Journal, revoker func(pgx.Tx) cases.Revoker, jobs func(pgx.Tx) cases.ErasureJobs) *Service {
-	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs}
+func New(
+	pool *pgxpool.Pool,
+	archive *Journal,
+	revoker func(pgx.Tx) cases.Revoker,
+	jobs func(pgx.Tx) cases.ErasureJobs,
+	inbox func(pgx.Tx) delivery.CaseErasureInbox,
+) *Service {
+	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
 		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool}},

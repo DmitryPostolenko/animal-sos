@@ -30,7 +30,7 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
-	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs)
+	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
 	mediaStore, err := mediaStorage(cfg.Storage)
 	if err != nil {
 		return err

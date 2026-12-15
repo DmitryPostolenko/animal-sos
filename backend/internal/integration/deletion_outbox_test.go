@@ -11,18 +11,22 @@ import (
 
 type deletionJobs struct{ held, pending, failed, done, superseded, other string }
 
-func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request func() response) {
+func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, recipient pushActor, request func() response) {
 	t.Helper()
-	done := chat.queueMessageNotice(t, chat.assignee)
+	token := "DEMO-erasure-push-" + newID(t)
+	binding := chat.bindPushDevice(t, recipient, token)
+	done := chat.queueMessageNotice(t, chat.reporter)
 	chat.deliverNotice(t, done)
-	chat.noticeID(t, done, chat.reporter.id)
+	notice := chat.noticeID(t, done, recipient.id)
 	held := chat.queueMessageNotice(t, chat.reporter)
 	lease := chat.claimNotice(t, held)
 	pending := chat.queueMessageNotice(t, chat.assignee)
 	failed := chat.queueMessageNotice(t, chat.reporter)
 	already := chat.queueMessageNotice(t, chat.assignee)
 	other := chat.assignedChat(t)
+	otherNotice := other.queueChatPush(t)
 	otherJob := other.queueMessageNotice(t, other.reporter)
+	push := chat.watchErasurePush(t, recipient, token, binding, notice, otherNotice)
 	chat.exec(t, `UPDATE public.outbox_jobs SET status='failed',attempts=5,last_error_code='ATTEMPTS_EXHAUSTED' WHERE id=$1`, failed)
 	chat.exec(t, `UPDATE public.outbox_jobs SET status='superseded',last_error_code='DEMO_ALREADY_RETIRED' WHERE id=$1`, already)
 	jobs := deletionJobs{held, pending, failed, done, already, otherJob}
@@ -38,7 +42,7 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 	alreadyBefore := chat.deletionJobSnapshot(t, already)
 	otherBefore := chat.deletionJobSnapshot(t, otherJob)
 	journalBefore := countDeletionFiles(t)
-	removeFault := chat.failBeforeDeletionJournal(t, jobs, reviewGeneration)
+	removeFault := chat.failBeforeDeletionJournal(t, jobs, reviewGeneration, push.ids)
 	request().want(t, http.StatusServiceUnavailable)
 	assertCleanupDB(t, chat.caseTestFixture, "failure did not reach the fenced private journal insert",
 		`SELECT last_value=1 AND is_called FROM public.demo_erasure_boundary_witness`)
@@ -51,6 +55,7 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 	if countDeletionFiles(t) != journalBefore {
 		t.Fatal("failed journal INSERT produced a durable journal file")
 	}
+	push.assertRollback(t)
 
 	removeFault()
 	var beforeRetry time.Time
@@ -82,6 +87,8 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 		t.Fatal("intake changed a completed, already superseded or unrelated job")
 	}
 	verifyCommittedDeletionFile(t, chat, journalBefore)
+	push.assertGone(t)
+	push.finishStale(t)
 
 	committed := chat.deletionCaseSnapshot(t)
 	chat.processNotice(t, lease)
@@ -90,6 +97,7 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, request f
 		t.Fatal("the spent lease or replay changed committed intake effects")
 	}
 	verifyCommittedDeletionFile(t, chat, journalBefore)
+	push.assertGone(t)
 	if os.Getenv("ASOS_TEST_JOURNAL_DIR") != "" {
 		t.Log("read-only journal witness: no record on rollback; one matching record on success and replay")
 	}
@@ -160,7 +168,7 @@ func (chat caseMessageFixture) deletionCaseSnapshot(t *testing.T) string {
 	return snapshot
 }
 
-func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs deletionJobs, generation int) func() {
+func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs deletionJobs, generation int, push erasurePushIDs) func() {
 	t.Helper()
 	chat.caseDDL(t, "CREATE SEQUENCE public.demo_erasure_boundary_witness")
 	t.Cleanup(func() { chat.caseDDL(t, "DROP SEQUENCE public.demo_erasure_boundary_witness") })
@@ -183,6 +191,12 @@ func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs dele
 				AND t.due_at IS NOT NULL AND t.resolved_at IS NULL)
 				FROM public.operator_tasks t JOIN public.cases c ON c.id=t.case_id
 				WHERE t.case_id=NEW.target_id AND t.kind='account_deletion_review')
+			AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id='%s')
+			AND NOT EXISTS(SELECT 1 FROM public.outbound_push_jobs WHERE id='%s')
+			AND EXISTS(SELECT 1 FROM public.push_devices WHERE id='%s' AND disabled_at IS NULL AND token_cipher IS NOT NULL)
+			AND EXISTS(SELECT 1 FROM public.outbound_push_jobs p JOIN public.in_app_notifications n ON n.id=p.notification_id
+				WHERE p.id='%s' AND n.id='%s' AND n.case_id IS NULL)
+			AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id='%s' AND case_id<>NEW.target_id)
 			AND EXISTS(SELECT 1 FROM public.deletion_jobs WHERE id=NEW.job_id AND case_id=NEW.target_id)
 			AND EXISTS(SELECT 1 FROM public.staff_directory_requests q JOIN public.staff_audit_events a ON a.actor_id=q.actor_id
 				WHERE q.operation='delete_case' AND q.result_id=NEW.target_id
@@ -193,7 +207,8 @@ func (chat caseMessageFixture) failBeforeDeletionJournal(t *testing.T, jobs dele
 		END IF;
 		RETURN NEW;
 	END;
-	$$`, chat.item.ID, jobs.held, jobs.pending, jobs.failed, jobs.done, jobs.superseded, jobs.other, generation))
+	$$`, chat.item.ID, jobs.held, jobs.pending, jobs.failed, jobs.done, jobs.superseded, jobs.other, generation,
+		push.notice, push.job, push.binding, push.caselessJob, push.caseless, push.other))
 	t.Cleanup(func() { chat.caseDDL(t, "DROP FUNCTION public.demo_fail_deletion_journal()") })
 	chat.caseDDL(t, `CREATE TRIGGER demo_fail_deletion_journal BEFORE INSERT ON public.privacy_journal_entries
 		FOR EACH ROW EXECUTE FUNCTION public.demo_fail_deletion_journal()`)

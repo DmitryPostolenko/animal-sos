@@ -7,6 +7,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,9 +18,12 @@ type Unit struct {
 	Pool        *pgxpool.Pool
 	Revocations func(pgx.Tx) cases.Revoker
 	ErasureJobs func(pgx.Tx) cases.ErasureJobs
+	CaseInbox   func(pgx.Tx) delivery.CaseErasureInbox
 }
 
-func (u Unit) Store(tx pgx.Tx) Store { return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx)) }
+func (u Unit) Store(tx pgx.Tx) Store {
+	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx))
+}
 
 func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {
 	return unitofwork.Run(ctx, u.Pool, func(ctx context.Context, tx pgx.Tx) error { return apply(ctx, u.Store(tx)) })

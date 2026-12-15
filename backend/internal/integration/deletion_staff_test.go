@@ -19,7 +19,7 @@ func TestStaffDeletionIntegration(t *testing.T) {
 	f.exec(t, "UPDATE public.staff_sessions SET step_up_until=NULL WHERE account_id=$1", id)
 	regional, moderator := f.moderationStaff(t)
 
-	chat := f.assignedChat(t)
+	chat, pushRecipient := f.assignedPushChat(t)
 	path := chat.path + "/deletion-request"
 	body := map[string]any{"confirm": true, "reason": "DEMO confirmed case removal"}
 	key := newID(t)
@@ -29,7 +29,7 @@ func TestStaffDeletionIntegration(t *testing.T) {
 	wantError(t, staff.staff(http.MethodPost, path, body, administrator, key), 428, "VERSION_REQUIRED")
 	wantError(t, staff.staffLifecycleCommand(path, body, administrator, key, 1), 409, "VERSION_CONFLICT")
 	if !t.Run("late journal failure restores the original delivery lease", func(t *testing.T) {
-		chat.testDeletionJobRetirement(t, func() response {
+		chat.testDeletionJobRetirement(t, pushRecipient, func() response {
 			return staff.staffLifecycleCommand(path, body, administrator, key, 2)
 		})
 	}) {
