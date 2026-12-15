@@ -120,8 +120,11 @@ current region and dispatch generation. After the media change, Delivery
 removes only that case's inbox rows. The existing FK removes their outbound
 push jobs without changing the device. Cases then retires pending, leased
 and failed outbox jobs for that case. These writes use the original intake
-transaction, including during serializable journal recovery. Staff
-receipt and audit still precede intake, and a fresh journal file follows
+transaction, including during serializable journal recovery. In account
+intake, Erasure marks the account first, Delivery clears that recipient's
+inbox regardless of case, then Erasure revokes staff grants. The existing
+FK removes only the push jobs attached to that recipient's erased rows.
+Staff receipt and audit still precede intake, and a fresh journal file follows
 the database journal insert. A worker must recheck the deletion marker
 before erasing a case and wait for pending objects before completion.
 

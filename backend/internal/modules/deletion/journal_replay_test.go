@@ -64,6 +64,8 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		VALUES($1,$2,$3,'case_status_changed') RETURNING id`, event, incident, reporter)
 	standalone := id(`INSERT INTO public.in_app_notifications(event_id,recipient_id,type,account_warning_key)
 		VALUES(gen_random_uuid(),$1,'account_warning','moderation.safety_warning') RETURNING id`, reporter)
+	victimInbox := id(`INSERT INTO public.in_app_notifications(event_id,recipient_id,type,account_warning_key)
+		VALUES(gen_random_uuid(),$1,'account_warning','moderation.safety_warning') RETURNING id`, victim)
 	caseJob := id(`INSERT INTO public.outbox_jobs(event_id,kind,dedup_key,available_at,status,attempts,lease_until,lease_token)
 		VALUES ($1::uuid,'evaluate_case_dispatch','demo_recovery_dispatch:'||$1::uuid::text,now(),'leased',1,now()+interval '1 hour',gen_random_uuid())
 		RETURNING id`, event)
@@ -138,7 +140,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
-		check("SELECT count(*)=2 FROM public.in_app_notifications WHERE id IN ($1,$2)", caseNotice, standalone)
+		check("SELECT count(*)=3 FROM public.in_app_notifications WHERE id IN ($1,$2,$3)", caseNotice, standalone, victimInbox)
 		check("SELECT status='leased' AND lease_until IS NOT NULL AND lease_token IS NOT NULL FROM public.outbox_jobs WHERE id=$1", caseJob)
 	}
 	badID := id("SELECT gen_random_uuid()")
@@ -189,9 +191,9 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
-		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$1)
+		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id IN ($1,$4))
 			AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$2 AND recipient_id=$3 AND case_id IS NULL)`,
-			caseNotice, standalone, reporter)
+			caseNotice, standalone, reporter, victimInbox)
 		check("SELECT ended_at IS NOT NULL FROM public.case_assignments WHERE id=$1", assignment)
 		check(`SELECT count(*)=1 AND bool_and(t.region_id=c.region_id AND t.dispatch_generation=c.dispatch_generation
 			AND t.activity_version=0 AND t.resolved_at IS NULL AND t.due_at >= $2 AND t.due_at <= clock_timestamp())

@@ -52,17 +52,17 @@ func TestStaffDeletionIntegration(t *testing.T) {
 		return staff.staffLifecycleCommand("/cases/"+caseID+"/deletion-request", body, administrator, key, version)
 	})
 
-	active := f.assignedChat(t)
+	active := f.assignedRecipientErasureChat(t)
 	path = "/users/" + active.assignee.id + "/deletion-request"
 	key = newID(t)
 	body["reason"] = "DEMO confirmed account removal"
 	wantError(t, regional.staff(http.MethodPost, path, body, moderator, key), 403, "ACCESS_DENIED")
-	first := staff.staff(http.MethodPost, path, body, administrator, key)
-	assertDeletionReceipt(t, first)
-	second := staff.staff(http.MethodPost, path, body, administrator, key)
-	assertDeletionReceipt(t, second)
-	if string(first.body) != string(second.body) {
-		t.Fatal("account deletion replay changed the receipt")
+	if !t.Run("late account journal failure rolls back the recipient inbox cascade", func(t *testing.T) {
+		active.testRecipientInboxErasure(t, func() response {
+			return staff.staff(http.MethodPost, path, body, administrator, key)
+		})
+	}) {
+		return
 	}
 	body["reason"] = "DEMO changed request"
 	wantError(t, staff.staff(http.MethodPost, path, body, administrator, key), 409, "IDEMPOTENCY_KEY_REUSED")

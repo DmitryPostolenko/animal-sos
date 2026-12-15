@@ -33,10 +33,6 @@ func markAccount(ctx context.Context, tx pgx.Tx, account pgtype.UUID) (pgconn.Co
 	return tx.Exec(ctx, `UPDATE public.identity_accounts SET status='deletion_pending',suspension_region_id=NULL WHERE id=$1`, account)
 }
 
-func clearInbox(ctx context.Context, tx pgx.Tx, account pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `DELETE FROM public.in_app_notifications WHERE recipient_id=$1`, account)
-}
-
 func revokeGrants(ctx context.Context, tx pgx.Tx, account pgtype.UUID) (pgconn.CommandTag, error) {
 	return tx.Exec(ctx, `UPDATE public.staff_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND revoked_at IS NULL`, account)
 }
