@@ -48,7 +48,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	other := cleanupCase(t, f, peer)
 	f.exec(t, `INSERT INTO public.case_events(case_id,sequence,type,actor_id,visibility_class,safe_payload,private_note,created_at)
 		VALUES($1,1,'created',$2,'staff','{"legacy":"DEMO private event"}','DEMO note',clock_timestamp())`, authored, owner)
-	caseNotice, standalone := newID(t), newID(t)
+	caseNotice, standalone, ownerInbox := newID(t), newID(t), newID(t)
+	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,recipient_id,type,account_warning_key)
+		VALUES($1,gen_random_uuid(),$2,'account_warning','moderation.safety_warning')`, ownerInbox, owner)
 	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,case_id,recipient_id,type)
 		SELECT $2,id,case_id,$3,'case_status_changed' FROM public.case_events WHERE case_id=$1 AND type='created'`, authored, caseNotice, peer)
 	f.exec(t, `INSERT INTO public.in_app_notifications(id,event_id,recipient_id,type,account_warning_key)
@@ -113,8 +115,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 		AND EXISTS(SELECT 1 FROM public.outbox_jobs WHERE id=$3 AND status='superseded'
 			AND lease_token IS NULL AND lease_until IS NULL AND last_error_code='GRANT_OR_EVENT_STALE')
 		AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$4)
-		AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$5 AND recipient_id<>$1 AND case_id IS NULL)`,
-		owner, authored, outboxJob, caseNotice, standalone)
+		AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$5 AND recipient_id<>$1 AND case_id IS NULL)
+		AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$6)`,
+		owner, authored, outboxJob, caseNotice, standalone, ownerInbox)
 
 	err = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.deletion_jobs WHERE id=$1 FOR UPDATE", job); err != nil {

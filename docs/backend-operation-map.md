@@ -342,8 +342,11 @@ open under its lock, the [Cases port](../backend/internal/modules/cases/contract
 queues the operator review using the current region and dispatch generation.
 After media, the [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)
 clears the case inbox and PostgreSQL cascades only its associated push jobs.
-Cases then retires outstanding case-outbox deliveries. Staff, authored-case
-intake and journal replay share the original transaction. An account cleanup attempt erases at most
+Cases then retires outstanding case-outbox deliveries. Account intake also
+clears the departing recipient's whole inbox through Delivery, after account
+marking and before grant revocation, without clearing another recipient's
+entries. Staff, account intake and journal replay share the original
+transaction. An account cleanup attempt erases at most
 one authored case before yielding its lease. The worker checks the deletion
 marker and waits for object cleanup before completing the job.
 

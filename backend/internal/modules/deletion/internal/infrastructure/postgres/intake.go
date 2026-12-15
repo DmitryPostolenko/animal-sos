@@ -117,7 +117,7 @@ func (s Store) DisableAccount(ctx context.Context, account value.ID) error {
 	if _, err := markAccount(ctx, s.tx, id); err != nil {
 		return err
 	}
-	if _, err := clearInbox(ctx, s.tx, id); err != nil {
+	if err := s.inbox.ClearRecipientNotifications(ctx, account); err != nil {
 		return err
 	}
 	_, err := revokeGrants(ctx, s.tx, id)
