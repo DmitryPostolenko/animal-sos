@@ -1,0 +1,47 @@
+# ADR 0014 — Backend context boundaries
+
+Baseline: 3e5295a (#104). This is a target, **not** evidence that the implementation follows it. It changes packaging and the assignment of responsibilities, not product behavior, wire contracts or deployment. This ADR supersedes the target grouping in the [specification §11.2](../specification.md#112-module-boundaries) and [ADR 0006](0006-module-contracts.md). It does not remove the currently enforced package rules from ADR 0006 or [ADR 0013](0013-module-first-query-ports.md). One Go module, one PostgreSQL/PostGIS database, same API and worker entry points. Calls within an entry point use narrow Go interfaces, not internal HTTP.
+
+## Business boundaries
+
+- **Rescue**: what happens to one SOS? Owns cases, pair blocks, matches, assignments, communication rights, case conversations and attachments, response policy, case-specific outbox and operator tasks. Case, assignment, thread, media upload/grant and coordination task have distinct lifecycles; do not load them into a single aggregate. Cases, messaging and media remain individually testable sub-capabilities.
+- **Participants**: who can participate and under which conditions? Identity and responder enrollment are separate sub-capabilities. Owns sessions, accounts, participation, effective vs proposed coverage and skills, verification and availability. Supplies current facts, not per-case authorization. Ordinary assistance does not require specialist approval. Pausing affects new claims, not continued access to a compatible assignment.
+- **Moderation**: why intervene? Owns reports, decisions, appeals, notices and sanction policy. A report decision has no implicit case, content or account effect. For a separate sanction, the target owner performs its own transition.
+- **Supporting capabilities**: Geo owns coverage, verified contacts and geocoding quotas; Workforce owns privileged access, scope, MFA, audit and privileged receipts; Delivery owns inbox, devices and push jobs; Erasure owns the durable journal and cleanup workflow, not all personal data.
+- **Surfaces**: staff routes remain operator entry points, publicconfig a read-only composition. The remaining staff behavior goes to the owner of the action, not to an omniscient admin module. When implemented, support (M1) is separate and may not affect SOS priority or access. No new feature in this change.
+
+Within each current binary, introduce a composition root per context only as
+a vertical slice needs it. For example, a future
+`internal/modules/rescue` can expose `contract` and keep application and
+domain packages for its cases, conversations and attachments separate.
+Adapters implement the calling use case's interfaces; applications and
+domain packages do not import concrete sibling implementations. Amend the existing package guard when a slice first introduces a new layout. No bulk
+package move, generic repository or runtime transport is required for this ADR.
+
+The current `cases`, `messaging` and `media` capabilities become Rescue
+sub-capabilities. `identity` and `responders` become Participants.
+`notifications` supplies Delivery and the Rescue-owned response policy
+and case outbox. `staff` supplies Workforce and operator adapters, with
+task lifecycle in Rescue and sanction decisions in Moderation.
+`deletion` supplies Erasure; Geo remains independent and publicconfig
+remains a read surface.
+
+## Proposed single writer per physical table (not current writer inventory)
+
+The [checked table inventory](../../backend/internal/architecture/testdata/context-ownership.md) is the source of truth for the mapping.
+
+**Exceptions to register and retire, not permissions for new writes:** [`responder_case_matches`](../../backend/db/migrations/0023_volunteer_onboarding.sql) joins account/profile, geography, precise case position and both block directions. A stale projection may shortlist candidates, never authorize. The claim path must recheck current eligibility under the existing ordering. Keep strict transactions for pair block plus release and handoff, credential/skill changes plus incompatible releases, staff actions plus audit and receipt. Preserve triggers and CTEs for task retirement, grant invalidation, direct inbox production, device revocation and deletion/restore while owner methods replace direct writes. Outbox jobs reference case events. Lease/ack through Rescue even if a delivery worker executes the job. Staff-issued media grants belong to Rescue.Media; Workforce supplies scoped authority. Moderation notices stay with the decision and are not transport jobs.
+
+The [inventory guard](../../backend/internal/architecture/context_ownership_test.go)
+checks the canonical `CREATE TABLE public.<name> (` declarations in committed
+migration files. It does not inspect a live database, handle arbitrary DDL,
+or certify who currently writes. A future rename or drop must update the
+validation alongside the migration.
+
+## Order and gates
+
+1. Document current route and job to owner to mutation to rollback/assertion; keep the three-column operation map parser compatible. Register shared reads, foreign writes, FK/trigger effects, grant and journal exceptions with owner, retirement condition and test. Negative fixtures must reject an unregistered operation, disallowed implementation import and foreign writes including writable CTEs.
+2. Freeze current behavior before moving code. For each slice, characterize the affected path before moving it: a failed audit/receipt after a successful notice write; replay after scope change; double claim and the block/message race; replacement with a failing outbox insert; visibility and re-grant; journal recovery. Extend existing [report](../../backend/internal/integration/reports_test.go), [assignment](../../backend/internal/integration/case_lifecycle_test.go) and [sanction](../../backend/internal/integration/moderation_actions_test.go) tests where coverage is missing. Failures roll back as today; explicit durable denials are not generic successes.
+3. Move only decide_report first. Current authority, scope, elevated authentication and replay remain outside the report transition, in that order as required today. One owner applies a pending-only decision and one notice. Receipt and audit remain in the same physical transaction. No sanctions, appeal changes, renames or API changes.
+4. Appeals and manual replies separately; then profile/assignment, visibility, distinct sanctions, case outbox/task lifecycle, delivery, erasure/restore. Each change removes an explicitly listed exception and retains a no-data-migration rollback.
+5. Per-owner direct layers only as needed: contract, domain, application, transport, infrastructure and wiring. Only composition imports implementations. A local workflow composes owner operations in the same transaction. No generic data service, driver types in business contracts or nested module internal directories. Later slices must enforce isolation with import and SQL ownership checks, not naming. The initial inventory test does not enforce SQL ownership. Extract only when every affected cross-owner transaction, FK, trigger, projection, timeout, deduplication and recovery guarantee has a replacement. A stateless push transport is a better first trial than moving authorization out of process.
