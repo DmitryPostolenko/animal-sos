@@ -92,11 +92,6 @@ func clearCaseNotifications(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgc
 	return tx.Exec(ctx, "DELETE FROM public.in_app_notifications WHERE case_id=$1", id)
 }
 
-func cancelDeliveries(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `UPDATE public.outbox_jobs j SET status='superseded',lease_until=NULL,lease_token=NULL,last_error_code='GRANT_OR_EVENT_STALE'
-		FROM public.case_events e WHERE e.id=j.event_id AND e.case_id=$1 AND j.status IN ('pending','leased','failed')`, id)
-}
-
 func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtype.UUID, id pgtype.UUID) (pgconn.CommandTag, error) {
 	return tx.Exec(ctx, `WITH tracked AS (
         INSERT INTO public.deletion_job_objects (job_id,object_key)

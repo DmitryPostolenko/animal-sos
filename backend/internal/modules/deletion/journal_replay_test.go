@@ -57,6 +57,11 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 			'accepted','listed',now(),now(),now()) RETURNING id`, reporter, region)
 	assignment := id(`INSERT INTO public.case_assignments(case_id,responder_id,started_at)
 		VALUES ($1,$2,now()) RETURNING id`, incident, staff)
+	event := id(`INSERT INTO public.case_events(case_id,sequence,type,visibility_class,created_at)
+		VALUES ($1,1,'created','staff',now()) RETURNING id`, incident)
+	caseJob := id(`INSERT INTO public.outbox_jobs(event_id,kind,dedup_key,available_at,status,attempts,lease_until,lease_token)
+		VALUES ($1::uuid,'evaluate_case_dispatch','demo_recovery_dispatch:'||$1::uuid::text,now(),'leased',1,now()+interval '1 hour',gen_random_uuid())
+		RETURNING id`, event)
 	const family = "INSERT INTO public.identity_families(account_id,device_id) VALUES ($1,gen_random_uuid()) RETURNING id"
 	victimFamily := id(family, victim)
 	otherFamily := id(family, reporter)
@@ -80,7 +85,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal, cases.Revocations)
+	producer := New(source, journal, cases.Revocations, cases.ErasureJobs)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.Bind(tx).StartAccount(t.Context(), value.ID(victim)); err != nil {
 			return err
@@ -113,7 +118,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal, cases.Revocations)
+	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool
@@ -128,6 +133,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
+		check("SELECT status='leased' AND lease_until IS NOT NULL AND lease_token IS NOT NULL FROM public.outbox_jobs WHERE id=$1", caseJob)
 	}
 	badID := id("SELECT gen_random_uuid()")
 	badFile := filepath.Join(root, badID.String()+".record")
@@ -173,6 +179,8 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
 		check("SELECT ended_at IS NOT NULL FROM public.case_assignments WHERE id=$1", assignment)
+		check(`SELECT status='superseded' AND attempts=1 AND lease_until IS NULL AND lease_token IS NULL
+			AND last_error_code='GRANT_OR_EVENT_STALE' FROM public.outbox_jobs WHERE id=$1`, caseJob)
 		check("SELECT count(*)=1 AND bool_and(actor_id IS NULL) FROM public.case_events WHERE assignment_id=$1 AND type='assignment_released'", assignment)
 		check(`SELECT count(*)=2 AND bool_and(j.requested_at=r.recorded_at AND j.cleanup_due_at=j.requested_at+interval '30 days')
 			FROM public.deletion_jobs j JOIN public.privacy_journal_entries r ON r.job_id=j.id`)

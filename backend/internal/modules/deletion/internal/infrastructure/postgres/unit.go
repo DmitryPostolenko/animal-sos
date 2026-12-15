@@ -16,9 +16,10 @@ import (
 type Unit struct {
 	Pool        *pgxpool.Pool
 	Revocations func(pgx.Tx) cases.Revoker
+	ErasureJobs func(pgx.Tx) cases.ErasureJobs
 }
 
-func (u Unit) Store(tx pgx.Tx) Store { return Bind(tx, u.Revocations(tx)) }
+func (u Unit) Store(tx pgx.Tx) Store { return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx)) }
 
 func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {
 	return unitofwork.Run(ctx, u.Pool, func(ctx context.Context, tx pgx.Tx) error { return apply(ctx, u.Store(tx)) })

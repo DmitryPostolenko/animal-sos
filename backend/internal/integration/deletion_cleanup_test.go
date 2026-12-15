@@ -39,7 +39,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -47,6 +47,10 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	other := cleanupCase(t, f, peer)
 	f.exec(t, `INSERT INTO public.case_events(case_id,sequence,type,actor_id,visibility_class,safe_payload,private_note,created_at)
 		VALUES($1,1,'created',$2,'staff','{"legacy":"DEMO private event"}','DEMO note',clock_timestamp())`, authored, owner)
+	outboxJob := newID(t)
+	f.exec(t, `INSERT INTO public.outbox_jobs(id,event_id,kind,dedup_key,available_at)
+		SELECT $2,id,'evaluate_case_dispatch','demo_erasure_dispatch:'||id::text,now()
+		FROM public.case_events WHERE case_id=$1 AND type='created'`, authored, outboxJob)
 	f.exec(t, `INSERT INTO public.staff_audit_events(action,target_type,target_id,reason) VALUES('read_private','case',$1,'DEMO private reason')`, authored)
 	f.exec(t, `INSERT INTO public.identity_families(account_id,device_id) VALUES($1,gen_random_uuid())`, owner)
 	// A former responder can have contributed to a still-active third-party case.
@@ -95,7 +99,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	assertCleanupDB(t, f, "missed unattached media candidate", `SELECT EXISTS(SELECT 1 FROM public.deletion_job_objects WHERE job_id=$1 AND object_key=$2)`, job, late)
 	assertCleanupDB(t, f, "failed to fence identity and coordination before cleanup", `SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='deletion_pending')
 		AND EXISTS(SELECT 1 FROM public.identity_families WHERE account_id=$1 AND revoked_at IS NOT NULL)
-		AND EXISTS(SELECT 1 FROM public.operator_tasks WHERE case_id=$2 AND kind='account_deletion_review' AND resolved_at IS NULL)`, owner, authored)
+		AND EXISTS(SELECT 1 FROM public.operator_tasks WHERE case_id=$2 AND kind='account_deletion_review' AND resolved_at IS NULL)
+		AND EXISTS(SELECT 1 FROM public.outbox_jobs WHERE id=$3 AND status='superseded'
+			AND lease_token IS NULL AND lease_until IS NULL AND last_error_code='GRANT_OR_EVENT_STALE')`, owner, authored, outboxJob)
 
 	err = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(f.ctx, "SELECT id FROM public.deletion_jobs WHERE id=$1 FOR UPDATE", job); err != nil {
