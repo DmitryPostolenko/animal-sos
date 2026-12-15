@@ -25,10 +25,7 @@ var inboxJobKinds = []string{
 	"case_progress", "case_location_changed", "case_updated", "case_completed", "case_cancelled",
 }
 
-type Lease struct {
-	ID, EventID, LeaseToken value.ID
-	Attempts                int32
-}
+type Lease = casecontract.OutboxLease
 
 type Event struct {
 	Kind, EventType, Urgency                     string
@@ -40,7 +37,6 @@ type Event struct {
 }
 
 type Queue interface {
-	Claim(ctx context.Context, kinds []string, limit, attempts, seconds int32) ([]Lease, error)
 	Retry(ctx context.Context, item Lease, attempts, delay int32) error
 	Moderation(ctx context.Context, limit int) (int, error)
 }
@@ -53,13 +49,17 @@ type Delivery interface {
 }
 
 type Outbox struct {
+	Claimer    casecontract.OutboxClaimer
 	Queue      Queue
 	Work       application.Work[Delivery]
 	Thresholds ResponseThresholds
 }
 
 func (s Outbox) Claim(ctx context.Context, limit int32) ([]Lease, error) {
-	return s.Queue.Claim(ctx, inboxJobKinds, min(max(limit, 0), BatchSize), maxAttempts, leaseSeconds)
+	return s.Claimer.ClaimCaseJobs(ctx, casecontract.OutboxClaim{
+		Kinds: inboxJobKinds, BatchSize: min(max(limit, 0), BatchSize),
+		MaxAttempts: maxAttempts, LeaseSeconds: leaseSeconds,
+	})
 }
 
 func (s Outbox) Moderation(ctx context.Context) (int, error) {
