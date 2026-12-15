@@ -340,7 +340,8 @@ above. [Confirmation and maintenance](../backend/internal/modules/deletion/inter
 keep proof consumption and intake atomic. When intake hides a case that was
 open under its lock, the [Cases port](../backend/internal/modules/cases/contract/erasure_jobs.go)
 queues the operator review using the current region and dispatch generation.
-After media, the [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)
+The [Media port](../backend/internal/modules/media/contract/erasure.go)
+marks existing case attachments deleted in the intake transaction. The [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)
 clears the case inbox and PostgreSQL cascades only its associated push jobs.
 Cases then retires outstanding case-outbox deliveries. Account intake also
 clears the departing recipient's whole inbox through Delivery, after account

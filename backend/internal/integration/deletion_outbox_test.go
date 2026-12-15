@@ -27,6 +27,11 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, recipient
 	otherNotice := other.queueChatPush(t)
 	otherJob := other.queueMessageNotice(t, other.reporter)
 	push := chat.watchErasurePush(t, recipient, token, binding, notice, otherNotice)
+	photo := chat.seedErasurePhoto(t, "ready")
+	deleted := chat.seedErasurePhoto(t, "deleted")
+	otherPhoto := other.seedErasurePhoto(t, "ready")
+	photoBefore, deletedBefore, otherPhotoBefore := photo.snapshot(t, chat), deleted.snapshot(t, chat), otherPhoto.snapshot(t, other)
+	photo.witnessBeforeInbox(t, chat, notice)
 	chat.exec(t, `UPDATE public.outbox_jobs SET status='failed',attempts=5,last_error_code='ATTEMPTS_EXHAUSTED' WHERE id=$1`, failed)
 	chat.exec(t, `UPDATE public.outbox_jobs SET status='superseded',last_error_code='DEMO_ALREADY_RETIRED' WHERE id=$1`, already)
 	jobs := deletionJobs{held, pending, failed, done, already, otherJob}
@@ -56,6 +61,10 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, recipient
 		t.Fatal("failed journal INSERT produced a durable journal file")
 	}
 	push.assertRollback(t)
+	assertIntakeMediaOrder(t, chat, 1)
+	if photo.snapshot(t, chat) != photoBefore || deleted.snapshot(t, chat) != deletedBefore || otherPhoto.snapshot(t, other) != otherPhotoBefore {
+		t.Fatal("late journal failure changed the original ready, retired or unrelated photo/object rows")
+	}
 
 	removeFault()
 	var beforeRetry time.Time
@@ -89,6 +98,14 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, recipient
 	verifyCommittedDeletionFile(t, chat, journalBefore)
 	push.assertGone(t)
 	push.finishStale(t)
+	assertIntakeMediaOrder(t, chat, 2)
+	if deleted.snapshot(t, chat) != deletedBefore || otherPhoto.snapshot(t, other) != otherPhotoBefore {
+		t.Fatal("case intake rewrote an already deleted photo or another case's ready photo")
+	}
+	assertCleanupDB(t, chat.caseTestFixture, "retry did not retain the three tracked private objects",
+		"SELECT count(*)=3 FROM public.deletion_job_objects o JOIN public.deletion_jobs j ON j.id=o.job_id WHERE j.case_id=$1 AND o.object_key IN ($2,$3,$4)",
+		chat.item.ID, photo.source, photo.full, photo.preview)
+	photoCommitted := photo.snapshot(t, chat)
 
 	committed := chat.deletionCaseSnapshot(t)
 	chat.processNotice(t, lease)
@@ -98,6 +115,11 @@ func (chat caseMessageFixture) testDeletionJobRetirement(t *testing.T, recipient
 	}
 	verifyCommittedDeletionFile(t, chat, journalBefore)
 	push.assertGone(t)
+	assertIntakeMediaOrder(t, chat, 2)
+	if photo.snapshot(t, chat) != photoCommitted || deleted.snapshot(t, chat) != deletedBefore || otherPhoto.snapshot(t, other) != otherPhotoBefore {
+		t.Fatal("replay changed committed or unrelated photo rows")
+	}
+	t.Log("ready media fenced before inbox and rolled back before durable journal")
 	if os.Getenv("ASOS_TEST_JOURNAL_DIR") != "" {
 		t.Log("read-only journal witness: no record on rollback; one matching record on success and replay")
 	}

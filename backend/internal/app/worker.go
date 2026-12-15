@@ -8,6 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
@@ -33,7 +34,7 @@ func configureWorker(ctx context.Context, p *process) error {
 		return err
 	}
 	pool, logger := p.pool, p.logger
-	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants)
+	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure)
 	sweep := retention.Sweep{
 		func(ctx context.Context) error { return identity.Prune(ctx, pool) },
 		func(ctx context.Context) error { return staff.Prune(ctx, pool) },

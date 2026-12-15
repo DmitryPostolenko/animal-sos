@@ -116,7 +116,8 @@ code pass.
 requires a valid proof or a scoped staff command. If the locked case has not
 closed, Erasure asks Cases to queue its operator review after hiding the case
 and before changing media, inbox or case-outbox data. The task uses the
-current region and dispatch generation. After the media change, Delivery
+current region and dispatch generation. Rescue.Media marks the case's
+attachments deleted without accessing object storage. Delivery then
 removes only that case's inbox rows. The existing FK removes their outbound
 push jobs without changing the device. Cases then retires pending, leased
 and failed outbox jobs for that case. These writes use the original intake

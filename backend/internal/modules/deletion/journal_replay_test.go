@@ -9,6 +9,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -57,6 +58,15 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		animal_type,situation,observations,urgency,status,visibility,observed_at,created_at,updated_at)
 		VALUES ($1,gen_random_uuid(),decode(repeat('00',32),'hex'),'DEMO',$2,'dog','unknown','{}','unknown',
 			'accepted','listed',now(),now(),now()) RETURNING id`, reporter, region)
+	photo := id(`WITH keys AS (SELECT gen_random_uuid() AS upload, gen_random_uuid() AS photo),
+		inserted AS (
+			INSERT INTO public.media_upload_sessions(id,case_id,owner_id,create_key,command_digest,content_type,byte_size,attached_id,quarantine_key,expires_at)
+			SELECT upload,$1,$2,sha256(uuid_send(upload)),sha256(uuid_send(upload)),'image/jpeg',128,photo,'quarantine/'||photo,now()+interval '1 hour'
+			FROM keys RETURNING *
+		)
+		INSERT INTO public.case_media(id,upload_id,case_id,owner_id,source_key,processed_key,preview_key,processing_state,moderation_state,sensitivity)
+		SELECT attached_id,id,case_id,owner_id,quarantine_key,'processed/'||attached_id,'preview/'||attached_id,'ready','allowed_restricted','non_graphic'
+		FROM inserted RETURNING id`, incident, reporter)
 	assignment := id(`INSERT INTO public.case_assignments(case_id,responder_id,started_at)
 		VALUES ($1,$2,now()) RETURNING id`, incident, staff)
 	event := id(`INSERT INTO public.case_events(case_id,sequence,type,visibility_class,created_at)
@@ -97,7 +107,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants)
+	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.Bind(tx).StartAccount(t.Context(), value.ID(victim)); err != nil {
 			return err
@@ -130,7 +140,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants)
+	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool
@@ -145,6 +155,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
 		check("SELECT count(*)=2 AND bool_and(revoked_at IS NULL) FROM public.staff_grants WHERE id IN ($1,$2)", victimAdminGrant, victimModGrant)
+		check("SELECT processing_state='ready' AND processed_key IS NOT NULL AND preview_key IS NOT NULL FROM public.case_media WHERE id=$1", photo)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
 		check("SELECT count(*)=3 FROM public.in_app_notifications WHERE id IN ($1,$2,$3)", caseNotice, standalone, victimInbox)
 		check("SELECT status='leased' AND lease_until IS NOT NULL AND lease_token IS NOT NULL FROM public.outbox_jobs WHERE id=$1", caseJob)
@@ -211,6 +222,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check("SELECT disabled_at IS NOT NULL AND token_cipher IS NULL AND token_digest IS NULL AND revision=2 FROM public.push_devices WHERE id=$1", device)
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
+		check("SELECT processing_state='deleted' AND processed_key IS NULL AND preview_key IS NULL FROM public.case_media WHERE id=$1", photo)
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
 		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id IN ($1,$4))
 			AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$2 AND recipient_id=$3 AND case_id IS NULL)`,
