@@ -344,7 +344,7 @@ queues the operator review using the current region and dispatch generation.
 The [Media port](../backend/internal/modules/media/contract/erasure.go)
 marks existing case attachments deleted in the intake transaction. The [Delivery port](../backend/internal/modules/notifications/contract/case_erasure_inbox.go)
 clears the case inbox and PostgreSQL cascades only its associated push jobs.
-Cases then retires outstanding case-outbox deliveries. Account intake also
+Cases then retires outstanding case-outbox deliveries. In account intake,\n[Messaging](../backend/internal/modules/messaging/contract/erasure_history.go)\ninvalidates history cursors for cases with messages by the departing\naccount after any release/hide and before the account mark. Account intake also
 clears the departing recipient's whole inbox through Delivery, after the
 [Identity mark](../backend/internal/modules/identity/contract/erasure_status.go)
 clears the old suspension region, without clearing another recipient's entries. The bound

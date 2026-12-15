@@ -8,6 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/infrastructure/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
 	"github.com/jackc/pgx/v5"
@@ -39,8 +40,9 @@ func New(
 	photos func(pgx.Tx) media.Erasure,
 	accountStatus func(pgx.Tx) identity.ErasureStatusWriter,
 	caseAccess func(pgx.Tx) cases.ErasureAccessWriter,
+	history func(pgx.Tx) messaging.ErasureHistoryWriter,
 ) *Service {
-	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus, CaseAccess: caseAccess}
+	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus, CaseAccess: caseAccess, History: history}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
 		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool}},

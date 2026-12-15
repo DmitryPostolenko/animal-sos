@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -42,7 +43,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -111,6 +112,8 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := pgtype.UUID(receipt.ID)
+	assertCleanupDB(t, f, "account intake did not advance the historical message case once",
+		"SELECT chat_moderation_revision=1 AND visibility='listed' AND deletion_requested_at IS NULL FROM public.cases WHERE id=$1", other)
 	assertCleanupDB(t, f, "direct account intake missed the target grant or changed the peer's grant",
 		`SELECT EXISTS(SELECT 1 FROM public.staff_grants g JOIN public.privacy_journal_entries j
 			ON j.kind='revoke_staff_grant' AND j.target_id=g.id WHERE g.id=$1 AND g.revoked_at IS NOT NULL)

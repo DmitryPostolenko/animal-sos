@@ -16,6 +16,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/gin-gonic/gin"
@@ -251,7 +252,7 @@ func (f fixture) testDeletionProofRollback(t *testing.T) {
 	}
 	router := gin.New()
 	// This fixture has its own proof key and deliberately unavailable journal.
-	deletion.New(f.db, nil, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
+	deletion.New(f.db, nil, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory).Register(router.Group(""), deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
 	server := httptest.NewServer(router)
 	defer server.Close()
 

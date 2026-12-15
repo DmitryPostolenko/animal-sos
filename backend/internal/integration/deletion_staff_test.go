@@ -72,6 +72,13 @@ func TestStaffDeletionIntegration(t *testing.T) {
 		t.Fatal("deleting an active assignee must leave the open case and an operator handoff")
 	}
 
+	t.Run("departing former assignee invalidates the retained reporter history", func(t *testing.T) {
+		f.testErasureHistoricalChat(t, func(id, key string) response {
+			return staff.staff(http.MethodPost, "/users/"+id+"/deletion-request",
+				map[string]any{"confirm": true, "reason": "DEMO confirmed historical responder removal"}, administrator, key)
+		})
+	})
+
 	var audited int
 	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM public.staff_audit_events
 		WHERE actor_id=$1 AND action='request_deletion' AND target_id IN ($2,$3)`, id, chat.item.ID, active.assignee.id).
