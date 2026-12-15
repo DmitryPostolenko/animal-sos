@@ -1,0 +1,71 @@
+# Case erasure observation deletion: batch boundary evidence
+
+No ownership transfer is implemented here. Both case cleanup and retention
+invoke [eraseCase](../backend/internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go).
+The exact observation deletion is `DELETE FROM public.case_response_observations WHERE case_id=$1`.
+
+## Statement positions
+
+The report-redaction CTE executes first, before the batch, in the same
+caller transaction. It uses an invalid account UUID (SQL NULL) and the
+case UUID, so it selects case-related reports and scrubs report audit reasons.
+
+The original `runErasure` queues each statement with the same original case
+UUID as its only argument, in this order, and performs one SendBatch followed
+by Close to consume its results:
+
+| Ordinal | Effect |
+| --- | --- |
+| 1 | Scrub case, message, media, task and job audit reasons, while links still exist. |
+| 2 | Delete this case's outbox jobs through its event IDs. |
+| 3 | Delete this case's inbox rows. |
+| 4 | Delete this case's response observation. |
+| 5 | Delete this case's follow rows. |
+| 6–9 | Delete transition/review requests, idempotency records and case observations. |
+| 10–12 | Delete case messages, private details and exact locations. |
+| 13–14 | Expedite media cleanup and delete case uploads. |
+| 15–16 | Redact ended assignments and case event private fields. |
+| 17 | Mark the surviving case as erased, clear notes/digest/related case and advance chat revision. |
+
+The trigger in the disposable test is a scoped BEFORE DELETE at ordinal 5,
+not a sibling CTE read. It sees the assigned transaction ID, report/audit
+redaction, absent target jobs and observation, and original event/private
+detail skeleton before the later statements. A nontransactional counter and
+distinct SQLSTATE identify that boundary. The cross-session physical
+snapshot after failure includes original tuple versions. The test does
+not infer any of those writes from an API visibility projection.
+
+## Existing transaction boundaries
+
+- **Cleanup:** lock one due requested/processing/failed job using FOR UPDATE
+  SKIP LOCKED. Enter a savepoint and SET LOCAL lock_timeout to 2s and
+  statement_timeout to 5s. Lock/check the marked case before the erase. After
+  a forced late statement failure the savepoint restores the case, prior
+  audit/report data and its observation, task, follow, event and outbox.
+  The outer transaction still commits the job's failed status, attempt and
+  retry. First retry delay is five seconds; the schedule is capped at
+  3,600 seconds and attempts avoid integer overflow. Once the fixture makes
+  that job due, retry removes the observation/follow/jobs, keeps the
+  redacted case and event skeleton, and completes with one failed attempt.
+- **Retention:** PruneCase selects one closed case, at least 90 days old and
+  not yet erased, with FOR UPDATE SKIP LOCKED. The same batch runs in one
+  ordinary transaction, without cleanup SET LOCAL limits or a deletion
+  job. Failure restores all observed physical rows and creates no retry
+  receipt. The enclosing PruneRetention separately prunes eligible audit
+  history first; that standalone pruning is not claimed to roll back with
+  PruneCase. The test audit rows are recent and reach the batch scrub.
+  Retention processes at most 16 eligible cases per sweep. The successful
+  retry redacts only the target; the unrelated case's row versions match.
+
+## Future owner handoff constraints
+
+A later Cases/Rescue owner operation must keep the exact case-only UUID,
+batch ordinal, one SendBatch and result drain, preceding report scrub
+and existing caller transaction. Preserve the job lock, savepoint/local
+timeouts and durable retry separately from ordinary retention's rollback.
+No public domain port should expose SQL text, pgx.Batch or a driver
+transaction. If a trusted internal composition cannot supply the exact
+operation in the existing single batch, keep the existing narrow ledger
+entry instead of issuing a separate SQL call. This is evidence for a future
+decision, not approval to move the write. Other eraseCase/eraseAccount
+operations and ownership exceptions remain unchanged.

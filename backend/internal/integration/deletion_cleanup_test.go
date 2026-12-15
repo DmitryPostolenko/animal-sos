@@ -270,6 +270,14 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 			AND EXISTS(SELECT 1 FROM public.staff_audit_events WHERE target_id=$2)
 			AND (SELECT count(*) FROM public.case_locations WHERE case_id IN ($2,$3))=2`, old, recent, other)
 	})
+	batchPeer := newID(t)
+	f.exec(t, "INSERT INTO public.identity_accounts(id,email,locale) VALUES($1,$2,'en')", batchPeer, demoEmail(t))
+	t.Run("case observation deletion rolls back inside cleanup savepoint", func(t *testing.T) {
+		f.testObservationBatchRollback(t, service, peer, batchPeer, false)
+	})
+	t.Run("case observation deletion rolls back in ordinary retention transaction", func(t *testing.T) {
+		f.testObservationBatchRollback(t, service, peer, batchPeer, true)
+	})
 }
 
 func cleanupCase(t *testing.T, f caseTestFixture, actor string) string {
