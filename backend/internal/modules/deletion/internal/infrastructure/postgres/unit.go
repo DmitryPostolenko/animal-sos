@@ -8,6 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
@@ -25,10 +26,11 @@ type Unit struct {
 	Media       func(pgx.Tx) media.Erasure
 	Identity    func(pgx.Tx) identity.ErasureStatusWriter
 	CaseAccess  func(pgx.Tx) cases.ErasureAccessWriter
+	History     func(pgx.Tx) messaging.ErasureHistoryWriter
 }
 
 func (u Unit) Store(tx pgx.Tx) Store {
-	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx), u.CaseAccess(tx))
+	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx), u.CaseAccess(tx), u.History(tx))
 }
 
 func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {

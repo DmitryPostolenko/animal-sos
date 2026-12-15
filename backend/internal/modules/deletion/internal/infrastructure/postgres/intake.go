@@ -12,6 +12,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -28,10 +29,11 @@ type Store struct {
 	media      media.Erasure
 	identity   identity.ErasureStatusWriter
 	caseAccess cases.ErasureAccessWriter
+	history    messaging.ErasureHistoryWriter
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter, caseAccess cases.ErasureAccessWriter) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus, caseAccess: caseAccess}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter, caseAccess cases.ErasureAccessWriter, history messaging.ErasureHistoryWriter) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus, caseAccess: caseAccess, history: history}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -114,8 +116,7 @@ func (s Store) HideCase(ctx context.Context, incident value.ID, at time.Time, op
 }
 
 func (s Store) UpdateRevision(ctx context.Context, id value.ID) error {
-	_, err := advanceModerationRevision(ctx, s.tx, pgtype.UUID(id))
-	return err
+	return s.history.AdvanceHistoryRevision(ctx, id)
 }
 
 func (s Store) DisableAccount(ctx context.Context, account value.ID) error {

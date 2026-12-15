@@ -14,6 +14,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
@@ -81,7 +82,7 @@ func runJournalRecovery(action string) error {
 		return errors.New("failed to initialize the recovery database pool")
 	}
 	defer pool.Close()
-	service := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess)
+	service := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory)
 	if action == "seal-deletion-journal" {
 		cutoff, err := service.SealCheckpoint(ctx)
 		if err != nil {

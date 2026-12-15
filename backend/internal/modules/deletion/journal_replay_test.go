@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -59,6 +60,17 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		animal_type,situation,observations,urgency,status,visibility,observed_at,created_at,updated_at)
 		VALUES ($1,gen_random_uuid(),decode(repeat('00',32),'hex'),'DEMO',$2,'dog','unknown','{}','unknown',
 			'accepted','listed',now(),now(),now()) RETURNING id`, reporter, region)
+	history := id(`INSERT INTO public.cases(author_id,client_request_id,create_digest,ugc_rules_version,region_id,
+		animal_type,situation,observations,urgency,status,visibility,observed_at,created_at,updated_at,chat_moderation_revision)
+		VALUES ($1,gen_random_uuid(),decode(repeat('00',32),'hex'),'DEMO',$2,'dog','unknown','{}','unknown',
+			'open','listed',now(),now(),now(),7) RETURNING id`, reporter, region)
+	historicalAssignment := id(`INSERT INTO public.case_assignments(case_id,responder_id,started_at,ended_at,end_reason)
+		VALUES ($1,$2,now()-interval '2 days',now()-interval '1 day','DEMO ended shift') RETURNING id`, history, victim)
+	historicalEvent := id(`INSERT INTO public.case_events(case_id,sequence,type,visibility_class,created_at)
+		VALUES ($1,1,'message_sent','staff',now()) RETURNING id`, history)
+	id(`INSERT INTO public.case_messages(id,case_id,assignment_id,event_id,sender_id,client_message_id,command_digest,plain_text,sent_at)
+		VALUES (gen_random_uuid(),$1,$2,$3,$4,gen_random_uuid(),decode(repeat('00',32),'hex'),'DEMO historical message',now()) RETURNING id`,
+		history, historicalAssignment, historicalEvent, victim)
 	photo := id(`WITH keys AS (SELECT gen_random_uuid() AS upload, gen_random_uuid() AS photo),
 		inserted AS (
 			INSERT INTO public.media_upload_sessions(id,case_id,owner_id,create_key,command_digest,content_type,byte_size,attached_id,quarantine_key,expires_at)
@@ -108,7 +120,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess)
+	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.Bind(tx).StartAccount(t.Context(), value.ID(victim)); err != nil {
 			return err
@@ -141,7 +153,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess)
+	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool
@@ -155,6 +167,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 			t.Fatal("invalid recovery input was accepted")
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
+		check("SELECT chat_moderation_revision=7 AND visibility='listed' FROM public.cases WHERE id=$1", history)
 		check("SELECT count(*)=2 AND bool_and(revoked_at IS NULL) FROM public.staff_grants WHERE id IN ($1,$2)", victimAdminGrant, victimModGrant)
 		check("SELECT processing_state='ready' AND processed_key IS NOT NULL AND preview_key IS NOT NULL FROM public.case_media WHERE id=$1", photo)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
@@ -224,7 +237,8 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT processing_state='deleted' AND processed_key IS NULL AND preview_key IS NULL FROM public.case_media WHERE id=$1", photo)
-		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL FROM public.cases WHERE id=$1", incident)
+		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL AND chat_moderation_revision=0 FROM public.cases WHERE id=$1", incident)
+		check("SELECT chat_moderation_revision=8 AND visibility='listed' AND deletion_requested_at IS NULL FROM public.cases WHERE id=$1", history)
 		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id IN ($1,$4))
 			AND EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id=$2 AND recipient_id=$3 AND case_id IS NULL)`,
 			caseNotice, standalone, reporter, victimInbox)

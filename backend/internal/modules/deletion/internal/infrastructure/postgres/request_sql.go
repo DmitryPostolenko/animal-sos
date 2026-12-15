@@ -25,10 +25,6 @@ func ownedCases(ctx context.Context, tx pgx.Tx, account pgtype.UUID) (pgx.Rows, 
 		ORDER BY c.id FOR UPDATE OF c`, account)
 }
 
-func advanceModerationRevision(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, "UPDATE public.cases SET chat_moderation_revision=chat_moderation_revision+1 WHERE id=$1", id)
-}
-
 func lockCaseForDeletion(ctx context.Context, tx pgx.Tx, id pgtype.UUID) pgx.Row {
 	return tx.QueryRow(ctx, "SELECT region_id,closed_at IS NULL FROM public.cases WHERE id=$1 FOR UPDATE", id)
 }
