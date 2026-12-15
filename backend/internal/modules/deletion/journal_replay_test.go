@@ -10,6 +10,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -77,6 +78,10 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		SELECT account_id,id,device_id,'android','en','DEMO',decode(repeat('00',32),'hex')
 		FROM public.identity_families WHERE id=$1 RETURNING id`, pushFamily)
 	grant := id("INSERT INTO public.staff_grants(account_id,role) VALUES ($1,'admin') RETURNING id", staff)
+	victimAdminGrant := id("INSERT INTO public.staff_grants(account_id,role) VALUES ($1,'admin') RETURNING id", victim)
+	victimModGrant := id(`INSERT INTO public.staff_grants(account_id,role,region_id)
+		VALUES ($1,'moderator',$2) RETURNING id`, victim, region)
+	reporterActiveGrant := id("INSERT INTO public.staff_grants(account_id,role) VALUES ($1,'admin') RETURNING id", reporter)
 	session := id(`INSERT INTO public.staff_sessions(account_id,token_digest,expires_at,step_up_until)
 		VALUES ($1,decode(repeat('00',32),'hex'),now()+interval '1 day',now()+interval '1 minute') RETURNING id`, reporter)
 
@@ -92,7 +97,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
+	producer := New(source, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants)
 	err = pgx.BeginFunc(t.Context(), source, func(tx pgx.Tx) error {
 		if _, err := producer.Bind(tx).StartAccount(t.Context(), value.ID(victim)); err != nil {
 			return err
@@ -125,7 +130,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	if err := journal.Write(absentRecord); err != nil {
 		t.Fatal(err)
 	}
-	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
+	replay := New(recovered, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants)
 	check := func(query string, args ...any) {
 		t.Helper()
 		var ok bool
@@ -139,6 +144,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 			t.Fatal("invalid recovery input was accepted")
 		}
 		check("SELECT status='active' FROM public.identity_accounts WHERE id=$1", victim)
+		check("SELECT count(*)=2 AND bool_and(revoked_at IS NULL) FROM public.staff_grants WHERE id IN ($1,$2)", victimAdminGrant, victimModGrant)
 		check("SELECT visibility='listed' FROM public.cases WHERE id=$1", incident)
 		check("SELECT count(*)=3 FROM public.in_app_notifications WHERE id IN ($1,$2,$3)", caseNotice, standalone, victimInbox)
 		check("SELECT status='leased' AND lease_until IS NOT NULL AND lease_token IS NOT NULL FROM public.outbox_jobs WHERE id=$1", caseJob)
@@ -176,6 +182,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal("could not anchor recovery to the database clock")
 	}
 	var firstTaskDue time.Time
+	var firstVictimGrants string
 	for i := range 2 {
 		if err := replay.ReplayJournal(t.Context()); err != nil {
 			t.Fatal(err)
@@ -187,6 +194,20 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check("SELECT revoked_at IS NULL FROM public.identity_families WHERE id=$1", pushFamily)
 		check("SELECT revoked_at IS NOT NULL AND step_up_until IS NULL FROM public.staff_sessions WHERE id=$1", session)
 		check("SELECT revoked_at IS NOT NULL FROM public.staff_grants WHERE id=$1", grant)
+		// The main account record precedes its triggered grant journal entries;
+		// account intake uses the recovery database clock, not each source time.
+		check(`SELECT count(*)=2 AND bool_and(g.revoked_at IS NOT NULL AND g.revoked_at >= $3 AND g.revoked_at <= clock_timestamp())
+			FROM public.staff_grants g JOIN public.privacy_journal_entries j
+				ON j.kind='revoke_staff_grant' AND j.target_id=g.id
+			WHERE g.id IN ($1,$2)`, victimAdminGrant, victimModGrant, replayStarted)
+		check("SELECT revoked_at IS NULL FROM public.staff_grants WHERE id=$1", reporterActiveGrant)
+		var victimGrants string
+		if err := recovered.QueryRow(t.Context(), `SELECT jsonb_agg(jsonb_build_array(id,revoked_at,xmin::text) ORDER BY id)::text
+			FROM public.staff_grants WHERE id IN ($1,$2)`, victimAdminGrant, victimModGrant).Scan(&victimGrants); err != nil ||
+			(i > 0 && victimGrants != firstVictimGrants) {
+			t.Fatal("journal replay changed either recovered grant's timestamp or physical row")
+		}
+		firstVictimGrants = victimGrants
 		check("SELECT disabled_at IS NOT NULL AND token_cipher IS NULL AND token_digest IS NULL AND revision=2 FROM public.push_devices WHERE id=$1", device)
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
@@ -210,7 +231,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check("SELECT count(*)=1 AND bool_and(actor_id IS NULL) FROM public.case_events WHERE assignment_id=$1 AND type='assignment_released'", assignment)
 		check(`SELECT count(*)=2 AND bool_and(j.requested_at=r.recorded_at AND j.cleanup_due_at=j.requested_at+interval '30 days')
 			FROM public.deletion_jobs j JOIN public.privacy_journal_entries r ON r.job_id=j.id`)
-		check("SELECT count(*)=9 AND bool_and(mirrored_at IS NOT NULL) FROM public.privacy_journal_entries")
+		check("SELECT count(*)=11 AND bool_and(mirrored_at IS NOT NULL) FROM public.privacy_journal_entries")
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/domain"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
+	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,10 +22,11 @@ type Store struct {
 	revoke cases.Revoker
 	jobs   cases.ErasureJobs
 	inbox  delivery.CaseErasureInbox
+	grants workforce.ErasureGrants
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -120,8 +122,7 @@ func (s Store) DisableAccount(ctx context.Context, account value.ID) error {
 	if err := s.inbox.ClearRecipientNotifications(ctx, account); err != nil {
 		return err
 	}
-	_, err := revokeGrants(ctx, s.tx, id)
-	return err
+	return s.grants.RevokeAccountGrants(ctx, account)
 }
 
 func (s Store) TrackMedia(ctx context.Context, job, account, incident value.ID) error {

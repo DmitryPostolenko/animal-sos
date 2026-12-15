@@ -58,7 +58,7 @@ func TestStaffDeletionIntegration(t *testing.T) {
 	body["reason"] = "DEMO confirmed account removal"
 	wantError(t, regional.staff(http.MethodPost, path, body, moderator, key), 403, "ACCESS_DENIED")
 	if !t.Run("late account journal failure rolls back the recipient inbox cascade", func(t *testing.T) {
-		active.testRecipientInboxErasure(t, func() response {
+		active.testRecipientInboxErasure(t, staff, func() response {
 			return staff.staff(http.MethodPost, path, body, administrator, key)
 		})
 	}) {

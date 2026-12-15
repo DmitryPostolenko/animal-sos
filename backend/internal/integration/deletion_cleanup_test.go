@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -40,10 +41,13 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox)
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants)
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
+	ownerGrant, peerGrant := newID(t), newID(t)
+	f.exec(t, `INSERT INTO public.staff_grants(id,account_id,role,region_id)
+		VALUES($1,$2,'moderator',$3),($4,$5,'moderator',$3)`, ownerGrant, owner, f.regionID, peerGrant, peer)
 	authored := cleanupCase(t, f, owner)
 	other := cleanupCase(t, f, peer)
 	f.exec(t, `INSERT INTO public.case_events(case_id,sequence,type,actor_id,visibility_class,safe_payload,private_note,created_at)
@@ -106,6 +110,12 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := pgtype.UUID(receipt.ID)
+	assertCleanupDB(t, f, "direct account intake missed the target grant or changed the peer's grant",
+		`SELECT EXISTS(SELECT 1 FROM public.staff_grants g JOIN public.privacy_journal_entries j
+			ON j.kind='revoke_staff_grant' AND j.target_id=g.id WHERE g.id=$1 AND g.revoked_at IS NOT NULL)
+		AND EXISTS(SELECT 1 FROM public.staff_grants WHERE id=$2 AND revoked_at IS NULL)
+		AND NOT EXISTS(SELECT 1 FROM public.privacy_journal_entries WHERE kind='revoke_staff_grant' AND target_id=$2)`,
+		ownerGrant, peerGrant)
 	assertCleanupDB(t, f, "missed unattached media candidate", `SELECT EXISTS(SELECT 1 FROM public.deletion_job_objects WHERE job_id=$1 AND object_key=$2)`, job, late)
 	assertCleanupDB(t, f, "failed to fence identity and coordination before cleanup", `SELECT EXISTS(SELECT 1 FROM public.identity_accounts WHERE id=$1 AND status='deletion_pending')
 		AND EXISTS(SELECT 1 FROM public.identity_families WHERE account_id=$1 AND revoked_at IS NOT NULL)

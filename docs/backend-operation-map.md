@@ -344,11 +344,14 @@ After media, the [Delivery port](../backend/internal/modules/notifications/contr
 clears the case inbox and PostgreSQL cascades only its associated push jobs.
 Cases then retires outstanding case-outbox deliveries. Account intake also
 clears the departing recipient's whole inbox through Delivery, after account
-marking and before grant revocation, without clearing another recipient's
-entries. Staff, account intake and journal replay share the original
-transaction. An account cleanup attempt erases at most
-one authored case before yielding its lease. The worker checks the deletion
-marker and waits for object cleanup before completing the job.
+marking and without clearing another recipient's entries. The bound
+[Workforce command](../backend/internal/modules/staff/contract/erasure_grants.go)
+then revokes that account's active grants at database time. The account
+mark and per-grant journal triggers keep their current effects. Staff,
+account intake and journal replay use their original intake transaction.
+An account cleanup attempt erases at most one authored case before
+yielding its lease. The worker checks the deletion marker and waits for
+object cleanup before completing the job.
 
 | Operation | Use case | Independent test |
 |---|---|---|

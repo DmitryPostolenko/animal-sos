@@ -122,8 +122,11 @@ push jobs without changing the device. Cases then retires pending, leased
 and failed outbox jobs for that case. These writes use the original intake
 transaction, including during serializable journal recovery. In account
 intake, Erasure marks the account first, Delivery clears that recipient's
-inbox regardless of case, then Erasure revokes staff grants. The existing
-FK removes only the push jobs attached to that recipient's erased rows.
+inbox regardless of case, then Workforce revokes only that account's
+active staff grants in the same transaction. The existing FK removes
+only the push jobs attached to that recipient's erased rows. Account
+marking still revokes staff sessions; each changed grant keeps its
+existing privacy journal trigger.
 Staff receipt and audit still precede intake, and a fresh journal file follows
 the database journal insert. A worker must recheck the deletion marker
 before erasing a case and wait for pending objects before completion.
