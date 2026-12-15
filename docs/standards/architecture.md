@@ -72,6 +72,10 @@ removes its inbox notice, in that order. Staff keeps the current scope,
 step-up, case-before-message locks, policy check, replay, receipt and audit.
 The three owners use the original Staff transaction. Restore does not
 requeue the retired notice.
+Identity owns the write of account status and suspension region. The Staff
+transaction still applies the role lock and protected-account guard before
+replay, handles Rescue coordination before suspension and records the receipt
+and audit afterward. The existing revocation triggers share that transaction.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

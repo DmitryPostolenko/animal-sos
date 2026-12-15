@@ -359,8 +359,44 @@ func testAccountModeration(t *testing.T) {
 	}
 	wantError(t, f.api(http.MethodGet, "/notifications/"+noticeID, nil, chat.assignee.access, ""), http.StatusNotFound, "NOT_FOUND")
 
+	message := chat.send(t, caseMessageCommand{chat.assignment, newID(t), "DEMO chat before suspension"}, chat.reporter, newID(t))
+	assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
 	suspend := map[string]string{"status": "suspended", "reason": "DEMO scoped suspension"}
-	staff.staff(http.MethodPost, path+"/status", suspend, session, newID(t)).want(t, http.StatusOK)
+	suspendKey := newID(t)
+	suspendAccount := func() response { return staff.staff(http.MethodPost, path+"/status", suspend, session, suspendKey) }
+	before := chat.readAccountSuspensionEffects(t)
+	if before.accountStatus != "active" || before.familyID == "" || before.revokedAt != "" || before.region != "" ||
+		before.caseStatus != "accepted" || before.version != 2 || before.assignmentEndedAt != "" ||
+		before.releases != 0 || before.releaseJobs != 0 || before.handoffs != 0 || before.journal != 0 ||
+		before.receipts != 0 || before.audits != 0 {
+		t.Fatalf("unexpected starting account or assignment state: %+v", before)
+	}
+	t.Run("late account audit failure restores the original token chat and assignment", func(t *testing.T) {
+		f.failLateAccountSuspensionAudit(t)
+		wantError(t, suspendAccount(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := chat.readAccountSuspensionEffects(t); got != before {
+			t.Fatalf("late account audit changed identity or coordination effects: got %+v, before %+v", got, before)
+		}
+		f.api(http.MethodGet, "/me", nil, chat.reporter.access, "").want(t, http.StatusOK)
+		assertMessagePage(t, chat.list(chat.reporter, ""), message.ID)
+		assertMessagePage(t, chat.list(chat.assignee, ""), message.ID)
+	})
+
+	one, replay := race(suspendAccount)
+	for _, reply := range []response{one, replay} {
+		account := decode[caseObject](t, reply, http.StatusOK)
+		if caseString(account, "id") != chat.reporter.id || caseString(account, "status") != "suspended" {
+			t.Fatal("same-key retry did not return the committed suspended account")
+		}
+	}
+	after := chat.readAccountSuspensionEffects(t)
+	want := before
+	want.accountStatus, want.region, want.caseStatus, want.version = "suspended", f.regionID, "open", 3
+	want.revokedAt, want.assignmentEndedAt, want.releaseReason = after.revokedAt, after.assignmentEndedAt, "participant_suspended"
+	want.releases, want.releaseJobs, want.handoffs, want.journal, want.receipts, want.audits = 1, 2, 1, 1, 1, 1
+	if after.revokedAt == "" || after.assignmentEndedAt == "" || after != want {
+		t.Fatalf("suspension should revoke and release once: got %+v, want %+v", after, want)
+	}
 	f.api(http.MethodGet, "/me", nil, chat.reporter.access, "").want(t, http.StatusUnauthorized)
 	wantError(t, chat.list(chat.assignee, ""), http.StatusNotFound, "NOT_FOUND")
 	var status string
@@ -373,13 +409,40 @@ func testAccountModeration(t *testing.T) {
 	staff.staff(http.MethodPost, path+"/status", map[string]string{"status": "active", "reason": "DEMO review complete"},
 		session, newID(t)).want(t, http.StatusOK)
 	f.api(http.MethodGet, "/me", nil, chat.reporter.access, "").want(t, http.StatusUnauthorized)
+	t.Run("old suspension receipt returns the current restored account", func(t *testing.T) {
+		want := after
+		want.accountStatus, want.region = "active", ""
+		want.receipts++
+		want.audits++
+		if got := decode[caseObject](t, suspendAccount(), http.StatusOK); caseString(got, "status") != "active" {
+			t.Fatal("old suspension receipt did not return the current restored account")
+		}
+		if got := chat.readAccountSuspensionEffects(t); got != want {
+			t.Fatalf("restoring or replaying unexpectedly changed the revoked family or coordination: got %+v, want %+v", got, want)
+		}
+	})
 
 	responderPath := "/users/" + chat.assignee.id + "/status"
 	chat.assignmentCommand(chat.path+"/claim", nil, chat.assignee.access, newID(t), 3).want(t, http.StatusOK)
 	staff.staff(http.MethodPost, responderPath, suspend, session, newID(t)).want(t, http.StatusOK)
+	var suspensionRegion string
+	err = f.db.QueryRow(f.ctx, "SELECT suspension_region_id FROM public.identity_accounts WHERE id=$1 AND status='suspended'",
+		chat.assignee.id).Scan(&suspensionRegion)
+	if err != nil || suspensionRegion != f.regionID {
+		t.Fatal("assignee suspension did not retain the region needed for scoped restoration")
+	}
 	staff.staff(http.MethodPost, responderPath, map[string]string{"status": "active", "reason": "DEMO regional restoration"},
 		session, newID(t)).want(t, http.StatusOK)
 	f.api(http.MethodGet, "/me", nil, chat.assignee.access, "").want(t, http.StatusUnauthorized)
+	t.Run("account status replay requires current scope and fresh MFA", func(t *testing.T) {
+		foreign := staff.staffRegion(t)
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, foreign)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, suspendAccount(), http.StatusNotFound, "NOT_FOUND")
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID)
+		staff.expireRegionalStepUp(t, session)
+		wantError(t, suspendAccount(), http.StatusForbidden, "STAFF_STEP_UP_REQUIRED")
+	})
 }
 
 func testReportNoticeProjection(t *testing.T) {

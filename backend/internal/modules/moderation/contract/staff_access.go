@@ -19,7 +19,6 @@ type Accounts interface {
 	AccountRegion(ctx context.Context, id value.ID, operational bool, globalScope bool, regions []value.ID) (value.ID, error)
 	ContactEmail(ctx context.Context, id value.ID) (string, error)
 	BlockPage(ctx context.Context, p StaffBlockPageParams) ([]StaffBlock, error)
-	ChangeUserStatus(ctx context.Context, id value.ID, status string, region value.ID) error
 	CheckStaffGrants(ctx context.Context, id value.ID) (StaffCheckStaffGrantsResult, error)
 	CoordinatedCases(ctx context.Context, target value.ID) ([]ModerationHandoff, error)
 	FindNotice(ctx context.Context, notice value.ID, id value.ID) (*time.Time, error)

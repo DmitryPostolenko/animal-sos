@@ -8,6 +8,7 @@ import (
 	"time"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
@@ -57,7 +58,8 @@ func (d *moderationDesk) ContactEmail(context.Context, value.ID) (string, error)
 func (d *moderationDesk) BlockPage(context.Context, moderation.StaffBlockPageParams) ([]moderation.StaffBlock, error) {
 	return []moderation.StaffBlock{{ID: testID(7)}}, nil
 }
-func (d *moderationDesk) ChangeUserStatus(context.Context, value.ID, string, value.ID) error {
+func (d *moderationDesk) AccountStatus() identity.AccountStatusWriter { return d }
+func (d *moderationDesk) ChangeAccountStatus(context.Context, identity.AccountStatusChange) error {
 	d.changed = true
 	return nil
 }

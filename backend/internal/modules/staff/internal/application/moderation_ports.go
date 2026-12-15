@@ -2,6 +2,7 @@ package application
 
 import (
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
@@ -15,6 +16,7 @@ type ModerationStore interface {
 	Visibility() cases.CaseVisibility
 	Lifecycle() cases.StaffOperations
 	Accounts() moderation.Accounts
+	AccountStatus() identity.AccountStatusWriter
 	Content() moderation.Content
 	MediaModeration() media.ModerationWriter
 	MessageModeration() messaging.ModerationWriter
