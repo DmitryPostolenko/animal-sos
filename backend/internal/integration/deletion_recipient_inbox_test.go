@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -35,27 +36,33 @@ func (f caseTestFixture) assignedRecipientErasureChat(t *testing.T) recipientEra
 }
 
 type recipientErasureRows struct {
-	binding, family, grant, mainRecord    string
+	binding, family, mainRecord           string
 	caseNotice, caseJob                   string
 	caseless, caselessJob                 string
 	reporter, reporterJob, reporterDevice string
 	revision                              int64
 }
 
-func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, request func() response) {
+func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, staff staffAuthFixture, request func() response) {
 	t.Helper()
 	token := "DEMO-account-erasure-" + newID(t)
 	rows := recipientErasureRows{
 		binding:        chat.bindPushDevice(t, chat.recipient, token),
 		reporterDevice: chat.bindPushDevice(t, chat.reporterPush, "DEMO-reporter-kept-"+newID(t)),
 		mainRecord:     recipientMainJournalID(chat.recipient.id),
-		grant:          newID(t),
 	}
 	original := chat.pushBinding(t, rows.binding)
 	rows.family, rows.revision = original.family, original.revision
 	assertSealedPushToken(t, original, token)
-	chat.exec(t, `INSERT INTO public.staff_grants(id,account_id,role,region_id)
-		VALUES ($1,$2,'moderator',$3)`, rows.grant, chat.recipient.id, chat.regionID)
+	grants := chat.newRecipientGrantFixture(t, staff)
+	assertStaffActive := func(t *testing.T) {
+		t.Helper()
+		view := decode[staffSessionView](t, staff.staff(http.MethodGet, "/me", nil, grants.credentials, ""), http.StatusOK)
+		if view.UserID != chat.recipient.id || len(view.Roles) != 2 {
+			t.Fatal("the original staff session no longer sees both live grants")
+		}
+	}
+	assertStaffActive(t)
 
 	rows.caseNotice = chat.queueChatPush(t)
 	rows.caseJob = chat.pushJob(t, rows.caseNotice, rows.binding)
@@ -105,12 +112,21 @@ func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, request
 	}
 	assertTarget(t)
 	before := chat.recipientIntakeSnapshot(t, rows)
+	grantBefore := grants.snapshot(t, chat)
+	assertControls := grants.controls(t, chat)
+	grants.witnessOrder(t, chat, rows)
 	assertReporter := chat.reporterInboxControl(t, rows)
 	recipientJournalFile(t, rows.mainRecord, false)
-	removeFault := chat.failBeforeRecipientJournal(t, rows)
+	removeFault := chat.failBeforeRecipientJournal(t, rows, grants)
 	request().want(t, http.StatusServiceUnavailable)
 	assertCleanupDB(t, chat.caseTestFixture, "fault did not reach the two physical cascades before the main journal insert",
 		"SELECT last_value=1 AND is_called FROM public.demo_recipient_intake_witness")
+	grants.assertUpdateCount(t, chat, 2)
+	if grants.snapshot(t, chat) != grantBefore {
+		t.Fatal("failed intake changed grant rows, their journal entries or the staff session")
+	}
+	assertControls(t)
+	assertStaffActive(t)
 	if chat.recipientIntakeSnapshot(t, rows) != before {
 		t.Fatal("failed intake changed the account, family, binding, assignment, inbox, leases or request receipt")
 	}
@@ -123,6 +139,10 @@ func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, request
 	}
 
 	removeFault()
+	var retryStarted time.Time
+	if err := chat.db.QueryRow(chat.ctx, "SELECT clock_timestamp()").Scan(&retryStarted); err != nil {
+		t.Fatal("could not anchor grant retirement to the database clock")
+	}
 	first := request()
 	assertDeletionReceipt(t, first)
 	persisted := decode[struct{ ID string }](t, first, http.StatusAccepted)
@@ -130,6 +150,11 @@ func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, request
 		t.Fatal("authorized intake did not return the expected durable account record")
 	}
 	recordFile := recipientJournalFile(t, rows.mainRecord, true)
+	grants.assertUpdateCount(t, chat, 4)
+	grants.assertRevoked(t, chat, retryStarted)
+	assertControls(t)
+	wantError(t, staff.staff(http.MethodGet, "/me", nil, grants.credentials, ""), 401, "AUTH_REQUIRED")
+	grantCommitted := grants.snapshot(t, chat)
 	assertCommitted := func(t *testing.T) {
 		t.Helper()
 		assertCleanupDB(t, chat.caseTestFixture, "intake did not physically remove both target inbox/push pairs and disable the binding once",
@@ -160,6 +185,12 @@ func (chat recipientErasureChat) testRecipientInboxErasure(t *testing.T, request
 		t.Fatal("account deletion replay changed the receipt")
 	}
 	assertCommitted(t)
+	grants.assertUpdateCount(t, chat, 4)
+	if grants.snapshot(t, chat) != grantCommitted {
+		t.Fatal("same-key replay changed physical grant, journal or staff-session rows")
+	}
+	assertControls(t)
+	t.Log("grant ordering, per-grant journal rollback and exactly-once retry verified")
 }
 
 func (chat recipientErasureChat) recipientIntakeSnapshot(t *testing.T, rows recipientErasureRows) string {
@@ -168,18 +199,17 @@ func (chat recipientErasureChat) recipientIntakeSnapshot(t *testing.T, rows reci
 		(SELECT to_jsonb(a) FROM public.identity_accounts a WHERE id=$1),
 		(SELECT to_jsonb(f) FROM public.identity_families f WHERE id=$2),
 		(SELECT to_jsonb(d) FROM public.push_devices d WHERE id=$3),
-		(SELECT to_jsonb(g) FROM public.staff_grants g WHERE id=$4),
-		(SELECT to_jsonb(c) FROM public.cases c WHERE id=$5),
-		(SELECT to_jsonb(a) FROM public.case_assignments a WHERE id=$6),
-		(SELECT jsonb_agg(e ORDER BY e.id) FROM public.case_events e WHERE e.case_id=$5),
-		(SELECT jsonb_agg(t ORDER BY t.id) FROM public.operator_tasks t WHERE t.case_id=$5),
+		(SELECT to_jsonb(c) FROM public.cases c WHERE id=$4),
+		(SELECT to_jsonb(a) FROM public.case_assignments a WHERE id=$5),
+		(SELECT jsonb_agg(e ORDER BY e.id) FROM public.case_events e WHERE e.case_id=$4),
+		(SELECT jsonb_agg(t ORDER BY t.id) FROM public.operator_tasks t WHERE t.case_id=$4),
 		(SELECT jsonb_agg(n ORDER BY n.id) FROM public.in_app_notifications n WHERE n.recipient_id=$1),
 		(SELECT jsonb_agg(j ORDER BY j.id) FROM public.outbound_push_jobs j WHERE j.device_binding_id=$3),
 		(SELECT jsonb_agg(j ORDER BY j.id) FROM public.deletion_jobs j WHERE j.account_id=$1),
-		(SELECT to_jsonb(r) FROM public.privacy_journal_entries r WHERE r.id=$7),
+		(SELECT to_jsonb(r) FROM public.privacy_journal_entries r WHERE r.id=$6),
 		(SELECT count(*) FROM public.staff_directory_requests WHERE operation='delete_account' AND result_id=$1),
 		(SELECT count(*) FROM public.staff_audit_events WHERE action='request_deletion' AND target_type='user' AND target_id=$1)
-		)::text`, chat.recipient.id, rows.family, rows.binding, rows.grant, chat.item.ID, chat.assignment, rows.mainRecord)
+		)::text`, chat.recipient.id, rows.family, rows.binding, chat.item.ID, chat.assignment, rows.mainRecord)
 }
 
 func (chat recipientErasureChat) reporterInboxControl(t *testing.T, rows recipientErasureRows) func(*testing.T) {
@@ -228,7 +258,7 @@ func recipientJournalFile(t *testing.T, id string, want bool) [32]byte {
 	return sha256.Sum256(data)
 }
 
-func (chat recipientErasureChat) failBeforeRecipientJournal(t *testing.T, rows recipientErasureRows) func() {
+func (chat recipientErasureChat) failBeforeRecipientJournal(t *testing.T, rows recipientErasureRows, grants recipientGrantFixture) func() {
 	t.Helper()
 	chat.caseDDL(t, "CREATE SEQUENCE public.demo_recipient_intake_witness")
 	t.Cleanup(func() { chat.caseDDL(t, "DROP SEQUENCE public.demo_recipient_intake_witness") })
@@ -239,7 +269,12 @@ func (chat recipientErasureChat) failBeforeRecipientJournal(t *testing.T, rows r
 			AND EXISTS(SELECT 1 FROM public.identity_families WHERE id='%s' AND revoked_at IS NOT NULL AND device_id IS NULL)
 			AND EXISTS(SELECT 1 FROM public.push_devices WHERE id='%s' AND disabled_at IS NOT NULL
 				AND token_cipher IS NULL AND token_digest IS NULL AND revision=%d)
-			AND EXISTS(SELECT 1 FROM public.staff_grants WHERE id='%s' AND revoked_at IS NOT NULL)
+			AND (SELECT count(*)=2 FROM public.staff_grants g JOIN public.privacy_journal_entries j
+				ON j.kind='revoke_staff_grant' AND j.target_id=g.id AND j.recorded_at>=g.revoked_at
+				WHERE g.id IN ('%s','%s') AND g.revoked_at IS NOT NULL)
+			AND EXISTS(SELECT 1 FROM public.staff_sessions s JOIN public.privacy_journal_entries j
+				ON j.kind='revoke_staff_session' AND j.target_id=s.id
+				WHERE s.id='%s' AND s.revoked_at IS NOT NULL AND s.step_up_until IS NULL)
 			AND NOT EXISTS(SELECT 1 FROM public.cases WHERE author_id=NEW.target_id)
 			AND EXISTS(SELECT 1 FROM public.cases WHERE id='%s' AND status='open' AND visibility='listed'
 				AND deletion_requested_at IS NULL)
@@ -258,7 +293,7 @@ func (chat recipientErasureChat) failBeforeRecipientJournal(t *testing.T, rows r
 		END IF;
 		RETURN NEW;
 	END;
-	$$`, chat.recipient.id, rows.mainRecord, rows.family, rows.binding, rows.revision+1, rows.grant,
+	$$`, chat.recipient.id, rows.mainRecord, rows.family, rows.binding, rows.revision+1, grants.first, grants.second, grants.session,
 		chat.item.ID, chat.assignment, rows.caseJob, rows.caselessJob, rows.reporterJob, rows.reporter))
 	t.Cleanup(func() { chat.caseDDL(t, "DROP FUNCTION public.demo_fail_recipient_journal()") })
 	chat.caseDDL(t, `CREATE TRIGGER demo_fail_recipient_journal BEFORE INSERT ON public.privacy_journal_entries
