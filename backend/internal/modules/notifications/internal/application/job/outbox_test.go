@@ -57,9 +57,9 @@ func (s *sink) Dispatch(_ context.Context, _, _ value.ID, kind string) (bool, er
 	s.kind = kind
 	return s.candidates, nil
 }
-func (s *sink) Observe(_ context.Context, _ value.ID, _ int32, state string, _ *time.Time) error {
+func (s *sink) ObserveCaseResponse(_ context.Context, p casecontract.ResponseObservation) error {
 	s.observations++
-	s.kind = state
+	s.kind = p.State
 	return nil
 }
 func (s *sink) Signal(_ context.Context, _ value.ID, kind string, due time.Time) error {
@@ -278,6 +278,71 @@ func TestOutboxAcknowledgesCaseLease(t *testing.T) {
 	}
 }
 
+type responseObservationSink struct {
+	*sink
+	received []casecontract.ResponseObservation
+	err      error
+}
+
+func (s *responseObservationSink) ObserveCaseResponse(_ context.Context, p casecontract.ResponseObservation) error {
+	s.received = append(s.received, p)
+	return s.err
+}
+
+func TestOutboxObservesResponseThroughCases(t *testing.T) {
+	base := time.Unix(100, 0)
+	due := base.Add(time.Minute)
+	failed := errors.New("synthetic failed observation")
+	for _, tc := range []struct {
+		name, kind, state, signal string
+		candidates                bool
+		eventDue, wantDue         *time.Time
+		err                       error
+	}{
+		{"immediate no candidates has no deadline", "evaluate_case_dispatch", "no_candidates", "no_candidates", false, nil, nil, nil},
+		{"waiting uses the dispatch deadline", "evaluate_case_dispatch", "waiting_for_acceptance", "", true, nil, &due, nil},
+		{"paused candidate preserves the original deadline", "evaluate_case_response", "no_candidates", "no_candidates", false, &due, &due, nil},
+		{"retained candidate sends no response without observing", "evaluate_case_response", "", "no_response", true, &due, nil, nil},
+		{"failed observation skips signaling and acknowledgement", "evaluate_case_response", "no_candidates", "", false, &due, &due, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caseID := value.ID{Valid: true, Bytes: [16]byte{1}}
+			eventID := value.ID{Valid: true, Bytes: [16]byte{2}}
+			s := &responseObservationSink{sink: &sink{
+				candidates: tc.candidates,
+				current: Event{Kind: tc.kind, CaseID: caseID, SourceAt: base, CurrentDispatch: true,
+					Urgency: "urgent", DispatchGeneration: 5, DueAt: tc.eventDue},
+			}, err: tc.err}
+			queue := s.outbox()
+			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
+				return fn(ctx, s)
+			}
+			err := queue.Deliver(t.Context(), Lease{EventID: eventID})
+			if tc.state == "" {
+				if len(s.received) != 0 {
+					t.Fatal("retained candidate unexpectedly wrote an observation")
+				}
+			} else {
+				if len(s.received) != 1 {
+					t.Fatal("worker did not record the observation through Cases")
+				}
+				got := s.received[0]
+				if got.CaseID != caseID || got.DispatchGeneration != 5 || got.State != tc.state ||
+					(got.DueAt == nil) != (tc.wantDue == nil) || (got.DueAt != nil && !got.DueAt.Equal(*tc.wantDue)) {
+					t.Fatalf("worker changed the case, generation, state or nullable deadline: %+v", got)
+				}
+			}
+			wantStatus := "done"
+			if tc.err != nil {
+				wantStatus = ""
+			}
+			if !errors.Is(err, tc.err) || s.status != wantStatus || s.signal != tc.signal {
+				t.Fatalf("observation changed the original signaling and acknowledgement flow: %v", err)
+			}
+		})
+	}
+}
+
 type responseScheduleSink struct {
 	*sink
 	requests          []casecontract.ResponseEvaluationSchedule
@@ -287,11 +352,11 @@ type responseScheduleSink struct {
 	observedDue       time.Time
 }
 
-func (s *responseScheduleSink) Observe(ctx context.Context, id value.ID, generation int32, state string, due *time.Time) error {
-	if due != nil {
-		s.observedDue = *due
+func (s *responseScheduleSink) ObserveCaseResponse(ctx context.Context, p casecontract.ResponseObservation) error {
+	if p.DueAt != nil {
+		s.observedDue = *p.DueAt
 	}
-	return s.sink.Observe(ctx, id, generation, state, due)
+	return s.sink.ObserveCaseResponse(ctx, p)
 }
 
 func (s *responseScheduleSink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
