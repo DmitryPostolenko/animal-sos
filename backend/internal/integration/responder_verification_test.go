@@ -81,10 +81,11 @@ type responderReview struct {
 type responderReviewResult struct {
 	Responder responderProfile `json:"responder"`
 	Review    struct {
-		ID           string   `json:"id"`
-		ReviewerID   string   `json:"reviewer_id"`
-		Outcome      string   `json:"outcome"`
-		Capabilities []string `json:"approved_capabilities"`
+		ID           string    `json:"id"`
+		ReviewerID   string    `json:"reviewer_id"`
+		ReviewedAt   time.Time `json:"reviewed_at"`
+		Outcome      string    `json:"outcome"`
+		Capabilities []string  `json:"approved_capabilities"`
 	} `json:"review"`
 }
 

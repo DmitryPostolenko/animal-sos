@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
@@ -26,13 +27,13 @@ func ValidateReview(ctx context.Context, review domain.Review, check CheckArea) 
 type Reviews interface {
 	Apply(context.Context, value.ID, contract.Decision, bool) (contract.Review, error)
 	Lookup(ctx context.Context, review, applicant, actor value.ID) (contract.Review, error)
-	Notice(context.Context, value.ID, contract.Review) error
 }
 
 type Verification struct {
 	Reviews Reviews
 	Area    geo.AreaCheck
 	Revoke  func(ctx context.Context, applicant, actor value.ID) error
+	Notice  notifications.RecordResponderDecision
 }
 
 func (s Verification) Decide(ctx context.Context, app contract.Applicant, in contract.Decision) (contract.Review, error) {
@@ -82,7 +83,9 @@ func (s Verification) Decide(ctx context.Context, app contract.Applicant, in con
 	if err := s.Revoke(ctx, app.ID, in.Actor); err != nil {
 		return contract.Review{}, err
 	}
-	if err := s.Reviews.Notice(ctx, app.ID, record); err != nil {
+	if err := s.Notice(ctx, notifications.ResponderDecisionNotice{
+		ReviewID: record.ID, ApplicantID: app.ID, ReviewedAt: record.ReviewedAt,
+	}); err != nil {
 		return contract.Review{}, err
 	}
 	return record, nil

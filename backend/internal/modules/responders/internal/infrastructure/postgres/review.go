@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -51,10 +50,4 @@ func scanReview(row pgx.Row) (contract.Review, error) {
 	result.ReviewerID = value.ID(reviewer)
 	result.ReviewedAt = result.ReviewedAt.UTC()
 	return result, nil
-}
-
-func (s Reviews) Notice(ctx context.Context, id value.ID, record contract.Review) error {
-	return sqlc.New(s.Tx).RecordResponderDecisionNotice(ctx, sqlc.RecordResponderDecisionNoticeParams{
-		ReviewID: pgtype.UUID(record.ID), RecipientID: pgtype.UUID(id), CreatedAt: pgtype.Timestamptz{Time: record.ReviewedAt, Valid: true},
-	})
 }

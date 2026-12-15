@@ -157,6 +157,7 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 			f.assertAssignmentFacts(t, item.ID, active[i])
 			f.assertEligibilityHandoff(t, item.ID, active[i].AssignmentID, 0, false)
 		}
+		f.assertAssignmentReviewWrites(t, assignee.id, reviewerID, 0)
 	}
 	t.Run("outbox failure rolls back the review and all assignments", func(t *testing.T) {
 		f.failAssignmentOutbox(t, "assignment_released")
@@ -168,14 +169,21 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 		t.Cleanup(func() { f.caseDDL(t, "ALTER TABLE public.operator_tasks DROP CONSTRAINT demo_reject_handoff") })
 		assertRolledBack(t)
 	})
-	decision := decode[responderReviewResult](t, review(), http.StatusOK)
-	if decision.Responder.Radius == nil || *decision.Responder.Radius != radius || decision.Responder.Proposal != nil {
-		t.Fatal("review did not approve and consume the proposed area")
+	t.Run("late audit failure rolls back the profile releases inbox and receipt", func(t *testing.T) {
+		f.failLateAssignmentReviewAudit(t)
+		assertRolledBack(t)
+	})
+	first, retry := race(review)
+	decision := decode[responderReviewResult](t, first, http.StatusOK)
+	if decision.Responder.Radius == nil || *decision.Responder.Radius != radius || decision.Responder.Proposal != nil ||
+		decision.Responder.Availability != "paused" {
+		t.Fatal("review did not consume the approved area proposal and preserve pause")
 	}
-	replay := decode[responderReviewResult](t, review(), http.StatusOK)
-	if decision.Review.ID == "" || replay.Review.ID != decision.Review.ID {
-		t.Fatal("review replay did not return the same decision")
+	replay := decode[responderReviewResult](t, retry, http.StatusOK)
+	if decision.Review.ID == "" || decision.Review.ReviewedAt.IsZero() || !reflect.DeepEqual(replay.Review, decision.Review) {
+		t.Fatal("review replay did not return the same decision and original timestamp")
 	}
+	f.assertAssignmentReviewWrites(t, assignee.id, reviewerID, 1)
 	for i, item := range cases {
 		want := active[i]
 		detail := f.api(http.MethodGet, "/cases/"+item.ID, nil, assignee.access, "")
@@ -216,6 +224,68 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 	f.assignmentCommand("/cases/"+cases[1].ID+"/claim", nil, replacement.access, newID(t), active[1].Version+1).want(t, http.StatusOK)
 	f.assertEligibilityHandoff(t, cases[1].ID, active[1].AssignmentID, 1, true)
 	f.assertEligibilityHandoff(t, cases[2].ID, active[2].AssignmentID, 1, false)
+}
+
+func (f caseTestFixture) assertAssignmentReviewWrites(t *testing.T, applicant, reviewer string, want int) {
+	t.Helper()
+	var reviews, notices, matchingNotices, receipts, matchingReceipts, audits int
+	err := f.db.QueryRow(f.ctx, `
+		WITH reviews AS (SELECT * FROM public.responder_reviews WHERE responder_id=$1)
+		SELECT (SELECT count(*) FROM reviews),
+		       (SELECT count(*) FROM public.in_app_notifications WHERE recipient_id=$1 AND type='responder_verification_decided'),
+		       (SELECT count(*) FROM public.in_app_notifications n JOIN reviews r ON n.event_id=r.id
+		        WHERE n.recipient_id=r.responder_id AND n.created_at=r.reviewed_at AND n.channel='in_app'
+		          AND n.type='responder_verification_decided' AND n.case_id IS NULL AND n.assignment_id IS NULL),
+		       (SELECT count(*) FROM public.staff_directory_requests WHERE actor_id=$2 AND operation='review_responder'),
+		       (SELECT count(*) FROM public.staff_directory_requests q JOIN reviews r ON q.result_id=r.id
+		        WHERE q.actor_id=$2 AND q.operation='review_responder'),
+		       (SELECT count(*) FROM public.staff_audit_events WHERE target_id=$1 AND actor_id=$2
+		          AND action='change_status' AND target_type='responder' AND reason='Responder verification outcome: approved')
+	`, applicant, reviewer).Scan(&reviews, &notices, &matchingNotices, &receipts, &matchingReceipts, &audits)
+	if err != nil || reviews != want || notices != want || matchingNotices != want || receipts != want || matchingReceipts != want || audits != want {
+		t.Fatalf("expected %d matching review, notice, receipt and audit writes; got %d reviews, %d notices (%d matched), %d receipts (%d matched), %d audits; error: %v",
+			want, reviews, notices, matchingNotices, receipts, matchingReceipts, audits, err)
+	}
+}
+
+func (f caseTestFixture) failLateAssignmentReviewAudit(t *testing.T) {
+	t.Helper()
+	// Fail only if the earlier writes are visible in this transaction. A
+	// premature audit, missing notice or partial release cannot pass the test.
+	f.caseDDL(t, `CREATE FUNCTION public.demo_fail_assignment_review_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF EXISTS (
+				SELECT 1 FROM public.responder_reviews r JOIN public.responder_profiles p ON p.user_id=r.responder_id
+				JOIN public.in_app_notifications n ON n.event_id=r.id AND n.recipient_id=r.responder_id
+				JOIN public.staff_directory_requests q ON q.result_id=r.id AND q.actor_id=r.reviewer_id
+				WHERE r.responder_id=NEW.target_id AND r.reviewer_id=NEW.actor_id AND r.outcome='approved'
+				  AND n.type='responder_verification_decided' AND n.created_at=r.reviewed_at AND n.channel='in_app'
+				  AND q.operation='review_responder'
+				  AND p.verification_status='approved' AND p.availability='paused' AND p.radius_m=1500
+				  AND p.requested_area_id IS NULL AND p.requested_area_center IS NULL AND p.requested_radius_m IS NULL
+				  AND (SELECT count(*) FROM public.case_assignments active JOIN public.cases held ON held.id=active.case_id
+				       WHERE active.responder_id=p.user_id AND active.ended_at IS NULL AND held.status='accepted')=1
+				  AND (
+					SELECT count(*) FROM public.case_assignments a JOIN public.cases c ON c.id=a.case_id
+					JOIN public.case_events e ON e.case_id=c.id AND e.assignment_id=a.id AND e.type='assignment_released'
+					JOIN public.operator_tasks task ON task.case_id=c.id AND task.dispatch_generation=c.dispatch_generation
+					WHERE a.responder_id=p.user_id AND a.ended_at IS NOT NULL AND a.end_reason='eligibility_changed'
+					  AND c.status='open' AND task.kind='assignment_handoff' AND task.resolved_at IS NULL
+					  AND (SELECT count(*) FROM public.outbox_jobs j WHERE j.event_id=e.id AND (
+					      j.kind='case_assignment_released' OR (j.kind='operator_eligibility_changed' AND j.status='done')
+					      OR (j.kind='evaluate_case_dispatch' AND j.dispatch_generation=c.dispatch_generation)))=3
+				  )=2
+			) THEN
+				RAISE EXCEPTION 'DEMO late assignment review audit failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_fail_assignment_review_audit()") })
+	f.caseDDL(t, `CREATE TRIGGER demo_fail_assignment_review_audit BEFORE INSERT ON public.staff_audit_events
+		FOR EACH ROW WHEN (NEW.action='change_status' AND NEW.target_type='responder')
+		EXECUTE FUNCTION public.demo_fail_assignment_review_audit()`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_assignment_review_audit ON public.staff_audit_events") })
 }
 
 func (f caseTestFixture) assertEligibilityHandoff(t *testing.T, caseID, assignmentID string, want int, resolved bool) {
