@@ -23,8 +23,9 @@ type sink struct {
 	pending               []StalledCase
 }
 
-func (s *sink) Claim(_ context.Context, kinds []string, limit, attempts, seconds int32) ([]Lease, error) {
-	if limit != 1 || attempts != 5 || seconds != 30 || !slices.Contains(kinds, "case_message") || slices.Contains(kinds, "assignment_handoff") {
+func (s *sink) ClaimCaseJobs(_ context.Context, p casecontract.OutboxClaim) ([]Lease, error) {
+	if p.BatchSize != 1 || p.MaxAttempts != 5 || p.LeaseSeconds != 30 ||
+		!slices.Contains(p.Kinds, "case_message") || slices.Contains(p.Kinds, "assignment_handoff") {
 		return nil, errors.New("invalid claim")
 	}
 	if len(s.leases) == 0 {
@@ -74,7 +75,7 @@ func (s *sink) Stalled(context.Context, ResponseThresholds, int32) ([]StalledCas
 	return s.pending, nil
 }
 func (s *sink) outbox() Outbox {
-	return Outbox{Queue: s, Thresholds: ResponseThresholds{Urgent: time.Minute, Standard: time.Hour},
+	return Outbox{Claimer: s, Queue: s, Thresholds: ResponseThresholds{Urgent: time.Minute, Standard: time.Hour},
 		Work: func(ctx context.Context, fn func(context.Context, Delivery) error) error {
 			before := *s
 			if err := fn(ctx, s); err != nil {
@@ -83,6 +84,65 @@ func (s *sink) outbox() Outbox {
 			}
 			return nil
 		}}
+}
+
+type caseClaimSink struct {
+	request casecontract.OutboxClaim
+	calls   int
+	lease   casecontract.OutboxLease
+	err     error
+}
+
+func (s *caseClaimSink) ClaimCaseJobs(_ context.Context, p casecontract.OutboxClaim) ([]casecontract.OutboxLease, error) {
+	s.request = p
+	s.calls++
+	if p.BatchSize == 0 || s.err != nil {
+		return nil, s.err
+	}
+	return []casecontract.OutboxLease{s.lease}, nil
+}
+
+func TestOutboxClaimsThroughCaseOwner(t *testing.T) {
+	wantKinds := []string{
+		"evaluate_case_dispatch", "evaluate_case_response", "case_assigned", "case_assignment_released", "case_message",
+		"case_progress", "case_location_changed", "case_updated", "case_completed", "case_cancelled",
+	}
+	for _, tc := range []struct {
+		name            string
+		requested, want int32
+	}{
+		{"negative", -2, 0},
+		{"zero", 0, 0},
+		{"single", 1, 1},
+		{"batch", 5, 5},
+		{"clamped", 99, 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lease := Lease{
+				ID:         value.ID{Valid: true, Bytes: [16]byte{1}},
+				EventID:    value.ID{Valid: true, Bytes: [16]byte{2}},
+				LeaseToken: value.ID{Valid: true, Bytes: [16]byte{3}},
+				Attempts:   2,
+			}
+			owner := &caseClaimSink{lease: lease}
+			queue := (&sink{}).outbox()
+			queue.Claimer = owner
+			items, err := queue.Claim(t.Context(), tc.requested)
+			if err != nil || owner.calls != 1 || !slices.Equal(owner.request.Kinds, wantKinds) ||
+				owner.request.BatchSize != tc.want || owner.request.MaxAttempts != 5 || owner.request.LeaseSeconds != 30 {
+				t.Fatalf("claim did not pass the unchanged inbox policy to the Cases owner: %v", err)
+			}
+			if (tc.want == 0 && len(items) != 0) || (tc.want != 0 && !slices.Equal(items, []Lease{lease})) {
+				t.Fatal("claim changed the owner's returned leases")
+			}
+		})
+	}
+	owner := &caseClaimSink{err: errors.New("synthetic claim failure")}
+	queue := (&sink{}).outbox()
+	queue.Claimer = owner
+	if _, err := queue.Claim(t.Context(), 1); !errors.Is(err, owner.err) {
+		t.Fatal("claim hid a technical error")
+	}
 }
 
 func TestOutbox(t *testing.T) {

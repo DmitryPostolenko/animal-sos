@@ -32,6 +32,7 @@ func TestNotificationIntegration(t *testing.T) {
 		{"stale eligibility link returns only the current allowed status", caseTestFixture.testStaleEligibilityStatus},
 		{"blocked delivery leaves waiting work available", caseTestFixture.testSerialNoticeClaims},
 		{"lease contention, expiry, and committed delivery replay", caseTestFixture.testNotificationLeaseRecovery},
+		{"exhausted claim slot does not consume the next due job", caseTestFixture.testExhaustedNoticeClaim},
 		{"expiry after inbox insert rolls back acknowledgement", caseTestFixture.testNotificationLateLeaseExpiry},
 		{"delivery rollback, retry and exhaustion", caseTestFixture.testNotificationRetry},
 	} {
@@ -367,7 +368,7 @@ func (f caseTestFixture) claimNotice(t *testing.T, jobID string) notifications.L
 
 func (f caseTestFixture) claimNextNotice(t *testing.T, jobID string) notifications.Lease {
 	t.Helper()
-	jobs, err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Claim(f.ctx, 1)
+	jobs, err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Claim(f.ctx, 1)
 	if err != nil || len(jobs) != 1 || jobs[0].ID.String() != jobID || !jobs[0].LeaseToken.Valid {
 		t.Fatal("worker did not claim the expected notification job with a lease token")
 	}
@@ -381,7 +382,7 @@ func (f caseTestFixture) deliverNotice(t *testing.T, jobID string) {
 
 func (f caseTestFixture) processNotice(t *testing.T, lease notifications.Lease) {
 	t.Helper()
-	if err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Deliver(f.ctx, lease); err != nil {
+	if err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Deliver(f.ctx, lease); err != nil {
 		t.Fatalf("notification processing failed: %v", err)
 	}
 }
@@ -422,7 +423,7 @@ func (f caseTestFixture) testSerialNoticeClaims(t *testing.T) {
 		var processErr error
 		go func() {
 			defer close(done)
-			count, processErr = notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Process(ctx)
+			count, processErr = notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Process(ctx)
 		}()
 		defer func() {
 			cancel()
@@ -505,6 +506,74 @@ func (f caseTestFixture) testNotificationLeaseRecovery(t *testing.T) {
 	if f.noticeID(t, first, chat.assignee.id) != id {
 		t.Fatal("reprocessing changed the committed notification ID")
 	}
+}
+
+func (f caseTestFixture) testExhaustedNoticeClaim(t *testing.T) {
+	chat := f.assignedChat(t)
+	exhausted := chat.queueMessageNotice(t, chat.reporter)
+	f.exec(t, "UPDATE public.outbox_jobs SET attempts = 4, available_at = '1901-01-02' WHERE id = $1", exhausted)
+	last := f.claimNextNotice(t, exhausted)
+	if last.Attempts != 5 {
+		t.Fatal("final lease did not consume the fifth attempt")
+	}
+	f.exec(t, "UPDATE public.outbox_jobs SET lease_until = '1901-01-02' WHERE id = $1", exhausted)
+
+	next := chat.queueMessageNotice(t, chat.reporter)
+	future := chat.queueMessageNotice(t, chat.reporter)
+	excluded := chat.queueMessageNotice(t, chat.reporter)
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at = '1901-01-03' WHERE id = $1", next)
+	f.exec(t, "UPDATE public.outbox_jobs SET available_at = clock_timestamp() + interval '1 hour' WHERE id = $1", future)
+	// Model a due record of the historical operator kind, not normal inbox work.
+	f.exec(t, "UPDATE public.outbox_jobs SET kind = 'operator_case_blocked', available_at = '1901-01-01' WHERE id = $1", excluded)
+
+	outbox := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement)
+	if jobs, err := outbox.Claim(f.ctx, 1); err != nil || len(jobs) != 0 {
+		t.Fatalf("exhausted selection should return no lease despite the next due job: %v", err)
+	}
+	f.assertNoticeJob(t, exhausted, "failed", 5, 0)
+	var exhaustedFenceCleared bool
+	if err := f.db.QueryRow(f.ctx, `SELECT lease_until IS NULL AND lease_token IS NULL AND last_error_code = 'ATTEMPTS_EXHAUSTED'
+		FROM public.outbox_jobs WHERE id = $1`, exhausted).Scan(&exhaustedFenceCleared); err != nil || !exhaustedFenceCleared {
+		t.Fatalf("exhaustion did not clear the fence and store the expected error code: %v", err)
+	}
+	f.assertNoticeJob(t, next, "pending", 0, 0)
+
+	var before, after, until time.Time
+	if err := f.db.QueryRow(f.ctx, "SELECT clock_timestamp()").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	claimed := f.claimNextNotice(t, next)
+	var event, token string
+	if err := f.db.QueryRow(f.ctx, `SELECT event_id::text, lease_token::text, lease_until, clock_timestamp()
+		FROM public.outbox_jobs WHERE id = $1`, next).Scan(&event, &token, &until, &after); err != nil ||
+		claimed.EventID.String() != event || claimed.LeaseToken.String() != token || claimed.Attempts != 1 ||
+		until.Before(before.Add(30*time.Second)) || until.After(after.Add(30*time.Second)) {
+		t.Fatalf("claim did not return the persisted event, token, first attempt and 30-second deadline: %v", err)
+	}
+	f.assertNoticeJob(t, next, "leased", 1, 0)
+	f.processNotice(t, claimed)
+	f.assertNoticeJob(t, next, "done", 1, 1)
+
+	ctx, cancel := context.WithTimeout(f.ctx, 3*time.Second)
+	defer cancel()
+	if err := pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) error {
+		// Exclude unrelated synthetic work from this assertion without changing it.
+		if _, err := tx.Exec(ctx, "SELECT id FROM public.outbox_jobs WHERE id NOT IN ($1, $2) FOR UPDATE", future, excluded); err != nil {
+			return err
+		}
+		jobs, err := outbox.Claim(ctx, 1)
+		if err != nil {
+			return err
+		}
+		if len(jobs) != 0 {
+			return errors.New("claim returned a lease for future or excluded work")
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("future or excluded outbox rows were not left alone: %v", err)
+	}
+	f.assertNoticeJob(t, future, "pending", 0, 0)
+	f.assertNoticeJob(t, excluded, "pending", 0, 0)
 }
 
 func (f caseTestFixture) testNotificationLateLeaseExpiry(t *testing.T) {
@@ -605,7 +674,7 @@ func (f caseTestFixture) testNotificationRetry(t *testing.T) {
 		f.assertNoticeJob(t, exhausted, "failed", 5, 0)
 	})
 	f.prioritizeNotice(t, exhausted)
-	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Process(f.ctx); err != nil {
+	if _, err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Process(f.ctx); err != nil {
 		t.Fatal("worker failed while checking for due jobs after exhaustion")
 	}
 	f.assertNoticeJob(t, exhausted, "failed", 5, 0)
@@ -615,7 +684,7 @@ func (f caseTestFixture) testNotificationRetry(t *testing.T) {
 	f.claimNotice(t, abandoned)
 	f.assertNoticeJob(t, abandoned, "leased", 5, 0)
 	f.expireNoticeLease(t, abandoned)
-	if jobs, err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Claim(f.ctx, 1); err != nil || len(jobs) != 0 {
+	if jobs, err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Claim(f.ctx, 1); err != nil || len(jobs) != 0 {
 		t.Fatal("worker reissued a lease beyond the retry budget")
 	}
 	f.assertNoticeJob(t, abandoned, "failed", 5, 0)
@@ -640,7 +709,7 @@ func (f caseTestFixture) failNoticeCompletion(t *testing.T, jobID string) {
 func (f caseTestFixture) failNoticeBatch(t *testing.T, jobID string) {
 	t.Helper()
 	f.prioritizeNotice(t, jobID)
-	if count, err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Process(f.ctx); count == 0 || err == nil {
+	if count, err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Process(f.ctx); count == 0 || err == nil {
 		t.Fatal("worker batch did not encounter the injected delivery failure")
 	}
 }

@@ -30,18 +30,6 @@ func (s Queue) Work(acknowledge func(pgx.Tx) casecontract.OutboxAcknowledger) ap
 	}
 }
 
-func (s Queue) Claim(ctx context.Context, kinds []string, limit, attempts, seconds int32) ([]job.Lease, error) {
-	rows, err := s.q.ClaimNotificationJobs(ctx, sqlc.ClaimNotificationJobsParams{Kinds: kinds, BatchSize: limit, MaxAttempts: attempts, LeaseSeconds: seconds})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]job.Lease, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, job.Lease{ID: value.ID(row.ID), EventID: value.ID(row.EventID), LeaseToken: value.ID(row.LeaseToken), Attempts: row.Attempts})
-	}
-	return out, nil
-}
-
 func (s Queue) Retry(ctx context.Context, item job.Lease, attempts, delay int32) error {
 	return s.q.RetryNotificationJob(ctx, sqlc.RetryNotificationJobParams{ID: pgtype.UUID(item.ID), LeaseToken: pgtype.UUID(item.LeaseToken), MaxAttempts: attempts, DelayMs: delay})
 }

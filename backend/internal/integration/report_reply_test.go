@@ -128,7 +128,7 @@ func testManualReportReply(t *testing.T) {
 		expectEffects(t, done)
 	})
 	t.Run("only the complaint reporter can read the projected manual notice", func(t *testing.T) {
-		if _, err := notifications.Outbox(f.db, cases.WorkerOutboxAcknowledgement).Moderation(f.ctx); err != nil {
+		if _, err := notifications.Outbox(f.db, cases.WorkerOutboxClaim(f.db), cases.WorkerOutboxAcknowledgement).Moderation(f.ctx); err != nil {
 			t.Fatalf("could not project the synthetic manual notice: %v", err)
 		}
 		var id string
