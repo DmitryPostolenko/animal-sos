@@ -15,14 +15,6 @@ func (s Delivery) Dispatch(ctx context.Context, event, id value.ID, kind string)
 	return ok, fence(err)
 }
 
-func (s Delivery) Observe(ctx context.Context, id value.ID, generation int32, state string, due *time.Time) error {
-	p := sqlc.StoreResponseStateParams{CaseID: pgtype.UUID(id), DispatchGeneration: generation, ResponseState: state}
-	if due != nil {
-		p.DueAt = pgtype.Timestamptz{Time: *due, Valid: true}
-	}
-	return s.q.StoreResponseState(ctx, p)
-}
-
 func (s Delivery) Signal(ctx context.Context, id value.ID, kind string, due time.Time) error {
 	return s.q.RecordOperatorSignal(ctx, sqlc.RecordOperatorSignalParams{CaseID: pgtype.UUID(id), Kind: kind, DueAt: pgtype.Timestamptz{Time: due, Valid: true}})
 }

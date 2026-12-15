@@ -27,6 +27,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 
 		f.deliverNotice(t, f.dispatchNotice(t, item.ID, "created", 1))
 		f.assertCaseResponse(t, item.ID, owner.access, "open", "no_candidates")
+		f.assertResponseObservation(t, item.ID, 1, "no_candidates", nil)
 		f.assertOperatorSignal(t, item.ID, owner.responderActor, "no_candidates")
 		if f.operatorTaskCount(t, item.ID, "no_response") != 0 {
 			t.Fatal("no candidates was also reported as no response")
@@ -85,6 +86,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 			f.deliverNotice(t, f.dispatchNotice(t, item.ID, "created", 1))
 			f.assertCaseResponse(t, item.ID, access, "open", "waiting_for_acceptance")
 			job, at, deadline := f.responseDeadline(t, item.ID, 1)
+			waitingVersion := f.assertResponseObservation(t, item.ID, 1, "waiting_for_acceptance", &deadline)
 			if deadline.Sub(at) != tc.wait || !deadline.After(time.Now()) {
 				t.Fatalf("wrong deadline: got %v after dispatch, want %v", deadline.Sub(at), tc.wait)
 			}
@@ -102,6 +104,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 			switch {
 			case tc.pause:
 				f.assertCaseResponse(t, item.ID, access, "open", "no_candidates")
+				f.assertResponseObservation(t, item.ID, 1, "no_candidates", &deadline)
 				f.assertOperatorSignal(t, item.ID, owner, "no_candidates")
 			case tc.claim:
 				f.assertCaseResponse(t, item.ID, access, "accepted", "assigned")
@@ -111,6 +114,9 @@ func TestOperatorResponseIntegration(t *testing.T) {
 			default:
 				f.assertCaseResponse(t, item.ID, access, "open", "waiting_for_acceptance")
 				f.assertOperatorSignal(t, item.ID, owner, "no_response")
+				if f.assertResponseObservation(t, item.ID, 1, "waiting_for_acceptance", &deadline) != waitingVersion {
+					t.Fatal("retained-candidate deadline rewrote the observation")
+				}
 				f.exec(t, `UPDATE public.outbox_jobs SET status='pending', attempts=0 WHERE id=$1`, job)
 				f.deliverNotice(t, job)
 				f.assertOperatorSignal(t, item.ID, owner, "no_response")
@@ -119,6 +125,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 	}
 
 	t.Run("late dispatch acknowledgement rolls back the response schedule", testResponseScheduleRollback)
+	t.Run("late signal failure rolls back the paused-candidate observation", testResponseObservationRollback)
 	t.Run("fresh dispatch preserves a preexisting response schedule key", testResponseScheduleDuplicate)
 	t.Run("renewed assignment activity clears the stalled task", func(t *testing.T) {
 		f := newCaseTestFixture(t, true)

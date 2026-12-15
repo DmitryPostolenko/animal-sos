@@ -27,8 +27,8 @@ type StalledCase struct {
 
 type Responses interface {
 	casecontract.ResponseEvaluationScheduler
+	casecontract.ResponseObserver
 	Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error)
-	Observe(ctx context.Context, id value.ID, generation int32, state string, due *time.Time) error
 	Signal(ctx context.Context, id value.ID, kind string, due time.Time) error
 	Candidates(ctx context.Context, id value.ID) (bool, error)
 	Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error)
@@ -44,13 +44,17 @@ func (s Outbox) dispatch(ctx context.Context, r Responses, eventID value.ID, eve
 		return err
 	}
 	if !candidates {
-		if err = r.Observe(ctx, event.CaseID, event.DispatchGeneration, "no_candidates", nil); err != nil {
+		if err = r.ObserveCaseResponse(ctx, casecontract.ResponseObservation{
+			CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, State: "no_candidates",
+		}); err != nil {
 			return err
 		}
 		return r.Signal(ctx, event.CaseID, "no_candidates", event.SourceAt)
 	}
 	due := s.Thresholds.deadline(event.SourceAt, event.Urgency)
-	if err = r.Observe(ctx, event.CaseID, event.DispatchGeneration, "waiting_for_acceptance", &due); err != nil {
+	if err = r.ObserveCaseResponse(ctx, casecontract.ResponseObservation{
+		CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, State: "waiting_for_acceptance", DueAt: &due,
+	}); err != nil {
 		return err
 	}
 	return r.ScheduleResponseEvaluation(ctx, casecontract.ResponseEvaluationSchedule{
@@ -66,7 +70,9 @@ func evaluate(ctx context.Context, r Responses, event Event) error {
 	kind := "no_response"
 	if !candidates {
 		kind = "no_candidates"
-		if err = r.Observe(ctx, event.CaseID, event.DispatchGeneration, kind, event.DueAt); err != nil {
+		if err = r.ObserveCaseResponse(ctx, casecontract.ResponseObservation{
+			CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, State: kind, DueAt: event.DueAt,
+		}); err != nil {
 			return err
 		}
 	}

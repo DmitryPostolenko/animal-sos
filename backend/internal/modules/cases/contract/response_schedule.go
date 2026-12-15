@@ -17,6 +17,7 @@ type ResponseEvaluationScheduler interface {
 type OutboxDeliveryWrites interface {
 	OutboxAcknowledger
 	ResponseEvaluationScheduler
+	ResponseObserver
 }
 
 type ResponseEvaluationSchedule struct {

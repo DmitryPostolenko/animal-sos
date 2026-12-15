@@ -96,9 +96,12 @@ slot consumed by an exhausted row. Cases records worker retry directly
 on the same pool after a failed delivery transaction. Delivery still
 computes the delay and joins errors. The retry write accepts only the
 current unexpired lease; a stale lease leaves the row unchanged.
-Cases also inserts the deduplicated response deadline job. Delivery
-determines the due time and records the waiting observation before calling
-Cases inside the same transaction as the inbox and acknowledgement.
+Cases records the response observation and inserts the deduplicated
+deadline job in the same transaction as the inbox and acknowledgement.
+Delivery still chooses the state, due time and order. The observation
+preserves its nullable due time; the no-response signal with a retained
+candidate does not write it. The mixed operator signal and moderation
+projection remain separate.
 [Erasure](../backend-operation-map.md#deletion)
 requires a valid proof or a scoped staff command. Recovery replays the
 journal through the same intake rules. A worker must recheck the deletion

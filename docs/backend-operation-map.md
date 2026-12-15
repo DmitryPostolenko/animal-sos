@@ -186,9 +186,10 @@ passes the current lease, unchanged attempt budget and computed delay to
 that pooled Cases adapter. Retry under an expired or replaced lease is
 a no-op. Delivery delegates
 outbox acknowledgement to [Cases](../backend/internal/modules/cases/outbox_delivery.go)
-in the same transaction as the inbox write and response state. After the
-waiting observation, that same Cases binding schedules the deduplicated
-deadline job. Cases rechecks the exact lease at completion; losing it
+in the same transaction as the inbox write and response state. Cases
+persists the response observation with its nullable due time. For a
+waiting observation, the same Cases binding then schedules the
+deduplicated deadline job. Cases rechecks the exact lease at completion; losing it
 rolls back the notice, observation and schedule.
 The [PostGIS notification suite](../backend/internal/integration/notifications_test.go)
 characterizes expiry after a real inbox insert.
@@ -207,7 +208,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
 | Claim a bounded batch | job.Outbox.Claim | TestOutboxClaimsThroughCaseOwner |
 | Deliver and retry independently | job.Outbox.Process | TestOutbox, TestOutboxRetriesThroughCaseOwner |
-| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestOutboxSchedulesResponseThroughCases, TestResponseSignals |
+| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestOutboxObservesResponseThroughCases, TestOutboxSchedulesResponseThroughCases, TestResponseSignals |
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Record a responder review inbox notice | command.RecordResponderDecision | TestRecordResponderDecision |
