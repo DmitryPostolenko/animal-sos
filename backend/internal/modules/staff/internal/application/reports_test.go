@@ -12,8 +12,9 @@ type reviewPort struct{ moderation.Review }
 type reportDesk struct {
 	desk
 	reviewPort
-	replies, decisions, replays int
-	appeals, appealReplays      int
+	replies, replyReplays  int
+	decisions, replays     int
+	appeals, appealReplays int
 }
 
 func (d *reportDesk) Reports() moderation.Reports     { return d }
@@ -58,9 +59,14 @@ func (d *reportDesk) ReadAppealDecision(_ context.Context, appeal, report value.
 	return moderation.AppealDecision{ID: appeal}, nil
 }
 
-func (d *reportDesk) InsertReportReply(context.Context, value.ID, value.ID, string) (moderation.StaffInsertReportReplyResult, error) {
+func (d *reportDesk) QueueReportReply(context.Context, moderation.QueueReportReplyParams) (moderation.ReportReply, error) {
 	d.replies++
-	return moderation.StaffInsertReportReplyResult{ID: testID(9)}, nil
+	return moderation.ReportReply{ID: testID(9)}, nil
+}
+
+func (d *reportDesk) FindReportReply(_ context.Context, notice, reporter, report value.ID) (moderation.ReportReply, error) {
+	d.replyReplays++
+	return moderation.ReportReply{ID: notice}, nil
 }
 
 func TestStaffReports(t *testing.T) {
@@ -73,7 +79,7 @@ func TestStaffReports(t *testing.T) {
 	if item, err := s.ReportDetail(ctx, c, id); err != nil || item.Type != "case" || item.Appeal != nil {
 		t.Fatal(err)
 	}
-	for _, op := range []string{"reply_report", "decide_report", "decide_report", "decide_appeal", "decide_appeal"} {
+	for _, op := range []string{"reply_report", "reply_report", "decide_report", "decide_report", "decide_appeal", "decide_appeal"} {
 		in := ReportInput{Action: "dismiss", Key: "reports.received"}
 		if op == "decide_appeal" {
 			in.Action = "reopen_review"
@@ -82,7 +88,7 @@ func TestStaffReports(t *testing.T) {
 			t.Fatal(op, err)
 		}
 	}
-	if d.appeals != 1 || d.appealReplays != 1 || d.decisions != 1 || d.replays != 1 || d.replies != 1 {
+	if d.appeals != 1 || d.appealReplays != 1 || d.decisions != 1 || d.replays != 1 || d.replies != 1 || d.replyReplays != 1 {
 		t.Fatal("report decisions or replies diverged")
 	}
 }

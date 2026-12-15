@@ -127,18 +127,24 @@ func (s appealDecisionStore) ReopenReport(ctx context.Context, id value.ID) erro
 	return err
 }
 
-func (s Store) FindReportReply(ctx context.Context, replay value.ID, owner value.ID, id value.ID) (contract.StaffFindReportReplyResult, error) {
+func (s Store) FindReportReply(ctx context.Context, notice value.ID, reporter value.ID, report value.ID) (contract.ReportReply, error) {
 	row := s.tx.QueryRow(ctx, `SELECT id,'queued',created_at FROM public.moderation_notices
-            WHERE id=$1 AND recipient_id=$2 AND report_id=$3`, pgtype.UUID(replay), pgtype.UUID(owner), pgtype.UUID(id))
-	var out contract.StaffFindReportReplyResult
+            WHERE id=$1 AND recipient_id=$2 AND report_id=$3`, pgtype.UUID(notice), pgtype.UUID(reporter), pgtype.UUID(report))
+	var out contract.ReportReply
 	err := row.Scan((*pgtype.UUID)(&out.ID), &out.State, &out.Created)
 	return out, dbtx.Result(err)
 }
 
-func (s Store) InsertReportReply(ctx context.Context, owner value.ID, id value.ID, key string) (contract.StaffInsertReportReplyResult, error) {
+func (s Store) QueueReportReply(ctx context.Context, p contract.QueueReportReplyParams) (contract.ReportReply, error) {
+	return application.QueueReportReply(ctx, reportReplyStore{s.tx}, p)
+}
+
+type reportReplyStore struct{ tx pgx.Tx }
+
+func (s reportReplyStore) InsertReportReply(ctx context.Context, reporter value.ID, report value.ID, messageKey string) (contract.ReportReply, error) {
 	row := s.tx.QueryRow(ctx, `INSERT INTO public.moderation_notices(recipient_id,report_id,message_key) VALUES($1,$2,$3)
-        RETURNING id,'queued',created_at`, pgtype.UUID(owner), pgtype.UUID(id), key)
-	var out contract.StaffInsertReportReplyResult
+        RETURNING id,'queued',created_at`, pgtype.UUID(reporter), pgtype.UUID(report), messageKey)
+	var out contract.ReportReply
 	err := row.Scan((*pgtype.UUID)(&out.ID), &out.State, &out.Created)
 	return out, dbtx.Result(err)
 }

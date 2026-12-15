@@ -205,6 +205,10 @@ transition and notice; Staff retains the receipt and audit in the same transacti
 For an appeal, the [Moderation command](../backend/internal/modules/moderation/internal/application/decide_appeal.go)
 decides the current pending appeal and, when required, reopens the report.
 Staff retains the same scope, step-up, replay, receipt and audit obligations.
+The [manual reply command](../backend/internal/modules/moderation/internal/application/queue_report_reply.go)
+queues a status-appropriate notice for the complaint reporter. Staff checks
+CSRF, current scope and replay, and records the receipt and private audit
+reason in the same transaction. Manual replies do not require fresh step-up.
 
 | Operation | Use case | Independent test |
 |---|---|---|
@@ -286,6 +290,7 @@ and separate account, content and report ports for staff actions.
 | Authorize before checking the operation receipt | application.Apply | TestReportAuthorizationPrecedesReceipts |
 | Apply a pending report decision and queue its notice | application.DecideReport | TestDecideReport |
 | Decide the pending appeal and reopen the report when required | application.DecideAppeal | TestDecideAppeal |
+| Queue a safe manual reply for the complaint reporter | application.QueueReportReply | TestQueueReportReply |
 
 ## Deletion
 

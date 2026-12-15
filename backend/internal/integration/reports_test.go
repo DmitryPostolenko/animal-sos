@@ -43,6 +43,7 @@ func TestReportModerationIntegration(t *testing.T) {
 	t.Run("targets are reauthorized after block, release and message removal", testReportTargetGrants)
 	t.Run("scoped adjudication, rollback, notices and one appeal per final decision", testReportReview)
 	t.Run("staff appeal decisions keep their report and receipt atomic", testStaffAppealDecision)
+	t.Run("manual report replies keep the reporter and receipt scoped", testManualReportReply)
 }
 
 func testReportTargetGrants(t *testing.T) {
