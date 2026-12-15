@@ -2,10 +2,12 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -16,6 +18,8 @@ type moderationDesk struct {
 	changed           bool
 	dropped           string
 	prohibited        bool
+	mediaDecisions    []media.ModerationDecision
+	mediaWriteError   error
 	visibilityChanges []cases.StaffVisibilityChange
 }
 
@@ -70,8 +74,10 @@ func (d *moderationDesk) LockReviewMedia(context.Context, value.ID, value.ID) (m
 	}
 	return out, nil
 }
-func (d *moderationDesk) ApplyMediaDecision(context.Context, value.ID, string, string) (moderation.StaffApplyMediaDecisionResult, error) {
-	return moderation.StaffApplyMediaDecisionResult{Moderation: "blocked"}, nil
+func (d *moderationDesk) MediaModeration() media.ModerationWriter { return d }
+func (d *moderationDesk) ApplyDecision(_ context.Context, p media.ModerationDecision) (media.ModerationResult, error) {
+	d.mediaDecisions = append(d.mediaDecisions, p)
+	return media.ModerationResult{Processing: "failed", Moderation: p.Moderation, Sensitivity: p.Sensitivity}, d.mediaWriteError
 }
 func (d *moderationDesk) LockMessage(context.Context, value.ID, value.ID) (moderation.StaffLockMessageResult, error) {
 	return moderation.StaffLockMessageResult{ID: testID(4), State: "visible", EventID: testID(6)}, nil
@@ -152,5 +158,34 @@ func TestContentModeration(t *testing.T) {
 	}
 	if len(d.visibilityChanges) != 1 || d.visibilityChanges[0] != want || d.reads != beforeReads+2 {
 		t.Fatalf("visibility dispatch or replay diverged: %+v, %d private reads", d.visibilityChanges, d.reads)
+	}
+}
+
+func TestMediaDecisionUsesOwnerWriter(t *testing.T) {
+	d := &moderationDesk{}
+	s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
+	ctx, c, id := t.Context(), signedIn(), testID(4)
+	key := request("moderate_media")
+	decide := func() (moderation.StaffMediaState, error) {
+		return s.ReviewMedia(ctx, c, id, key, DecideMediaInput{Moderation: "blocked", Sensitivity: "prohibited"}, "reason")
+	}
+	writeFailure := errors.New("media writer failed")
+	d.mediaWriteError = writeFailure
+	if _, err := decide(); err != writeFailure || d.receipt != nil || len(d.audit) != 0 {
+		t.Fatalf("writer error must reach the transaction without a receipt or audit: %v", err)
+	}
+	d.mediaWriteError = nil
+	got, err := decide()
+	want := moderation.StaffMediaState{ID: id, Processing: "failed", Moderation: "blocked", Sensitivity: "prohibited"}
+	if err != nil || got != want {
+		t.Fatalf("expected the owner adapter's stored state: got %+v, err %v", got, err)
+	}
+	if _, err := decide(); err != nil {
+		t.Fatal(err)
+	}
+	wantDecision := media.ModerationDecision{MediaID: id, Moderation: "blocked", Sensitivity: "prohibited"}
+	if len(d.mediaDecisions) != 2 || d.mediaDecisions[0] != wantDecision || d.mediaDecisions[1] != wantDecision ||
+		d.receipt == nil || d.receipt.ResultID != id || d.actions() != "moderate" {
+		t.Fatal("only fresh requests should reach the owner and only success should record a receipt and audit")
 	}
 }

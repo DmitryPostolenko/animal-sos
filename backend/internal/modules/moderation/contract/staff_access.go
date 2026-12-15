@@ -29,7 +29,6 @@ type Accounts interface {
 type Content interface {
 	MediaReviewPage(ctx context.Context, p StaffMediaReviewPageParams) ([]StaffMediaReviewItem, error)
 	LockReviewMedia(ctx context.Context, id value.ID, caseID value.ID) (StaffLockReviewMediaResult, error)
-	ApplyMediaDecision(ctx context.Context, id value.ID, moderation string, sensitivity string) (StaffApplyMediaDecisionResult, error)
 	LockMessage(ctx context.Context, id value.ID, caseID value.ID) (StaffLockMessageResult, error)
 	ModerateMessage(ctx context.Context, id value.ID, next string) (StaffModerateMessageResult, error)
 	ContentCase(ctx context.Context, id value.ID, kind string) (value.ID, error)

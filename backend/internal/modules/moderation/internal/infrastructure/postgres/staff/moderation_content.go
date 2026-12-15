@@ -36,14 +36,6 @@ func (s Store) LockReviewMedia(ctx context.Context, id value.ID, caseID value.ID
 	return out, dbtx.Result(err)
 }
 
-func (s Store) ApplyMediaDecision(ctx context.Context, id value.ID, moderation string, sensitivity string) (contract.StaffApplyMediaDecisionResult, error) {
-	row := s.tx.QueryRow(ctx, `UPDATE public.case_media SET moderation_state=$2,sensitivity=$3 WHERE id=$1
-			RETURNING processing_state,moderation_state,sensitivity`, pgtype.UUID(id), moderation, sensitivity)
-	var out contract.StaffApplyMediaDecisionResult
-	err := row.Scan(&out.Processing, &out.Moderation, &out.Sensitivity)
-	return out, dbtx.Result(err)
-}
-
 func (s Store) LockMessage(ctx context.Context, id value.ID, caseID value.ID) (contract.StaffLockMessageResult, error) {
 	row := s.tx.QueryRow(ctx, `SELECT id,event_id,moderation_state,coalesce(moderated_at,sent_at)
 			FROM public.case_messages WHERE id=$1 AND case_id=$2 FOR UPDATE`, pgtype.UUID(id), pgtype.UUID(caseID))

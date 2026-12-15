@@ -69,6 +69,8 @@ func configureAPI(_ context.Context, p *process) error {
 			},
 			Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
 			Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
+
+			MediaModeration: media.StaffModeration,
 		},
 	})
 	if err != nil {

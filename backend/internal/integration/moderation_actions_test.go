@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"image/color"
 	"net/http"
 	"net/url"
 	"os"
@@ -247,7 +248,8 @@ func TestModerationMediaIntegration(t *testing.T) {
 		t.Skip("requires the disposable media stack")
 	}
 	t.Run("block prevents eligible previews and reapproval", testModerationBlocksEligiblePreview)
-	t.Run("block revokes an active responder stream", testModerationBlocksActivePhotoStream)
+	t.Run("block revokes active responder and staff streams", testModerationBlocksActivePhotoStream)
+	t.Run("block returns the trigger-fenced processing state", testModerationBlocksInFlightPhoto)
 }
 
 func testModerationBlocksEligiblePreview(t *testing.T) {
@@ -280,15 +282,144 @@ func testModerationBlocksActivePhotoStream(t *testing.T) {
 	path := "/media/" + id
 	wantError(t, f.openPhoto(id, responder.access, "processed", true), http.StatusNotFound, "NOT_FOUND")
 	allow := map[string]string{"moderation_state": "allowed_restricted", "sensitivity": "extreme", "reason": "DEMO reviewed photo"}
-	staff.staff(http.MethodPost, path+"/decision", allow, session, newID(t)).want(t, http.StatusOK)
+	allowKey := newID(t)
+	allowPhoto := func() response { return staff.staff(http.MethodPost, path+"/decision", allow, session, allowKey) }
+	allowed := decode[mediaState](t, allowPhoto(), http.StatusOK)
 	grant := decode[mobilePhotoAccess](t, f.openPhoto(id, responder.access, "processed", true), http.StatusOK)
 	if grant.Kind != "authorized_stream" || grant.Path != "/api/v1"+path+"/stream" {
 		t.Fatal("restricted media did not use the authorized stream")
 	}
-	assertPhotoBytes(t, f.api(http.MethodGet, path+"/stream", nil, responder.access, ""))
+	mobileStream := func() response { return f.api(http.MethodGet, path+"/stream", nil, responder.access, "") }
+	assertPhotoBytes(t, mobileStream())
+	staffGrant := decode[staffPhotoAccess](t, staff.staff(http.MethodPost, path+"/access",
+		map[string]string{"rendition": "processed", "reason": "DEMO staff stream before the block"}, session, ""), http.StatusOK)
+	if staffGrant.ID != id || staffGrant.Token == "" {
+		t.Fatal("staff did not obtain a grant for the same photo")
+	}
 
 	block := map[string]string{"moderation_state": "blocked", "sensitivity": "prohibited", "reason": "DEMO block reviewed photo"}
-	staff.staff(http.MethodPost, path+"/decision", block, session, newID(t)).want(t, http.StatusOK)
-	wantError(t, f.api(http.MethodGet, path+"/stream", nil, responder.access, ""), http.StatusNotFound, "NOT_FOUND")
+	blockKey := newID(t)
+	blockPhoto := func() response { return staff.staff(http.MethodPost, path+"/decision", block, session, blockKey) }
+	before := f.readMediaDecisionEffects(t, id)
+	wantAllowed := mediaState{ID: id, Processing: "ready", Moderation: "allowed_restricted", Sensitivity: "extreme"}
+	if allowed != wantAllowed || before != (mediaDecisionEffects{state: wantAllowed, mobile: 1, staff: 1, receipts: 1, audits: 1}) {
+		t.Fatalf("unexpected state before block: %+v", before)
+	}
+	t.Run("late media audit failure restores both existing grants", func(t *testing.T) {
+		f.failLateMediaDecisionAudit(t)
+		wantError(t, blockPhoto(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if got := f.readMediaDecisionEffects(t, id); got != before {
+			t.Fatalf("late audit did not restore media, grants and receipt: got %+v, before %+v", got, before)
+		}
+		assertPhotoBytes(t, mobileStream())
+	})
+
+	wantBlocked := mediaState{ID: id, Processing: "ready", Moderation: "blocked", Sensitivity: "prohibited"}
+	first, retry := race(blockPhoto)
+	for _, reply := range []response{first, retry} {
+		if got := decode[mediaState](t, reply, http.StatusOK); got != wantBlocked {
+			t.Fatalf("block/replay returned %+v, want %+v", got, wantBlocked)
+		}
+	}
+	after := mediaDecisionEffects{state: wantBlocked, receipts: before.receipts + 1, audits: before.audits + 1}
+	if got := f.readMediaDecisionEffects(t, id); got != after {
+		t.Fatalf("block/replay should revoke both grants and record the decision once: got %+v, want %+v", got, after)
+	}
+	wantError(t, mobileStream(), http.StatusNotFound, "NOT_FOUND")
 	wantError(t, f.openPhoto(id, responder.access, "processed", true), http.StatusNotFound, "NOT_FOUND")
+	headers := http.Header{}
+	headers.Set("Cookie", session.cookie.Name+"="+session.cookie.Value)
+	headers.Set("X-Staff-Media-Grant", staffGrant.Token)
+	wantError(t, staff.request(http.MethodGet, staffAPIURL+path+"/stream", nil, headers), http.StatusNotFound, "NOT_FOUND")
+
+	t.Run("old allow receipt reads the current block", func(t *testing.T) {
+		if got := decode[mediaState](t, allowPhoto(), http.StatusOK); got != wantBlocked {
+			t.Fatal("replaying the original allow receipt did not return the current block")
+		}
+		if got := f.readMediaDecisionEffects(t, id); got != after {
+			t.Fatalf("old allow replay changed persisted moderation effects: got %+v, want %+v", got, after)
+		}
+	})
+	t.Run("media decision replay requires current scope and fresh MFA", func(t *testing.T) {
+		foreign := staff.staffRegion(t)
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", caseID, foreign)
+		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", caseID, f.regionID) })
+		wantError(t, allowPhoto(), http.StatusNotFound, "NOT_FOUND")
+		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", caseID, f.regionID)
+		staff.expireRegionalStepUp(t, session)
+		wantError(t, allowPhoto(), http.StatusForbidden, "STAFF_STEP_UP_REQUIRED")
+	})
+}
+
+type mediaDecisionEffects struct {
+	state                           mediaState
+	mobile, staff, receipts, audits int
+}
+
+func (f photoFixture) readMediaDecisionEffects(t *testing.T, id string) mediaDecisionEffects {
+	t.Helper()
+	out := mediaDecisionEffects{state: mediaState{ID: id}}
+	err := f.db.QueryRow(f.ctx, `SELECT m.processing_state,m.moderation_state,m.sensitivity,
+		(SELECT count(*) FROM public.mobile_media_grants WHERE media_id=m.id),
+		(SELECT count(*) FROM public.staff_media_grants WHERE media_id=m.id),
+		(SELECT count(*) FROM public.staff_directory_requests WHERE result_id=m.id AND operation='moderate_media'),
+		(SELECT count(*) FROM public.staff_audit_events WHERE target_id=m.id AND target_type='media' AND action='moderate')
+		FROM public.case_media m WHERE m.id=$1`, id).
+		Scan(&out.state.Processing, &out.state.Moderation, &out.state.Sensitivity, &out.mobile, &out.staff, &out.receipts, &out.audits)
+	if err != nil {
+		t.Fatalf("could not read synthetic media decision effects: %v", err)
+	}
+	return out
+}
+
+func (f photoFixture) failLateMediaDecisionAudit(t *testing.T) {
+	t.Helper()
+	// This can fail only after the block, both grant deletions and the new receipt.
+	f.caseDDL(t, `CREATE FUNCTION public.demo_fail_media_decision_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF EXISTS (
+				SELECT 1 FROM public.case_media m WHERE m.id=NEW.target_id
+				AND m.processing_state='ready' AND m.moderation_state='blocked' AND m.sensitivity='prohibited'
+				AND NOT EXISTS (SELECT 1 FROM public.mobile_media_grants WHERE media_id=m.id)
+				AND NOT EXISTS (SELECT 1 FROM public.staff_media_grants WHERE media_id=m.id)
+				AND (SELECT count(*) FROM public.staff_directory_requests
+				     WHERE actor_id=NEW.actor_id AND result_id=m.id AND operation='moderate_media')=2
+			) THEN
+				RAISE EXCEPTION 'DEMO late media moderation audit failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP FUNCTION public.demo_fail_media_decision_audit()") })
+	f.caseDDL(t, `CREATE TRIGGER demo_fail_media_decision_audit BEFORE INSERT ON public.staff_audit_events
+		FOR EACH ROW WHEN (NEW.action='moderate' AND NEW.target_type='media' AND NEW.reason='DEMO block reviewed photo')
+		EXECUTE FUNCTION public.demo_fail_media_decision_audit()`)
+	t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_media_decision_audit ON public.staff_audit_events") })
+}
+
+func testModerationBlocksInFlightPhoto(t *testing.T) {
+	f := newPhotoFixture(t)
+	caseID, owner := f.photoCase(t)
+	payload := demoPhoto(t, color.RGBA{R: 160, B: 210, A: 255})
+	upload := f.startUpload(t, caseID, owner, newID(t), "image/jpeg", len(payload))
+	f.upload(t, upload, payload, "image/jpeg", http.StatusNoContent)
+	item := f.completeUpload(t, upload.ID, owner, newID(t))
+	if item.Processing != "queued" {
+		t.Fatal("synthetic media did not begin queued")
+	}
+	f.exec(t, `UPDATE public.case_media SET processing_state='processing',lease_token=$2,
+		lease_until=clock_timestamp()+interval '1 minute' WHERE id=$1`, item.ID, newID(t))
+	staff, session := f.caseTestFixture.moderationStaff(t)
+	block := map[string]string{"moderation_state": "blocked", "sensitivity": "prohibited", "reason": "DEMO block in-flight photo"}
+	path := "/media/" + item.ID + "/decision"
+	want := mediaState{ID: item.ID, Processing: "failed", Moderation: "blocked", Sensitivity: "prohibited"}
+	if got := decode[mediaState](t, staff.staff(http.MethodPost, path, block, session, newID(t)), http.StatusOK); got != want {
+		t.Fatalf("response did not reflect the trigger-adjusted row: got %+v, want %+v", got, want)
+	}
+	var fenced bool
+	err := f.db.QueryRow(f.ctx, `SELECT processing_state='failed' AND lease_token IS NULL AND lease_until IS NULL
+		FROM public.case_media WHERE id=$1`, item.ID).Scan(&fenced)
+	if err != nil || !fenced {
+		t.Fatal("blocking in-flight media did not fence the active lease")
+	}
 }
