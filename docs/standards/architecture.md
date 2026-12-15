@@ -101,7 +101,10 @@ deadline job in the same transaction as the inbox and acknowledgement.
 Delivery still chooses the state, due time and order. The observation
 preserves its nullable due time; the no-response signal with a retained
 candidate does not write it. The mixed operator signal and moderation
-projection remain separate. The existing operator signal keeps its worker
+projection remain separate. Cases owns the single operator signal call.
+The conditional inbox write has a separately guarded
+[reciprocal agreement](../../backend/internal/architecture/testdata/operator-signal-reciprocity.md).
+The operator signal keeps its worker
 case fence and one statement: task RETURNING feeds the event, whose
 RETURNING ID feeds the reporter inbox for no candidates or no response.
 A duplicate task key emits nothing downstream; stalled emits a staff

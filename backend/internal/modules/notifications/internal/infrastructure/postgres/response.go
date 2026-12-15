@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application/job"
@@ -13,10 +12,6 @@ import (
 func (s Delivery) Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error) {
 	ok, err := s.q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{EventID: pgtype.UUID(event), CaseID: pgtype.UUID(id), NoticeType: kind})
 	return ok, fence(err)
-}
-
-func (s Delivery) Signal(ctx context.Context, id value.ID, kind string, due time.Time) error {
-	return s.q.RecordOperatorSignal(ctx, sqlc.RecordOperatorSignalParams{CaseID: pgtype.UUID(id), Kind: kind, DueAt: pgtype.Timestamptz{Time: due, Valid: true}})
 }
 
 func (s Delivery) Candidates(ctx context.Context, id value.ID) (bool, error) {
