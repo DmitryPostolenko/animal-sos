@@ -398,7 +398,7 @@ of their multi-step operations.
 [Health probes](../backend/internal/platform/health.go) use readiness callbacks.
 TestHealthRoutes checks GET /healthz and GET /readyz with the database and
 worker independently unavailable. TestSafeRequestMetrics covers log fields.
-[TestWorkloadCounters](../backend/internal/app/internal/postgres/metrics_test.go)
+[TestWorkloadCounters](../backend/internal/app/workload/postgres/metrics_test.go)
 checks all nine aggregate fields and rejects a partial scan.
 [The local object gateway](../backend/internal/modules/media/internal/transport/http/gateway.go)
 has a separate GET /healthz, GET /download/ and PUT /upload/ on the local

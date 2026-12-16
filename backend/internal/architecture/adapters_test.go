@@ -4,14 +4,17 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 )
 
+const workloadPostgresPath = "app/workload/postgres"
+
 func postgresAdapter(dir string) bool {
-	if dir == "internal/app/internal/postgres" {
+	if dir == "internal/"+workloadPostgresPath {
 		return true
 	}
 	owner, sub, ok := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
@@ -107,14 +110,14 @@ func checkFile(dir string, file *ast.File) string {
 func TestBoundaryViolations(t *testing.T) {
 	for dir, source := range map[string]string{
 		"internal/modules/cases/internal/infrastructure/postgres": "import db \"github.com/jackc/pgx/v5\"\ntype result = db.Row",
-		"internal/modules/geo":           "import db \"github.com/jackc/pgx/v5\"\nfunc Read() db.Rows",
-		"internal/geo":                   "const x=1",
-		"internal/value":                 "import \"net/http\"",
-		"internal/platform":              "import \"github.com/jackc/pgx/v5/pgxpool\"",
-		"internal/platform/config":       "import \"" + modules + "identity/contract\"",
-		"internal/app":                   "import h \"net/http\"\nfunc serve(w h.ResponseWriter){}",
-		"internal/app/internal/postgres": "import db \"github.com/jackc/pgx/v5\"\nfunc Workload() db.Row",
-		"internal/modules/cases":         "import g \"github.com/gin-gonic/gin\"\nfunc serve(c *g.Context){}",
+		"internal/modules/geo":             "import db \"github.com/jackc/pgx/v5\"\nfunc Read() db.Rows",
+		"internal/geo":                     "const x=1",
+		"internal/value":                   "import \"net/http\"",
+		"internal/platform":                "import \"github.com/jackc/pgx/v5/pgxpool\"",
+		"internal/platform/config":         "import \"" + modules + "identity/contract\"",
+		"internal/app":                     "import h \"net/http\"\nfunc serve(w h.ResponseWriter){}",
+		"internal/" + workloadPostgresPath: "import db \"github.com/jackc/pgx/v5\"\nfunc Workload() db.Row",
+		"internal/modules/cases":           "import g \"github.com/gin-gonic/gin\"\nfunc serve(c *g.Context){}",
 	} {
 		file, err := parser.ParseFile(token.NewFileSet(), "bad.go", "package bad\n"+source, 0)
 		if err != nil {
@@ -122,6 +125,53 @@ func TestBoundaryViolations(t *testing.T) {
 		}
 		if packageViolation(dir, file) == "" {
 			t.Errorf("accepted invalid %s", dir)
+		}
+	}
+}
+
+// The workload query crosses capability schemas for process telemetry only.
+// Removing the nested internal must not make it storage for any other package.
+func workloadPostgresImportViolation(dir string, file *ast.File) string {
+	if dir == "internal/app" {
+		return ""
+	}
+	adapter := root + workloadPostgresPath
+	for pkg := range inspectImports(file) {
+		if pkg == adapter || strings.HasPrefix(pkg, adapter+"/") {
+			return pkg
+		}
+	}
+	return ""
+}
+
+func TestWorkloadPostgresOwnership(t *testing.T) {
+	goFiles(t, ".", true, func(name string, file *ast.File) {
+		if pkg := workloadPostgresImportViolation(path.Dir(name), file); pkg != "" {
+			t.Errorf("%s: %s belongs to app composition only", name, pkg)
+		}
+	})
+
+	const adapter = root + workloadPostgresPath
+	for _, tc := range []struct {
+		dir, pkg string
+		allowed  bool
+	}{
+		{"internal/app", adapter, true},
+		{"internal/modules/cases/internal/infrastructure/postgres", adapter, false},
+		{"internal/modules/rescue/wiring/postgres", adapter, false},
+		{"internal/platform/database", adapter, false},
+		{"internal/integration", adapter, false},
+		{"cmd/worker", adapter, false},
+		{"internal/app/workload", adapter, false},
+		{"internal/platform", adapter + "/helper", false},
+		{"internal/platform", adapter + "extra", true},
+	} {
+		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", "package fixture\nimport adapted "+strconv.Quote(tc.pkg), parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if violation := workloadPostgresImportViolation(tc.dir, file); (violation == "") != tc.allowed {
+			t.Errorf("%s importing %s: allowed=%t, violation=%q", tc.dir, tc.pkg, tc.allowed, violation)
 		}
 	}
 }
