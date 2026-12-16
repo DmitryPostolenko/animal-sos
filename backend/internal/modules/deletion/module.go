@@ -11,6 +11,7 @@ import (
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasurebatch"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -41,11 +42,12 @@ func New(
 	accountStatus func(pgx.Tx) identity.ErasureStatusWriter,
 	caseAccess func(pgx.Tx) cases.ErasureAccessWriter,
 	history func(pgx.Tx) messaging.ErasureHistoryWriter,
+	observation erasurebatch.CaseObservationDeletion,
 ) *Service {
 	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus, CaseAccess: caseAccess, History: history}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
-		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool}},
+		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool, Observation: observation}},
 		unit:        unit,
 	}
 }

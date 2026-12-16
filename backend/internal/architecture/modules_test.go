@@ -158,6 +158,11 @@ func moduleViolation(dir string, file *ast.File) string {
 	}
 	imports := inspectImports(file)
 	for pkg, alias := range imports {
+		if pkg == root+"platform/erasurebatch" && !slices.Contains([]string{
+			"internal/modules/cases", "internal/modules/cases/internal/infrastructure/postgres", "internal/modules/deletion", "internal/modules/deletion/internal/infrastructure/postgres",
+		}, dir) {
+			return "case erasure batch contribution is restricted to trusted infrastructure composition"
+		}
 		if databaseImport(pkg) && !postgresAdapter(dir) {
 			// Only the explicit PostgreSQL assembly or a legacy module root may
 			// bind a transaction or pool; generated queries stay in the adapter.
@@ -211,6 +216,9 @@ func packageViolation(dir string, file *ast.File) string {
 		}
 	}
 	for pkg, alias := range inspectImports(file) {
+		if pkg == root+"platform/erasurebatch" {
+			return "case erasure batch contribution is restricted to trusted infrastructure composition"
+		}
 		if alias == "." {
 			return "dot import hides dependency " + pkg
 		}
