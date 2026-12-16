@@ -230,7 +230,7 @@ func packageViolation(dir string, file *ast.File) string {
 				return "shared value depends on " + pkg
 			}
 		}
-	case "internal/app", "internal/app/internal/postgres", "internal/requestmeta", "internal/platform":
+	case "internal/app", "internal/" + workloadPostgresPath, "internal/requestmeta", "internal/platform":
 	default:
 		if !strings.HasPrefix(dir, "internal/platform/") {
 			return "unexpected package outside the module tree"

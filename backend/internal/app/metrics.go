@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/app/internal/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/app/workload/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

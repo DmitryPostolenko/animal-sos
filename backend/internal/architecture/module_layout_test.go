@@ -11,6 +11,10 @@ func TestModuleFirstLayouts(t *testing.T) {
 		dir, source string
 		allowed     bool
 	}{
+		{"internal/app/internal/postgres", `import "context"`, false},
+		{"internal/app/workload/internal/postgres", `import "context"`, false},
+		{"internal/" + workloadPostgresPath, `import "github.com/jackc/pgx/v5/pgxpool"
+const query = "SELECT count(*) FROM outbox_jobs"`, true},
 		{"internal/modules/geo/application/query", `import "context"`, true},
 		{"internal/modules/publicconfig/application/query", "type Settings struct { ID string `json:\"id\"` }", false},
 		{"internal/modules/geo/transport/http", "type Response struct { ID string `json:\"id\"` }", true},

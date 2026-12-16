@@ -154,8 +154,10 @@ together.
 
 Read environment settings in `platform/config` and construct pools in
 [`platform/database`](../../backend/internal/platform/database). Health routes
-receive a readiness callback. The [workload adapter](../../backend/internal/app/internal/postgres)
-returns typed counters and discards partial reads. Keep recovery separate from serving. Pass only the relevant
+receive a readiness callback. The [workload adapter](../../backend/internal/app/workload/postgres)
+returns typed counters and discards partial reads. Only app composition may
+import it: cross-capability workload SQL is process telemetry, not a module or
+platform dependency. Keep recovery separate from serving. Pass only the relevant
 settings into provider constructors. Send sanitized error codes through
 `platform/http` and preserve the route's cache and authorization policy.
 

@@ -18,15 +18,20 @@ const root = "github.com/DmitryPostolenko/animal-sos/backend/internal/"
 
 func productionFiles(t *testing.T, dir string, visit func(string, *ast.File)) {
 	t.Helper()
+	goFiles(t, dir, false, visit)
+}
+
+func goFiles(t *testing.T, dir string, includeTests bool, visit func(string, *ast.File)) {
+	t.Helper()
 	files := os.DirFS("../..")
 	err := fs.WalkDir(files, dir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if name == "internal/generated" {
+		if !includeTests && name == "internal/generated" {
 			return fs.SkipDir
 		}
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || (!includeTests && strings.HasSuffix(name, "_test.go")) {
 			return nil
 		}
 		source, err := fs.ReadFile(files, name)
