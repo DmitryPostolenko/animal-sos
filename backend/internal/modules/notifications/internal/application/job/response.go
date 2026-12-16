@@ -29,6 +29,7 @@ type Responses interface {
 	casecontract.ResponseEvaluationScheduler
 	casecontract.ResponseObserver
 	casecontract.ResponseDeadlineEvaluator
+	casecontract.EmptyDispatchRecorder
 	Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error)
 	Signal(ctx context.Context, id value.ID, kind string, due time.Time) error
 	Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error)
@@ -44,12 +45,9 @@ func (s Outbox) dispatch(ctx context.Context, r Responses, eventID value.ID, eve
 		return err
 	}
 	if !candidates {
-		if err = r.ObserveCaseResponse(ctx, casecontract.ResponseObservation{
-			CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, State: "no_candidates",
-		}); err != nil {
-			return err
-		}
-		return r.Signal(ctx, event.CaseID, "no_candidates", event.SourceAt)
+		return r.RecordEmptyDispatch(ctx, casecontract.EmptyDispatch{
+			CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, SourceAt: event.SourceAt,
+		})
 	}
 	due := s.Thresholds.deadline(event.SourceAt, event.Urgency)
 	if err = r.ObserveCaseResponse(ctx, casecontract.ResponseObservation{
