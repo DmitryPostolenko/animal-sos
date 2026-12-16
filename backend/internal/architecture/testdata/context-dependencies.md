@@ -18,7 +18,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/app` | `internal/modules/cases/contract` | contract |
 | `internal/app` | `internal/modules/deletion` | app assembly |
 | `internal/app` | `internal/modules/geo/wiring/postgres` | app assembly |
-| `internal/app` | `internal/modules/identity` | app assembly |
+| `internal/app` | `internal/modules/identity/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/media` | app assembly |
 | `internal/app` | `internal/modules/messaging/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/moderation/wiring/postgres` | app assembly |

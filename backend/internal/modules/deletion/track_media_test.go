@@ -11,7 +11,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/internal/infrastructure/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"

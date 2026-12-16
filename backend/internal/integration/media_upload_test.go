@@ -23,7 +23,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/app"
 	regions "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"

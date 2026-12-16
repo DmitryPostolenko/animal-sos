@@ -40,12 +40,12 @@ const modules = root + "modules/"
 // Legacy and direct layouts coexist only while whole modules are migrated.
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
-	"cases": true, "deletion": true, "identity": true, "media": true,
+	"cases": true, "deletion": true, "media": true,
 	"notifications": true,
 	"staff":         true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "messaging": true, "moderation": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
+var directModuleLayout = map[string]bool{"geo": true, "identity": true, "messaging": true, "moderation": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -57,7 +57,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "messaging" || module == "moderation" || module == "rescue" || module == "participants" || module == "responders"
+		return "postgres-wiring", module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "rescue" || module == "participants" || module == "responders"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -349,6 +349,14 @@ func TestModuleBoundaries(t *testing.T) {
 }
 
 func (g dependencies) wiringViolation(owner string) string {
+	if owner == modules+"identity" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[root+"app"], wiring) {
+			return "Identity must bind the mobile, Staff and Erasure work in PostgreSQL wiring"
+		}
+	}
 	if owner == modules+"moderation" {
 		wiring := owner + "/wiring/postgres"
 		adapter := owner + "/infrastructure/postgres"

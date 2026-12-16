@@ -56,9 +56,9 @@ in the caller's transaction.
 
 ## Identity
 
-[Mobile session and profile endpoints](../backend/internal/modules/identity/internal/transport/http/routes.go)
-call [commands](../backend/internal/modules/identity/internal/application/command)
-and [queries](../backend/internal/modules/identity/internal/application/query).
+[Mobile session and profile endpoints](../backend/internal/modules/identity/transport/http/routes.go)
+call [commands](../backend/internal/modules/identity/application/command)
+and [queries](../backend/internal/modules/identity/application/query).
 [Identity contracts](../backend/internal/modules/identity/contract) let other
 capabilities recheck access before committing a protected change. Staff and
 deletion bind proof verification to the same transaction as their own writes.

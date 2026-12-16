@@ -34,8 +34,9 @@ PostgreSQL assembly; it adds no edge from Staff or Delivery to an adapter.
 The direct Responders layout binds the existing Participants assembly to
 Responders PostgreSQL wiring. Its command-private fingerprint package uses
 the existing Geo point contract, adding one package edge without a new
-capability dependency. No foreign implementation is imported into business
-layers.
+capability dependency. Identity's app edge now points to its PostgreSQL
+wiring, leaving the edge count and typed Staff and Erasure bindings intact.
+No foreign implementation is imported into business layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,

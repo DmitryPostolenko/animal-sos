@@ -295,7 +295,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-028 — Account deletion and retention
 
 - Requirements: §9.3–4, §14.2; AC-27/28 in part. Depends on: ASOS-027, ASOS-024.
-- Files: backend/internal/modules/deletion/, backend/internal/modules/identity/internal/application/command/proofs.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
+- Files: backend/internal/modules/deletion/, backend/internal/modules/identity/application/command/proofs.go, backend/db/migrations/0020_deletion_auth.sql, backend/db/migrations/0021_deletion_retention.sql, the shared mobile account-deletion flow, admin/src/deletion/, admin/src/public/, and docs/runbooks/user-deletion.md.
 - Contract: deletion requires fresh authentication. The public web request page uses its own user authentication. Revoke sessions and tokens immediately, remove the assignment and create a safe task for the operator. Implement cleanup and a separate deletion and revocation journal for restore.
 - Verification: active case reported or claimed by the user, retries, late media worker, outbound jobs, event payload, logging, TTL and ledger exceptions.
 - Done when: deletion does not require closing a case or contacting support. The job and deadlines are observable. Full restore evidence is ASOS-032.

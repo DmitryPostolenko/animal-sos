@@ -36,8 +36,12 @@ still executes the original statement. [Responders](../../backend/internal/modul
 composes the existing read and write work units without a database driver.
 Participants calls its PostgreSQL wiring for mobile registration and
 Staff still passes its transaction to verification. The command-private
-v1 fingerprint codec keeps the original stored digest format. Other
-legacy capabilities are not migrated by these slices.
+v1 fingerprint codec keeps the original stored digest format.
+[Identity](../../backend/internal/modules/identity) likewise composes its
+mobile operations without a database driver. PostgreSQL wiring preserves
+the existing access checks and Staff and Erasure proof transactions. The
+original encrypted replay format is preserved separately from HTTP.
+Other legacy capabilities are not migrated by these slices.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.
