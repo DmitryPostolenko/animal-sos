@@ -1,6 +1,7 @@
 # Stalled sweep characterization
 
-This is current behavior, not an approved ownership move or a storage split.
+Cases owns the stalled selection and signal loop. Delivery still runs the
+sweep in its existing Work transaction; this is not a storage split.
 
 ## Selection and times
 
@@ -50,13 +51,11 @@ does not assume sibling writes within one CTE are visible by reading tables
 within that same statement. A separate preexisting legitimate API scenario
 still demonstrates that renewed assignment activity resolves an old task.
 
-## Possible subsequent boundary
+## Ownership and transaction boundary
 
-A narrowly typed Cases operation could own the selector and ordered signal
-application in the existing callback transaction, receiving only the two
-windows and the bound. Delivery would keep polling cadence, the timeout and
-joining the error after inbox processing. A design would have to preserve the
-one query, clock units, rowmarks, cutoff and order, existing signal CTE,
-all-or-nothing batch, and exact result/error contract. Do not add a second
-snapshot, relock cases, treat the sweep as an inbox job, expose the SQL driver
-through a business interface, or infer independent databases.
+Delivery calls the Cases operation with only the two windows and batch bound.
+The Cases adapter uses the same generated selection and passes the selected
+rows in statement order to the Cases command. The command writes the same
+signals through the transaction-bound signal writer. Delivery keeps polling,
+the timeout and joining the error after inbox processing. There is no second
+snapshot, relock, new lease or acknowledgement.

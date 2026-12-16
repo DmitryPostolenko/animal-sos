@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application/job"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -12,16 +11,4 @@ import (
 func (s Delivery) Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error) {
 	ok, err := s.q.DeliverDispatchNotifications(ctx, sqlc.DeliverDispatchNotificationsParams{EventID: pgtype.UUID(event), CaseID: pgtype.UUID(id), NoticeType: kind})
 	return ok, fence(err)
-}
-
-func (s Delivery) Stalled(ctx context.Context, t job.ResponseThresholds, limit int32) ([]job.StalledCase, error) {
-	rows, err := s.q.LockStalledCases(ctx, sqlc.LockStalledCasesParams{UrgentMs: t.Urgent.Milliseconds(), StandardMs: t.Standard.Milliseconds(), BatchSize: limit})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]job.StalledCase, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, job.StalledCase{ID: value.ID(row.ID), UpdatedAt: row.UpdatedAt.Time, Urgency: row.Urgency})
-	}
-	return out, nil
 }

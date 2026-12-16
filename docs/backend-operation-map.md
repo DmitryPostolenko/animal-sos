@@ -52,6 +52,7 @@ in the caller's transaction.
 | Record a milestone | command.RecordProgress | TestProgressOrdering |
 | Project a former assignment | query.FormerAssignment | TestCaseAudience, TestScopedPages |
 | Expire request receipts | command.Prune | TestCaseRetention |
+| Select and signal stalled cases | command.SweepStalledCases | TestSweepStalledCases |
 
 ## Identity
 
@@ -214,7 +215,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | Claim a bounded batch | job.Outbox.Claim | TestOutboxClaimsThroughCaseOwner |
 | Deliver and retry independently | job.Outbox.Process | TestOutbox, TestOutboxRetriesThroughCaseOwner |
 | Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestResponseSignals, TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs, TestOutboxDelegatesDispatchOutcome |
-| Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
+| Run the stalled case sweep in the existing Work transaction | job.Outbox.Stalled | TestResponseSignals, TestSerialOutboxBatch |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Record a responder review inbox notice | command.RecordResponderDecision | TestRecordResponderDecision |
 | Send a current push target | job.Push.Next | TestPush |

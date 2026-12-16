@@ -25,6 +25,7 @@ type OutboxDeliveryOperations interface {
 	CandidateDispatchRecorder
 	ResponseDeadlineEvaluator
 	EmptyDispatchRecorder
+	StalledSweepRecorder
 	OperatorSignalWriter
 }
 

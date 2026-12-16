@@ -21,7 +21,7 @@ type sink struct {
 	retried              int
 	status, kind, signal string
 	due                  time.Time
-	pending              []StalledCase
+	sweeps               []casecontract.StalledSweep
 	empty                []casecontract.EmptyDispatch
 	candidateDispatch    []casecontract.CandidateDispatch
 }
@@ -75,8 +75,9 @@ func (s *sink) RecordEmptyDispatch(_ context.Context, p casecontract.EmptyDispat
 func (*sink) EvaluateCaseResponseDeadline(context.Context, casecontract.ResponseDeadline) (bool, error) {
 	return true, nil
 }
-func (s *sink) Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error) {
-	return s.pending, nil
+func (s *sink) SweepStalledCases(_ context.Context, p casecontract.StalledSweep) error {
+	s.sweeps = append(s.sweeps, p)
+	return nil
 }
 func (s *sink) outbox() Outbox {
 	return Outbox{Claimer: s, Retrier: s, Queue: s, Thresholds: ResponseThresholds{Urgent: time.Minute, Standard: time.Hour},
@@ -286,7 +287,6 @@ func TestSerialOutboxBatch(t *testing.T) {
 		s := &sink{
 			current: Event{Kind: "case_message"},
 			leases:  make([]Lease, BatchSize+1),
-			pending: []StalledCase{{UpdatedAt: time.Now()}},
 		}
 		queue := s.outbox()
 		work := queue.Work
@@ -303,8 +303,8 @@ func TestSerialOutboxBatch(t *testing.T) {
 			return work(ctx, fn)
 		}
 		n, err := queue.Process(t.Context())
-		if err != nil || n != BatchSize || deliveries != BatchSize || len(s.leases) != 1 || s.signal != "stalled" {
-			t.Fatalf("unexpected sweep: count=%d deliveries=%d remaining=%d signal=%q err=%v", n, deliveries, len(s.leases), s.signal, err)
+		if err != nil || n != BatchSize || deliveries != BatchSize || len(s.leases) != 1 || len(s.sweeps) != 1 {
+			t.Fatalf("unexpected sweep: count=%d deliveries=%d remaining=%d sweeps=%v err=%v", n, deliveries, len(s.leases), s.sweeps, err)
 		}
 	})
 }
@@ -340,9 +340,9 @@ func TestResponseSignals(t *testing.T) {
 	if len(s.candidateDispatch) != 1 || len(s.empty) != 1 {
 		t.Fatal("re-evaluated a restored dispatch")
 	}
-	s.pending = []StalledCase{{UpdatedAt: now}}
-	if err := queue.Stalled(t.Context()); err != nil || s.signal != "stalled" || !s.due.Equal(now.Add(time.Hour)) {
-		t.Fatal("stalled case deadline changed")
+	want := casecontract.StalledSweep{UrgentWindow: time.Minute, StandardWindow: time.Hour, Limit: BatchSize}
+	if err := queue.Stalled(t.Context()); err != nil || !slices.Equal(s.sweeps, []casecontract.StalledSweep{want}) {
+		t.Fatalf("unexpected stalled sweep: %v, %v", s.sweeps, err)
 	}
 }
 
