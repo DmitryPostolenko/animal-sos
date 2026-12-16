@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -25,6 +26,9 @@ func TestCaseMessagesIntegration(t *testing.T) {
 	t.Run("current participant grants", func(t *testing.T) {
 		newCaseTestFixture(t, true).testMessageGrants(t)
 	})
+	t.Run("configured send waits on the existing Case lock", func(t *testing.T) {
+		newCaseTestFixture(t, true).testConfiguredMessageCaseLock(t)
+	})
 	t.Run("scoped audited staff reads", func(t *testing.T) {
 		f := newCaseTestFixture(t, true)
 		staff := staffAuthFixture{fixture: f.fixture, origin: os.Getenv("STAFF_ADMIN_ORIGIN")}
@@ -33,6 +37,59 @@ func TestCaseMessagesIntegration(t *testing.T) {
 		}
 		responderTestFixture{caseTestFixture: f, admin: staff}.testStaffMessages(t)
 	})
+}
+
+func (f caseTestFixture) testConfiguredMessageCaseLock(t *testing.T) {
+	t.Helper()
+	chat := f.assignedChat(t)
+	before := chat.countMessageWrites(t)
+	command := caseMessageCommand{chat.assignment, newID(t), "DEMO locked Case message"}
+	key := newID(t)
+	ctx, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	defer cancel()
+	gate, err := f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Rollback(f.ctx)
+	if _, err := gate.Exec(ctx, "SELECT id FROM public.cases WHERE id=$1 FOR UPDATE", chat.item.ID); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan response, 1)
+	sender := chat
+	sender.fixture.ctx = ctx
+	go func() { result <- sender.post(command, sender.reporter, key) }()
+	waitCaseLock := time.NewTicker(5 * time.Millisecond)
+	defer waitCaseLock.Stop()
+	holder := int32(gate.Conn().PgConn().PID())
+	for {
+		var blocked bool
+		if err := f.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+			WHERE $1::integer=ANY(pg_blocking_pids(pid)) AND wait_event_type='Lock'
+			AND strpos(query,'FOR UPDATE OF c FOR SHARE OF r')>0
+			AND strpos(query,'c.deletion_requested_at IS NULL')>0)`, holder).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case early := <-result:
+			t.Fatalf("message finished before the original Case lock was witnessed: %d %v", early.status, early.err)
+		case <-waitCaseLock.C:
+		case <-ctx.Done():
+			t.Fatal("the configured message route did not wait on the expected PostgreSQL Case lock")
+		}
+	}
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := decode[caseMessageView](t, awaitSignalBarrier(t, ctx, result), http.StatusCreated)
+	replayed := chat.send(t, command, chat.reporter, key)
+	if first != replayed || chat.countMessageWrites(t) != (messageWriteCounts{before.messages + 1, before.events + 1, before.jobs + 1, before.receipts + 1}) {
+		t.Fatal("waiting send and replay did not preserve the single original write unit")
+	}
+	t.Log("configured message route waited on the exact Case lock and committed one message, event, outbox job and receipt")
 }
 
 type caseMessageCommand struct {

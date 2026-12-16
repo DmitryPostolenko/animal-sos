@@ -17,6 +17,10 @@ domain packages for its cases, conversations and attachments separate.
 Adapters implement the calling use case's interfaces; applications and
 domain packages do not import concrete sibling implementations. Amend the existing package guard when a slice first introduces a new layout. No bulk
 package move, generic repository or runtime transport is required for this ADR.
+The [context migration bridge](../backend-context-bridge.md) now checks actual
+Go import edges and binds only the existing conversation assembly under
+Rescue. It records the next claim gate and the remaining data coupling
+without changing the database topology.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.
