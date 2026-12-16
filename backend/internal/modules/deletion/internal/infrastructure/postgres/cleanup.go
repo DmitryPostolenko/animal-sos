@@ -21,9 +21,10 @@ type cleanupJob struct {
 // Queue advances one job. A row lock owns the attempt; the savepoint
 // lets a failed erasure roll back without losing its durable retry schedule.
 type Queue struct {
-	Pool        *pgxpool.Pool
-	Observation erasurebatch.CaseObservationDeletion
-	Outbox      erasurebatch.CaseOutboxDeletion
+	Pool         *pgxpool.Pool
+	Observation  erasurebatch.CaseObservationDeletion
+	Outbox       erasurebatch.CaseOutboxDeletion
+	SenderOutbox erasurebatch.SenderOutboxDeletion
 }
 
 func (s Queue) Attempt(ctx context.Context, apply func(context.Context, application.CleanupStore, bool) error) (bool, error) {
@@ -46,7 +47,7 @@ func (s Queue) Attempt(ctx context.Context, apply func(context.Context, applicat
 			if _, err := setCleanupTimeouts(ctx, work); err != nil {
 				return err
 			}
-			return apply(ctx, cleanupStore{job: job, tx: work, observation: s.Observation, outbox: s.Outbox}, job.erased)
+			return apply(ctx, cleanupStore{job: job, tx: work, observation: s.Observation, outbox: s.Outbox, senderOutbox: s.SenderOutbox}, job.erased)
 		})
 		if failure == nil {
 			return nil
@@ -58,10 +59,11 @@ func (s Queue) Attempt(ctx context.Context, apply func(context.Context, applicat
 }
 
 type cleanupStore struct {
-	job         cleanupJob
-	tx          pgx.Tx
-	observation erasurebatch.CaseObservationDeletion
-	outbox      erasurebatch.CaseOutboxDeletion
+	job          cleanupJob
+	tx           pgx.Tx
+	observation  erasurebatch.CaseObservationDeletion
+	outbox       erasurebatch.CaseOutboxDeletion
+	senderOutbox erasurebatch.SenderOutboxDeletion
 }
 
 func (r cleanupStore) TargetCase() value.ID { return value.ID(r.job.caseID) }
@@ -93,7 +95,7 @@ func (r cleanupStore) EraseCase(ctx context.Context, id value.ID) error {
 }
 
 func (r cleanupStore) EraseAccount(ctx context.Context) error {
-	return eraseAccount(ctx, r.tx, r.job.account)
+	return eraseAccount(ctx, r.tx, r.job.account, r.senderOutbox)
 }
 
 func (r cleanupStore) Continue(ctx context.Context) error {

@@ -43,7 +43,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, cases.ErasureObservationDelete(), cases.ErasureOutboxDelete())
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -269,6 +269,9 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 			AND NOT EXISTS(SELECT 1 FROM public.staff_audit_events WHERE target_id=$1)
 			AND EXISTS(SELECT 1 FROM public.staff_audit_events WHERE target_id=$2)
 			AND (SELECT count(*) FROM public.case_locations WHERE case_id IN ($2,$3))=2`, old, recent, other)
+	})
+	t.Run("account sender outbox deletion rolls back inside cleanup savepoint", func(t *testing.T) {
+		f.testSenderOutboxRollback(t, service, peer)
 	})
 	batchPeer := newID(t)
 	f.exec(t, "INSERT INTO public.identity_accounts(id,email,locale) VALUES($1,$2,'en')", batchPeer, demoEmail(t))
