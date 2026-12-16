@@ -8,6 +8,7 @@ import (
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/internal/application/job"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/moderationprojection"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -16,11 +17,18 @@ import (
 )
 
 type Queue struct {
-	pool *pgxpool.Pool
-	q    *sqlc.Queries
+	pool   *pgxpool.Pool
+	q      *sqlc.Queries
+	marker moderationprojection.DeliveredUpdate
 }
 
 func NewQueue(pool *pgxpool.Pool) Queue { return Queue{pool: pool, q: sqlc.New(pool)} }
+
+func NewProjectionQueue(pool *pgxpool.Pool, marker moderationprojection.DeliveredUpdate) Queue {
+	queue := NewQueue(pool)
+	queue.marker = marker
+	return queue
+}
 
 func (s Queue) Work(caseOps func(pgx.Tx) casecontract.OutboxDeliveryOperations) application.Work[job.Delivery] {
 	return func(ctx context.Context, run func(context.Context, job.Delivery) error) error {
@@ -30,8 +38,7 @@ func (s Queue) Work(caseOps func(pgx.Tx) casecontract.OutboxDeliveryOperations) 
 	}
 }
 
-func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
-	tag, err := s.pool.Exec(ctx, `
+const moderationProjectionPrefix = `
 		WITH pending AS MATERIALIZED (
 			SELECT n.id, n.recipient_id, n.report_id, n.message_key, n.created_at
 			FROM public.moderation_notices n
@@ -46,8 +53,22 @@ func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
 				CASE WHEN report_id IS NULL THEN message_key END, created_at
 			FROM pending ON CONFLICT (event_id, recipient_id, channel) DO NOTHING
 		)
-		UPDATE public.moderation_notices n SET delivered_at=clock_timestamp()
-		FROM pending WHERE n.id=pending.id`, limit)
+		`
+
+func moderationStatement(marker moderationprojection.DeliveredUpdate) (string, error) {
+	update, err := marker.DeliveredUpdateSQL()
+	if err != nil {
+		return "", err
+	}
+	return moderationProjectionPrefix + update, nil
+}
+
+func (s Queue) Moderation(ctx context.Context, limit int) (int, error) {
+	statement, err := moderationStatement(s.marker)
+	if err != nil {
+		return 0, err
+	}
+	tag, err := s.pool.Exec(ctx, statement, limit)
 	return int(tag.RowsAffected()), err
 }
 

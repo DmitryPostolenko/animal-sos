@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 )
 
@@ -128,7 +129,7 @@ func testManualReportReply(t *testing.T) {
 		expectEffects(t, done)
 	})
 	t.Run("only the complaint reporter can read the projected manual notice", func(t *testing.T) {
-		if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Moderation(f.ctx); err != nil {
+		if _, err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery, moderation.ProjectionDeliveredMarker()).Moderation(f.ctx); err != nil {
 			t.Fatalf("could not project the synthetic manual notice: %v", err)
 		}
 		var id string

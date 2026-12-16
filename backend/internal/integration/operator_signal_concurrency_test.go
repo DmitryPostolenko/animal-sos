@@ -8,6 +8,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	casescontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -101,7 +102,7 @@ func testOperatorSignalContendedLease(t *testing.T) {
 		firstDone <- notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), func(tx pgx.Tx) casescontract.OutboxDeliveryOperations {
 			firstPID <- int32(tx.Conn().PgConn().PID())
 			return signalAckBarrier{OutboxDeliveryOperations: cases.WorkerOutboxDelivery(tx), reached: reached, proceed: proceed}
-		}).Deliver(ctx, lease)
+		}, moderation.ProjectionDeliveredMarker()).Deliver(ctx, lease)
 	}()
 	a := awaitSignalBarrier(t, ctx, firstPID)
 	awaitSignalBarrier(t, ctx, reached)
@@ -109,7 +110,7 @@ func testOperatorSignalContendedLease(t *testing.T) {
 		secondDone <- notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), func(tx pgx.Tx) casescontract.OutboxDeliveryOperations {
 			secondPID <- int32(tx.Conn().PgConn().PID())
 			return cases.WorkerOutboxDelivery(tx)
-		}).Deliver(ctx, lease)
+		}, moderation.ProjectionDeliveredMarker()).Deliver(ctx, lease)
 	}()
 	b := awaitSignalBarrier(t, ctx, secondPID)
 	f.witnessSignalLock(t, ctx, a, b, "FOR UPDATE OF c FOR SHARE OF r")
@@ -182,7 +183,7 @@ func testOperatorSignalUniqueContention(t *testing.T) {
 		}
 	}
 	go func() {
-		firstDone <- signalWork(ctx, notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind(firstPID)).Work, id, f.due, func(ctx context.Context) error {
+		firstDone <- signalWork(ctx, notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind(firstPID), moderation.ProjectionDeliveredMarker()).Work, id, f.due, func(ctx context.Context) error {
 			close(reached)
 			select {
 			case <-proceed:
@@ -195,7 +196,7 @@ func testOperatorSignalUniqueContention(t *testing.T) {
 	a := awaitSignalBarrier(t, ctx, firstPID)
 	awaitSignalBarrier(t, ctx, reached)
 	go func() {
-		secondDone <- signalWork(ctx, notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind(secondPID)).Work, id, f.due.Add(time.Minute), nil)
+		secondDone <- signalWork(ctx, notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind(secondPID), moderation.ProjectionDeliveredMarker()).Work, id, f.due.Add(time.Minute), nil)
 	}()
 	b := awaitSignalBarrier(t, ctx, secondPID)
 	f.witnessSignalLock(t, ctx, a, b, "ON CONFLICT (case_id, dispatch_generation, kind, activity_version)")

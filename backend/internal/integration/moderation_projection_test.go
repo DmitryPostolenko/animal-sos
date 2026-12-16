@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -84,7 +85,7 @@ func (f caseTestFixture) moderationIntent(t *testing.T, recipient, key string, r
 
 func (f caseTestFixture) projectModeration(t *testing.T, want int) {
 	t.Helper()
-	count, err := notifications.Outbox(f.db, nil, nil).Moderation(f.ctx)
+	count, err := notifications.Outbox(f.db, nil, nil, moderation.ProjectionDeliveredMarker()).Moderation(f.ctx)
 	if err != nil || count != want {
 		t.Fatalf("expected %d advanced notices, got %d: %v", want, count, err)
 	}
@@ -159,7 +160,7 @@ func (f caseTestFixture) testModerationProjectionRollback(t *testing.T) {
 	})
 	t.Cleanup(remove)
 	var fault *pgconn.PgError
-	if _, err := notifications.Outbox(f.db, nil, nil).Moderation(f.ctx); !errors.As(err, &fault) || fault.Code != "P1171" {
+	if _, err := notifications.Outbox(f.db, nil, nil, moderation.ProjectionDeliveredMarker()).Moderation(f.ctx); !errors.As(err, &fault) || fault.Code != "P1171" {
 		t.Fatalf("expected exact deferred SQLSTATE after both writes: %v", err)
 	}
 	assertCleanupDB(t, f, "missing nonrollback witness after both writes", "SELECT last_value=1 AND is_called FROM public.demo_projection_fault_witness")
@@ -181,7 +182,7 @@ type moderationPollResult struct {
 func (f caseTestFixture) startModerationPoll(ctx context.Context) <-chan moderationPollResult {
 	done := make(chan moderationPollResult, 1)
 	go func() {
-		count, err := notifications.Outbox(f.db, nil, nil).Moderation(ctx)
+		count, err := notifications.Outbox(f.db, nil, nil, moderation.ProjectionDeliveredMarker()).Moderation(ctx)
 		done <- moderationPollResult{count, err}
 	}()
 	return done
@@ -314,4 +315,33 @@ func (f caseTestFixture) testModerationProjectionRecipientSnapshot(t *testing.T)
 		AND (SELECT delivered_at IS NOT NULL FROM public.moderation_notices WHERE id=$1)
 		AND (SELECT delivered_at IS NULL FROM public.moderation_notices WHERE id=$2)
 		AND NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE event_id=$2)`, first, second, recipient)
+}
+
+// Run only from the configured worker smoke; do not call the projection
+// from the test. This observes the compiled worker's actual composition.
+func (f caseTestFixture) awaitConfiguredModerationProjection(t *testing.T, recipient string) {
+	t.Helper()
+	notice := f.moderationIntent(t, recipient, "moderation.safety_warning", nil)
+	ctx, cancel := context.WithTimeout(f.ctx, 12*time.Second)
+	defer cancel()
+	poll := time.NewTicker(50 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		var projected bool
+		if err := f.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.moderation_notices n
+			JOIN public.in_app_notifications i ON i.event_id=n.id AND i.recipient_id=n.recipient_id
+			WHERE n.id=$1 AND n.delivered_at IS NOT NULL AND i.type='account_warning'
+			AND i.account_warning_key=n.message_key AND i.created_at=n.created_at)`, notice).Scan(&projected); err != nil {
+			t.Fatal(err)
+		}
+		if projected {
+			t.Log("configured worker projected the warning and advanced its delivered marker")
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("configured worker did not deliver its moderation notice")
+		case <-poll.C:
+		}
+	}
 }

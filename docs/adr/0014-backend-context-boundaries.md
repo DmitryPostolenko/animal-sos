@@ -56,8 +56,10 @@ combines Erasure-owned link selection/INSERT and the sealed Rescue.Media
 registry UPDATE in the original statement and transaction. Its narrow joint
 registration does not modify the Rescue guard or claim separate databases.
 The [moderation notice projection](../moderation-projection-boundary.md)
-likewise registers one existing joint statement between Moderation and
-Delivery; no source ownership or runtime change was approved in this slice.
+retains one joint statement between Moderation and Delivery. Moderation
+supplies the sealed marker UPDATE; Delivery retains pending selection,
+inbox INSERT and polling on the original pool. Separate databases and
+recipient access are unchanged.
 
 ## Order and gates
 
