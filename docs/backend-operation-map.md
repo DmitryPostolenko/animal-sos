@@ -20,6 +20,7 @@ in the caller's transaction.
 | GET /cases | query.Search.List | TestPublicSearch, TestRadiusSnapshot |
 | Decide the fenced response deadline | command.EvaluateResponseDeadline | TestEvaluateResponseDeadline |
 | Record an empty fenced dispatch | command.RecordEmptyDispatch | TestRecordEmptyDispatch |
+| Record a fenced dispatch with candidates | command.RecordCandidateDispatch | TestRecordCandidateDispatch |
 | GET /cases/possible-duplicates | query.Cases.Duplicates | TestPossibleDuplicates |
 | GET /cases/:id | query.Cases.Detail | TestCaseAudience |
 | GET /cases/:id/events | query.Cases.Events | TestTimelineAccess |
@@ -212,7 +213,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
 | Claim a bounded batch | job.Outbox.Claim | TestOutboxClaimsThroughCaseOwner |
 | Deliver and retry independently | job.Outbox.Process | TestOutbox, TestOutboxRetriesThroughCaseOwner |
-| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestOutboxObservesResponseThroughCases, TestOutboxSchedulesResponseThroughCases, TestResponseSignals, TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs, TestOutboxDelegatesOnlyEmptyDispatch |
+| Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestResponseSignals, TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs, TestOutboxDelegatesDispatchOutcome |
 | Signal stalled cases | job.Outbox.Stalled | TestResponseSignals |
 | Project moderation notices | job.Outbox.Moderation | TestOutbox |
 | Record a responder review inbox notice | command.RecordResponderDecision | TestRecordResponderDecision |

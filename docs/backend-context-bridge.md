@@ -36,7 +36,7 @@ assembly. For example, responders are bound to Identity, Geo, Cases
 revocation and Delivery notice creation, and Staff binds both owners and
 entry-point decisions on the same transaction. Merely observing contract
 imports is not evidence that their SQL crosses no boundaries. In particular,
-candidate delivery, positive dispatch coordination and stalled selection
+candidate delivery and stalled selection
 still live in Delivery's [response job code](../backend/internal/modules/notifications/internal/application/job/response.go);
 that is a known target ownership gap despite compliant Go imports.
 
@@ -161,11 +161,32 @@ retry, stale token and a restored completed dispatch preserve one result.
 The independently processed eligible case's observation, responder inbox
 and scheduled job remain unchanged.
 
-## Next candidate, not part of ExecPlan 123
+## Sixth slice: Rescue records a dispatch with candidates
 
-Consider separating only the positive dispatch outcome after the existing
-candidate statement, not moving audience delivery or the stalled sweep.
-Decide whether the urgent/standard threshold input already defines a
-sufficiently narrow Rescue contract and first pin exact computed due,
-observation-before-schedule ordering, dedup and acknowledgement rollback.
-Leave any shared snapshot or storage split to a separate accepted design.
+Delivery still runs the same indivisible candidate-set/inbox statement, and
+its existence flag still selects the positive command even when the inbox
+already contains that notice. [The Cases command](../backend/internal/modules/cases/internal/application/command/candidate_dispatch.go)
+receives only the fenced case/event/generation, source time, urgency and two
+configured timing values. It picks the existing urgent or standard window,
+records the waiting observation with that exact due, then schedules the job
+at the same due in the existing transaction. Delivery no longer receives
+the low-level observe or schedule methods in its bound interface. The
+original configuration, stalled rule, empty outcome, response-deadline
+evaluation, SQL, locks, replay and acknowledgement are unchanged.
+
+[Real scheduling evidence](../backend/internal/integration/response_schedule_test.go)
+proves rollback after the candidate inbox, waiting observation and exact
+deadline child are visible but before acknowledgement. A separate fresh
+dispatch reaches both actual conflicts (candidate inbox and deadline key),
+preserving those rows and committing the waiting observation with its
+original due. [OperatorResponse](../backend/internal/integration/operator_response_test.go)
+covers urgent/standard durations, stale work and the unchanged empty path.
+
+## Next candidate, not part of ExecPlan 124
+
+Consider the stalled-case sweep on its own. First characterize how its
+existing locked SQL selects candidates and what relies on the bounded batch,
+case activity, version and database clock. Only then decide whether Rescue
+can own the stalled decision without broadening the worker port or altering
+locks, call order, signal reciprocity or retry. Delivery's inbox audience
+and the underlying shared query and storage still have separate constraints.
