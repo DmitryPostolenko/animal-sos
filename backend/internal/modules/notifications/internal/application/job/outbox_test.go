@@ -14,15 +14,16 @@ import (
 )
 
 type sink struct {
-	leases                []Lease
-	current               Event
-	failures              map[value.ID]error
-	candidates, lost      bool
-	observations, retried int
-	status, kind, signal  string
-	due                   time.Time
-	pending               []StalledCase
-	empty                 []casecontract.EmptyDispatch
+	leases               []Lease
+	current              Event
+	failures             map[value.ID]error
+	candidates, lost     bool
+	retried              int
+	status, kind, signal string
+	due                  time.Time
+	pending              []StalledCase
+	empty                []casecontract.EmptyDispatch
+	candidateDispatch    []casecontract.CandidateDispatch
 }
 
 func (s *sink) ClaimCaseJobs(_ context.Context, p casecontract.OutboxClaim) ([]Lease, error) {
@@ -58,18 +59,13 @@ func (s *sink) Dispatch(_ context.Context, _, _ value.ID, kind string) (bool, er
 	s.kind = kind
 	return s.candidates, nil
 }
-func (s *sink) ObserveCaseResponse(_ context.Context, p casecontract.ResponseObservation) error {
-	s.observations++
-	s.kind = p.State
-	return nil
-}
 func (s *sink) Signal(_ context.Context, _ value.ID, kind string, due time.Time) error {
 	s.signal = kind
 	s.due = due
 	return nil
 }
-func (s *sink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
-	s.due = p.DueAt
+func (s *sink) RecordCandidateDispatch(_ context.Context, p casecontract.CandidateDispatch) error {
+	s.candidateDispatch = append(s.candidateDispatch, p)
 	return nil
 }
 func (s *sink) RecordEmptyDispatch(_ context.Context, p casecontract.EmptyDispatch) error {
@@ -285,124 +281,6 @@ func TestOutboxAcknowledgesCaseLease(t *testing.T) {
 	}
 }
 
-type responseObservationSink struct {
-	*sink
-	received []casecontract.ResponseObservation
-	err      error
-}
-
-func (s *responseObservationSink) ObserveCaseResponse(_ context.Context, p casecontract.ResponseObservation) error {
-	s.received = append(s.received, p)
-	return s.err
-}
-
-func TestOutboxObservesResponseThroughCases(t *testing.T) {
-	base := time.Unix(100, 0)
-	due := base.Add(time.Minute)
-	failed := errors.New("synthetic failed observation")
-	for _, tc := range []struct {
-		name, state, signal string
-		candidates          bool
-		wantDue             *time.Time
-		err                 error
-	}{
-		{"waiting uses the dispatch deadline", "waiting_for_acceptance", "", true, &due, nil},
-		{"failed positive observation skips scheduling and acknowledgement", "waiting_for_acceptance", "", true, &due, failed},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			caseID := value.ID{Valid: true, Bytes: [16]byte{1}}
-			eventID := value.ID{Valid: true, Bytes: [16]byte{2}}
-			s := &responseObservationSink{sink: &sink{
-				candidates: tc.candidates,
-				current: Event{Kind: "evaluate_case_dispatch", CaseID: caseID, SourceAt: base, CurrentDispatch: true,
-					Urgency: "urgent", DispatchGeneration: 5},
-			}, err: tc.err}
-			queue := s.outbox()
-			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
-				return fn(ctx, s)
-			}
-			err := queue.Deliver(t.Context(), Lease{EventID: eventID})
-			if tc.state == "" {
-				if len(s.received) != 0 {
-					t.Fatal("retained candidate unexpectedly wrote an observation")
-				}
-			} else {
-				if len(s.received) != 1 {
-					t.Fatal("worker did not record the observation through Cases")
-				}
-				got := s.received[0]
-				if got.CaseID != caseID || got.DispatchGeneration != 5 || got.State != tc.state ||
-					(got.DueAt == nil) != (tc.wantDue == nil) || (got.DueAt != nil && !got.DueAt.Equal(*tc.wantDue)) {
-					t.Fatalf("worker changed the case, generation, state or nullable deadline: %+v", got)
-				}
-			}
-			wantStatus := "done"
-			if tc.err != nil {
-				wantStatus = ""
-			}
-			if !errors.Is(err, tc.err) || s.status != wantStatus || s.signal != tc.signal {
-				t.Fatalf("observation changed the original signaling and acknowledgement flow: %v", err)
-			}
-		})
-	}
-}
-
-type responseScheduleSink struct {
-	*sink
-	requests          []casecontract.ResponseEvaluationSchedule
-	err               error
-	afterObserve      bool
-	beforeAcknowledge bool
-	observedDue       time.Time
-}
-
-func (s *responseScheduleSink) ObserveCaseResponse(ctx context.Context, p casecontract.ResponseObservation) error {
-	if p.DueAt != nil {
-		s.observedDue = *p.DueAt
-	}
-	return s.sink.ObserveCaseResponse(ctx, p)
-}
-
-func (s *responseScheduleSink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
-	s.requests = append(s.requests, p)
-	s.afterObserve = s.observations == 1 && s.kind == "waiting_for_acceptance" && s.observedDue.Equal(p.DueAt)
-	s.beforeAcknowledge = s.status == ""
-	return s.err
-}
-
-func TestOutboxSchedulesResponseThroughCases(t *testing.T) {
-	now := time.Unix(100, 0)
-	failed := errors.New("synthetic failed schedule")
-	for _, tc := range []struct {
-		name   string
-		err    error
-		status string
-	}{
-		{"verified waiting observation then schedule then acknowledge", nil, "done"},
-		{"failed schedule does not acknowledge", failed, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			eventID := value.ID{Valid: true, Bytes: [16]byte{1}}
-			otherID := value.ID{Valid: true, Bytes: [16]byte{2}}
-			s := &responseScheduleSink{sink: &sink{
-				candidates: true,
-				current: Event{Kind: "evaluate_case_dispatch", CaseID: otherID, SourceAt: now,
-					CurrentDispatch: true, Urgency: "urgent", DispatchGeneration: 5},
-			}, err: tc.err}
-			queue := s.outbox()
-			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
-				return fn(ctx, s)
-			}
-			err := queue.Deliver(t.Context(), Lease{ID: otherID, EventID: eventID})
-			want := casecontract.ResponseEvaluationSchedule{EventID: eventID, DispatchGeneration: 5, DueAt: now.Add(time.Minute)}
-			if !slices.Equal(s.requests, []casecontract.ResponseEvaluationSchedule{want}) || !s.afterObserve ||
-				!s.beforeAcknowledge || s.status != tc.status || !errors.Is(err, tc.err) {
-				t.Fatalf("dispatch did not schedule through Cases after observing and before acknowledgement: %v", err)
-			}
-		})
-	}
-}
-
 func TestSerialOutboxBatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := &sink{
@@ -444,7 +322,7 @@ func TestResponseSignals(t *testing.T) {
 		}
 	}
 	run()
-	if s.status != "superseded" || s.observations != 0 {
+	if s.status != "superseded" || len(s.candidateDispatch) != 0 {
 		t.Fatal("evaluated a stale dispatch")
 	}
 	s.current.CurrentDispatch = true
@@ -454,12 +332,12 @@ func TestResponseSignals(t *testing.T) {
 	}
 	s.candidates = true
 	run()
-	if s.kind != "waiting_for_acceptance" || !s.due.Equal(now.Add(time.Minute)) || s.signal != "" {
-		t.Fatal("urgent deadline changed")
+	if len(s.candidateDispatch) != 1 || s.status != "done" || s.signal != "" {
+		t.Fatal("positive dispatch bypassed Cases")
 	}
 	s.current.Evaluated = true
 	run()
-	if s.observations != 1 || len(s.empty) != 1 {
+	if len(s.candidateDispatch) != 1 || len(s.empty) != 1 {
 		t.Fatal("re-evaluated a restored dispatch")
 	}
 	s.pending = []StalledCase{{UpdatedAt: now}}
@@ -517,13 +395,13 @@ func TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs(t *testing.T) {
 	}
 }
 
-type emptyRouteSink struct {
+type dispatchRouteSink struct {
 	*sink
 	failure, dispatchFailure error
 	calls                    []string
 }
 
-func (s *emptyRouteSink) Dispatch(ctx context.Context, event, caseID value.ID, kind string) (bool, error) {
+func (s *dispatchRouteSink) Dispatch(ctx context.Context, event, caseID value.ID, kind string) (bool, error) {
 	s.calls = append(s.calls, "dispatch")
 	if s.dispatchFailure != nil {
 		return false, s.dispatchFailure
@@ -531,7 +409,7 @@ func (s *emptyRouteSink) Dispatch(ctx context.Context, event, caseID value.ID, k
 	return s.sink.Dispatch(ctx, event, caseID, kind)
 }
 
-func (s *emptyRouteSink) RecordEmptyDispatch(ctx context.Context, input casecontract.EmptyDispatch) error {
+func (s *dispatchRouteSink) RecordEmptyDispatch(ctx context.Context, input casecontract.EmptyDispatch) error {
 	s.calls = append(s.calls, "empty")
 	if err := s.sink.RecordEmptyDispatch(ctx, input); err != nil {
 		return err
@@ -539,14 +417,27 @@ func (s *emptyRouteSink) RecordEmptyDispatch(ctx context.Context, input casecont
 	return s.failure
 }
 
-func (s *emptyRouteSink) AcknowledgeCaseJob(ctx context.Context, input casecontract.OutboxAcknowledgement) (bool, error) {
+func (s *dispatchRouteSink) RecordCandidateDispatch(ctx context.Context, input casecontract.CandidateDispatch) error {
+	s.calls = append(s.calls, "candidate")
+	if err := s.sink.RecordCandidateDispatch(ctx, input); err != nil {
+		return err
+	}
+	return s.failure
+}
+
+func (s *dispatchRouteSink) AcknowledgeCaseJob(ctx context.Context, input casecontract.OutboxAcknowledgement) (bool, error) {
 	s.calls = append(s.calls, "ack")
 	return s.sink.AcknowledgeCaseJob(ctx, input)
 }
 
-func TestOutboxDelegatesOnlyEmptyDispatch(t *testing.T) {
+func TestOutboxDelegatesDispatchOutcome(t *testing.T) {
 	failed := errors.New("synthetic failure")
 	expected := casecontract.EmptyDispatch{CaseID: value.ID{Valid: true, Bytes: [16]byte{1}}, DispatchGeneration: 5, SourceAt: time.Unix(100, 0)}
+	eventID := value.ID{Valid: true, Bytes: [16]byte{2}}
+	wantCandidate := casecontract.CandidateDispatch{
+		CaseID: expected.CaseID, EventID: eventID, DispatchGeneration: expected.DispatchGeneration, SourceAt: expected.SourceAt,
+		Urgency: "urgent", UrgentWindow: time.Minute, StandardWindow: time.Hour,
+	}
 	for _, tc := range []struct {
 		name, ack               string
 		candidates              bool
@@ -554,14 +445,15 @@ func TestOutboxDelegatesOnlyEmptyDispatch(t *testing.T) {
 		want                    []string
 	}{
 		{"empty", "done", false, nil, nil, []string{"dispatch", "empty", "ack"}},
-		{"candidate", "done", true, nil, nil, []string{"dispatch", "ack"}},
+		{"candidate", "done", true, nil, nil, []string{"dispatch", "candidate", "ack"}},
+		{"candidate error", "", true, nil, failed, []string{"dispatch", "candidate"}},
 		{"command error", "", false, nil, failed, []string{"dispatch", "empty"}},
 		{"dispatch error", "", false, failed, nil, []string{"dispatch"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &emptyRouteSink{sink: &sink{candidates: tc.candidates, current: Event{
+			s := &dispatchRouteSink{sink: &sink{candidates: tc.candidates, current: Event{
 				Kind: "evaluate_case_dispatch", CaseID: expected.CaseID, DispatchGeneration: expected.DispatchGeneration,
-				SourceAt: expected.SourceAt, CurrentDispatch: true,
+				SourceAt: expected.SourceAt, CurrentDispatch: true, Urgency: wantCandidate.Urgency,
 			}}, failure: tc.commandErr, dispatchFailure: tc.dispatchErr}
 			queue := s.outbox()
 			queue.Work = func(ctx context.Context, run func(context.Context, Delivery) error) error { return run(ctx, s) }
@@ -569,13 +461,16 @@ func TestOutboxDelegatesOnlyEmptyDispatch(t *testing.T) {
 			if wantErr == nil {
 				wantErr = tc.commandErr
 			}
-			if err := queue.Deliver(t.Context(), Lease{}); !errors.Is(err, wantErr) {
+			if err := queue.Deliver(t.Context(), Lease{EventID: eventID}); !errors.Is(err, wantErr) {
 				t.Fatalf("dispatch error = %v, want %v", err, wantErr)
 			}
 			if !slices.Equal(s.calls, tc.want) || s.status != tc.ack {
 				t.Fatalf("order=%v, acknowledgement=%q", s.calls, s.status)
 			}
-			if slices.Contains(tc.want, "empty") && (len(s.empty) != 1 || s.empty[0] != expected || s.observations != 0 || s.signal != "") {
+			if slices.Contains(tc.want, "candidate") && (!slices.Equal(s.candidateDispatch, []casecontract.CandidateDispatch{wantCandidate}) || len(s.empty) != 0 || s.signal != "") {
+				t.Fatalf("candidate dispatch changed the original inputs or bypassed Cases: %+v", s.candidateDispatch)
+			}
+			if slices.Contains(tc.want, "empty") && (len(s.empty) != 1 || s.empty[0] != expected || len(s.candidateDispatch) != 0 || s.signal != "") {
 				t.Fatalf("empty dispatch changed the source or bypassed Cases: %+v", s.empty)
 			}
 		})

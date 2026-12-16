@@ -144,10 +144,38 @@ func testResponseScheduleDuplicate(t *testing.T) {
 	f.exec(t, `INSERT INTO public.outbox_jobs (id, event_id, kind, dedup_key, available_at, dispatch_generation)
 		VALUES ($1, $2, 'evaluate_case_response', 'evaluate_case_response:' || $2::uuid::text, $3, 1)`,
 		child, f.lease.EventID.String(), existingDue)
-	before := f.snapshotJob(t, child)
-	f.assertBeforeSchedule(t, 1)
-	f.processNotice(t, f.lease)
-	if f.assertAfterSchedule(t, existingDue) != child || f.snapshotJob(t, child) != before {
-		t.Fatal("actual scheduling conflict changed the prior child row")
+	snapshotChild := func() string {
+		t.Helper()
+		var row string
+		if err := f.db.QueryRow(f.ctx, `SELECT jsonb_build_array(to_jsonb(j), j.xmin::text)::text
+			FROM public.outbox_jobs j WHERE id=$1`, child).Scan(&row); err != nil {
+			t.Fatalf("could not inspect the original deadline job: %v", err)
+		}
+		return row
 	}
+	before := snapshotChild()
+	f.assertBeforeSchedule(t, 1)
+
+	// A genuine conflict in the Delivery INSERT must still mean "has candidates".
+	// It is independent of the already-existing deadline key.
+	event, notice := f.lease.EventID.String(), newID(t)
+	f.exec(t, `INSERT INTO public.in_app_notifications (id, event_id, recipient_id, type, case_id)
+		VALUES ($1, $2, $3, 'eligible_case_opened', $4)`, notice, event, f.candidate.id, f.item.ID)
+	snapshotInbox := func() string {
+		t.Helper()
+		var row string
+		if err := f.db.QueryRow(f.ctx, `SELECT jsonb_build_array(to_jsonb(n), n.xmin::text)::text
+			FROM public.in_app_notifications n WHERE id=$1`, notice).Scan(&row); err != nil {
+			t.Fatalf("could not inspect the original candidate inbox row: %v", err)
+		}
+		return row
+	}
+	priorInbox := snapshotInbox()
+	f.processNotice(t, f.lease)
+	if f.assertAfterSchedule(t, existingDue) != child || snapshotChild() != before || snapshotInbox() != priorInbox {
+		t.Fatal("a real dispatch or scheduling conflict replaced an existing row")
+	}
+	// assertAfterSchedule observed the newly committed waiting state, exact
+	// computed due, both existing row IDs, no operator signal and one inbox item.
+	t.Log("positive dispatch remained waiting despite real inbox and deadline dedup conflicts")
 }

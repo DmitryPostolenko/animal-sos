@@ -22,8 +22,7 @@ type OperatorSignalWriter interface {
 type OutboxDeliveryOperations interface {
 	CaseJobReader
 	OutboxAcknowledger
-	ResponseEvaluationScheduler
-	ResponseObserver
+	CandidateDispatchRecorder
 	ResponseDeadlineEvaluator
 	EmptyDispatchRecorder
 	OperatorSignalWriter
