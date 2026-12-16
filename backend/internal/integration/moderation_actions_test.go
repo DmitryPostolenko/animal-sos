@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
+	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 )
 

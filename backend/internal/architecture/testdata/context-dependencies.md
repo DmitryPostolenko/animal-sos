@@ -21,7 +21,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/app` | `internal/modules/identity` | app assembly |
 | `internal/app` | `internal/modules/media` | app assembly |
 | `internal/app` | `internal/modules/messaging/wiring/postgres` | app assembly |
-| `internal/app` | `internal/modules/moderation` | app assembly |
+| `internal/app` | `internal/modules/moderation/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/moderation/contract` | contract |
 | `internal/app` | `internal/modules/notifications` | app assembly |
 | `internal/app` | `internal/modules/participants/wiring/postgres` | app assembly |
@@ -72,10 +72,10 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/messaging/transport/http` | `internal/modules/identity/contract` | contract |
 | `internal/modules/messaging/wiring/postgres` | `internal/modules/cases/contract` | contract |
 | `internal/modules/messaging/wiring/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/moderation` | `internal/modules/identity/contract` | contract |
-| `internal/modules/moderation/internal/application` | `internal/modules/identity/contract` | contract |
-| `internal/modules/moderation/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/moderation/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/notifications` | `internal/modules/cases/contract` | contract |
 | `internal/modules/notifications` | `internal/modules/identity/contract` | contract |
 | `internal/modules/notifications/internal/application` | `internal/modules/identity/contract` | contract |

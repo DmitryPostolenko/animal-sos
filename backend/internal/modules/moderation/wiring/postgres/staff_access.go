@@ -1,8 +1,8 @@
-package moderation
+package postgres
 
 import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/infrastructure/postgres/staff"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/infrastructure/postgres/staff"
 	"github.com/jackc/pgx/v5"
 )
 

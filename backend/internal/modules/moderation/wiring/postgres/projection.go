@@ -1,7 +1,7 @@
-package moderation
+package postgres
 
 import (
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/infrastructure/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/infrastructure/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/moderationprojection"
 )
 

@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -24,8 +24,8 @@ var (
 func ValidReport(target, reason string) bool { return domain.ValidReport(target, reason) }
 
 type Receipt struct {
-	ID     value.ID `json:"id"`
-	Status string   `json:"status"`
+	ID     value.ID
+	Status string
 }
 
 type Command struct {

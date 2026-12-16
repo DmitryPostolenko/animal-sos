@@ -28,8 +28,10 @@ contract used as an input. The next assembly adds only the existing Geo
 coverage contract into Rescue wiring. The Participants slice adds its app
 entry, its existing Responders constructor plus four existing typed ports.
 Moving Messaging to direct layers redirects the app and Rescue construction
-edges to its PostgreSQL assembly without increasing the edge count.
-No foreign implementation is imported into either context.
+edges to its PostgreSQL assembly without increasing the edge count. Moving
+Moderation redirects the app edge and Moderation's Identity binder to its
+PostgreSQL assembly; it adds no edge from Staff or Delivery to an adapter.
+No foreign implementation is imported into the business layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,

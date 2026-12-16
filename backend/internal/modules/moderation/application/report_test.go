@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/domain"
 )
 
 type reportStore struct {
