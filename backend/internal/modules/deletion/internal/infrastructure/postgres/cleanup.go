@@ -23,6 +23,7 @@ type cleanupJob struct {
 type Queue struct {
 	Pool        *pgxpool.Pool
 	Observation erasurebatch.CaseObservationDeletion
+	Outbox      erasurebatch.CaseOutboxDeletion
 }
 
 func (s Queue) Attempt(ctx context.Context, apply func(context.Context, application.CleanupStore, bool) error) (bool, error) {
@@ -45,7 +46,7 @@ func (s Queue) Attempt(ctx context.Context, apply func(context.Context, applicat
 			if _, err := setCleanupTimeouts(ctx, work); err != nil {
 				return err
 			}
-			return apply(ctx, cleanupStore{job: job, tx: work, observation: s.Observation}, job.erased)
+			return apply(ctx, cleanupStore{job: job, tx: work, observation: s.Observation, outbox: s.Outbox}, job.erased)
 		})
 		if failure == nil {
 			return nil
@@ -60,6 +61,7 @@ type cleanupStore struct {
 	job         cleanupJob
 	tx          pgx.Tx
 	observation erasurebatch.CaseObservationDeletion
+	outbox      erasurebatch.CaseOutboxDeletion
 }
 
 func (r cleanupStore) TargetCase() value.ID { return value.ID(r.job.caseID) }
@@ -87,7 +89,7 @@ func (r cleanupStore) NextAuthoredCase(ctx context.Context) (value.ID, bool, err
 }
 
 func (r cleanupStore) EraseCase(ctx context.Context, id value.ID) error {
-	return eraseCase(ctx, r.tx, pgtype.UUID(id), r.observation)
+	return eraseCase(ctx, r.tx, pgtype.UUID(id), r.observation, r.outbox)
 }
 
 func (r cleanupStore) EraseAccount(ctx context.Context) error {
@@ -136,7 +138,7 @@ func (s Queue) PruneCase(ctx context.Context) (bool, error) {
 			return err
 		}
 		found = true
-		return eraseCase(ctx, tx, id, s.Observation)
+		return eraseCase(ctx, tx, id, s.Observation, s.Outbox)
 	})
 	return found, err
 }

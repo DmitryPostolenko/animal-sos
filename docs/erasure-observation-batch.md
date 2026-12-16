@@ -1,6 +1,6 @@
-# Case erasure observation deletion: batch boundary evidence
+# Case erasure outbox and observation deletions: batch boundary evidence
 
-ExecPlan 112 moves only the fourth statement's source to Cases. Both case cleanup and retention
+ExecPlans 112 and 113 move the fourth and second statement sources to Cases, respectively. Both cleanup and retention
 invoke [eraseCase](../backend/internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go).
 The exact observation deletion is `DELETE FROM public.case_response_observations WHERE case_id=$1`.
 
@@ -35,6 +35,14 @@ distinct SQLSTATE identify that boundary. The cross-session physical
 snapshot after failure includes original tuple versions. The test does
 not infer any of those writes from an API visibility projection.
 
+Scoped BEFORE DELETE triggers also observe ordinals 2 and 3. The outbox
+trigger sees both audit reasons and the report already redacted with its exact
+job/event still present. The inbox trigger sees the job already absent but
+the original case event, observation and follow still present. The shared
+nontransactional sequence checks the order, then the existing ordinal-five
+fault tests full rollback. The Cleanup fixture adds one synthetic inbox row
+after normal intake because intake already purges the original inbox.
+
 ## Existing transaction boundaries
 
 - **Cleanup:** lock one due requested/processing/failed job using FOR UPDATE
@@ -59,10 +67,10 @@ not infer any of those writes from an API visibility projection.
 
 ## Ownership handoff and constraints
 
-Cases owns the exact case-only statement in its PostgreSQL adapter.
-App composition passes its sealed value to one Erasure service, with no
+Cases owns the exact case-only statements in its PostgreSQL adapter.
+App composition passes the two independently sealed values to one Erasure service, with no
 general statement, batch or transaction injection. Erasure reads the
-validated statement only at ordinal four. One SendBatch and result drain,
+validated statements only at ordinals two and four. One SendBatch and result drain,
 preceding report scrub and existing caller transaction are unchanged. Preserve the job lock, savepoint/local
 timeouts and durable retry separately from ordinary retention's rollback.
 No public application or domain contract exposes SQL or a driver. The

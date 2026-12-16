@@ -19,6 +19,9 @@ const (
 	observationBatch = "internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go"
 	observationQueue = "internal/modules/deletion/internal/infrastructure/postgres/cleanup.go"
 	observationToken = "internal/platform/erasurebatch/case_observation.go"
+	outboxOwner      = "internal/modules/cases/internal/infrastructure/postgres/erasure_outbox.go"
+	outboxRoot       = "internal/modules/cases/erasure_outbox.go"
+	outboxToken      = "internal/platform/erasurebatch/case_outbox.go"
 	observationWire  = "internal/modules/deletion/module.go"
 )
 
@@ -28,13 +31,17 @@ var caseBatchFunctions = []caseBatchFunction{
 	{observationOwner, "CaseObservationContribution", "2b78b6070363e3926a85880cd0eef69d078dc8806aa3bd49a1a207c609a68cdf"},
 	{observationRoot, "ErasureObservationDelete", "fe04781d1d9b70b81ec2b3229646c4b2938bdb10d51e3e5f475e47e0be7f468c"},
 	{observationBatch, "runErasure", "8330e48c196690d5e4ad7b422c7e4eb90162bca60b182a088448455daab2abc0"},
-	{observationBatch, "eraseCase", "6a45a0c1953c269c0b8931fdc26d8cb96b97cd9f6f47bde3507b544f296d2465"},
-	{observationQueue, "(s Queue) Attempt", "edbe52e0abada847c625d8734505563f1950b870c32ce9ac266cdb0f7c25781c"},
-	{observationQueue, "(r cleanupStore) EraseCase", "d07123945fbc7cc60d2af0104e9ad17aec9a3f45cddf8daff6b7c2af8d3eab0d"},
-	{observationQueue, "(s Queue) PruneCase", "7907f143005fe103543918baf1525318474aefadb0a77ed338af170a7fe993b7"},
+	{observationBatch, "eraseCase", "65a984e5cf780bfb4576f4a5eb55c6acff1084d4674686bf7bec03e91bdc98ef"},
+	{observationQueue, "(s Queue) Attempt", "658cffbe4aa59ff7f9e72ca6624525b9e66ad1eef1d9a0ccc7e1e394103c5c28"},
+	{observationQueue, "(r cleanupStore) EraseCase", "c3882370278a9c9528d8682d5f309ffb4387c6cf456f5e1270edd0eb4a3403a1"},
+	{observationQueue, "(s Queue) PruneCase", "bf5cbdfa1d13c66f67c111a96b5e7dfe0f2b31f43b97b84febd588c7786e9d35"},
 	{observationToken, "NewCaseObservationDeletion", "da86472e580f4878cbbad9c00c9401521682694b5a2d0ae24a0f3b3eecd5713e"},
 	{observationToken, "(d CaseObservationDeletion) CaseObservationSQL", "7725c5536dcb07de549d1318180c765dca52675333c48a012db4d1e8fedc6c0b"},
-	{observationWire, "New", "fa62b3ee0b063757643fd4f0936f2e0f3ef468a8032b1b703039f5a7be4c215f"},
+	{observationWire, "New", "9cc1cbe6744f336994b9ffd4f5c090def4f1a9abb88b8ce6790304e315eb6565"},
+	{outboxOwner, "CaseOutboxContribution", "1db59ac80618481363baa2c73b0cd7ee0830545139733d1fd4f9f9a551fb6907"},
+	{outboxRoot, "ErasureOutboxDelete", "3b316349787c514e78c36e8edf20633179bc48a06645b8989dece8c6ec012fd4"},
+	{outboxToken, "NewCaseOutboxDeletion", "e8f25b5bcdd9026cdc0eaec1502a94c6538ef61b53bf864cf145fc647a4ab754"},
+	{outboxToken, "(d CaseOutboxDeletion) CaseOutboxSQL", "b0747b07f8eed4393dc77d61df9bd918a0e1845aa9fe0f621507446b8f090f4f"},
 }
 
 // Each direct critical function is pinned along the small ownership chain.
@@ -83,7 +90,7 @@ func caseBatchWired(source, name string) bool {
 	correct, total := 0, 0
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) == 0 {
+		if !ok || len(call.Args) < 2 {
 			return true
 		}
 		from, to := files.Position(call.Fun.Pos()).Offset, files.Position(call.Fun.End()).Offset
@@ -91,9 +98,10 @@ func caseBatchWired(source, name string) bool {
 			return true
 		}
 		total++
-		last := call.Args[len(call.Args)-1]
-		from, to = files.Position(last.Pos()).Offset, files.Position(last.End()).Offset
-		if wrapped[from:to] == "cases.ErasureObservationDelete()" {
+		penultimate, last := call.Args[len(call.Args)-2], call.Args[len(call.Args)-1]
+		from, to = files.Position(penultimate.Pos()).Offset, files.Position(penultimate.End()).Offset
+		before, after := files.Position(last.Pos()).Offset, files.Position(last.End()).Offset
+		if wrapped[from:to] == "cases.ErasureObservationDelete()" && wrapped[before:after] == "cases.ErasureOutboxDelete()" {
 			correct++
 		}
 		return true
@@ -102,6 +110,12 @@ func caseBatchWired(source, name string) bool {
 }
 
 var caseBatchReferences = map[string]int{
+	outboxOwner + ":CaseOutboxContribution:NewCaseOutboxDeletion":                1,
+	outboxRoot + ":ErasureOutboxDelete:CaseOutboxContribution":                   1,
+	observationBatch + ":eraseCase:CaseOutboxSQL":                                1,
+	"internal/app/api.go:configureAPI:ErasureOutboxDelete":                       1,
+	"internal/app/worker.go:configureWorker:ErasureOutboxDelete":                 1,
+	"internal/app/deletion.go:runJournalRecovery:ErasureOutboxDelete":            1,
 	observationOwner + ":CaseObservationContribution:NewCaseObservationDeletion": 1,
 	observationRoot + ":ErasureObservationDelete:CaseObservationContribution":    1,
 	observationBatch + ":eraseCase:CaseObservationSQL":                           1,
@@ -127,7 +141,7 @@ func caseBatchFileReferences(filename string, source []byte) (map[string]int, er
 		ast.Inspect(decl, func(node ast.Node) bool {
 			if id, ok := node.(*ast.Ident); ok && id != name {
 				switch id.Name {
-				case "NewCaseObservationDeletion", "CaseObservationContribution", "CaseObservationSQL", "ErasureObservationDelete", "eraseCase":
+				case "NewCaseObservationDeletion", "CaseObservationContribution", "CaseObservationSQL", "ErasureObservationDelete", "NewCaseOutboxDeletion", "CaseOutboxContribution", "CaseOutboxSQL", "ErasureOutboxDelete", "eraseCase":
 					out[filename+":"+scope+":"+id.Name]++
 				}
 			}
@@ -142,7 +156,7 @@ func TestCaseObservationBatchOwner(t *testing.T) {
 	for _, pin := range caseBatchFunctions {
 		source := readSignalGuardFile(t, files, pin.path)
 		if !caseBatchFunctionMatches(source, pin) {
-			t.Errorf("trusted case observation chain changed: %s %s", pin.path, pin.signature)
+			t.Errorf("trusted case erasure batch chain changed: %s %s", pin.path, pin.signature)
 		}
 	}
 	for _, wire := range []struct{ file, name string }{
@@ -178,13 +192,18 @@ func TestCaseObservationBatchOwner(t *testing.T) {
 		}
 	}
 	if !maps.Equal(got, caseBatchReferences) {
-		t.Errorf("unexpected case observation contributor or consumer sites: %v", got)
+		t.Errorf("unexpected case batch contributor or consumer sites: %v", got)
 	}
 }
 
 func TestCaseObservationBatchRejectsChanges(t *testing.T) {
 	files := os.DirFS("../..")
 	for _, tc := range []struct{ name, signature, before, after string }{
+		{"missing second statement", "eraseCase", "\t\toutboxSQL,\n", ""},
+		{"duplicate second statement", "eraseCase", "outboxSQL,", "outboxSQL, outboxSQL,"},
+		{"extra before second statement", "eraseCase", "outboxSQL,", "`SELECT 1`, outboxSQL,"},
+		{"outbox moved after inbox", "eraseCase", "outboxSQL,\n\t\t`DELETE FROM public.in_app_notifications WHERE case_id=$1`,", "`DELETE FROM public.in_app_notifications WHERE case_id=$1`,\n\t\toutboxSQL,"},
+		{"wrong outbox adapter", "CaseOutboxContribution", "erasurebatch.NewCaseOutboxDeletion(", "another.NewCaseOutboxDeletion("},
 		{"missing fourth statement", "eraseCase", "\t\tobservationSQL,\n", ""},
 		{"moved fourth statement", "eraseCase", "observationSQL,\n\t\t`DELETE FROM public.case_follows WHERE case_id=$1`", "`DELETE FROM public.case_follows WHERE case_id=$1`,\n\t\tobservationSQL"},
 		{"duplicate fourth statement", "eraseCase", "observationSQL,", "observationSQL, observationSQL,"},
@@ -208,9 +227,13 @@ func TestCaseObservationBatchRejectsChanges(t *testing.T) {
 			t.Fatal("missing pinned test subject")
 		})
 	}
-	refs, err := caseBatchFileReferences("internal/app/wrong.go", []byte("package app; var borrowed = cases.ErasureObservationDelete"))
-	if err != nil || len(refs) != 1 || caseBatchReferences["internal/app/wrong.go:<package>:ErasureObservationDelete"] != 0 {
-		t.Fatalf("unexpected alternate producer reference: %v %v", refs, err)
+	for _, factory := range []string{"ErasureObservationDelete", "ErasureOutboxDelete"} {
+		filename := "internal/app/wrong.go"
+		refs, err := caseBatchFileReferences(filename, []byte("package app; var borrowed = cases."+factory))
+		key := filename + ":<package>:" + factory
+		if err != nil || len(refs) != 1 || refs[key] != 1 || caseBatchReferences[key] != 0 {
+			t.Fatalf("unexpected alternate producer reference: %v %v", refs, err)
+		}
 	}
 }
 
@@ -227,7 +250,7 @@ func TestCaseObservationBatchRejectsCommentDecoys(t *testing.T) {
 			t.Fatal("a comment hid the modified production body")
 		}
 	}
-	source := "package fixture\nfunc compose() { deletion.New(nil, /* cases.ErasureObservationDelete() */ wrong()) }"
+	source := "package fixture\nfunc compose() { deletion.New(nil, cases.ErasureObservationDelete(), /* cases.ErasureOutboxDelete() */ wrong()) }"
 	if caseBatchWired(source, "compose") {
 		t.Fatal("a comment satisfied the wiring check")
 	}
