@@ -47,7 +47,9 @@ the [write exception ledger](../../backend/internal/architecture/testdata/rescue
 It does not guard any other table or database-native effect. For the fixed
 case-erasure batch, Cases contributes only its exact outbox (slot 2) and
 observation (slot 4) deletes. Trusted infrastructure validates the sealed
-contributions; Erasure retains the original batch and transaction. See the
+contributions; Erasure retains the original batch and transaction. The separate
+account-erasure batch uses Cases’ sender-scoped outbox DELETE at slot 3.
+The bounded Rescue writer ledger currently has no foreign Go sites. See the
 [case-erasure boundary evidence](../erasure-observation-batch.md).
 
 ## Order and gates

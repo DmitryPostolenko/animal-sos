@@ -79,7 +79,11 @@ func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, observation erasu
 			chat_moderation_revision=chat_moderation_revision+1 WHERE id=$1`)
 }
 
-func eraseAccount(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
+func eraseAccount(ctx context.Context, tx pgx.Tx, id pgtype.UUID, outbox erasurebatch.SenderOutboxDeletion) error {
+	senderOutboxSQL, err := outbox.SenderOutboxSQL()
+	if err != nil {
+		return err
+	}
 	if err := redactReports(ctx, tx, id, pgtype.UUID{}); err != nil {
 		return err
 	}
@@ -91,7 +95,7 @@ func eraseAccount(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 			OR (target_type='staff_grant' AND target_id IN (SELECT id FROM public.staff_grants WHERE account_id=$1))`,
 		`DELETE FROM public.in_app_notifications WHERE recipient_id=$1 OR event_id IN
 			(SELECT event_id FROM public.case_messages WHERE sender_id=$1)`,
-		`DELETE FROM public.outbox_jobs WHERE event_id IN (SELECT event_id FROM public.case_messages WHERE sender_id=$1)`,
+		senderOutboxSQL,
 		`UPDATE public.cases SET chat_moderation_revision=chat_moderation_revision+1 WHERE id IN
 			(SELECT case_id FROM public.case_messages WHERE sender_id=$1)`,
 		`UPDATE public.cases SET outcome_note=NULL WHERE closing_event_id IN (SELECT id FROM public.case_events WHERE actor_id=$1)`,

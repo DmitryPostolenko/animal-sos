@@ -14,15 +14,18 @@ import (
 
 // This is an infrastructure-cohort gate, not a general data-flow solver.
 const (
-	observationOwner = "internal/modules/cases/internal/infrastructure/postgres/erasure_observation.go"
-	observationRoot  = "internal/modules/cases/erasure_observation.go"
-	observationBatch = "internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go"
-	observationQueue = "internal/modules/deletion/internal/infrastructure/postgres/cleanup.go"
-	observationToken = "internal/platform/erasurebatch/case_observation.go"
-	outboxOwner      = "internal/modules/cases/internal/infrastructure/postgres/erasure_outbox.go"
-	outboxRoot       = "internal/modules/cases/erasure_outbox.go"
-	outboxToken      = "internal/platform/erasurebatch/case_outbox.go"
-	observationWire  = "internal/modules/deletion/module.go"
+	observationOwner  = "internal/modules/cases/internal/infrastructure/postgres/erasure_observation.go"
+	observationRoot   = "internal/modules/cases/erasure_observation.go"
+	observationBatch  = "internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go"
+	observationQueue  = "internal/modules/deletion/internal/infrastructure/postgres/cleanup.go"
+	observationToken  = "internal/platform/erasurebatch/case_observation.go"
+	outboxOwner       = "internal/modules/cases/internal/infrastructure/postgres/erasure_outbox.go"
+	outboxRoot        = "internal/modules/cases/erasure_outbox.go"
+	outboxToken       = "internal/platform/erasurebatch/case_outbox.go"
+	senderOutboxOwner = "internal/modules/cases/internal/infrastructure/postgres/erasure_sender_outbox.go"
+	senderOutboxRoot  = "internal/modules/cases/erasure_sender_outbox.go"
+	senderOutboxToken = "internal/platform/erasurebatch/sender_outbox.go"
+	observationWire   = "internal/modules/deletion/module.go"
 )
 
 type caseBatchFunction struct{ path, signature, hash string }
@@ -32,16 +35,22 @@ var caseBatchFunctions = []caseBatchFunction{
 	{observationRoot, "ErasureObservationDelete", "fe04781d1d9b70b81ec2b3229646c4b2938bdb10d51e3e5f475e47e0be7f468c"},
 	{observationBatch, "runErasure", "8330e48c196690d5e4ad7b422c7e4eb90162bca60b182a088448455daab2abc0"},
 	{observationBatch, "eraseCase", "65a984e5cf780bfb4576f4a5eb55c6acff1084d4674686bf7bec03e91bdc98ef"},
-	{observationQueue, "(s Queue) Attempt", "658cffbe4aa59ff7f9e72ca6624525b9e66ad1eef1d9a0ccc7e1e394103c5c28"},
+	{observationQueue, "(s Queue) Attempt", "f0a8c739fe1e85aed07b8e974bb303ec95a6085be2c0ea9770eaff3031f8e4ca"},
 	{observationQueue, "(r cleanupStore) EraseCase", "c3882370278a9c9528d8682d5f309ffb4387c6cf456f5e1270edd0eb4a3403a1"},
 	{observationQueue, "(s Queue) PruneCase", "bf5cbdfa1d13c66f67c111a96b5e7dfe0f2b31f43b97b84febd588c7786e9d35"},
 	{observationToken, "NewCaseObservationDeletion", "da86472e580f4878cbbad9c00c9401521682694b5a2d0ae24a0f3b3eecd5713e"},
 	{observationToken, "(d CaseObservationDeletion) CaseObservationSQL", "7725c5536dcb07de549d1318180c765dca52675333c48a012db4d1e8fedc6c0b"},
-	{observationWire, "New", "9cc1cbe6744f336994b9ffd4f5c090def4f1a9abb88b8ce6790304e315eb6565"},
+	{observationWire, "New", "6a1b71594c768009a1ffd7c493d53e67d14c2d2d596dbb70197564da21c67e68"},
 	{outboxOwner, "CaseOutboxContribution", "1db59ac80618481363baa2c73b0cd7ee0830545139733d1fd4f9f9a551fb6907"},
 	{outboxRoot, "ErasureOutboxDelete", "3b316349787c514e78c36e8edf20633179bc48a06645b8989dece8c6ec012fd4"},
 	{outboxToken, "NewCaseOutboxDeletion", "e8f25b5bcdd9026cdc0eaec1502a94c6538ef61b53bf864cf145fc647a4ab754"},
 	{outboxToken, "(d CaseOutboxDeletion) CaseOutboxSQL", "b0747b07f8eed4393dc77d61df9bd918a0e1845aa9fe0f621507446b8f090f4f"},
+	{observationBatch, "eraseAccount", "356e7d9d9a360c6a960b4edf4474dc14a627f0be656d9cc8384faa0576efde42"},
+	{observationQueue, "(r cleanupStore) EraseAccount", "222d53d3d76a7defa766bc4378058954bf0b09ba6e19fd02e7dc09bf03a50aea"},
+	{senderOutboxOwner, "SenderOutboxContribution", "68af8b747e1bc71703c65ec0b3415dbf5c156ffd4ac1602fcde88a1ea29096bb"},
+	{senderOutboxRoot, "ErasureSenderOutboxDelete", "51d7e1fcd462a6fdc0a605b172365db3bc99e119f576235b1f7caada2e788a74"},
+	{senderOutboxToken, "NewSenderOutboxDeletion", "f95145d8e479ab4fef03beaf9f85d715d88bd4699e7c63d26c5452fa2988a819"},
+	{senderOutboxToken, "(d SenderOutboxDeletion) SenderOutboxSQL", "0e5952e6c66d4f9f01420c3b548c9f40f9030278209bfe7ebc60d64a6e2a4e75"},
 }
 
 // Each direct critical function is pinned along the small ownership chain.
@@ -90,7 +99,7 @@ func caseBatchWired(source, name string) bool {
 	correct, total := 0, 0
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) < 2 {
+		if !ok || len(call.Args) < 3 {
 			return true
 		}
 		from, to := files.Position(call.Fun.Pos()).Offset, files.Position(call.Fun.End()).Offset
@@ -98,18 +107,28 @@ func caseBatchWired(source, name string) bool {
 			return true
 		}
 		total++
-		penultimate, last := call.Args[len(call.Args)-2], call.Args[len(call.Args)-1]
-		from, to = files.Position(penultimate.Pos()).Offset, files.Position(penultimate.End()).Offset
-		before, after := files.Position(last.Pos()).Offset, files.Position(last.End()).Offset
-		if wrapped[from:to] == "cases.ErasureObservationDelete()" && wrapped[before:after] == "cases.ErasureOutboxDelete()" {
-			correct++
+		args := call.Args[len(call.Args)-3:]
+		want := []string{"cases.ErasureObservationDelete()", "cases.ErasureOutboxDelete()", "cases.ErasureSenderOutboxDelete()"}
+		for i, arg := range args {
+			from, to = files.Position(arg.Pos()).Offset, files.Position(arg.End()).Offset
+			if wrapped[from:to] != want[i] {
+				return true
+			}
 		}
+		correct++
 		return true
 	})
 	return total == 1 && correct == 1
 }
 
 var caseBatchReferences = map[string]int{
+	senderOutboxOwner + ":SenderOutboxContribution:NewSenderOutboxDeletion":      1,
+	senderOutboxRoot + ":ErasureSenderOutboxDelete:SenderOutboxContribution":     1,
+	observationBatch + ":eraseAccount:SenderOutboxSQL":                           1,
+	observationQueue + ":EraseAccount:eraseAccount":                              1,
+	"internal/app/api.go:configureAPI:ErasureSenderOutboxDelete":                 1,
+	"internal/app/worker.go:configureWorker:ErasureSenderOutboxDelete":           1,
+	"internal/app/deletion.go:runJournalRecovery:ErasureSenderOutboxDelete":      1,
 	outboxOwner + ":CaseOutboxContribution:NewCaseOutboxDeletion":                1,
 	outboxRoot + ":ErasureOutboxDelete:CaseOutboxContribution":                   1,
 	observationBatch + ":eraseCase:CaseOutboxSQL":                                1,
@@ -141,7 +160,7 @@ func caseBatchFileReferences(filename string, source []byte) (map[string]int, er
 		ast.Inspect(decl, func(node ast.Node) bool {
 			if id, ok := node.(*ast.Ident); ok && id != name {
 				switch id.Name {
-				case "NewCaseObservationDeletion", "CaseObservationContribution", "CaseObservationSQL", "ErasureObservationDelete", "NewCaseOutboxDeletion", "CaseOutboxContribution", "CaseOutboxSQL", "ErasureOutboxDelete", "eraseCase":
+				case "NewCaseObservationDeletion", "CaseObservationContribution", "CaseObservationSQL", "ErasureObservationDelete", "NewCaseOutboxDeletion", "CaseOutboxContribution", "CaseOutboxSQL", "ErasureOutboxDelete", "NewSenderOutboxDeletion", "SenderOutboxContribution", "SenderOutboxSQL", "ErasureSenderOutboxDelete", "eraseCase", "eraseAccount":
 					out[filename+":"+scope+":"+id.Name]++
 				}
 			}
@@ -199,6 +218,12 @@ func TestCaseObservationBatchOwner(t *testing.T) {
 func TestCaseObservationBatchRejectsChanges(t *testing.T) {
 	files := os.DirFS("../..")
 	for _, tc := range []struct{ name, signature, before, after string }{
+		{"missing sender job statement", "eraseAccount", "\t\tsenderOutboxSQL,\n", ""},
+		{"duplicate sender job statement", "eraseAccount", "senderOutboxSQL,", "senderOutboxSQL, senderOutboxSQL,"},
+		{"extra account statement", "eraseAccount", "senderOutboxSQL,", "senderOutboxSQL, `SELECT 1`,"},
+		{"sender job moved ahead of inbox", "eraseAccount", "`DELETE FROM public.in_app_notifications WHERE recipient_id=$1 OR event_id IN\n\t\t\t(SELECT event_id FROM public.case_messages WHERE sender_id=$1)`,\n\t\tsenderOutboxSQL,", "senderOutboxSQL,\n\t\t`DELETE FROM public.in_app_notifications WHERE recipient_id=$1 OR event_id IN\n\t\t\t(SELECT event_id FROM public.case_messages WHERE sender_id=$1)`,"},
+		{"wrong sender outbox adapter", "SenderOutboxContribution", "erasurebatch.NewSenderOutboxDeletion(", "another.NewSenderOutboxDeletion("},
+		{"skipped sender seal", "eraseAccount", "senderOutboxSQL, err := outbox.SenderOutboxSQL()\n\tif err != nil", "senderOutboxSQL, err := outbox.SenderOutboxSQL()\n\tif _ = err; false"},
 		{"missing second statement", "eraseCase", "\t\toutboxSQL,\n", ""},
 		{"duplicate second statement", "eraseCase", "outboxSQL,", "outboxSQL, outboxSQL,"},
 		{"extra before second statement", "eraseCase", "outboxSQL,", "`SELECT 1`, outboxSQL,"},
@@ -227,7 +252,7 @@ func TestCaseObservationBatchRejectsChanges(t *testing.T) {
 			t.Fatal("missing pinned test subject")
 		})
 	}
-	for _, factory := range []string{"ErasureObservationDelete", "ErasureOutboxDelete"} {
+	for _, factory := range []string{"ErasureObservationDelete", "ErasureOutboxDelete", "ErasureSenderOutboxDelete"} {
 		filename := "internal/app/wrong.go"
 		refs, err := caseBatchFileReferences(filename, []byte("package app; var borrowed = cases."+factory))
 		key := filename + ":<package>:" + factory
@@ -250,7 +275,7 @@ func TestCaseObservationBatchRejectsCommentDecoys(t *testing.T) {
 			t.Fatal("a comment hid the modified production body")
 		}
 	}
-	source := "package fixture\nfunc compose() { deletion.New(nil, cases.ErasureObservationDelete(), /* cases.ErasureOutboxDelete() */ wrong()) }"
+	source := "package fixture\nfunc compose() { deletion.New(nil, cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), /* cases.ErasureSenderOutboxDelete() */ wrong()) }"
 	if caseBatchWired(source, "compose") {
 		t.Fatal("a comment satisfied the wiring check")
 	}

@@ -78,5 +78,33 @@ bounded gate requires the Cases producer and actual constructor binding,
 one validated accessor in the original slot, both cleanup/prune paths
 and the original batch shape. It rejects missing, moved, duplicate or
 extra statements and wrong contributors. Existing static SQL scanner
-still attributes the literal to Cases. Other eraseCase/eraseAccount
-operations and ownership exceptions remain unchanged.
+still attributes the literal to Cases. Other eraseCase operations remain unchanged.
+
+## Account cleanup: departing sender's outbox
+
+ExecPlan 114 binds only the third statement in the account batch. The worker
+locks the inactive account and exhausts its authored cases before entering
+eraseAccount. Journal recovery restores intake and pending work; neither it
+nor the ordinary retention sweep directly calls eraseAccount.
+
+Report text and report audit reasons are scrubbed before the batch, using
+the account UUID and a NULL case UUID. With that same typed account UUID:
+
+1. Scrub the actor's and affected user/message/staff audit reasons. This
+   statement does not look up outbox jobs.
+2. Delete inbox rows for the account or its sent message event IDs.
+3. Delete outbox jobs for those sent message event IDs. This is not a
+   case-wide or event-actor match.
+4. Advance the affected chat revisions.
+5. Later statements still delete the messages (slot 8), redact case events
+   (slot 10), and finish deleting private account data.
+
+The real synthetic witness fails slot 4 only after report and message audit
+redaction, inbox deletion, and removal of the departing sender's job.
+The other sender's job on the same case and a non-message job for the same
+event actor still exist; the target message and event still exist. The
+savepoint restores physical rows and tuple versions, while the outer
+transaction records the original five-second retry. Retry retains the
+redacted event skeleton and third-party case, and leaves the unrelated
+job and sender untouched. The original one SendBatch/Close and savepoint
+remain; no new operation is added to a public business interface.

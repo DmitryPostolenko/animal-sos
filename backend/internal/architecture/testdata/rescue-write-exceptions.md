@@ -11,7 +11,6 @@ source use, not a runtime execution count.
 <!-- rescue-write-exceptions:start -->
 | Go file | Scope | SQL source | Use | Table | Verb | SHA-256 | Count | Reason | Retire with | Behavioral evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go` | `eraseAccount` | `inline` | `argument:runErasure` | `outbox_jobs` | `DELETE` | `5090ff4628cfc25d321e372d545419e2875250de0ad64786c4a8c57cc587bf19` | `1` | Account erasure removes jobs tied to the account's sent case messages while their event IDs can still be selected. | Use Rescue's sender-scoped cleanup before deleting messages; assert target and unrelated jobs directly. | [TestDeletionCleanupIntegration](../../integration/deletion_cleanup_test.go) (account/other-sender boundary) |
 <!-- rescue-write-exceptions:end -->
 
 ## Outside this guard
