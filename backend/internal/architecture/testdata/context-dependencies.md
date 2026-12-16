@@ -1,0 +1,129 @@
+# Direct context-bridge dependencies
+
+This exact baseline lists production Go package-to-package imports from
+application composition or between capability packages. It does not certify
+runtime transaction or schema isolation. Same-capability imports, third-party
+libraries, platform helpers, SQL, triggers and generated packages are outside
+this list. Every added or retired edge must be deliberate. Concrete legacy
+roots may be imported by the app. The first Rescue assembly may import only
+the existing Cases and Messaging roots for one use case; this is not a
+permission for business layers or other cross-context implementations.
+
+<!-- context-edges:start -->
+| Source | Target | Kind |
+| --- | --- | --- |
+| `internal/app` | `internal/modules/cases` | app assembly |
+| `internal/app` | `internal/modules/cases/contract` | contract |
+| `internal/app` | `internal/modules/deletion` | app assembly |
+| `internal/app` | `internal/modules/geo/wiring/postgres` | app assembly |
+| `internal/app` | `internal/modules/identity` | app assembly |
+| `internal/app` | `internal/modules/media` | app assembly |
+| `internal/app` | `internal/modules/messaging` | app assembly |
+| `internal/app` | `internal/modules/moderation` | app assembly |
+| `internal/app` | `internal/modules/moderation/contract` | contract |
+| `internal/app` | `internal/modules/notifications` | app assembly |
+| `internal/app` | `internal/modules/publicconfig` | app assembly |
+| `internal/app` | `internal/modules/rescue/wiring/postgres` | app assembly |
+| `internal/app` | `internal/modules/responders` | app assembly |
+| `internal/app` | `internal/modules/staff` | app assembly |
+| `internal/modules/cases` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/internal/application/command` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/internal/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/internal/application/model` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/internal/application/query` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/internal/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/internal/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/internal/transport/http` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/cases/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/media/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/deletion` | `internal/modules/staff/contract` | contract |
+| `internal/modules/deletion/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/media/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/staff/contract` | contract |
+| `internal/modules/deletion/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/geo` | `internal/modules/identity/contract` | contract |
+| `internal/modules/geo/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/geo/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media/internal/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media/internal/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/media/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging` | `internal/modules/cases/contract` | contract |
+| `internal/modules/messaging` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging/internal/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging/internal/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/messaging/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/messaging/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/moderation/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/internal/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/internal/application/job` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications/internal/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/publicconfig` | `internal/modules/geo/contract` | contract |
+| `internal/modules/publicconfig/application/query` | `internal/modules/cases/contract` | contract |
+| `internal/modules/publicconfig/application/query` | `internal/modules/geo/contract` | contract |
+| `internal/modules/rescue/wiring/postgres` | `internal/modules/cases` | Rescue assembly |
+| `internal/modules/rescue/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/rescue/wiring/postgres` | `internal/modules/messaging` | Rescue assembly |
+| `internal/modules/responders` | `internal/modules/cases/contract` | contract |
+| `internal/modules/responders` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/responders/internal/application` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/internal/application/command` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/internal/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/internal/application/command` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/responders/internal/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/internal/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/internal/transport/http` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/staff` | `internal/modules/cases/contract` | contract |
+| `internal/modules/staff` | `internal/modules/identity/contract` | contract |
+| `internal/modules/staff` | `internal/modules/media/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/cases/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/deletion/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/geo/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/media/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/moderation/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/staff/internal/application` | `internal/modules/responders/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/deletion/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/media/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/moderation/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/staff/internal/infrastructure/postgres` | `internal/modules/responders/contract` | contract |
+| `internal/modules/staff/internal/transport/http` | `internal/modules/cases/contract` | contract |
+| `internal/modules/staff/internal/transport/http` | `internal/modules/geo/contract` | contract |
+| `internal/modules/staff/internal/transport/http` | `internal/modules/moderation/contract` | contract |
+<!-- context-edges:end -->

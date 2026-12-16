@@ -15,6 +15,7 @@ import (
 	moderationpolicy "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
+	rescue "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/rescue/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
@@ -54,9 +55,7 @@ func configureAPI(_ context.Context, p *process) error {
 		Account: identity.ActiveAccount, Area: geo.AreaCheck, Cases: cases.Bind,
 		Notices: notifications.ResponderDecisionNotices,
 	}, access.CaseKey)
-	chat, err := messaging.New(pool, messaging.Dependencies{Account: identity.ActiveAccount, Lock: cases.LockForMessage}, messaging.Config{
-		Enabled: cfg.ReportsEnabled, Key: access.CaseKey, StaffKey: access.StaffKey,
-	})
+	chat, err := rescue.NewConversations(pool, identity.ActiveAccount, cfg.ReportsEnabled, access.CaseKey, access.StaffKey)
 	if err != nil {
 		return err
 	}
