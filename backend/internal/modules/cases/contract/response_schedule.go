@@ -24,6 +24,7 @@ type OutboxDeliveryOperations interface {
 	OutboxAcknowledger
 	ResponseEvaluationScheduler
 	ResponseObserver
+	ResponseDeadlineEvaluator
 	OperatorSignalWriter
 }
 

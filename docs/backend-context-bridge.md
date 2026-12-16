@@ -10,7 +10,7 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 
 | Target | Current source | First boundary / current limit |
 | --- | --- | --- |
-| Rescue | cases, messaging, media; case-specific response policy currently in notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation and mobile Cases assembly are under Rescue. Cases, Messaging and Media still own their existing layers and SQL. |
+| Rescue | cases, messaging, media; case-specific response policy transitioning from notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation and mobile Cases assembly are under Rescue. Cases, Messaging and Media still own their existing layers and SQL. |
 | Participants | identity, responders | Responder-profile assembly is now under Participants; credentials/session and enrollment/eligibility remain distinct. Supply facts through contracts and never infer permission to touch a case from an active account alone. |
 | Moderation | moderation plus sanction policy currently coordinated at staff surfaces | Reports, decisions, notices, policy; the target owner still applies case, message, media or account changes. |
 | Supporting capabilities | geo, staff (Workforce), notifications (Delivery), deletion (Erasure) | Geo supplies coverage; Workforce retains authorization, scope, MFA, receipt and audit; Delivery owns inbox/push; Erasure owns journal, workflow and tracked links. |
@@ -36,8 +36,8 @@ assembly. For example, responders are bound to Identity, Geo, Cases
 revocation and Delivery notice creation, and Staff binds both owners and
 entry-point decisions on the same transaction. Merely observing contract
 imports is not evidence that their SQL crosses no boundaries. In particular,
-the Rescue response-deadline and stalled/no-candidates decisions still live
-in Delivery's [response job code](../backend/internal/modules/notifications/internal/application/job/response.go);
+dispatch (including the initial no-candidates decision) and stalled selection
+still live in Delivery's [response job code](../backend/internal/modules/notifications/internal/application/job/response.go);
 that is a known target ownership gap despite compliant Go imports.
 
 ## First composed slice: Rescue conversation
@@ -116,27 +116,37 @@ This bridge has no SQL and adds no writer roots; an eventual physical move
 must migrate the writer census in the same narrowly scoped PR. The registered TrackMedia and Moderation
 statements still intentionally execute jointly.
 
-## Next bounded slice, not part of ExecPlan 121
+## Fourth slice: Rescue response deadline
 
-Consider one Rescue response-deadline decision, not the entire Delivery
-worker. In [the current response evaluator](../backend/internal/modules/notifications/internal/application/job/response.go),
-a due response job checks the current candidates, records the existing
-no-candidates observation only when that set is empty, and signals the
-unchanged operator outcome with the job's exact due time. Determine whether
-that one decision can move into Rescue with the same narrow bound inputs
-and result, leaving Delivery's fencing, scheduling, inbox and acknowledgement
-order where they are. Do not bundle dispatch, stalled sweeps, or the
-registered mixed operator-signal statement.
+Delivery still gates applicability, due time and an existing signal in its
+[event worker](../backend/internal/modules/notifications/internal/application/job/outbox.go).
+It calls a single typed operation on the existing Cases binding inside
+`Queue.Work`. The [Rescue command](../backend/internal/modules/cases/internal/application/command/response_deadline.go)
+rechecks the original candidate view, then leaves the observation untouched
+for `no_response` or writes `no_candidates` with the original generation
+and exact deadline. It records the same operator signal before Delivery's
+acknowledgement. Only the candidate query can report the scoped missing-read
+outcome; observation and signal errors still propagate. The query, reciprocal
+operator signal statement, acknowledgement, dispatch, stalled sweep, worker
+wiring and transaction are unchanged. This adds no import edge or writer
+site. The bounded call-path census covers the Cases and notifications
+packages; it does not imply global read ownership or storage independence.
 
-Prove both existing due branches, original generation and due timestamp,
-no observation write when candidates remain, and late signal/acknowledgement
-rollback with the old lease. Use the existing
-[OperatorResponse](../backend/internal/integration/operator_response_test.go)
-and [operator signal contention](../backend/internal/integration/operator_signal_concurrency_test.go)
-fixtures against exact baseline/candidate. If the move would require another
-capability's adapters, broaden a business execution contract or split a
-transaction, register the actual blocker rather than introducing a facade.
+[Real OperatorResponse evidence](../backend/internal/integration/operator_response_test.go)
+checks both outcomes, unchanged observations, replay and competing workers.
+A dedicated [late acknowledgement witness](../backend/internal/integration/response_observation_test.go)
+sees the response observation, task, event and reporter inbox in the original
+transaction before failing the acknowledgement. It proves that the original
+lease, observation row version and effects roll back and that the same token
+commits them once afterward.
 
-The rest of Delivery response policy and every shared data edge still
-require separate proofs. Separate databases require a separate accepted
-design; no extraction is claimed here.
+## Next candidate, not part of ExecPlan 122
+
+Consider only immediate dispatch's no-candidates outcome. It begins with
+`DeliverDispatchNotifications`, a Delivery-owned operation that also reports
+whether candidates exist. First characterize which facts and locks are
+inseparable from that statement, then test whether Rescue can own the
+resulting observation/signal decision without taking over audience delivery
+or adding a second candidate read. Keep deadline scheduling and stalled
+sweeps separate unless real call-path evidence requires otherwise.
+Every shared data edge still needs separate proof before a storage split.

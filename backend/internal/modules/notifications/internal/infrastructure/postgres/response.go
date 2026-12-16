@@ -14,11 +14,6 @@ func (s Delivery) Dispatch(ctx context.Context, event, id value.ID, kind string)
 	return ok, fence(err)
 }
 
-func (s Delivery) Candidates(ctx context.Context, id value.ID) (bool, error) {
-	ok, err := s.q.HasResponseCandidates(ctx, pgtype.UUID(id))
-	return ok, fence(err)
-}
-
 func (s Delivery) Stalled(ctx context.Context, t job.ResponseThresholds, limit int32) ([]job.StalledCase, error) {
 	rows, err := s.q.LockStalledCases(ctx, sqlc.LockStalledCasesParams{UrgentMs: t.Urgent.Milliseconds(), StandardMs: t.Standard.Milliseconds(), BatchSize: limit})
 	if err != nil {
