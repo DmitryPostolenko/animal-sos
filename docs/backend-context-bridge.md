@@ -182,11 +182,20 @@ preserving those rows and committing the waiting observation with its
 original due. [OperatorResponse](../backend/internal/integration/operator_response_test.go)
 covers urgent/standard durations, stale work and the unchanged empty path.
 
-## Next candidate, not part of ExecPlan 124
+## Stalled sweep evidence, no ownership change
 
-Consider the stalled-case sweep on its own. First characterize how its
-existing locked SQL selects candidates and what relies on the bounded batch,
-case activity, version and database clock. Only then decide whether Rescue
-can own the stalled decision without broadening the worker port or altering
-locks, call order, signal reciprocity or retry. Delivery's inbox audience
-and the underlying shared query and storage still have separate constraints.
+[ExecPlan 125](plans/completed/125-stalled-sweep-characterization.md)
+characterizes the [existing stalled boundary](stalled-sweep-boundary.md),
+including real PostgreSQL threshold bands, scope, bounded order, independent
+held row locks, and rollback of the whole sweep. Delivery still owns the
+original selection and iteration; it is a separate transaction after inbox
+work, not another leased job. The reciprocal Cases signal and all runtime
+source remain unchanged.
+
+## Next candidate, not part of ExecPlan 125
+
+Decide whether one transaction-bound Cases operation can own the SQL
+selection and ordered stalled signals under those verified constraints.
+Keep Delivery cadence, timeout and error handling, and preserve the exact
+snapshot and reciprocal signal. A change must preserve this evidence without
+implying independent storage.
