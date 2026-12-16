@@ -39,7 +39,11 @@ func redactReports(ctx context.Context, tx pgx.Tx, account, id pgtype.UUID) erro
 	return err
 }
 
-func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, observation erasurebatch.CaseObservationDeletion) error {
+func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, observation erasurebatch.CaseObservationDeletion, outbox erasurebatch.CaseOutboxDeletion) error {
+	outboxSQL, err := outbox.CaseOutboxSQL()
+	if err != nil {
+		return err
+	}
 	observationSQL, err := observation.CaseObservationSQL()
 	if err != nil {
 		return err
@@ -55,7 +59,7 @@ func eraseCase(ctx context.Context, tx pgx.Tx, id pgtype.UUID, observation erasu
 		OR (target_type='operator_task' AND target_id IN (SELECT id FROM public.operator_tasks WHERE case_id=$1))
 		OR (target_type='job' AND target_id IN (SELECT j.id FROM public.outbox_jobs j
 			JOIN public.case_events e ON e.id=j.event_id WHERE e.case_id=$1))`,
-		`DELETE FROM public.outbox_jobs j USING public.case_events e WHERE e.id=j.event_id AND e.case_id=$1`,
+		outboxSQL,
 		`DELETE FROM public.in_app_notifications WHERE case_id=$1`,
 		observationSQL,
 		`DELETE FROM public.case_follows WHERE case_id=$1`,

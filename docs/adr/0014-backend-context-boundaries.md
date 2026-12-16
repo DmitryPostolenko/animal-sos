@@ -44,7 +44,11 @@ checks production Go INSERT/UPDATE/DELETE sites for `outbox_jobs`,
 sqlc methods and writable CTEs. Cases, Messaging and Media are the same
 Rescue owner. Each existing foreign site has an exact, retireable entry in
 the [write exception ledger](../../backend/internal/architecture/testdata/rescue-write-exceptions.md).
-It does not guard any other table or database-native effect.
+It does not guard any other table or database-native effect. For the fixed
+case-erasure batch, Cases contributes only its exact outbox (slot 2) and
+observation (slot 4) deletes. Trusted infrastructure validates the sealed
+contributions; Erasure retains the original batch and transaction. See the
+[case-erasure boundary evidence](../erasure-observation-batch.md).
 
 ## Order and gates
 

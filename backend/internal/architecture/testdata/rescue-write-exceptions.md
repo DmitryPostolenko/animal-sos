@@ -11,7 +11,6 @@ source use, not a runtime execution count.
 <!-- rescue-write-exceptions:start -->
 | Go file | Scope | SQL source | Use | Table | Verb | SHA-256 | Count | Reason | Retire with | Behavioral evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go` | `eraseCase` | `inline` | `argument:runErasure` | `outbox_jobs` | `DELETE` | `1eb9976b8a24681e56eb6f3ed7c043b20bc5dc985d125f9dab07254fd0c1286f` | `1` | The case-erasure batch deletes job references but retains the redacted case event skeleton. | Move case-job cleanup to Rescue in the batch transaction; add a direct case-job-only deletion and rollback assertion. | [TestDeletionCleanupIntegration](../../integration/deletion_cleanup_test.go) (cleanup/rollback) |
 | `internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go` | `eraseAccount` | `inline` | `argument:runErasure` | `outbox_jobs` | `DELETE` | `5090ff4628cfc25d321e372d545419e2875250de0ad64786c4a8c57cc587bf19` | `1` | Account erasure removes jobs tied to the account's sent case messages while their event IDs can still be selected. | Use Rescue's sender-scoped cleanup before deleting messages; assert target and unrelated jobs directly. | [TestDeletionCleanupIntegration](../../integration/deletion_cleanup_test.go) (account/other-sender boundary) |
 <!-- rescue-write-exceptions:end -->
 

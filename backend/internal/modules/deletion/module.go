@@ -43,11 +43,12 @@ func New(
 	caseAccess func(pgx.Tx) cases.ErasureAccessWriter,
 	history func(pgx.Tx) messaging.ErasureHistoryWriter,
 	observation erasurebatch.CaseObservationDeletion,
+	outbox erasurebatch.CaseOutboxDeletion,
 ) *Service {
 	unit := postgres.Unit{Pool: pool, Revocations: revoker, ErasureJobs: jobs, CaseInbox: inbox, Grants: grants, Media: photos, Identity: accountStatus, CaseAccess: caseAccess, History: history}
 	return &Service{
 		Maintenance: application.Maintenance{Journal: archive, Mirror: unit.Mirror, Recover: unit.Recover},
-		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool, Observation: observation}},
+		Worker:      application.Worker{Queue: postgres.Queue{Pool: pool, Observation: observation, Outbox: outbox}},
 		unit:        unit,
 	}
 }
