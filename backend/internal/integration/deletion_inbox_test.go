@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 )
 
 type erasurePushIDs struct{ notice, job, binding, caseless, caselessJob, other string }

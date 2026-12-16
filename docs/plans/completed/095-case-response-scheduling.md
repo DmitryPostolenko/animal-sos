@@ -49,7 +49,7 @@ schedule path without rewriting that existing child.
 
 [ADR 0014](../../adr/0014-backend-context-boundaries.md) assigns
 case-specific outbox jobs to Rescue. The dispatch worker computes the
-deadline in `backend/internal/modules/notifications/internal/application/job/response.go`,
+deadline in `backend/internal/modules/notifications/application/job/response.go`,
 and `ScheduleResponseEvaluation` lives in `backend/db/queries/case_response.sql`.
 [Worker acknowledgement](092-case-outbox-acknowledgement.md)
 already participates in the delivery transaction.

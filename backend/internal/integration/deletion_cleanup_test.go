@@ -12,7 +12,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"

@@ -52,7 +52,7 @@ passed on both revisions.
 
 [ADR 0014](../../adr/0014-backend-context-boundaries.md) assigns the case
 outbox to Rescue. The existing application claim policy is in
-`backend/internal/modules/notifications/internal/application/job/outbox.go`
+`backend/internal/modules/notifications/application/job/outbox.go`
 and the SQL in `backend/db/queries/notification_jobs.sql`. Prior slices
 moved [Staff requeue](091-case-outbox-requeue.md) and [worker
 acknowledgement](092-case-outbox-acknowledgement.md).

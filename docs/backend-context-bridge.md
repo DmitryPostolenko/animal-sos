@@ -36,6 +36,8 @@ Responders PostgreSQL wiring. Its command-private fingerprint package uses
 the existing Geo point contract, adding one package edge without a new
 capability dependency. Identity's app edge now points to its PostgreSQL
 wiring, leaving the edge count and typed Staff and Erasure bindings intact.
+Notifications similarly points the app at PostgreSQL wiring. Its Rescue
+and Moderation transaction and worker handoffs use the same contracts.
 No foreign implementation is imported into business layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
@@ -130,7 +132,7 @@ statements still intentionally execute jointly.
 ## Fourth slice: Rescue response deadline
 
 Delivery still gates applicability, due time and an existing signal in its
-[event worker](../backend/internal/modules/notifications/internal/application/job/outbox.go).
+[event worker](../backend/internal/modules/notifications/application/job/outbox.go).
 It calls a single typed operation on the existing Cases binding inside
 `Queue.Work`. The [Rescue command](../backend/internal/modules/cases/internal/application/command/response_deadline.go)
 rechecks the original candidate view, then leaves the observation untouched

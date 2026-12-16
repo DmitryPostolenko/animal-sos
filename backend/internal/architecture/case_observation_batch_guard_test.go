@@ -287,7 +287,7 @@ func TestCaseObservationBatchRestrictedImports(t *testing.T) {
 		"internal/modules/cases/internal/application",
 		"internal/modules/deletion/internal/domain",
 		"internal/modules/deletion/internal/transport/http",
-		"internal/modules/notifications/internal/infrastructure/postgres",
+		"internal/modules/notifications/infrastructure/postgres",
 		"internal/app",
 	} {
 		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", "package fixture; import \""+root+"platform/erasurebatch\"", 0)

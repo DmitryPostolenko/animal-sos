@@ -182,7 +182,7 @@ receipt and audit. Existing triggers revoke prior media grants.
 
 ## Notifications
 
-[Device and inbox operations](../backend/internal/modules/notifications/internal/application)
+[Device and inbox operations](../backend/internal/modules/notifications/application)
 bind access to the current installation or recipient. Delivery requests
 outbox leases from [Cases](../backend/internal/modules/cases/outbox_worker.go)
 using the same due-order, batch and lease policy. After rollback, Delivery
@@ -201,7 +201,7 @@ The [PostGIS notification suite](../backend/internal/integration/notifications_t
 characterizes expiry after a real inbox insert.
 A push attempt claims a single target and releases the database before a
 provider call. Moderation notices stay in the private inbox.
-The [responder review notice](../backend/internal/modules/notifications/internal/application/command/responder_decision.go)
+The [responder review notice](../backend/internal/modules/notifications/application/command/responder_decision.go)
 joins the Staff review transaction after the Participants decision and Rescue
 assignment checks. It uses the review ID, applicant ID and persisted review time.
 

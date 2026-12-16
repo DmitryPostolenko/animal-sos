@@ -49,7 +49,7 @@ not be reused.
 outbox to Rescue. [ExecPlan 091](091-case-outbox-requeue.md)
 handled a separate staff retry, not the worker's acknowledgement. The
 current worker implementation is in
-`backend/internal/modules/notifications/internal/application/job/outbox.go`.
+`backend/internal/modules/notifications/application/job/outbox.go`.
 Its durable acknowledgement uses `FinishNotificationJob` from
 `backend/db/queries/notification_jobs.sql`.
 

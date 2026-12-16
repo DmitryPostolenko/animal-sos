@@ -23,7 +23,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/app` | `internal/modules/messaging/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/moderation/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/moderation/contract` | contract |
-| `internal/app` | `internal/modules/notifications` | app assembly |
+| `internal/app` | `internal/modules/notifications/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/participants/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/publicconfig` | app assembly |
 | `internal/app` | `internal/modules/rescue/wiring/postgres` | app assembly |
@@ -76,15 +76,15 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/moderation/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/moderation/transport/http` | `internal/modules/identity/contract` | contract |
 | `internal/modules/moderation/wiring/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications` | `internal/modules/cases/contract` | contract |
-| `internal/modules/notifications` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications/internal/application` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications/internal/application/command` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications/internal/application/job` | `internal/modules/cases/contract` | contract |
-| `internal/modules/notifications/internal/application/query` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
-| `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/notifications/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/application/job` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/notifications/wiring/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/notifications/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/participants/wiring/postgres` | `internal/modules/cases/contract` | contract |
 | `internal/modules/participants/wiring/postgres` | `internal/modules/geo/contract` | contract |
 | `internal/modules/participants/wiring/postgres` | `internal/modules/identity/contract` | contract |
