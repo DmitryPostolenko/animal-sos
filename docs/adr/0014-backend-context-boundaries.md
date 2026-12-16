@@ -23,6 +23,14 @@ mobile responder-profile construction under Participants. It records the
 proven claim/review gates and remaining shared data coupling without
 changing database topology.
 
+As of 2026-12-16, [Rescue Messaging](../../backend/internal/modules/messaging)
+uses the direct layers from ADR 0013. The portable root receives its existing
+application work units, and the PostgreSQL entry point binds the production
+stores and caller-owned transactions. Only Rescue wiring constructs the
+conversation assembly. Staff and Erasure receive their original typed
+operations, not access to the adapter. Other legacy capabilities are not
+migrated by this decision.
+
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.
 `notifications` supplies Delivery and the Rescue-owned response policy

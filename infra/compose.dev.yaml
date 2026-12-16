@@ -305,10 +305,15 @@ services:
           exit 1
         fi
         go test -count=1 ./internal/architecture
-        legacy_apps='./internal/modules/.../internal/application/...'
-        geo_app='./internal/modules/geo/application/...'
-        config_app='./internal/modules/publicconfig/application/...'
-        go test -count=1 -coverpkg="$$legacy_apps,$$geo_app,$$config_app" -coverprofile=/tmp/use-cases.out "$$legacy_apps" "$$geo_app" "$$config_app"
+        # Test only application packages, in either checked module layout.
+        set --
+        for app in ./internal/modules/*/application ./internal/modules/*/internal/application; do
+          [ -d "$$app" ] || continue
+          set -- "$$@" "$$app/..."
+        done
+        test "$$#" -gt 0
+        cover=$$(IFS=,; echo "$$*")
+        go test -count=1 -coverpkg="$$cover" -coverprofile=/tmp/use-cases.out "$$@"
         go tool cover -func=/tmp/use-cases.out > /tmp/functions.txt
         APPLICATION_COVERAGE=/tmp/functions.txt go test -count=1 ./internal/app
         go vet ./...

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -42,7 +43,7 @@ func contextBridgeEdges(from string, file *ast.File) []contextBridgeEdge {
 			kind = "contract"
 		case app:
 			kind = "app assembly"
-		case from == rescueConversations && (target == "cases" || target == "messaging") && sub == "":
+		case from == rescueConversations && (target == "cases" && sub == "" || target == "messaging" && sub == "wiring/postgres"):
 			kind = "Rescue assembly"
 		case from == "internal/modules/participants/wiring/postgres" && target == "responders" && sub == "":
 			kind = "Participants assembly"
@@ -125,7 +126,7 @@ func TestContextBridgeRejectsNewConcreteAndStaleEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed := contextBridgeEdge{"internal/modules/messaging", "internal/modules/cases/contract", "contract"}
+	removed := contextBridgeEdge{"internal/modules/messaging/wiring/postgres", "internal/modules/cases/contract", "contract"}
 	edges := contextBridgeEdges(rescueConversations, file)
 	if len(edges) != 1 || edges[0].kind != "unregistered concrete coupling" ||
 		len(contextBridgeDrift(map[contextBridgeEdge]bool{edges[0]: true}, map[contextBridgeEdge]bool{removed: true})) != 2 {
@@ -184,5 +185,55 @@ func TestRescueConversationComposition(t *testing.T) {
 	altered := strings.Replace(source, "rescue.NewConversations(pool, identity.ActiveAccount", "rescue.NewConversations(pool, wrongAccount", 1)
 	if altered == source || matchesRescueConversationCall(altered+"\n/*\n"+source+"\n*/") {
 		t.Fatal("wrong account binder or decoy comment satisfied Rescue assembly")
+	}
+}
+
+// The app may import the PostgreSQL entry point to bind moderation and erasure,
+// but may not construct a second chat instance or bypass the Rescue lock.
+func conversationConstructors(file *ast.File) map[string]int {
+	imports := inspectImports(file)
+	out := map[string]int{}
+	for pkg, method := range map[string]string{
+		modules + "messaging":                 "New",
+		modules + "messaging/wiring/postgres": "New",
+		modules + "rescue/wiring/postgres":    "NewConversations",
+	} {
+		alias, ok := imports[pkg]
+		if !ok {
+			continue
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && selector(sel, alias, method) {
+				out[pkg]++
+			}
+			return true
+		})
+	}
+	return out
+}
+
+func TestConversationConstructionSites(t *testing.T) {
+	actual := map[string]int{}
+	productionFiles(t, "internal", func(name string, file *ast.File) {
+		for pkg, count := range conversationConstructors(file) {
+			actual[name+" -> "+pkg] = count
+		}
+	})
+	want := map[string]int{
+		"internal/app/api.go -> " + modules + "rescue/wiring/postgres":                        1,
+		rescueConversations + "/conversations.go -> " + modules + "messaging/wiring/postgres": 1,
+		"internal/modules/messaging/wiring/postgres/module.go -> " + modules + "messaging":    1,
+	}
+	if !maps.Equal(actual, want) {
+		t.Fatalf("unexpected conversation constructors: %v", actual)
+	}
+	const source = `package other
+	import alternate "` + modules + `messaging/wiring/postgres"
+	import messaging "` + modules + `geo/wiring/postgres"
+	var bypass = alternate.New
+	var unrelated = messaging.New`
+	file, err := parser.ParseFile(token.NewFileSet(), "alternate.go", source, parser.SkipObjectResolution)
+	if err != nil || !maps.Equal(conversationConstructors(file), map[string]int{modules + "messaging/wiring/postgres": 1}) {
+		t.Fatalf("missed aliased construction or misidentified the owner: %v", err)
 	}
 }

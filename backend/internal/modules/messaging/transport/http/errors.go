@@ -3,9 +3,9 @@ package transport
 import (
 	"errors"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application/command"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )

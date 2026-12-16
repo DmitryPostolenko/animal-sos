@@ -173,8 +173,9 @@ Keep the following in sync when changing the backend.
 2. Include jobs, administrative commands and shared operations. The inventory
    checks exported application functions and methods on public receivers
    taking a context first. It checks the worker sweep separately.
-3. Name tests from the owning module's application packages. Lint measures
-   execution across those packages only. It fails if a mapped entry point
+3. Name tests from the owning module's application packages. Lint discovers
+   both `<module>/application` and `<module>/internal/application` trees;
+   only those packages supply coverage. It fails if a mapped entry point
    was never exercised. Execution alone does not establish correct behavior.
    Check outcomes, error paths and side effects in tests using fake ports.
 4. Run `make contract-check`. Each declared API operation must have exactly
