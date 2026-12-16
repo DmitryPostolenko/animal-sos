@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
+	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
