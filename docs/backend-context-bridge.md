@@ -11,7 +11,7 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 | Target | Current source | First boundary / current limit |
 | --- | --- | --- |
 | Rescue | cases, messaging, media; case-specific response policy currently in notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation and mobile Cases assembly are under Rescue. Cases, Messaging and Media still own their existing layers and SQL. |
-| Participants | identity, responders | Credentials/session and enrollment/eligibility remain distinct. Supply facts through contracts and never infer permission to touch a case from an active account alone. |
+| Participants | identity, responders | Responder-profile assembly is now under Participants; credentials/session and enrollment/eligibility remain distinct. Supply facts through contracts and never infer permission to touch a case from an active account alone. |
 | Moderation | moderation plus sanction policy currently coordinated at staff surfaces | Reports, decisions, notices, policy; the target owner still applies case, message, media or account changes. |
 | Supporting capabilities | geo, staff (Workforce), notifications (Delivery), deletion (Erasure) | Geo supplies coverage; Workforce retains authorization, scope, MFA, receipt and audit; Delivery owns inbox/push; Erasure owns journal, workflow and tracked links. |
 | Surfaces / future Support | staff HTTP, publicconfig; paid Support (M1) not implemented here | Staff is a surface, not the owner of SOS decisions. Publicconfig remains a read-only composition. Future Support must not affect SOS access or priority. |
@@ -19,13 +19,15 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 The [checked production import inventory](../backend/internal/architecture/testdata/context-dependencies.md)
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
-imports. After the first Rescue bridge (#143) it found 114. The current bridge finds
-115: 101 contracts, 12 app-assembly imports and two concrete Rescue assembly
-imports. The three new composition
-edges are explicit: app to Rescue PostgreSQL wiring, and Rescue wiring to the
-Cases and Messaging entry points. The fourth new edge is the Participants
+imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
+114 and 115. The current bridge finds 121: 105 contracts, 13 app-assembly
+imports, two concrete Rescue assembly imports and one Participants assembly
+import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
+Cases and Messaging entry points. Its fourth edge is the Participants
 contract used as an input. The next assembly adds only the existing Geo
-coverage contract into Rescue wiring. No new foreign implementation imports.
+coverage contract into Rescue wiring. The Participants slice adds its app
+entry, its existing Responders constructor plus four existing typed ports.
+No foreign implementation is imported into either context.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,
@@ -76,6 +78,25 @@ event, assignment and receipt tuples, leave a same-reporter control case
 unchanged, and let the same request key succeed once. The composition has
 one registration and no data change; revert its wiring if parity fails.
 
+## Third composed slice: Participants responder profiles
+
+[Participants PostgreSQL wiring](../backend/internal/modules/participants/wiring/postgres/responder_profiles.go)
+constructs one existing Responders module. The app injects the unchanged
+transaction binders: Identity account, Geo area, Rescue case eligibility
+revocation and Delivery review notice. Participants owns local assembly
+without importing those concrete adapters, moving account storage, or
+adding a new policy. It returns the existing module and that same module's
+mobile registration method; no driver-bearing result or new facade.
+
+App construction remains before Conversations and Staff; the mobile mount
+remains between Geo and Moderation. Staff still uses the existing
+volunteers.Bind value and Responders applicant reads, unchanged. The
+compiled API proves profile creation and proposal replacement, current
+effective vs proposed coverage, scoped/MFA review and replay, selective
+release and handoff, and a late audit fault that rolls back every
+participating profile/case/outbox tuple and receipt. Removing the
+composition delegation requires no state change.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
@@ -95,24 +116,27 @@ This bridge has no SQL and adds no writer roots; an eventual physical move
 must migrate the writer census in the same narrowly scoped PR. The registered TrackMedia and Moderation
 statements still intentionally execute jointly.
 
-## Next bounded slice, not part of ExecPlan 120
+## Next bounded slice, not part of ExecPlan 121
 
-Consider the Participants mobile responder-profile construction from
-[configureAPI](../backend/internal/app/api.go), not a move of accounts or
-eligibility SQL. The existing Responders module already accepts explicit
-account, Geo area, Rescue revocation and Delivery notice binders. Keep
-Geo, Rescue and Delivery implementations outside Participants, inject their
-existing narrow adapters at startup, and preserve the same transaction
-and Staff review binding. If separating constructor and Staff registration
-would force a new generic facade, document the blocker instead.
+Consider one Rescue response-deadline decision, not the entire Delivery
+worker. In [the current response evaluator](../backend/internal/modules/notifications/internal/application/job/response.go),
+a due response job checks the current candidates, records the existing
+no-candidates observation only when that set is empty, and signals the
+unchanged operator outcome with the job's exact due time. Determine whether
+that one decision can move into Rescue with the same narrow bound inputs
+and result, leaving Delivery's fencing, scheduling, inbox and acknowledgement
+order where they are. Do not bundle dispatch, stalled sweeps, or the
+registered mixed operator-signal statement.
 
-Test exact current profile creation, proposed vs effective coverage,
-review ordering, verify/revoke replay, incompatible assignment handoff,
-and the existing late-journal/audit/outbox rollback appropriate to the
-selected boundary. Use real synthetic
-[onboarding](../backend/internal/integration/volunteer_onboarding_test.go)
-and [assignment policy](../backend/internal/integration/assignment_policy_test.go)
-with the actual compiled API. A safe import-ledger delta and a code-only
-revert are required. Rescue's remaining Delivery response policy and each
-shared data edge still require distinct evidence and review. Separate
-databases require a separate accepted design; no extraction is claimed here.
+Prove both existing due branches, original generation and due timestamp,
+no observation write when candidates remain, and late signal/acknowledgement
+rollback with the old lease. Use the existing
+[OperatorResponse](../backend/internal/integration/operator_response_test.go)
+and [operator signal contention](../backend/internal/integration/operator_signal_concurrency_test.go)
+fixtures against exact baseline/candidate. If the move would require another
+capability's adapters, broaden a business execution contract or split a
+transaction, register the actual blocker rather than introducing a facade.
+
+The rest of Delivery response policy and every shared data edge still
+require separate proofs. Separate databases require a separate accepted
+design; no extraction is claimed here.

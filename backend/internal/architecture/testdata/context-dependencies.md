@@ -8,6 +8,8 @@ this list. Every added or retired edge must be deliberate. Concrete legacy
 roots may be imported by the app. The first Rescue assembly may import only
 the existing Cases and Messaging roots for one use case; this is not a
 permission for business layers or other cross-context implementations.
+Participants assembly is permitted to import only its legacy Responders
+entry point and the existing injected contracts for this slice.
 
 <!-- context-edges:start -->
 | Source | Target | Kind |
@@ -22,6 +24,7 @@ permission for business layers or other cross-context implementations.
 | `internal/app` | `internal/modules/moderation` | app assembly |
 | `internal/app` | `internal/modules/moderation/contract` | contract |
 | `internal/app` | `internal/modules/notifications` | app assembly |
+| `internal/app` | `internal/modules/participants/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/publicconfig` | app assembly |
 | `internal/app` | `internal/modules/rescue/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/responders` | app assembly |
@@ -82,6 +85,11 @@ permission for business layers or other cross-context implementations.
 | `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
 | `internal/modules/notifications/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/notifications/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/responders` | Participants assembly |
 | `internal/modules/publicconfig` | `internal/modules/geo/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/cases/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/geo/contract` | contract |

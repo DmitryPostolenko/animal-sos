@@ -14,6 +14,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	moderationpolicy "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	participants "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/participants/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	rescue "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/rescue/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
@@ -51,10 +52,8 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	routes := router.Group("/api/v1")
 	auth.Register(routes)
-	volunteers := responders.New(pool, responders.Dependencies{
-		Account: identity.ActiveAccount, Area: geo.AreaCheck, Cases: cases.Bind,
-		Notices: notifications.ResponderDecisionNotices,
-	}, access.CaseKey)
+	volunteers, registerResponderProfiles := participants.NewResponderProfiles(pool, identity.ActiveAccount, geo.AreaCheck,
+		cases.Bind, notifications.ResponderDecisionNotices, access.CaseKey)
 	chat, err := rescue.NewConversations(pool, identity.ActiveAccount, cfg.ReportsEnabled, access.CaseKey, access.StaffKey)
 	if err != nil {
 		return err
@@ -84,7 +83,7 @@ func configureAPI(_ context.Context, p *process) error {
 	staffRoutes.Register(routes)
 	erasure.Register(routes, deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
 	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
-	volunteers.Register(routes)
+	registerResponderProfiles(routes)
 	moderation.New(pool, identity.Access, access.CaseKey).Register(routes)
 	if err := rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind, cases.Config{
 		ReportsEnabled: cfg.ReportsEnabled, TermsVersion: identityCfg.TermsVersion,
