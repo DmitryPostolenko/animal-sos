@@ -83,7 +83,7 @@ export ANIMAL_SOS_MEDIA_STORAGE_MODE=off
 "${deletion_compose[@]}" up -d --wait --wait-timeout 90 postgres
 "${deletion_compose[@]}" run --rm --no-deps migrate
 "${deletion_compose[@]}" run --rm --no-deps --build -e ASOS_JOURNAL_RECOVERY=1 case-publication-test \
-  go test ./internal/modules/deletion -run '^TestReplayRestoredSnapshot$' -count=1 -v
+  go test ./internal/modules/deletion -run '^Test(ReplayRestoredSnapshot|TrackMediaSetIntegration)$' -count=1 -v
 "${deletion_compose[@]}" up --build --wait --wait-timeout 180 admin api
 "${deletion_compose[@]}" run --rm --no-deps -e ASOS_DELETION_READS=1 -e ASOS_STAFF_DELETION=1 -e DELETION_INTEGRATION=1 case-publication-test \
   go test ./internal/integration -run '^Test(Deletion(AuthIntegration|ReadProjections)|StaffDeletionIntegration)$' -count=1 -v

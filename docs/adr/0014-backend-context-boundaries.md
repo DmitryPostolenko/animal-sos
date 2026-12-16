@@ -51,6 +51,10 @@ contributions; Erasure retains the original batch and transaction. The separate
 account-erasure batch uses Cases’ sender-scoped outbox DELETE at slot 3.
 The bounded Rescue writer ledger currently has no foreign Go sites. See the
 [case-erasure boundary evidence](../erasure-observation-batch.md).
+The separate [TrackMedia mixed operation](../erasure-track-media-boundary.md)
+still inserts Erasure job links and updates the Rescue.Media cleanup registry
+in one statement. Its narrow registration does not modify the Rescue guard or
+claim that the broader ownership work is complete.
 
 ## Order and gates
 
