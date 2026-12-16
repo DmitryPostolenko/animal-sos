@@ -22,6 +22,8 @@ export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=false ANIMAL_SOS_PUSH_MODE=off
 export ANIMAL_SOS_DELETION_CLEANUP_ENABLED=false
 export ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES=15 ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES=60
 "${compose[@]}" run --rm migration-check
+"${compose[@]}" run --rm --no-deps --build -e ASOS_MODERATION_PROJECTION=1 case-publication-test \
+  go test ./internal/integration -run '^TestModerationProjectionIntegration$' -count=1 -v
 "${compose[@]}" run --rm --no-deps --build -e ASOS_DELETION_CLEANUP=1 case-publication-test \
   go test ./internal/integration -run '^TestDeletionCleanupIntegration$' -count=1 -v
 "${compose[@]}" up --build --wait --wait-timeout 180 admin api
