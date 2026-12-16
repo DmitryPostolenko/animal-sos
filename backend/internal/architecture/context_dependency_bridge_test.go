@@ -44,6 +44,8 @@ func contextBridgeEdges(from string, file *ast.File) []contextBridgeEdge {
 			kind = "app assembly"
 		case from == rescueConversations && (target == "cases" || target == "messaging") && sub == "":
 			kind = "Rescue assembly"
+		case from == "internal/modules/participants/wiring/postgres" && target == "responders" && sub == "":
+			kind = "Participants assembly"
 		}
 		result = append(result, contextBridgeEdge{from, to, kind})
 	}
@@ -74,7 +76,7 @@ func readContextBridgeLedger(contents string) (map[contextBridgeEdge]bool, []str
 				strings.Trim(strings.TrimSpace(cells[1]), "`"),
 				strings.TrimSpace(cells[2]),
 			}
-			if edges[edge] || (edge.kind != "contract" && edge.kind != "app assembly" && edge.kind != "Rescue assembly") {
+			if edges[edge] || (edge.kind != "contract" && edge.kind != "app assembly" && edge.kind != "Rescue assembly" && edge.kind != "Participants assembly") {
 				errors = append(errors, "duplicate or unapproved context edge: "+line)
 			}
 			edges[edge] = true

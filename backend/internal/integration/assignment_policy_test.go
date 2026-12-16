@@ -170,8 +170,25 @@ func (f responderTestFixture) testAssignmentAreaReview(t *testing.T) {
 		assertRolledBack(t)
 	})
 	t.Run("late audit failure rolls back the profile releases inbox and receipt", func(t *testing.T) {
+		snapshot := func() string {
+			return (caseMessageFixture{caseTestFixture: f.caseTestFixture}).erasurePushSnapshot(t, `SELECT jsonb_build_array(
+				(SELECT jsonb_build_array(to_jsonb(p),p.xmin::text) FROM public.responder_profiles p WHERE user_id=$1),
+				(SELECT jsonb_agg(jsonb_build_array(to_jsonb(c),c.xmin::text) ORDER BY id) FROM public.cases c WHERE id=ANY($2::uuid[])),
+				(SELECT jsonb_agg(jsonb_build_array(to_jsonb(a),a.xmin::text) ORDER BY id)
+					FROM public.case_assignments a WHERE case_id=ANY($2::uuid[])),
+				(SELECT jsonb_agg(jsonb_build_array(to_jsonb(e),e.xmin::text) ORDER BY id)
+					FROM public.case_events e WHERE case_id=ANY($2::uuid[])),
+				(SELECT jsonb_agg(jsonb_build_array(to_jsonb(j),j.xmin::text) ORDER BY j.id)
+					FROM public.outbox_jobs j JOIN public.case_events e ON e.id=j.event_id WHERE e.case_id=ANY($2::uuid[])))::text`,
+				assignee.id, []string{cases[0].ID, cases[1].ID, cases[2].ID})
+		}
+		before := snapshot()
 		f.failLateAssignmentReviewAudit(t)
 		assertRolledBack(t)
+		if snapshot() != before {
+			t.Fatal("late rejected Staff review did not restore original profile, case, assignment, event and outbox tuples")
+		}
+		t.Log("Staff review rollback kept the original Participants and Rescue tuple versions")
 	})
 	first, retry := race(review)
 	decision := decode[responderReviewResult](t, first, http.StatusOK)

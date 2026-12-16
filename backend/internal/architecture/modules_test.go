@@ -45,7 +45,7 @@ var legacyModuleLayout = map[string]bool{
 	"responders": true, "staff": true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "publicconfig": true, "rescue": true}
+var directModuleLayout = map[string]bool{"geo": true, "participants": true, "publicconfig": true, "rescue": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -57,7 +57,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "rescue"
+		return "postgres-wiring", module == "geo" || module == "rescue" || module == "participants"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -99,6 +99,9 @@ func allowed(module, layer, pkg string) bool {
 			// The first Rescue assembly can bind only its two existing roots;
 			// no context business layer or foreign adapter gets this exception.
 			if module == "rescue" && layer == "postgres-wiring" && sub == "" && (owner == "cases" || owner == "messaging") {
+				return true
+			}
+			if module == "participants" && layer == "postgres-wiring" && sub == "" && owner == "responders" {
 				return true
 			}
 			return target == "contract" && layer != "domain" && layer != "contract"
@@ -340,6 +343,13 @@ func TestModuleBoundaries(t *testing.T) {
 }
 
 func (g dependencies) wiringViolation(owner string) string {
+	if owner == modules+"participants" {
+		wiring := owner + "/wiring/postgres"
+		if !slices.Contains(g[wiring], modules+"responders") || !slices.Contains(g[root+"app"], wiring) {
+			return "Participants profile assembly must wire Responders and be consumed by the API"
+		}
+		return ""
+	}
 	if owner == modules+"rescue" {
 		// This incremental context starts at explicit PostgreSQL assembly;
 		// its existing business layers still live in the sub-capabilities.
