@@ -35,7 +35,7 @@ func configureWorker(ctx context.Context, p *process) error {
 		return err
 	}
 	pool, logger := p.pool, p.logger
-	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
+	erasure := deletion.New(pool, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, media.ErasureCleanupTracking(), cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
 	sweep := retention.Sweep{
 		func(ctx context.Context) error { return identity.Prune(ctx, pool) },
 		func(ctx context.Context) error { return staff.Prune(ctx, pool) },

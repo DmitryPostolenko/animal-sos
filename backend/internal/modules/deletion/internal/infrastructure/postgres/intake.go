@@ -15,6 +15,7 @@ import (
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasuretracking"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -30,10 +31,11 @@ type Store struct {
 	identity   identity.ErasureStatusWriter
 	caseAccess cases.ErasureAccessWriter
 	history    messaging.ErasureHistoryWriter
+	tracking   erasuretracking.CleanupUpdate
 }
 
-func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter, caseAccess cases.ErasureAccessWriter, history messaging.ErasureHistoryWriter) Store {
-	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus, caseAccess: caseAccess, history: history}
+func Bind(tx pgx.Tx, revoke cases.Revoker, jobs cases.ErasureJobs, inbox delivery.CaseErasureInbox, grants workforce.ErasureGrants, photos media.Erasure, accountStatus identity.ErasureStatusWriter, caseAccess cases.ErasureAccessWriter, history messaging.ErasureHistoryWriter, tracking erasuretracking.CleanupUpdate) Store {
+	return Store{tx: tx, revoke: revoke, jobs: jobs, inbox: inbox, grants: grants, media: photos, identity: accountStatus, caseAccess: caseAccess, history: history, tracking: tracking}
 }
 func (s Store) LockAccount(ctx context.Context, id value.ID) (string, error) {
 	var status string
@@ -130,7 +132,7 @@ func (s Store) DisableAccount(ctx context.Context, account value.ID) error {
 }
 
 func (s Store) TrackMedia(ctx context.Context, job, account, incident value.ID) error {
-	_, err := trackObjects(ctx, s.tx, pgtype.UUID(job), pgtype.UUID(account), pgtype.UUID(incident))
+	_, err := trackObjects(ctx, s.tx, pgtype.UUID(job), pgtype.UUID(account), pgtype.UUID(incident), s.tracking)
 	return err
 }
 

@@ -4,12 +4,16 @@
 
 | Binding | Statement source | Writes | Disposition |
 | --- | --- | --- | --- |
-| Erasure PostgreSQL Store.TrackMedia, original intake transaction, one Exec | backend/internal/modules/deletion/internal/infrastructure/postgres/request_sql.go, trackObjects | Erasure: INSERT deletion_job_objects. Rescue.Media: UPDATE media_object_cleanup. | Mixed; keep both effects in one PostgreSQL statement. Resolve jointly before moving runtime. |
+| Erasure PostgreSQL Store.TrackMedia, original intake transaction, one Exec | backend/internal/modules/deletion/internal/infrastructure/postgres/request_sql.go, trackObjects | Erasure: INSERT deletion_job_objects. Rescue.Media: UPDATE media_object_cleanup. | Joint. Erasure supplies the tracked-key INSERT; Rescue.Media supplies the exact registry UPDATE leg. |
 
-Raw SQL SHA-256:
+The Erasure adapter concatenates its fixed prefix and the immutable Media
+UPDATE supplied by the Media PostgreSQL adapter via trusted infrastructure
+composition. The final executed SQL has the same raw SHA-256 as the original:
 dc585498b03c95bb91344d325cf4a57b195d353bfc437e581740d532629be5e6.
-The bounded architecture regression test pins the actual two declarations, not
-comments or unrelated write sites. This is not a general media writer guard,
+The actual source and binding declarations are pinned, and the caller test
+captures one Exec with exactly those assembled bytes and the original
+typed UUID arguments. A missing or different Media leg fails before Exec.
+No application or domain contract receives SQL, a driver or a callback. This is not a general media writer guard,
 nor a new entry in the three-table Rescue guard or operator-signal reciprocal
 registration.
 
@@ -53,31 +57,43 @@ registration.
   The case and account probes require their own restored links and rule
   out cross-attribution. Existing receipt replay and authorization remain.
 
-## Next implementable change, subject to approval
+## Concurrent behavior verified with PostgreSQL blockers
 
-Keep this an explicitly joint transaction-local operation. Erasure should
-remain the workflow initiator and own tracking and its returned link set.
-Rescue.Media should own the cleanup leg, including its exact join and time
-rule. A future slice can use a narrowly typed infrastructure-only Media
-contribution at the original Erasure adapter: neither domain nor application
-contract exposes SQL, a transaction or a generic hook. Require exactly one
-assembled statement and one execution, with byte-identical final SQL and
-bindings; pin the actual producer, contribution and final composed call,
-and register the limited joint exception on both sides. If the only
-implementable change is a different whole-statement owner or a generic
-append callback, keep the registered operation unchanged.
+Normal intake uses its original transaction and existing account/case locks.
+Within tracking, key discovery and the tracked INSERT share the statement
+snapshot, and newly returned keys drive the registry UPDATE. No per-key lock
+order is promised for the union. The cleanup worker claims one due row with
+FOR UPDATE SKIP LOCKED and commits before calling its object adapter. Its
+separate Release conditionally deletes the row or writes the follow-up
+sweep deadline and clears the token in one execution.
 
-Do not issue a lookup, INSERT and UPDATE as sequential calls merely because
-they use one transaction. PostgreSQL statement snapshots can differ and the
-second statement can see rows the writable CTE could not; reconstructing an
-UPDATE set from all links would expedite ON CONFLICT rows. Multiple calls
-also change the clock point, lock/statement boundaries and failure order.
-Do not replace this with asynchronous cleanup scheduling or owner-specific
-databases without a separate design and authorization.
+On dedicated PostGIS, the actual local cleanup worker's Release was paused
+inside a scoped AFTER DELETE/UPDATE trigger while holding the changed row.
+Separate PostgreSQL sessions reported the exact worker/advisory and
+tracker/worker blocker chains; no sleep establishes ordering. On commit:
 
-Before a runtime handoff, rerun this suite unchanged and add real
-two-session conflict/snapshot evidence with controlled PostgreSQL blockers.
-Prove no cross-target inference, no extra actor/driver access, one pinned
-execution for both call sites and recovery, and no change to durable journal
-ordering. Retire only this exact registration when replacement constraints
-are executable. No implementation approval is implied by this document.
+- Worker delete: the tracker's pre-commit snapshot still supplied the object
+  key; exactly one job link survived, and no registry row was re-created.
+- Worker reschedule: exactly one link survived. Tracking expedited the
+  updated row using the post-release clock, preserving the cleared token,
+  write window and sweep deadline.
+
+Two separate bound TrackMedia transactions on the same job and key also
+overlapped under a confirmed blocker. If the first committed, the second
+did not rewrite the registry tuple. If the first rolled back, the second
+inserted and expedited the only surviving key. These probes isolate a
+statement-level collision; they do not assert that two authorized intake
+requests for one target pass existing locks and the receipt check together.
+Offline serializable recovery is verified independently, without concurrent
+workers. No new outcomes for arbitrary Serializable races are promised.
+
+## Joint-operation boundary
+
+This is a narrowly registered exception: the two owners supply their own
+static legs of the same database statement, and Erasure executes it on the
+existing bound transaction. Both effects remain atomic; existing failure
+and pre-file journal order are unchanged. The registration does not imply
+global Media write enforcement or that either module can use a separate
+database yet. Sequential SELECT/INSERT/UPDATE, a generic append callback,
+and asynchronous scheduling change real snapshot, conflict, lock or clock
+behavior shown here; they are not replacement implementations.

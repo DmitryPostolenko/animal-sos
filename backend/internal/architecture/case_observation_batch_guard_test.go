@@ -40,7 +40,7 @@ var caseBatchFunctions = []caseBatchFunction{
 	{observationQueue, "(s Queue) PruneCase", "bf5cbdfa1d13c66f67c111a96b5e7dfe0f2b31f43b97b84febd588c7786e9d35"},
 	{observationToken, "NewCaseObservationDeletion", "da86472e580f4878cbbad9c00c9401521682694b5a2d0ae24a0f3b3eecd5713e"},
 	{observationToken, "(d CaseObservationDeletion) CaseObservationSQL", "7725c5536dcb07de549d1318180c765dca52675333c48a012db4d1e8fedc6c0b"},
-	{observationWire, "New", "6a1b71594c768009a1ffd7c493d53e67d14c2d2d596dbb70197564da21c67e68"},
+	{observationWire, "New", "b5fc8816240f5f44f610ad2dfb193f2dae631c70b88b12d104f864ef8d2575f1"},
 	{outboxOwner, "CaseOutboxContribution", "1db59ac80618481363baa2c73b0cd7ee0830545139733d1fd4f9f9a551fb6907"},
 	{outboxRoot, "ErasureOutboxDelete", "3b316349787c514e78c36e8edf20633179bc48a06645b8989dece8c6ec012fd4"},
 	{outboxToken, "NewCaseOutboxDeletion", "e8f25b5bcdd9026cdc0eaec1502a94c6538ef61b53bf864cf145fc647a4ab754"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasuretracking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,8 +57,7 @@ func createJob(ctx context.Context, tx pgx.Tx, p CreateJobParams) (pgconn.Comman
 		VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp())`, p.ID, p.Account, p.CaseID, p.Region, p.RequestedAt, p.CleanupDueAt)
 }
 
-func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtype.UUID, id pgtype.UUID) (pgconn.CommandTag, error) {
-	return tx.Exec(ctx, `WITH tracked AS (
+const trackObjectLinks = `WITH tracked AS (
         INSERT INTO public.deletion_job_objects (job_id,object_key)
 		SELECT $1,object_key FROM (
             SELECT object_key FROM public.media_object_cleanup WHERE owner_id=$2 OR case_id=$3
@@ -71,8 +71,14 @@ func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtyp
 			WHERE (m.owner_id=$2 OR m.case_id=$3) AND key.object_key IS NOT NULL
 		) objects ON CONFLICT DO NOTHING RETURNING object_key
         )
-        UPDATE public.media_object_cleanup o SET delete_after=least(o.delete_after,clock_timestamp())
-        FROM tracked WHERE o.object_key=tracked.object_key`, job, account, id)
+        `
+
+func trackObjects(ctx context.Context, tx pgx.Tx, job pgtype.UUID, account pgtype.UUID, id pgtype.UUID, cleanup erasuretracking.CleanupUpdate) (pgconn.CommandTag, error) {
+	update, err := cleanup.CleanupUpdateSQL()
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	return tx.Exec(ctx, trackObjectLinks+update, job, account, id)
 }
 
 type RecordJournalParams struct {
