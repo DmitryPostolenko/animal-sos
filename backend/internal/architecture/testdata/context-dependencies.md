@@ -86,6 +86,7 @@ permission for business layers or other cross-context implementations.
 | `internal/modules/publicconfig/application/query` | `internal/modules/cases/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/geo/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/cases` | Rescue assembly |
+| `internal/modules/rescue/wiring/postgres` | `internal/modules/geo/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/messaging` | Rescue assembly |
 | `internal/modules/responders` | `internal/modules/cases/contract` | contract |

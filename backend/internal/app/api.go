@@ -86,14 +86,12 @@ func configureAPI(_ context.Context, p *process) error {
 	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
 	volunteers.Register(routes)
 	moderation.New(pool, identity.Access, access.CaseKey).Register(routes)
-	caseModule, err := cases.New(pool, cases.Dependencies{Account: identity.ActiveAccount, Coverage: geo.Bind}, cases.Config{
+	if err := rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind, cases.Config{
 		ReportsEnabled: cfg.ReportsEnabled, TermsVersion: identityCfg.TermsVersion,
 		PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion, CreateKey: access.CaseKey,
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
-	caseModule.Register(routes)
 	inbox, err := notifications.New(pool, identity.Access, access.CaseKey, deviceCodec)
 	if err != nil {
 		return err
