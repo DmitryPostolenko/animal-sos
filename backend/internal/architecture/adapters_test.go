@@ -87,7 +87,10 @@ func checkFile(dir string, file *ast.File) string {
 				violation = "move HTTP handling to transport"
 			}
 		case *ast.Field:
-			if directModuleLayout[owner] && layer == "application" && node.Tag != nil {
+			// Only the command-owned leaf may declare the immutable stored
+			// fingerprint shapes. It is not accessible to the HTTP adapter.
+			if directModuleLayout[owner] && layer == "application" && node.Tag != nil &&
+				dir != "internal/modules/"+responderFingerprintPath {
 				tag, _ := strconv.Unquote(node.Tag.Value)
 				if _, ok := reflect.StructTag(tag).Lookup("json"); ok {
 					violation = "move HTTP response tags to transport"

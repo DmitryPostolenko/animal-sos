@@ -7,9 +7,9 @@ import (
 	"time"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application/command"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application/query"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application/command"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application/query"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
@@ -66,7 +66,7 @@ func respond(c *gin.Context, status int, result application.Profile, err error) 
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")
-	c.JSON(status, result)
+	c.JSON(status, response(result))
 }
 
 func writeProblem(c *gin.Context, err error) {

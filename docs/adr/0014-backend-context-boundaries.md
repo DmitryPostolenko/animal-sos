@@ -32,8 +32,12 @@ operations, not access to the adapter. [Moderation](../../backend/internal/modul
 also uses direct layers. Its root composes the existing Reports work unit;
 PostgreSQL wiring binds the stores, Staff review and the worker's sealed
 delivered marker. The [joint projection](../moderation-projection-boundary.md)
-still executes the original statement. Other legacy capabilities are not
-migrated by these slices.
+still executes the original statement. [Responders](../../backend/internal/modules/responders)
+composes the existing read and write work units without a database driver.
+Participants calls its PostgreSQL wiring for mobile registration and
+Staff still passes its transaction to verification. The command-private
+v1 fingerprint codec keeps the original stored digest format. Other
+legacy capabilities are not migrated by these slices.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.

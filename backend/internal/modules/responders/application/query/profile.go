@@ -4,7 +4,7 @@ import (
 	"context"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application"
 )
 
 type Profile struct {

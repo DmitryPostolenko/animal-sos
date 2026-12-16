@@ -20,7 +20,7 @@ The [checked production import inventory](../backend/internal/architecture/testd
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
 imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
-114 and 115. The current bridge finds 121: 105 contracts, 13 app-assembly
+114 and 115. The current bridge finds 122: 106 contracts, 13 app-assembly
 imports, two concrete Rescue assembly imports and one Participants assembly
 import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. Its fourth edge is the Participants
@@ -31,7 +31,11 @@ Moving Messaging to direct layers redirects the app and Rescue construction
 edges to its PostgreSQL assembly without increasing the edge count. Moving
 Moderation redirects the app edge and Moderation's Identity binder to its
 PostgreSQL assembly; it adds no edge from Staff or Delivery to an adapter.
-No foreign implementation is imported into the business layers.
+The direct Responders layout binds the existing Participants assembly to
+Responders PostgreSQL wiring. Its command-private fingerprint package uses
+the existing Geo point contract, adding one package edge without a new
+capability dependency. No foreign implementation is imported into business
+layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,

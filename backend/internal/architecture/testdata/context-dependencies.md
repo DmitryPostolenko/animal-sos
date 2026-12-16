@@ -27,7 +27,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/app` | `internal/modules/participants/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/publicconfig` | app assembly |
 | `internal/app` | `internal/modules/rescue/wiring/postgres` | app assembly |
-| `internal/app` | `internal/modules/responders` | app assembly |
+| `internal/app` | `internal/modules/responders/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/staff` | app assembly |
 | `internal/modules/cases` | `internal/modules/geo/contract` | contract |
 | `internal/modules/cases` | `internal/modules/identity/contract` | contract |
@@ -89,7 +89,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/participants/wiring/postgres` | `internal/modules/geo/contract` | contract |
 | `internal/modules/participants/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/participants/wiring/postgres` | `internal/modules/notifications/contract` | contract |
-| `internal/modules/participants/wiring/postgres` | `internal/modules/responders` | Participants assembly |
+| `internal/modules/participants/wiring/postgres` | `internal/modules/responders/wiring/postgres` | Participants assembly |
 | `internal/modules/publicconfig` | `internal/modules/geo/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/cases/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/geo/contract` | contract |
@@ -97,20 +97,21 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/geo/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/messaging/wiring/postgres` | Rescue assembly |
-| `internal/modules/responders` | `internal/modules/cases/contract` | contract |
-| `internal/modules/responders` | `internal/modules/geo/contract` | contract |
-| `internal/modules/responders` | `internal/modules/identity/contract` | contract |
-| `internal/modules/responders` | `internal/modules/notifications/contract` | contract |
-| `internal/modules/responders/internal/application` | `internal/modules/geo/contract` | contract |
-| `internal/modules/responders/internal/application` | `internal/modules/identity/contract` | contract |
-| `internal/modules/responders/internal/application/command` | `internal/modules/geo/contract` | contract |
-| `internal/modules/responders/internal/application/command` | `internal/modules/identity/contract` | contract |
-| `internal/modules/responders/internal/application/command` | `internal/modules/notifications/contract` | contract |
-| `internal/modules/responders/internal/application/query` | `internal/modules/identity/contract` | contract |
-| `internal/modules/responders/internal/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
-| `internal/modules/responders/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/responders/internal/transport/http` | `internal/modules/geo/contract` | contract |
-| `internal/modules/responders/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/application/command/fingerprint` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/application/command` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/application/command` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/responders/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/application` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/transport/http` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/wiring/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/responders/wiring/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/responders/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/responders/wiring/postgres` | `internal/modules/notifications/contract` | contract |
 | `internal/modules/staff` | `internal/modules/cases/contract` | contract |
 | `internal/modules/staff` | `internal/modules/identity/contract` | contract |
 | `internal/modules/staff` | `internal/modules/media/contract` | contract |

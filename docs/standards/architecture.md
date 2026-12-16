@@ -15,7 +15,7 @@ to internal/app. Keep the staff web entry point limited to mounting React.
 Under `backend/internal/modules`, use an explicit contract when other
 capabilities consume an operation. Keep domain, application, infrastructure
 and transport packages owned by their module. Geo, public configuration,
-Rescue Messaging and Moderation use direct layer directories, with import
+Rescue Messaging, Moderation and Responders use direct layer directories, with import
 guards replacing the nested Go `internal` boundary. The remaining legacy modules keep their
 older checked layout until migrated. See [ADR 0013](../adr/0013-module-first-query-ports.md).
 Composition roots bind concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep

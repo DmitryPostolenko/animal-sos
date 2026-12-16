@@ -1,0 +1,42 @@
+[
+  {
+    "Name": "apply-full",
+    "JSON": "{\"display_name\":\"DEMO \\u003cvolunteer\\u003e\\u2028\",\"organization_name\":\"\",\"verification_contact\":{\"type\":\"email\",\"value\":\"demo@example.invalid\"},\"region_id\":\"11111111-1111-4111-8111-111111111111\",\"area_center\":{\"lat\":-37.42,\"lon\":-144.013},\"radius_m\":2000,\"animal_types\":[\"bird\",\"dog\"],\"requested_capabilities\":[\"basic_assistance\",\"wildlife_handling\"],\"availability\":\"available\"}",
+    "HMAC": "3a54abd20fc4c429696b4a81917da15ced193e31028ad08532ccb1a7c2a990dc"
+  },
+  {
+    "Name": "apply-nil-and-empty",
+    "JSON": "{\"display_name\":\"DEMO\",\"organization_name\":null,\"verification_contact\":{\"type\":\"\",\"value\":\"\"},\"region_id\":null,\"area_center\":null,\"radius_m\":0,\"animal_types\":null,\"requested_capabilities\":[],\"availability\":\"\"}",
+    "HMAC": "887f5ee799dfaabaaf3705a7e09ec5a3c3818f288560654f024d4d89fe0580c4"
+  },
+  {
+    "Name": "apply-empty-and-nil",
+    "JSON": "{\"display_name\":\"DEMO\",\"organization_name\":null,\"verification_contact\":{\"type\":\"\",\"value\":\"\"},\"region_id\":null,\"area_center\":null,\"radius_m\":0,\"animal_types\":[],\"requested_capabilities\":null,\"availability\":\"\"}",
+    "HMAC": "5bfe8d4e2d24da7d69ed8be3c466e685bb6c19ca92d138f0cb68c441b78022ba"
+  },
+  {
+    "Name": "patch-full",
+    "JSON": "{\"area_center\":{\"lat\":-37.42,\"lon\":-144.013},\"radius_m\":3000,\"availability\":\"paused\",\"notification_preferences\":{\"new_case_push\":false}}",
+    "HMAC": "8e697449c383c2b6b2230dac0cee2e9073ef27db16c929c5fc3099922d8a0941"
+  },
+  {
+    "Name": "patch-optional",
+    "JSON": "{\"area_center\":null,\"radius_m\":null,\"availability\":\"available\",\"notification_preferences\":null}",
+    "HMAC": "323da4e0f8d8e95c180572dd4916d691580a27a925bd1828a203f2e0d264082b"
+  },
+  {
+    "Name": "patch-nested-null",
+    "JSON": "{\"area_center\":null,\"radius_m\":null,\"availability\":null,\"notification_preferences\":{\"new_case_push\":null}}",
+    "HMAC": "f8332b7dc1d6669e56e4e006466e1d673dc725b808ed1da50fc3206b71d26a3e"
+  },
+  {
+    "Name": "onboard-full",
+    "JSON": "{\"usage_intent\":\"both\",\"region_id\":\"11111111-1111-4111-8111-111111111111\",\"area_center\":{\"lat\":-37.42,\"lon\":-144.013},\"radius_m\":1000,\"availability\":\"available\"}",
+    "HMAC": "a63649d485a90455f59ffc455478db077a629b8d013416ea13c2d8ea00512e89"
+  },
+  {
+    "Name": "onboard-optional",
+    "JSON": "{\"usage_intent\":\"request_help\",\"region_id\":null,\"area_center\":null,\"radius_m\":null,\"availability\":null}",
+    "HMAC": "b77a75c10cd2bfffd954e8ffcfe45f15a078c518b5dfd646dad081883d9e19ef"
+  }
+]

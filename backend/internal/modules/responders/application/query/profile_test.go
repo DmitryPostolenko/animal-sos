@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 

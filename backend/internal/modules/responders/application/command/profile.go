@@ -4,11 +4,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/json"
 
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -36,22 +35,22 @@ type Profiles struct {
 }
 
 func (s Profiles) Apply(ctx context.Context, c identity.Credentials, key string, in Submission) (application.Profile, error) {
-	return s.execute(ctx, c, key, "apply", in, in.apply)
+	return s.execute(ctx, c, key, "apply", in.fingerprintJSON, in.apply)
 }
 
 func (s Profiles) Patch(ctx context.Context, c identity.Credentials, key string, in Patch) (application.Profile, error) {
-	return s.execute(ctx, c, key, "update_profile", in, in.apply)
+	return s.execute(ctx, c, key, "update_profile", in.fingerprintJSON, in.apply)
 }
 
 func (s Profiles) Onboard(ctx context.Context, c identity.Credentials, key string, in Onboarding) (application.Profile, error) {
-	return s.execute(ctx, c, key, "pilot_onboarding", in, in.apply)
+	return s.execute(ctx, c, key, "pilot_onboarding", in.fingerprintJSON, in.apply)
 }
 
 type change func(context.Context, Store, value.ID, *State) error
 
-func (s Profiles) execute(ctx context.Context, c identity.Credentials, key, operation string, payload any, apply change) (application.Profile, error) {
+func (s Profiles) execute(ctx context.Context, c identity.Credentials, key, operation string, encode func() ([]byte, error), apply change) (application.Profile, error) {
 	return application.Execute(ctx, s.Work, c, func(ctx context.Context, r Store, actor value.ID) error {
-		data, err := json.Marshal(payload)
+		data, err := encode()
 		if err != nil {
 			return err
 		}
