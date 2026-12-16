@@ -11,13 +11,18 @@ import (
 	"unicode/utf8"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/application"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"
 )
 
 type Service struct{ Reports application.Reports }
+
+type receipt struct {
+	ID     value.ID `json:"id"`
+	Status string   `json:"status"`
+}
 
 var keyPattern = regexp.MustCompile("^[A-Za-z0-9_-]{16,128}$")
 
@@ -70,7 +75,7 @@ func (s *Service) handle(operation string) gin.HandlerFunc {
 			fail(c, err)
 			return
 		}
-		c.JSON(http.StatusCreated, out)
+		c.JSON(http.StatusCreated, receipt(out))
 	}
 }
 

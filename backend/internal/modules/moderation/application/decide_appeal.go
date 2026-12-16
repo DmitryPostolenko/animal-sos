@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 

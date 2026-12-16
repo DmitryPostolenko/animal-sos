@@ -19,7 +19,7 @@ could not enforce module ownership.
 
 [ADR 0013](0013-module-first-query-ports.md) amends physical package
 placement for Geo and public configuration. [ADR 0014](0014-backend-context-boundaries.md)
-extends that layout to Rescue Messaging. The named contract and transaction
+extends that layout to Rescue Messaging and Moderation. The named contract and transaction
 rules below remain in force for both layouts.
 
 Maintain one Go module, one database and explicit composition. Each capability

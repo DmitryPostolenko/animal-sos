@@ -237,13 +237,13 @@ any required Rescue coordination. The staff route prefix is included below.
 Case reads use separate projections for detail, history and candidates.
 Content access checks the grant again after storage returns the bytes.
 For a new report decision, Staff calls the
-[Moderation command](../backend/internal/modules/moderation/internal/application/decide_report.go)
+[Moderation command](../backend/internal/modules/moderation/application/decide_report.go)
 after scope, step-up and replay checks. Moderation owns the pending
 transition and notice; Staff retains the receipt and audit in the same transaction.
-For an appeal, the [Moderation command](../backend/internal/modules/moderation/internal/application/decide_appeal.go)
+For an appeal, the [Moderation command](../backend/internal/modules/moderation/application/decide_appeal.go)
 decides the current pending appeal and, when required, reopens the report.
 Staff retains the same scope, step-up, replay, receipt and audit obligations.
-The [manual reply command](../backend/internal/modules/moderation/internal/application/queue_report_reply.go)
+The [manual reply command](../backend/internal/modules/moderation/application/queue_report_reply.go)
 queues a status-appropriate notice for the complaint reporter. Staff checks
 CSRF, current scope and replay, and records the receipt and private audit
 reason in the same transaction. Manual replies do not require fresh step-up.
@@ -322,7 +322,7 @@ command.
 
 ## Moderation
 
-[Report submission](../backend/internal/modules/moderation/internal/application)
+[Report submission](../backend/internal/modules/moderation/application)
 checks current access before returning a receipt. The staff application uses
 [moderation decisions](../backend/internal/modules/moderation/contract/decisions.go)
 and separate account, content and report ports for staff actions.

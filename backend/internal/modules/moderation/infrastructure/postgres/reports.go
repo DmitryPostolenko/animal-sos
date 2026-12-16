@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"

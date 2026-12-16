@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
+	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/moderationprojection"
 )
 

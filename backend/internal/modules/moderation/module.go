@@ -1,20 +1,16 @@
+// Package moderation composes the Moderation capability over its application work unit.
 package moderation
 
 import (
-	"context"
-
-	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/infrastructure/postgres"
-	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/transport/http"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/application"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/transport/http"
+	"github.com/gin-gonic/gin"
 )
 
-func New(db *pgxpool.Pool, auth func(pgx.Tx) identity.Access, key [32]byte) *transport.Service {
-	return &transport.Service{Reports: application.Reports{Key: key, Work: postgres.Within(db, auth)}}
+type Module struct{ reports transport.Service }
+
+func New(reports application.Reports) *Module {
+	return &Module{reports: transport.Service{Reports: reports}}
 }
 
-func Prune(ctx context.Context, db *pgxpool.Pool) error {
-	return postgres.PruneRequests(ctx, db)
-}
+func (m *Module) Register(api *gin.RouterGroup) { m.reports.Register(api) }

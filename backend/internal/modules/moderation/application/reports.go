@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/domain"
 )
 
 // ReportStore holds the current account and target locks. Replays must pass

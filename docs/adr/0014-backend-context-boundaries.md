@@ -28,8 +28,12 @@ uses the direct layers from ADR 0013. The portable root receives its existing
 application work units, and the PostgreSQL entry point binds the production
 stores and caller-owned transactions. Only Rescue wiring constructs the
 conversation assembly. Staff and Erasure receive their original typed
-operations, not access to the adapter. Other legacy capabilities are not
-migrated by this decision.
+operations, not access to the adapter. [Moderation](../../backend/internal/modules/moderation)
+also uses direct layers. Its root composes the existing Reports work unit;
+PostgreSQL wiring binds the stores, Staff review and the worker's sealed
+delivered marker. The [joint projection](../moderation-projection-boundary.md)
+still executes the original statement. Other legacy capabilities are not
+migrated by these slices.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.

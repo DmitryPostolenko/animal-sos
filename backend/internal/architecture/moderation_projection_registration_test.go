@@ -13,11 +13,13 @@ import (
 )
 
 const (
-	moderationDeliverySQL = "internal/modules/notifications/internal/infrastructure/postgres/outbox.go"
-	moderationOwner       = "internal/modules/moderation/internal/infrastructure/postgres/projection.go"
-	moderationOwnerRoot   = "internal/modules/moderation/projection.go"
-	moderationMarkerSeal  = "internal/platform/moderationprojection/delivered_update.go"
-	moderationWorkerRoot  = "internal/modules/notifications/workers.go"
+	moderationDeliverySQL     = "internal/modules/notifications/internal/infrastructure/postgres/outbox.go"
+	moderationPostgresAdapter = "internal/modules/moderation/infrastructure/postgres"
+	moderationPostgresWiring  = "internal/modules/moderation/wiring/postgres"
+	moderationOwner           = moderationPostgresAdapter + "/projection.go"
+	moderationMarkerBinding   = moderationPostgresWiring + "/projection.go"
+	moderationMarkerSeal      = "internal/platform/moderationprojection/delivered_update.go"
+	moderationWorkerRoot      = "internal/modules/notifications/workers.go"
 )
 
 // This pins one jointly composed projection and its worker route, not every
@@ -27,7 +29,7 @@ var moderationProjectionPins = []caseBatchFunction{
 	{moderationDeliverySQL, "moderationStatement", "56a50c91d7ee1b490ab34ed2d59fe56051f79883224a76c2f69098385b9165b2"},
 	{moderationDeliverySQL, "NewProjectionQueue", "fdb234e8bfc60f24ebeddc54b349cd386537aa2ae36fada0ea9b0b263d490d1a"},
 	{moderationOwner, "DeliveredMarkerContribution", "df35e148c8382684b3733f5d80a7c36057cda274e340c042e814b2ee23c715e3"},
-	{moderationOwnerRoot, "ProjectionDeliveredMarker", "1e0d2ea34be22000d4c2d56c491802ded2ab857b525d25d2b905aeb293d2cd8d"},
+	{moderationMarkerBinding, "ProjectionDeliveredMarker", "1e0d2ea34be22000d4c2d56c491802ded2ab857b525d25d2b905aeb293d2cd8d"},
 	{moderationMarkerSeal, "NewDeliveredUpdate", "ba84ac613294ae20b5dfb86b42f16e86ab2c1a687316c99b03d5f0ee093465b8"},
 	{moderationMarkerSeal, "(u DeliveredUpdate) DeliveredUpdateSQL", "d0780503ad867432812a87e3473bcec168b86cc1e01032f1e892c9516a74d428"},
 	{"internal/modules/notifications/internal/application/job/outbox.go", "(s Outbox) Moderation", "931a996e2256bfd11a5c099cbbe85193fc988f860554d2ee105ad7056259b69d"},
@@ -94,14 +96,14 @@ func moderationProjectionSites(path string, source []byte) (map[string]int, erro
 }
 
 var moderationProjectionExpectedSites = map[string]int{
-	moderationOwner + ":DeliveredMarkerContribution:NewDeliveredUpdate":            1,
-	moderationOwnerRoot + ":ProjectionDeliveredMarker:DeliveredMarkerContribution": 1,
-	moderationDeliverySQL + ":<package>:moderationProjectionPrefix":                1,
-	moderationDeliverySQL + ":moderationStatement:DeliveredUpdateSQL":              1,
-	moderationDeliverySQL + ":moderationStatement:moderationProjectionPrefix":      1,
-	moderationDeliverySQL + ":Moderation:moderationStatement":                      1,
-	moderationWorkerRoot + ":Outbox:NewProjectionQueue":                            1,
-	"internal/app/worker.go:configureDelivery:ProjectionDeliveredMarker":           1,
+	moderationOwner + ":DeliveredMarkerContribution:NewDeliveredUpdate":                1,
+	moderationMarkerBinding + ":ProjectionDeliveredMarker:DeliveredMarkerContribution": 1,
+	moderationDeliverySQL + ":<package>:moderationProjectionPrefix":                    1,
+	moderationDeliverySQL + ":moderationStatement:DeliveredUpdateSQL":                  1,
+	moderationDeliverySQL + ":moderationStatement:moderationProjectionPrefix":          1,
+	moderationDeliverySQL + ":Moderation:moderationStatement":                          1,
+	moderationWorkerRoot + ":Outbox:NewProjectionQueue":                                1,
+	"internal/app/worker.go:configureDelivery:ProjectionDeliveredMarker":               1,
 }
 
 func TestModerationProjectionRegistration(t *testing.T) {
@@ -185,15 +187,32 @@ func TestModerationProjectionRegistrationRejectsChanges(t *testing.T) {
 }
 
 func TestModerationProjectionSealRestrictedImports(t *testing.T) {
-	for _, dir := range []string{"internal/modules/notifications/contract", "internal/modules/notifications/internal/application/job",
-		"internal/modules/moderation/internal/domain", "internal/modules/deletion", "internal/app"} {
-		source := "package fixture; import \"" + root + "platform/moderationprojection\""
+	for _, tc := range []struct {
+		dir     string
+		allowed bool
+	}{
+		{moderationPostgresAdapter, true},
+		{moderationPostgresWiring, true},
+		{"internal/modules/notifications", true},
+		{"internal/modules/notifications/internal/infrastructure/postgres", true},
+		{"internal/modules/notifications/contract", false},
+		{"internal/modules/notifications/internal/application/job", false},
+		{"internal/modules/moderation", false},
+		{"internal/modules/moderation/domain", false},
+		{"internal/modules/moderation/application", false},
+		{"internal/modules/moderation/transport/http", false},
+		{moderationPostgresAdapter + "/staff", false},
+		{"internal/modules/deletion", false},
+		{"internal/app", false},
+	} {
+		source := "package fixture; import seal \"" + root + "platform/moderationprojection\""
 		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", source, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if issue := packageViolation(dir, file); !strings.Contains(issue, "restricted to trusted infrastructure composition") {
-			t.Errorf("%s can import the moderation projection seal: %q", dir, issue)
+		issue := packageViolation(tc.dir, file)
+		if (tc.allowed && issue != "") || (!tc.allowed && !strings.Contains(issue, "restricted to trusted infrastructure composition")) {
+			t.Errorf("%s: allowed=%t, violation=%q", tc.dir, tc.allowed, issue)
 		}
 	}
 }

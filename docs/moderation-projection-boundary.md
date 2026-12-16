@@ -2,13 +2,14 @@
 
 | Binding | Exact SQL source | Ownership | Disposition |
 | --- | --- | --- | --- |
-| Delivery worker through job.Outbox.Moderation | notifications/internal/infrastructure/postgres/outbox.go, Queue.Moderation, composed with moderation/internal/infrastructure/postgres/projection.go | Moderation owns notice intent, pending lock and delivered marker. Delivery owns inbox representation and polling. | One joint PostgreSQL statement. The marker is owner-supplied; the pending read/lock remains here. |
+| Delivery worker through job.Outbox.Moderation | notifications/internal/infrastructure/postgres/outbox.go, Queue.Moderation, composed with moderation/infrastructure/postgres/projection.go | Moderation owns notice intent, pending lock and delivered marker. Delivery owns inbox representation and polling. | One joint PostgreSQL statement. The marker is owner-supplied; the pending read/lock remains here. |
 
 The full executed SQL is byte-identical to the pre-handoff statement. Raw SHA-256:
 22dea1f28effba287d1c5f8ae1cb958dc08798958ebc7a3086ea95d07ed41b9e.
 Moderation supplies only its delivered marker UPDATE through a restricted
-immutable infrastructure seal. A missing or incorrect contribution fails
-before Exec. The bounded registration checks actual source declarations,
+immutable infrastructure seal. Only the Moderation PostgreSQL adapter and
+its wiring, and the existing Delivery entry point and adapter, can import
+the seal. A missing or incorrect contribution fails before Exec. The bounded registration checks actual source declarations,
 reference census and worker route; it does not count global table writes and does not replace the Rescue
 guard or the operator-signal reciprocal agreement.
 

@@ -3,8 +3,8 @@ package staff
 import (
 	"context"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/internal/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
