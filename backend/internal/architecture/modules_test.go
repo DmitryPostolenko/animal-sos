@@ -41,11 +41,10 @@ const modules = root + "modules/"
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
 	"cases": true, "deletion": true, "media": true,
-	"notifications": true,
-	"staff":         true,
+	"staff": true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "identity": true, "messaging": true, "moderation": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
+var directModuleLayout = map[string]bool{"geo": true, "identity": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -57,7 +56,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "rescue" || module == "participants" || module == "responders"
+		return "postgres-wiring", module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -174,7 +173,7 @@ func moduleViolation(dir string, file *ast.File) string {
 		}
 		if pkg == root+"platform/moderationprojection" && !slices.Contains([]string{
 			moderationPostgresWiring, moderationPostgresAdapter,
-			"internal/modules/notifications", "internal/modules/notifications/internal/infrastructure/postgres",
+			notificationsPostgresWiring, notificationsPostgresAdapter,
 		}, dir) {
 			return "moderation projection contribution is restricted to trusted infrastructure composition"
 		}
@@ -363,6 +362,14 @@ func (g dependencies) wiringViolation(owner string) string {
 		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
 			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
 			return "Moderation must bind the report and Staff work in the PostgreSQL assembly"
+		}
+	}
+	if owner == modules+"notifications" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
+			return "Notifications must bind the inbox, Staff and worker operations in PostgreSQL wiring"
 		}
 	}
 	if owner == modules+"responders" {

@@ -13,13 +13,15 @@ import (
 )
 
 const (
-	moderationDeliverySQL     = "internal/modules/notifications/internal/infrastructure/postgres/outbox.go"
-	moderationPostgresAdapter = "internal/modules/moderation/infrastructure/postgres"
-	moderationPostgresWiring  = "internal/modules/moderation/wiring/postgres"
-	moderationOwner           = moderationPostgresAdapter + "/projection.go"
-	moderationMarkerBinding   = moderationPostgresWiring + "/projection.go"
-	moderationMarkerSeal      = "internal/platform/moderationprojection/delivered_update.go"
-	moderationWorkerRoot      = "internal/modules/notifications/workers.go"
+	notificationsPostgresAdapter = "internal/modules/notifications/infrastructure/postgres"
+	notificationsPostgresWiring  = "internal/modules/notifications/wiring/postgres"
+	moderationDeliverySQL        = notificationsPostgresAdapter + "/outbox.go"
+	moderationPostgresAdapter    = "internal/modules/moderation/infrastructure/postgres"
+	moderationPostgresWiring     = "internal/modules/moderation/wiring/postgres"
+	moderationOwner              = moderationPostgresAdapter + "/projection.go"
+	moderationMarkerBinding      = moderationPostgresWiring + "/projection.go"
+	moderationMarkerSeal         = "internal/platform/moderationprojection/delivered_update.go"
+	moderationWorkerRoot         = notificationsPostgresWiring + "/workers.go"
 )
 
 // This pins one jointly composed projection and its worker route, not every
@@ -32,8 +34,8 @@ var moderationProjectionPins = []caseBatchFunction{
 	{moderationMarkerBinding, "ProjectionDeliveredMarker", "1e0d2ea34be22000d4c2d56c491802ded2ab857b525d25d2b905aeb293d2cd8d"},
 	{moderationMarkerSeal, "NewDeliveredUpdate", "ba84ac613294ae20b5dfb86b42f16e86ab2c1a687316c99b03d5f0ee093465b8"},
 	{moderationMarkerSeal, "(u DeliveredUpdate) DeliveredUpdateSQL", "d0780503ad867432812a87e3473bcec168b86cc1e01032f1e892c9516a74d428"},
-	{"internal/modules/notifications/internal/application/job/outbox.go", "(s Outbox) Moderation", "931a996e2256bfd11a5c099cbbe85193fc988f860554d2ee105ad7056259b69d"},
-	{"internal/modules/notifications/internal/transport/worker/run.go", "Run", "6f829b310a9e1113ddee8def6964cf8a1272d7bdb84b172dc88b284b317d914a"},
+	{"internal/modules/notifications/application/job/outbox.go", "(s Outbox) Moderation", "931a996e2256bfd11a5c099cbbe85193fc988f860554d2ee105ad7056259b69d"},
+	{"internal/modules/notifications/transport/worker/run.go", "Run", "6f829b310a9e1113ddee8def6964cf8a1272d7bdb84b172dc88b284b317d914a"},
 	{moderationWorkerRoot, "Outbox", "55378a34c11be9fb2c7e8e99bc85fb4d9a243cb9392aa3b58fd4998e2b34ea80"},
 	{moderationWorkerRoot, "RunWorker", "7f82fd6f19e3a2f90074456186d5936269d9b7eb5e0f7e6203546f33c345ab49"},
 	{"internal/app/worker.go", "configureDelivery", "e5c060a16a21a21a8e61425955b5b6c03e58c575656782ff2f79969c588a92cb"},
@@ -193,10 +195,13 @@ func TestModerationProjectionSealRestrictedImports(t *testing.T) {
 	}{
 		{moderationPostgresAdapter, true},
 		{moderationPostgresWiring, true},
-		{"internal/modules/notifications", true},
-		{"internal/modules/notifications/internal/infrastructure/postgres", true},
+		{notificationsPostgresWiring, true},
+		{notificationsPostgresAdapter, true},
+		{"internal/modules/notifications", false},
+		{notificationsPostgresAdapter + "/staff", false},
+		{"internal/modules/notifications/transport/worker", false},
 		{"internal/modules/notifications/contract", false},
-		{"internal/modules/notifications/internal/application/job", false},
+		{"internal/modules/notifications/application/job", false},
 		{"internal/modules/moderation", false},
 		{"internal/modules/moderation/domain", false},
 		{"internal/modules/moderation/application", false},

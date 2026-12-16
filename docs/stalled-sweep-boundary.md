@@ -32,9 +32,9 @@ skipped row cannot leave an earlier rowmark held temporarily.
 
 ## Effects and rollback
 
-[Outbox.Process](../backend/internal/modules/notifications/internal/application/job/outbox.go)
+[Outbox.Process](../backend/internal/modules/notifications/application/job/outbox.go)
 handles inbox leases first, then joins the sweep error unless its context
-was canceled. [Outbox.Stalled](../backend/internal/modules/notifications/internal/application/job/response.go)
+was canceled. [Outbox.Stalled](../backend/internal/modules/notifications/application/job/response.go)
 uses its own five-second context and one original transaction. It iterates
 the selected rows and records the existing [reciprocal signal](operator-signal-handoff.md).
 The selector's order and writes are not independent transactions. A stalled

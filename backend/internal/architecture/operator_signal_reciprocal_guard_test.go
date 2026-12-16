@@ -139,7 +139,7 @@ func signalDigest(source string) string {
 func TestOperatorSignalReciprocityNegativeSites(t *testing.T) {
 	approved := map[writeSite]int{signalInboxSite: 1}
 	extra := signalInboxSite
-	extra.file = "internal/modules/notifications/internal/infrastructure/postgres/response.go"
+	extra.file = "internal/modules/notifications/infrastructure/postgres/response.go"
 	extra.scope = "Delivery.Signal"
 	inline := signalInboxSite
 	inline.scope, inline.source, inline.use = "Other.Write", "inline", "argument:Exec"

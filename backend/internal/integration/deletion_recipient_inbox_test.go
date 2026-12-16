@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 

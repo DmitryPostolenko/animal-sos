@@ -3,7 +3,7 @@ package app
 import (
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 )
 
 func newDeviceCodec(key [32]byte) (*notifications.DeviceTokenCodec, error) {

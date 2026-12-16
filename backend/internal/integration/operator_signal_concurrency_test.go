@@ -9,7 +9,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	casescontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
+	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 )

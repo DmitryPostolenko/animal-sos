@@ -31,7 +31,7 @@ Independent downloads and session rotation passed the shared host tests. A delib
 
 ## Context and Orientation
 
-Start at mobile/composeApp SessionRepository and HttpPhotoApi, backend/internal/platform/server.go, the media transport and notifications/internal/application/job/outbox.go. The pilot proxies and HTTP engines are part of the response path.
+Start at mobile/composeApp SessionRepository and HttpPhotoApi, backend/internal/platform/server.go, the media transport and notifications/application/job/outbox.go. The pilot proxies and HTTP engines are part of the response path.
 
 ## Architecture
 

@@ -41,6 +41,11 @@ v1 fingerprint codec keeps the original stored digest format.
 mobile operations without a database driver. PostgreSQL wiring preserves
 the existing access checks and Staff and Erasure proof transactions. The
 original encrypted replay format is preserved separately from HTTP.
+[Notifications](../../backend/internal/modules/notifications) also uses
+direct layers. The Inbox and device root composes typed operations;
+PostgreSQL wiring preserves the existing worker, transaction-bound
+Delivery contracts and contribution seal. That move does not change the
+Rescue, Delivery or Moderation ownership of any scheduled operation.
 Other legacy capabilities are not migrated by these slices.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
