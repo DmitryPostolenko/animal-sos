@@ -195,7 +195,7 @@ func (f trackFixture) probeStatement(byAccount bool) {
 	run := func() {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) error {
-			return postgres.Bind(tx, nil, nil, nil, nil, nil, nil, nil, nil).TrackMedia(ctx, value.ID(job), value.ID(jobAccount), value.ID(jobCase))
+			return postgres.Bind(tx, nil, nil, nil, nil, nil, nil, nil, nil, media.ErasureCleanupTracking()).TrackMedia(ctx, value.ID(job), value.ID(jobAccount), value.ID(jobCase))
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -251,7 +251,7 @@ func (f trackFixture) probeIntake(byAccount bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := New(f.db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
+	service := New(f.db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, workforce.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, media.ErasureCleanupTracking(), cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
 	f.exec("CREATE SEQUENCE public.demo_track_media_witness")
 	f.exec(fmt.Sprintf(`CREATE FUNCTION public.demo_track_media_witness() RETURNS trigger LANGUAGE plpgsql AS $$
 	BEGIN

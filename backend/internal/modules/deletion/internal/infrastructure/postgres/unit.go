@@ -11,6 +11,7 @@ import (
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	workforce "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasuretracking"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,10 +28,11 @@ type Unit struct {
 	Identity    func(pgx.Tx) identity.ErasureStatusWriter
 	CaseAccess  func(pgx.Tx) cases.ErasureAccessWriter
 	History     func(pgx.Tx) messaging.ErasureHistoryWriter
+	Tracking    erasuretracking.CleanupUpdate
 }
 
 func (u Unit) Store(tx pgx.Tx) Store {
-	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx), u.CaseAccess(tx), u.History(tx))
+	return Bind(tx, u.Revocations(tx), u.ErasureJobs(tx), u.CaseInbox(tx), u.Grants(tx), u.Media(tx), u.Identity(tx), u.CaseAccess(tx), u.History(tx), u.Tracking)
 }
 
 func (u Unit) Mirror(ctx context.Context, apply func(context.Context, application.MirrorStore) error) error {
