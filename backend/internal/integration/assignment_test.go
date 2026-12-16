@@ -154,9 +154,55 @@ func TestCaseAssignmentIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("failed claim and retry preserve an unrelated physical case", func(t *testing.T) {
+		f.testClaimPhysicalIsolation(t)
+	})
+
 	t.Run("release revokes private access and records a new dispatch generation", func(t *testing.T) {
 		f.testAssignmentRelease(t, published, owner, winner, claimKey, initial, awarded)
 	})
+}
+
+func (f caseTestFixture) testClaimPhysicalIsolation(t *testing.T) {
+	t.Helper()
+	reporter, access := f.reporter(t)
+	body := f.publication(t)
+	target := f.assertPublished(t, f.createCase(body, access, newID(t)), reporter, body)
+	controlBody := f.publication(t)
+	control := f.assertPublished(t, f.createCase(controlBody, access, newID(t)), reporter, controlBody)
+	actor := f.newAssignmentResponder(t, body.Location)
+	snapshot := func(caseID string) string {
+		return (caseMessageFixture{caseTestFixture: f}).erasurePushSnapshot(t, `SELECT jsonb_build_array(
+			(SELECT jsonb_build_array(to_jsonb(c),c.xmin::text) FROM public.cases c WHERE id=$1),
+			(SELECT jsonb_agg(jsonb_build_array(to_jsonb(e),e.xmin::text) ORDER BY id) FROM public.case_events e WHERE case_id=$1),
+			(SELECT jsonb_agg(jsonb_build_array(to_jsonb(j),j.xmin::text) ORDER BY j.id) FROM public.outbox_jobs j
+				JOIN public.case_events e ON e.id=j.event_id WHERE e.case_id=$1),
+			(SELECT jsonb_agg(jsonb_build_array(to_jsonb(a),a.xmin::text) ORDER BY id) FROM public.case_assignments a WHERE case_id=$1),
+			(SELECT jsonb_agg(jsonb_build_array(to_jsonb(i),i.xmin::text) ORDER BY operation) FROM public.idempotency_records i
+				WHERE case_id=$1))::text`, caseID)
+	}
+	beforeTarget, beforeControl := snapshot(target.ID), snapshot(control.ID)
+	key := newID(t)
+	attempt := func() response { return f.assignmentCommand("/cases/"+target.ID+"/claim", nil, actor.access, key, 1) }
+	t.Run("fault restores original target and control tuples", func(t *testing.T) {
+		f.failAssignmentOutbox(t, "assigned")
+		wantError(t, attempt(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		if snapshot(target.ID) != beforeTarget || snapshot(control.ID) != beforeControl {
+			t.Fatal("failed claim rewrote target or unrelated case, event, outbox, assignment or receipt tuples")
+		}
+	})
+	assigned := assertPrivateAssignmentResponse(t, attempt(), target, actor.id, 2)
+	if replayed := assertPrivateAssignmentResponse(t, attempt(), target, actor.id, 2); replayed != assigned {
+		t.Fatal("successful retry and replay returned different assignments")
+	}
+	f.assertAssignmentFacts(t, target.ID, assignmentFacts{
+		Status: "accepted", Version: 2, DispatchGeneration: 1, AssignmentID: assigned, ResponderID: actor.id,
+		Assignments: 1, Events: 2, Jobs: 2, ClaimEvents: 1, ClaimJobs: 1, ClaimKeys: 1,
+	})
+	if snapshot(control.ID) != beforeControl {
+		t.Fatal("successful retry rewrote an unrelated case or any of its transaction rows")
+	}
+	t.Log("failed claim restored original tuples; same-key retry committed once without touching the control")
 }
 
 func (f caseTestFixture) testConcurrentAssignmentSuspension(

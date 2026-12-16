@@ -10,7 +10,7 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 
 | Target | Current source | First boundary / current limit |
 | --- | --- | --- |
-| Rescue | cases, messaging, media; case-specific response policy currently in notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation assembly is now under Rescue. Cases, Messaging and Media still own their own existing layers and SQL. |
+| Rescue | cases, messaging, media; case-specific response policy currently in notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation and mobile Cases assembly are under Rescue. Cases, Messaging and Media still own their existing layers and SQL. |
 | Participants | identity, responders | Credentials/session and enrollment/eligibility remain distinct. Supply facts through contracts and never infer permission to touch a case from an active account alone. |
 | Moderation | moderation plus sanction policy currently coordinated at staff surfaces | Reports, decisions, notices, policy; the target owner still applies case, message, media or account changes. |
 | Supporting capabilities | geo, staff (Workforce), notifications (Delivery), deletion (Erasure) | Geo supplies coverage; Workforce retains authorization, scope, MFA, receipt and audit; Delivery owns inbox/push; Erasure owns journal, workflow and tracked links. |
@@ -19,11 +19,13 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 The [checked production import inventory](../backend/internal/architecture/testdata/context-dependencies.md)
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
-imports. After the Rescue bridge it finds 114: 100 contracts, 12 app-assembly
-imports and two concrete Rescue assembly imports. The three new composition
+imports. After the first Rescue bridge (#143) it found 114. The current bridge finds
+115: 101 contracts, 12 app-assembly imports and two concrete Rescue assembly
+imports. The three new composition
 edges are explicit: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. The fourth new edge is the Participants
-contract used as an input. No new foreign application implementation imports.
+contract used as an input. The next assembly adds only the existing Geo
+coverage contract into Rescue wiring. No new foreign implementation imports.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,
@@ -56,6 +58,24 @@ and the [Case lock](../backend/db/queries/case_assignments.sql) are unchanged.
 The direct Rescue layout is checked; other business layers cannot import
 its concrete wiring. Rollback is a code revert with no state migration.
 
+## Second composed slice: mobile Cases registration
+
+[Rescue mobile Cases wiring](../backend/internal/modules/rescue/wiring/postgres/mobile_cases.go)
+takes the existing Cases constructor and its one route-group registration.
+The app hands it the same pool, Identity account and Geo coverage binders,
+reporting flag, policy versions and key at the original startup position.
+It does not give Rescue a concrete Geo, Identity or Responders implementation.
+Cases still selects eligibility from the current database and owns the
+transaction, claim, history and outbox; Staff still binds its own existing
+scope and duties.
+
+The real claim gate covers 20 eligible contenders and one award, ineligible
+and blocked actors, a live suspension and held Case lock, correct retry and
+release. A late outbox failure must restore the target's case, outbox,
+event, assignment and receipt tuples, leave a same-reporter control case
+unchanged, and let the same request key succeed once. The composition has
+one registration and no data change; revert its wiring if parity fails.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
@@ -75,26 +95,24 @@ This bridge has no SQL and adds no writer roots; an eventual physical move
 must migrate the writer census in the same narrowly scoped PR. The registered TrackMedia and Moderation
 statements still intentionally execute jointly.
 
-## Next bounded slice, not part of ExecPlan 119
+## Next bounded slice, not part of ExecPlan 120
 
-Move the existing Cases registration assembly as one unchanged unit into
-Rescue wiring, starting with the claim path as its acceptance gate. Inject
-Participants' existing ActiveAccount binder and Geo's existing coverage
-binder from app composition, not their concrete sub-capabilities into
-Rescue. Leave authorization and the matching SQL unchanged; keep adapters and
-other route registration timing as today. If a split is not possible without
-touching unrelated routes, stop at a checked binding map rather than moving
-packages or changing policy.
+Consider the Participants mobile responder-profile construction from
+[configureAPI](../backend/internal/app/api.go), not a move of accounts or
+eligibility SQL. The existing Responders module already accepts explicit
+account, Geo area, Rescue revocation and Delivery notice binders. Keep
+Geo, Rescue and Delivery implementations outside Participants, inject their
+existing narrow adapters at startup, and preserve the same transaction
+and Staff review binding. If separating constructor and Staff registration
+would force a new generic facade, document the blocker instead.
 
-Accept only if exact baseline and candidate can prove two contenders and one
-winner, pending-vs-effective coverage (and no bypass for blocked, suspended
-or incompatible actors), the original case/region/pair fences, and atomic
-assignment/event/outbox rollback and idempotent retry. Run the
-[assignment](../backend/internal/integration/assignment_test.go),
-[assignment policy](../backend/internal/integration/assignment_policy_test.go)
-and [lifecycle](../backend/internal/integration/case_lifecycle_test.go)
-suites on real synthetic PostgreSQL, plus unchanged ABI/routes and an exact
-import ledger delta. Revert the wiring commit if parity fails. Only then
-consider Participants' own composition and the residual Delivery response
-policy. Separate databases require a different accepted design after
-these invariants and the current shared data edges are addressed.
+Test exact current profile creation, proposed vs effective coverage,
+review ordering, verify/revoke replay, incompatible assignment handoff,
+and the existing late-journal/audit/outbox rollback appropriate to the
+selected boundary. Use real synthetic
+[onboarding](../backend/internal/integration/volunteer_onboarding_test.go)
+and [assignment policy](../backend/internal/integration/assignment_policy_test.go)
+with the actual compiled API. A safe import-ledger delta and a code-only
+revert are required. Rescue's remaining Delivery response policy and each
+shared data edge still require distinct evidence and review. Separate
+databases require a separate accepted design; no extraction is claimed here.
