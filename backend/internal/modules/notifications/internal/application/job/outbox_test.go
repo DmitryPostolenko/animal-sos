@@ -71,7 +71,9 @@ func (s *sink) ScheduleResponseEvaluation(_ context.Context, p casecontract.Resp
 	s.due = p.DueAt
 	return nil
 }
-func (s *sink) Candidates(context.Context, value.ID) (bool, error) { return s.candidates, nil }
+func (*sink) EvaluateCaseResponseDeadline(context.Context, casecontract.ResponseDeadline) (bool, error) {
+	return true, nil
+}
 func (s *sink) Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error) {
 	return s.pending, nil
 }
@@ -294,24 +296,22 @@ func TestOutboxObservesResponseThroughCases(t *testing.T) {
 	due := base.Add(time.Minute)
 	failed := errors.New("synthetic failed observation")
 	for _, tc := range []struct {
-		name, kind, state, signal string
-		candidates                bool
-		eventDue, wantDue         *time.Time
-		err                       error
+		name, state, signal string
+		candidates          bool
+		wantDue             *time.Time
+		err                 error
 	}{
-		{"immediate no candidates has no deadline", "evaluate_case_dispatch", "no_candidates", "no_candidates", false, nil, nil, nil},
-		{"waiting uses the dispatch deadline", "evaluate_case_dispatch", "waiting_for_acceptance", "", true, nil, &due, nil},
-		{"paused candidate preserves the original deadline", "evaluate_case_response", "no_candidates", "no_candidates", false, &due, &due, nil},
-		{"retained candidate sends no response without observing", "evaluate_case_response", "", "no_response", true, &due, nil, nil},
-		{"failed observation skips signaling and acknowledgement", "evaluate_case_response", "no_candidates", "", false, &due, &due, failed},
+		{"immediate no candidates has no deadline", "no_candidates", "no_candidates", false, nil, nil},
+		{"waiting uses the dispatch deadline", "waiting_for_acceptance", "", true, &due, nil},
+		{"failed dispatch observation skips signaling and acknowledgement", "no_candidates", "", false, nil, failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			caseID := value.ID{Valid: true, Bytes: [16]byte{1}}
 			eventID := value.ID{Valid: true, Bytes: [16]byte{2}}
 			s := &responseObservationSink{sink: &sink{
 				candidates: tc.candidates,
-				current: Event{Kind: tc.kind, CaseID: caseID, SourceAt: base, CurrentDispatch: true,
-					Urgency: "urgent", DispatchGeneration: 5, DueAt: tc.eventDue},
+				current: Event{Kind: "evaluate_case_dispatch", CaseID: caseID, SourceAt: base, CurrentDispatch: true,
+					Urgency: "urgent", DispatchGeneration: 5},
 			}, err: tc.err}
 			queue := s.outbox()
 			queue.Work = func(ctx context.Context, fn func(context.Context, Delivery) error) error {
@@ -458,25 +458,57 @@ func TestResponseSignals(t *testing.T) {
 	if s.observations != 2 {
 		t.Fatal("re-evaluated a restored dispatch")
 	}
-	s.current.Kind = "evaluate_case_response"
-	s.current.DueAt = new(s.due)
-	run()
-	if s.signal != "no_response" {
-		t.Fatal("missed overdue response")
-	}
-	s.candidates = false
-	s.current.ResponseSignaled = true
-	run()
-	if s.signal != "" {
-		t.Fatal("replayed a different signal")
-	}
-	s.current.ResponseSignaled = false
-	run()
-	if s.signal != "no_candidates" || s.observations != 3 {
-		t.Fatal("missed loss of eligibility")
-	}
 	s.pending = []StalledCase{{UpdatedAt: now}}
 	if err := queue.Stalled(t.Context()); err != nil || s.signal != "stalled" || !s.due.Equal(now.Add(time.Hour)) {
 		t.Fatal("stalled case deadline changed")
+	}
+}
+
+type deadlineRouteSink struct {
+	*sink
+	calls   int
+	input   casecontract.ResponseDeadline
+	applied bool
+	err     error
+}
+
+func (s *deadlineRouteSink) EvaluateCaseResponseDeadline(_ context.Context, input casecontract.ResponseDeadline) (bool, error) {
+	s.calls++
+	s.input = input
+	return s.applied, s.err
+}
+
+func TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs(t *testing.T) {
+	due := time.Unix(100, 0)
+	failed := errors.New("response deadline failed")
+	id := value.ID{Valid: true, Bytes: [16]byte{1}}
+	for _, tc := range []struct {
+		name, ack                  string
+		current, signaled, applied bool
+		due                        *time.Time
+		calls                      int
+		err                        error
+	}{
+		{"stale", "superseded", false, false, false, &due, 0, nil},
+		{"missing due", "superseded", true, false, false, nil, 0, nil},
+		{"already signaled", "done", true, true, false, &due, 0, nil},
+		{"current", "done", true, false, true, &due, 1, nil},
+		{"missing fenced read", "", true, false, false, &due, 1, nil},
+		{"technical error", "", true, false, false, &due, 1, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &deadlineRouteSink{sink: &sink{current: Event{
+				Kind: "evaluate_case_response", CaseID: id, DispatchGeneration: 5,
+				CurrentDispatch: tc.current, DueAt: tc.due, ResponseSignaled: tc.signaled,
+			}}, applied: tc.applied, err: tc.err}
+			queue := s.outbox()
+			queue.Work = func(ctx context.Context, run func(context.Context, Delivery) error) error { return run(ctx, s) }
+			if err := queue.Deliver(t.Context(), Lease{}); !errors.Is(err, tc.err) || s.calls != tc.calls || s.status != tc.ack {
+				t.Fatalf("calls = %d; ack = %q; error = %v", s.calls, s.status, err)
+			}
+			if s.calls == 1 && s.input != (casecontract.ResponseDeadline{CaseID: id, DispatchGeneration: 5, DueAt: due}) {
+				t.Fatalf("changed deadline input: %+v", s.input)
+			}
+		})
 	}
 }

@@ -148,7 +148,16 @@ func (s Outbox) deliver(ctx context.Context, r Delivery, item Lease, event Event
 		if event.ResponseSignaled {
 			return true, nil
 		}
-		return true, evaluate(ctx, r, event)
+		applied, err := r.EvaluateCaseResponseDeadline(ctx, casecontract.ResponseDeadline{
+			CaseID: event.CaseID, DispatchGeneration: event.DispatchGeneration, DueAt: *event.DueAt,
+		})
+		if err != nil {
+			return false, err
+		}
+		if !applied {
+			return false, ErrLeaseLost
+		}
+		return true, nil
 	}
 
 	noticeType := "case_status_changed"
