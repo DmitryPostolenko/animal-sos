@@ -6,7 +6,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
+	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"

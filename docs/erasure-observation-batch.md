@@ -1,7 +1,7 @@
 # Case erasure outbox and observation deletions: batch boundary evidence
 
 ExecPlans 112 and 113 move the fourth and second statement sources to Cases, respectively. Both cleanup and retention
-invoke [eraseCase](../backend/internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go).
+invoke [eraseCase](../backend/internal/modules/deletion/infrastructure/postgres/cleanup_sql.go).
 The exact observation deletion is `DELETE FROM public.case_response_observations WHERE case_id=$1`.
 
 ## Statement positions

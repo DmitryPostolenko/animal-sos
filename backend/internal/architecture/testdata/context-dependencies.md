@@ -16,7 +16,7 @@ entry point and the existing injected contracts for this slice.
 | --- | --- | --- |
 | `internal/app` | `internal/modules/cases` | app assembly |
 | `internal/app` | `internal/modules/cases/contract` | contract |
-| `internal/app` | `internal/modules/deletion` | app assembly |
+| `internal/app` | `internal/modules/deletion/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/geo/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/identity/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/media` | app assembly |
@@ -41,20 +41,21 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/cases/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/cases/internal/transport/http` | `internal/modules/geo/contract` | contract |
 | `internal/modules/cases/internal/transport/http` | `internal/modules/identity/contract` | contract |
-| `internal/modules/deletion` | `internal/modules/cases/contract` | contract |
+| `internal/modules/deletion/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/media/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/deletion/infrastructure/postgres` | `internal/modules/staff/contract` | contract |
+| `internal/modules/deletion/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/cases/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/media/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/messaging/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/notifications/contract` | contract |
+| `internal/modules/deletion/wiring/postgres` | `internal/modules/staff/contract` | contract |
 | `internal/modules/deletion` | `internal/modules/identity/contract` | contract |
-| `internal/modules/deletion` | `internal/modules/media/contract` | contract |
-| `internal/modules/deletion` | `internal/modules/messaging/contract` | contract |
-| `internal/modules/deletion` | `internal/modules/notifications/contract` | contract |
-| `internal/modules/deletion` | `internal/modules/staff/contract` | contract |
-| `internal/modules/deletion/internal/application` | `internal/modules/identity/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/media/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/messaging/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/notifications/contract` | contract |
-| `internal/modules/deletion/internal/infrastructure/postgres` | `internal/modules/staff/contract` | contract |
-| `internal/modules/deletion/internal/transport/http` | `internal/modules/identity/contract` | contract |
 | `internal/modules/geo` | `internal/modules/identity/contract` | contract |
 | `internal/modules/geo/transport/http` | `internal/modules/identity/contract` | contract |
 | `internal/modules/geo/wiring/postgres` | `internal/modules/identity/contract` | contract |
