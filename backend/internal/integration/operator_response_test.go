@@ -125,6 +125,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		})
 	}
 
+	t.Run("late empty dispatch acknowledgement rolls back the immediate signal", testEmptyDispatchRollback)
 	t.Run("late dispatch acknowledgement rolls back the response schedule", testResponseScheduleRollback)
 	t.Run("late signal failure rolls back the paused-candidate observation", testResponseObservationRollback)
 	t.Run("reporter signal rolls back at the inbox boundary", testOperatorSignalInboxRollback)

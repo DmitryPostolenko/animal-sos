@@ -36,7 +36,7 @@ assembly. For example, responders are bound to Identity, Geo, Cases
 revocation and Delivery notice creation, and Staff binds both owners and
 entry-point decisions on the same transaction. Merely observing contract
 imports is not evidence that their SQL crosses no boundaries. In particular,
-dispatch (including the initial no-candidates decision) and stalled selection
+candidate delivery, positive dispatch coordination and stalled selection
 still live in Delivery's [response job code](../backend/internal/modules/notifications/internal/application/job/response.go);
 that is a known target ownership gap despite compliant Go imports.
 
@@ -140,13 +140,32 @@ transaction before failing the acknowledgement. It proves that the original
 lease, observation row version and effects roll back and that the same token
 commits them once afterward.
 
-## Next candidate, not part of ExecPlan 122
+## Fifth slice: Rescue records empty dispatch
 
-Consider only immediate dispatch's no-candidates outcome. It begins with
-`DeliverDispatchNotifications`, a Delivery-owned operation that also reports
-whether candidates exist. First characterize which facts and locks are
-inseparable from that statement, then test whether Rescue can own the
-resulting observation/signal decision without taking over audience delivery
-or adding a second candidate read. Keep deadline scheduling and stalled
-sweeps separate unless real call-path evidence requires otherwise.
-Every shared data edge still needs separate proof before a storage split.
+Delivery keeps [the original candidate statement](../backend/db/queries/notification_jobs.sql):
+one materialized candidate set supplies the inbox insertion and the returned
+existence fact. An existing inbox conflict does not turn a present candidate
+into an empty result. Only a false result calls Rescue through the existing
+Cases transaction binding. The [Rescue command](../backend/internal/modules/cases/internal/application/command/empty_dispatch.go)
+writes the current-generation observation with no due time, then signals at
+the original case event timestamp. A technical error still stops the worker
+before acknowledgement. The sole selector, positive observation and deadline
+scheduling, current/evaluated gates, acknowledgement, rollback, and shared
+signal SQL did not move. Neither did the deadline command or stalled sweep.
+
+[Real acknowledgement-failure evidence](../backend/internal/integration/empty_dispatch_test.go)
+checks both dispatch outcomes. A targeted trigger sees the empty dispatch's
+physical nil-due observation, task at the source time, event and reporter
+inbox before failing DONE. The original lease and all effects roll back;
+retry, stale token and a restored completed dispatch preserve one result.
+The independently processed eligible case's observation, responder inbox
+and scheduled job remain unchanged.
+
+## Next candidate, not part of ExecPlan 123
+
+Consider separating only the positive dispatch outcome after the existing
+candidate statement, not moving audience delivery or the stalled sweep.
+Decide whether the urgent/standard threshold input already defines a
+sufficiently narrow Rescue contract and first pin exact computed due,
+observation-before-schedule ordering, dedup and acknowledgement rollback.
+Leave any shared snapshot or storage split to a separate accepted design.

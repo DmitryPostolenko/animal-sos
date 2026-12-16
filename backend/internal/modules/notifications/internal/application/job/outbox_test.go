@@ -22,6 +22,7 @@ type sink struct {
 	status, kind, signal  string
 	due                   time.Time
 	pending               []StalledCase
+	empty                 []casecontract.EmptyDispatch
 }
 
 func (s *sink) ClaimCaseJobs(_ context.Context, p casecontract.OutboxClaim) ([]Lease, error) {
@@ -69,6 +70,10 @@ func (s *sink) Signal(_ context.Context, _ value.ID, kind string, due time.Time)
 }
 func (s *sink) ScheduleResponseEvaluation(_ context.Context, p casecontract.ResponseEvaluationSchedule) error {
 	s.due = p.DueAt
+	return nil
+}
+func (s *sink) RecordEmptyDispatch(_ context.Context, p casecontract.EmptyDispatch) error {
+	s.empty = append(s.empty, p)
 	return nil
 }
 func (*sink) EvaluateCaseResponseDeadline(context.Context, casecontract.ResponseDeadline) (bool, error) {
@@ -301,9 +306,8 @@ func TestOutboxObservesResponseThroughCases(t *testing.T) {
 		wantDue             *time.Time
 		err                 error
 	}{
-		{"immediate no candidates has no deadline", "no_candidates", "no_candidates", false, nil, nil},
 		{"waiting uses the dispatch deadline", "waiting_for_acceptance", "", true, &due, nil},
-		{"failed dispatch observation skips signaling and acknowledgement", "no_candidates", "", false, nil, failed},
+		{"failed positive observation skips scheduling and acknowledgement", "waiting_for_acceptance", "", true, &due, failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			caseID := value.ID{Valid: true, Bytes: [16]byte{1}}
@@ -445,7 +449,7 @@ func TestResponseSignals(t *testing.T) {
 	}
 	s.current.CurrentDispatch = true
 	run()
-	if s.signal != "no_candidates" || !s.due.Equal(now) {
+	if len(s.empty) != 1 || !s.empty[0].SourceAt.Equal(now) || s.status != "done" {
 		t.Fatal("no-candidate escalation delayed")
 	}
 	s.candidates = true
@@ -455,7 +459,7 @@ func TestResponseSignals(t *testing.T) {
 	}
 	s.current.Evaluated = true
 	run()
-	if s.observations != 2 {
+	if s.observations != 1 || len(s.empty) != 1 {
 		t.Fatal("re-evaluated a restored dispatch")
 	}
 	s.pending = []StalledCase{{UpdatedAt: now}}
@@ -508,6 +512,71 @@ func TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs(t *testing.T) {
 			}
 			if s.calls == 1 && s.input != (casecontract.ResponseDeadline{CaseID: id, DispatchGeneration: 5, DueAt: due}) {
 				t.Fatalf("changed deadline input: %+v", s.input)
+			}
+		})
+	}
+}
+
+type emptyRouteSink struct {
+	*sink
+	failure, dispatchFailure error
+	calls                    []string
+}
+
+func (s *emptyRouteSink) Dispatch(ctx context.Context, event, caseID value.ID, kind string) (bool, error) {
+	s.calls = append(s.calls, "dispatch")
+	if s.dispatchFailure != nil {
+		return false, s.dispatchFailure
+	}
+	return s.sink.Dispatch(ctx, event, caseID, kind)
+}
+
+func (s *emptyRouteSink) RecordEmptyDispatch(ctx context.Context, input casecontract.EmptyDispatch) error {
+	s.calls = append(s.calls, "empty")
+	if err := s.sink.RecordEmptyDispatch(ctx, input); err != nil {
+		return err
+	}
+	return s.failure
+}
+
+func (s *emptyRouteSink) AcknowledgeCaseJob(ctx context.Context, input casecontract.OutboxAcknowledgement) (bool, error) {
+	s.calls = append(s.calls, "ack")
+	return s.sink.AcknowledgeCaseJob(ctx, input)
+}
+
+func TestOutboxDelegatesOnlyEmptyDispatch(t *testing.T) {
+	failed := errors.New("synthetic failure")
+	expected := casecontract.EmptyDispatch{CaseID: value.ID{Valid: true, Bytes: [16]byte{1}}, DispatchGeneration: 5, SourceAt: time.Unix(100, 0)}
+	for _, tc := range []struct {
+		name, ack               string
+		candidates              bool
+		dispatchErr, commandErr error
+		want                    []string
+	}{
+		{"empty", "done", false, nil, nil, []string{"dispatch", "empty", "ack"}},
+		{"candidate", "done", true, nil, nil, []string{"dispatch", "ack"}},
+		{"command error", "", false, nil, failed, []string{"dispatch", "empty"}},
+		{"dispatch error", "", false, failed, nil, []string{"dispatch"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &emptyRouteSink{sink: &sink{candidates: tc.candidates, current: Event{
+				Kind: "evaluate_case_dispatch", CaseID: expected.CaseID, DispatchGeneration: expected.DispatchGeneration,
+				SourceAt: expected.SourceAt, CurrentDispatch: true,
+			}}, failure: tc.commandErr, dispatchFailure: tc.dispatchErr}
+			queue := s.outbox()
+			queue.Work = func(ctx context.Context, run func(context.Context, Delivery) error) error { return run(ctx, s) }
+			wantErr := tc.dispatchErr
+			if wantErr == nil {
+				wantErr = tc.commandErr
+			}
+			if err := queue.Deliver(t.Context(), Lease{}); !errors.Is(err, wantErr) {
+				t.Fatalf("dispatch error = %v, want %v", err, wantErr)
+			}
+			if !slices.Equal(s.calls, tc.want) || s.status != tc.ack {
+				t.Fatalf("order=%v, acknowledgement=%q", s.calls, s.status)
+			}
+			if slices.Contains(tc.want, "empty") && (len(s.empty) != 1 || s.empty[0] != expected || s.observations != 0 || s.signal != "") {
+				t.Fatalf("empty dispatch changed the source or bypassed Cases: %+v", s.empty)
 			}
 		})
 	}
