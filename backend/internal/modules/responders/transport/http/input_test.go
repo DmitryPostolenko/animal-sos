@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"encoding/json"
 	"testing"
 )
 
@@ -41,9 +40,9 @@ func TestAreaCenterInput(t *testing.T) {
 			t.Fatalf("area center acceptance: apply=%v, onboard=%v, patch=%v; want %v", apply, onboard, edit, want)
 		}
 		if want {
-			data, err := json.Marshal(patch)
-			if err != nil || string(data) != `{"area_center":{"lat":90,"lon":-180},"radius_m":1000,"availability":null,"notification_preferences":null}` {
-				t.Fatal("canonical responder patch bytes changed")
+			if patch.AreaCenter == nil || patch.AreaCenter.Lat != 90 || patch.AreaCenter.Lon != -180 ||
+				patch.RadiusM == nil || *patch.RadiusM != 1000 || patch.Availability != nil || patch.Preferences != nil {
+				t.Fatal("normalized responder patch changed")
 			}
 		}
 	}

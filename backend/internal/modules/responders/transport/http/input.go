@@ -14,15 +14,11 @@ import (
 	"unicode/utf8"
 
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application/command"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application/command"
 	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/gin-gonic/gin"
 )
-
-type profileApplication = command.Submission
-type profilePatch = command.Patch
-type pilotOnboarding = command.Onboarding
 
 var (
 	keyPattern = regexp.MustCompile("^[A-Za-z0-9_-]{16,128}$")
@@ -30,41 +26,41 @@ var (
 	phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 )
 
-func readApplication(raw []byte) (profileApplication, bool) {
-	var command profileApplication
-	if decodeObject(raw, &command, "organization_name", "display_name", "organization_name",
+func readApplication(raw []byte) (command.Submission, bool) {
+	var wire profileApplication
+	if decodeObject(raw, &wire, "organization_name", "display_name", "organization_name",
 		"verification_contact", "region_id", "area_center", "radius_m", "animal_types", "requested_capabilities", "availability") != nil ||
-		!command.RegionID.Valid ||
-		command.AreaCenter == nil || !validRadius(command.RadiusM) ||
-		!validAvailability(command.Availability) || !normalizeValues(command.AnimalTypes, validAnimal) ||
-		!normalizeValues(command.Capabilities, geo.ValidCapability) {
-		return profileApplication{}, false
+		!wire.RegionID.Valid ||
+		wire.AreaCenter == nil || !validRadius(wire.RadiusM) ||
+		!validAvailability(wire.Availability) || !normalizeValues(wire.AnimalTypes, validAnimal) ||
+		!normalizeValues(wire.Capabilities, geo.ValidCapability) {
+		return command.Submission{}, false
 	}
-	command.DisplayName = strings.TrimSpace(command.DisplayName)
-	command.Contact.Value = strings.TrimSpace(command.Contact.Value)
-	if !validText(command.DisplayName, 80) || !validContact(command.Contact) {
-		return profileApplication{}, false
+	wire.DisplayName = strings.TrimSpace(wire.DisplayName)
+	wire.Contact.Value = strings.TrimSpace(wire.Contact.Value)
+	if !validText(wire.DisplayName, 80) || !validContact(wire.Contact) {
+		return command.Submission{}, false
 	}
-	if command.OrganizationName != nil {
-		trimmed := strings.TrimSpace(*command.OrganizationName)
+	if wire.OrganizationName != nil {
+		trimmed := strings.TrimSpace(*wire.OrganizationName)
 		if !validText(trimmed, 120) {
-			return profileApplication{}, false
+			return command.Submission{}, false
 		}
-		command.OrganizationName = &trimmed
+		wire.OrganizationName = &trimmed
 	}
-	return command, true
+	return wire.input(), true
 }
 
-func readPatch(raw []byte) (profilePatch, bool) {
-	var command profilePatch
-	if decodeObject(raw, &command, "", "area_center", "radius_m", "availability", "notification_preferences") != nil ||
-		(command.AreaCenter == nil) != (command.RadiusM == nil) ||
-		(command.RadiusM != nil && !validRadius(*command.RadiusM)) ||
-		(command.Availability != nil && !validAvailability(*command.Availability)) ||
-		(command.Preferences != nil && command.Preferences.NewCasePush == nil) {
-		return profilePatch{}, false
+func readPatch(raw []byte) (command.Patch, bool) {
+	var wire profilePatch
+	if decodeObject(raw, &wire, "", "area_center", "radius_m", "availability", "notification_preferences") != nil ||
+		(wire.AreaCenter == nil) != (wire.RadiusM == nil) ||
+		(wire.RadiusM != nil && !validRadius(*wire.RadiusM)) ||
+		(wire.Availability != nil && !validAvailability(*wire.Availability)) ||
+		(wire.Preferences != nil && wire.Preferences.NewCasePush == nil) {
+		return command.Patch{}, false
 	}
-	return command, command.AreaCenter != nil || command.Availability != nil || command.Preferences != nil
+	return wire.input(), wire.AreaCenter != nil || wire.Availability != nil || wire.Preferences != nil
 }
 
 func readCommand(c *gin.Context) ([]byte, string, bool) {
@@ -147,7 +143,7 @@ func validText(value string, max int) bool {
 	return value != "" && utf8.RuneCountInString(value) <= max && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
-func validContact(c application.Contact) bool {
+func validContact(c contact) bool {
 	if !validText(c.Value, 254) || len(c.Value) > 254 {
 		return false
 	}
@@ -162,27 +158,27 @@ func validContact(c application.Contact) bool {
 	}
 }
 
-func readPilotOnboarding(raw []byte) (pilotOnboarding, bool) {
-	var command pilotOnboarding
-	if decodeObject(raw, &command, "", "usage_intent", "region_id", "area_center", "radius_m", "availability") != nil {
-		return command, false
+func readPilotOnboarding(raw []byte) (command.Onboarding, bool) {
+	var wire pilotOnboarding
+	if decodeObject(raw, &wire, "", "usage_intent", "region_id", "area_center", "radius_m", "availability") != nil {
+		return command.Onboarding(wire), false
 	}
-	hasArea := command.AreaCenter != nil
-	if hasArea != command.RegionID.Valid || hasArea != (command.RadiusM != nil) {
-		return command, false
+	hasArea := wire.AreaCenter != nil
+	if hasArea != wire.RegionID.Valid || hasArea != (wire.RadiusM != nil) {
+		return command.Onboarding(wire), false
 	}
-	if hasArea && (!validRadius(*command.RadiusM) || command.Availability == nil) {
-		return command, false
+	if hasArea && (!validRadius(*wire.RadiusM) || wire.Availability == nil) {
+		return command.Onboarding(wire), false
 	}
-	if command.Availability != nil && !validAvailability(*command.Availability) {
-		return command, false
+	if wire.Availability != nil && !validAvailability(*wire.Availability) {
+		return command.Onboarding(wire), false
 	}
-	switch command.Intent {
+	switch wire.Intent {
 	case "request_help":
-		return command, !hasArea && command.Availability == nil
+		return command.Onboarding(wire), !hasArea && wire.Availability == nil
 	case "offer_help", "both":
-		return command, true
+		return command.Onboarding(wire), true
 	default:
-		return command, false
+		return command.Onboarding(wire), false
 	}
 }

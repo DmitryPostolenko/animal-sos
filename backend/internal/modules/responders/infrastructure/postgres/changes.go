@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/application/command"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5/pgtype"
 )

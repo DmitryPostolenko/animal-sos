@@ -45,7 +45,7 @@ func contextBridgeEdges(from string, file *ast.File) []contextBridgeEdge {
 			kind = "app assembly"
 		case from == rescueConversations && (target == "cases" && sub == "" || target == "messaging" && sub == "wiring/postgres"):
 			kind = "Rescue assembly"
-		case from == "internal/modules/participants/wiring/postgres" && target == "responders" && sub == "":
+		case from == "internal/modules/participants/wiring/postgres" && target == "responders" && sub == "wiring/postgres":
 			kind = "Participants assembly"
 		}
 		result = append(result, contextBridgeEdge{from, to, kind})

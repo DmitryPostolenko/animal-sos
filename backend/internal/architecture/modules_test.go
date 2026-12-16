@@ -42,10 +42,10 @@ const modules = root + "modules/"
 var legacyModuleLayout = map[string]bool{
 	"cases": true, "deletion": true, "identity": true, "media": true,
 	"notifications": true,
-	"responders":    true, "staff": true,
+	"staff":         true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "messaging": true, "moderation": true, "participants": true, "publicconfig": true, "rescue": true}
+var directModuleLayout = map[string]bool{"geo": true, "messaging": true, "moderation": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -57,7 +57,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "messaging" || module == "moderation" || module == "rescue" || module == "participants"
+		return "postgres-wiring", module == "geo" || module == "messaging" || module == "moderation" || module == "rescue" || module == "participants" || module == "responders"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -102,7 +102,7 @@ func allowed(module, layer, pkg string) bool {
 				(owner == "cases" && sub == "" || owner == "messaging" && sub == "wiring/postgres") {
 				return true
 			}
-			if module == "participants" && layer == "postgres-wiring" && sub == "" && owner == "responders" {
+			if module == "participants" && layer == "postgres-wiring" && sub == "wiring/postgres" && owner == "responders" {
 				return true
 			}
 			return target == "contract" && layer != "domain" && layer != "contract"
@@ -159,6 +159,8 @@ func allowed(module, layer, pkg string) bool {
 	return false
 }
 
+const responderFingerprintPath = "responders/application/command/fingerprint"
+
 func moduleViolation(dir string, file *ast.File) string {
 	module, sub, _ := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
 	layer, ok := moduleLayer(module, sub)
@@ -167,6 +169,9 @@ func moduleViolation(dir string, file *ast.File) string {
 	}
 	imports := inspectImports(file)
 	for pkg, alias := range imports {
+		if pkg == modules+responderFingerprintPath && dir != "internal/modules/responders/application/command" {
+			return "responder v1 fingerprints are private to the writing use cases"
+		}
 		if pkg == root+"platform/moderationprojection" && !slices.Contains([]string{
 			moderationPostgresWiring, moderationPostgresAdapter,
 			"internal/modules/notifications", "internal/modules/notifications/internal/infrastructure/postgres",
@@ -352,9 +357,17 @@ func (g dependencies) wiringViolation(owner string) string {
 			return "Moderation must bind the report and Staff work in the PostgreSQL assembly"
 		}
 	}
+	if owner == modules+"responders" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
+			return "Responders must bind profile, review, Staff access and retention in PostgreSQL wiring"
+		}
+	}
 	if owner == modules+"participants" {
 		wiring := owner + "/wiring/postgres"
-		if !slices.Contains(g[wiring], modules+"responders") || !slices.Contains(g[root+"app"], wiring) {
+		if !slices.Contains(g[wiring], modules+"responders/wiring/postgres") || !slices.Contains(g[root+"app"], wiring) {
 			return "Participants profile assembly must wire Responders and be consumed by the API"
 		}
 		return ""

@@ -7,7 +7,7 @@ import (
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 

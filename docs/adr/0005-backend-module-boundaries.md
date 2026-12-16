@@ -48,8 +48,8 @@ without calling one another over HTTP to run a local use case.
 |---|---|---|
 | [Cases](../../backend/internal/modules/cases/internal/application) | Claim, appoint, release and progress | One primary responder. A replacement and a release have different effects |
 | [Identity](../../backend/internal/modules/identity/internal/application/command/refresh.go) | Refresh a session | An identical retry may replay. A different use of a consumed credential revokes the family |
-| [Responders](../../backend/internal/modules/responders/internal/application/command/changes.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
-| [Verification](../../backend/internal/modules/responders/internal/application/command/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
+| [Responders](../../backend/internal/modules/responders/application/command/changes.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
+| [Verification](../../backend/internal/modules/responders/application/command/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |
 | [Geo](../../backend/internal/modules/geo/application/query/geocode.go) | Search and reverse lookup | Filter invalid suggestions and check coverage before returning a result |
 | [Public configuration](../../backend/internal/modules/publicconfig/application/query/settings.go) | Read enabled regions | Without coverage, both reporting and media writes stay off |
 | [Messaging](../../backend/internal/modules/messaging/application/history.go) | Read a history window | Exclude the lookahead row and retain a cursor on an empty forward poll |

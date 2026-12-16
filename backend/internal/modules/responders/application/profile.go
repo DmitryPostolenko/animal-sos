@@ -10,36 +10,36 @@ import (
 )
 
 type Contact struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
+	Type  string
+	Value string
 }
 
 type Preferences struct {
-	NewCasePush *bool `json:"new_case_push"`
+	NewCasePush *bool
 }
 
 type Proposal struct {
-	ID      value.ID  `json:"id"`
-	Center  geo.Point `json:"area_center"`
-	RadiusM int32     `json:"radius_m"`
+	ID      value.ID
+	Center  geo.Point
+	RadiusM int32
 }
 
 type Profile struct {
-	ID                    value.ID    `json:"id"`
-	OrdinaryAccess        bool        `json:"ordinary_access,omitempty"`
-	VerificationStatus    string      `json:"verification_status"`
-	DisplayName           *string     `json:"display_name"`
-	OrganizationName      *string     `json:"organization_name"`
-	Contact               *Contact    `json:"verification_contact"`
-	RegionID              value.ID    `json:"region_id"`
-	AreaCenter            *geo.Point  `json:"area_center"`
-	RadiusM               *int32      `json:"radius_m"`
-	AnimalTypes           []string    `json:"animal_types"`
-	RequestedCapabilities []string    `json:"requested_capabilities"`
-	ApprovedCapabilities  []string    `json:"approved_capabilities"`
-	Availability          string      `json:"availability"`
-	Preferences           Preferences `json:"notification_preferences"`
-	RequestedArea         *Proposal   `json:"requested_area"`
+	ID                    value.ID
+	OrdinaryAccess        bool
+	VerificationStatus    string
+	DisplayName           *string
+	OrganizationName      *string
+	Contact               *Contact
+	RegionID              value.ID
+	AreaCenter            *geo.Point
+	RadiusM               *int32
+	AnimalTypes           []string
+	RequestedCapabilities []string
+	ApprovedCapabilities  []string
+	Availability          string
+	Preferences           Preferences
+	RequestedArea         *Proposal
 }
 
 type Reader interface {

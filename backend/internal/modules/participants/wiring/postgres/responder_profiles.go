@@ -6,7 +6,7 @@ import (
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	delivery "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
+	responders "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/wiring/postgres"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

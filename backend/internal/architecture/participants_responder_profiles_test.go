@@ -96,11 +96,13 @@ func TestParticipantProfilesComposition(t *testing.T) {
 func participantProfileSites(name string, file *ast.File) map[string]int {
 	imports := inspectImports(file)
 	responders := imports[modules+"responders"]
+	respondersWiring := imports[modules+"responders/wiring/postgres"]
 	participants := imports[modules+"participants/wiring/postgres"]
 	found := map[string]int{}
 	ast.Inspect(file, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
 		if ok && ((responders != "" && selector(sel, responders, "New")) ||
+			(respondersWiring != "" && selector(sel, respondersWiring, "New")) ||
 			(participants != "" && selector(sel, participants, "NewResponderProfiles"))) {
 			found[name+":"+sel.Sel.Name]++
 		}
@@ -114,7 +116,11 @@ func TestParticipantProfilesConstructionSites(t *testing.T) {
 	productionFiles(t, "internal", func(name string, file *ast.File) {
 		maps.Copy(actual, participantProfileSites(name, file))
 	})
-	want := map[string]int{"internal/app/api.go:NewResponderProfiles": 1, participantProfilesWiring + ":New": 1}
+	want := map[string]int{
+		"internal/app/api.go:NewResponderProfiles":                  1,
+		participantProfilesWiring + ":New":                          1,
+		"internal/modules/responders/wiring/postgres/module.go:New": 1,
+	}
 	if !maps.Equal(actual, want) {
 		t.Errorf("unexpected Participants construction sites: %v", actual)
 	}
@@ -122,16 +128,18 @@ func TestParticipantProfilesConstructionSites(t *testing.T) {
 
 func TestParticipantProfilesDetectsAliasedConstructor(t *testing.T) {
 	const source = `package alternate
-	import legacy "` + modules + `responders"
+	import driver "` + modules + `responders/wiring/postgres"
+	import portable "` + modules + `responders"
 	import responders "` + modules + `geo/wiring/postgres"
-	var borrowed = legacy.New
+	var borrowed = driver.New
+	var base = portable.New
 	var wrong = responders.New
 	`
 	file, err := parser.ParseFile(token.NewFileSet(), "alternate.go", source, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"internal/app/alternate.go:New": 1}
+	want := map[string]int{"internal/app/alternate.go:New": 2}
 	if got := participantProfileSites("internal/app/alternate.go", file); !maps.Equal(got, want) {
 		t.Fatalf("selector census skipped an aliased owner or counted a wrong package: %v", got)
 	}

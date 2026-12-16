@@ -17,7 +17,7 @@ import (
 	participants "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/participants/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	rescue "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/rescue/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders"
+	responders "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5"

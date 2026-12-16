@@ -89,7 +89,7 @@ deletion bind proof verification to the same transaction as their own writes.
 
 ## Responders
 
-[Profile operations](../backend/internal/modules/responders/internal/application)
+[Profile operations](../backend/internal/modules/responders/application)
 use the authenticated account and the latest state on replay. The staff
 directory supplies a locked profile to the [verification contract](../backend/internal/modules/responders/contract).
 The decision, case handoff, notice, receipt and audit share one transaction.

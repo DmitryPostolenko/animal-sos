@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/domain"
 )
 
 func TestApprovalRechecksOnlyTheAuthorizedArea(t *testing.T) {
