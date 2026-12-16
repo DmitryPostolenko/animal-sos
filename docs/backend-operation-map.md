@@ -136,12 +136,12 @@ combine runtime feature switches with enabled coverage.
 
 ## Messaging
 
-[Send](../backend/internal/modules/messaging/internal/application/command)
+[Send](../backend/internal/modules/messaging/application/command)
 checks the active assignment before looking up either replay identifier.
-[History](../backend/internal/modules/messaging/internal/application/query)
+[History](../backend/internal/modules/messaging/application/query)
 binds a participant cursor to the current audience and moderation revision.
 A staff read participates in the authorization and audit transaction.
-A [staff message decision](../backend/internal/modules/messaging/staff_moderation.go)
+A [staff message decision](../backend/internal/modules/messaging/wiring/postgres/staff_moderation.go)
 changes the current message after scoped authorization and replay checks.
 A hide or removal also retires that event's case-message job and removes
 the inbox notice through their owners in the same transaction. Restore

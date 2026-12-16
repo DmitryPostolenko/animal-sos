@@ -14,8 +14,8 @@ to internal/app. Keep the staff web entry point limited to mounting React.
 
 Under `backend/internal/modules`, use an explicit contract when other
 capabilities consume an operation. Keep domain, application, infrastructure
-and transport packages owned by their module. Geo and public configuration
-use direct layer directories under the module, with import guards replacing
+and transport packages owned by their module. Geo, public configuration and
+Rescue Messaging use direct layer directories, with import guards replacing
 the nested Go `internal` boundary. The remaining legacy modules keep their
 older checked layout until migrated. See [ADR 0013](../adr/0013-module-first-query-ports.md).
 Composition roots bind concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep
@@ -190,7 +190,10 @@ the transaction with current roles. Scope queries before paging and bind the
 cursor to the actor, roles and target. Audit the read before commit.
 
 Keep participant history and staff history under
-[messaging](../backend-operation-map.md#messaging). The case lock, current
+[messaging](../backend-operation-map.md#messaging). The module accepts
+separate typed read and write work units and an already-authorized Staff
+reader. Only the [PostgreSQL assembly](../../backend/internal/modules/messaging/wiring/postgres)
+binds the pool and transaction to those ports. The case lock, current
 grant, dual replay keys, event, outbox entry and message share a transaction.
 Bind a staff cursor to the operator, roles, region, case and read purpose.
 

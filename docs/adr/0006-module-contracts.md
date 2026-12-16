@@ -18,12 +18,14 @@ could not enforce module ownership.
 ## Decision
 
 [ADR 0013](0013-module-first-query-ports.md) amends physical package
-placement for geo and public configuration only; the named contract and
-transaction rules below remain in force.
+placement for Geo and public configuration. [ADR 0014](0014-backend-context-boundaries.md)
+extends that layout to Rescue Messaging. The named contract and transaction
+rules below remain in force for both layouts.
 
 Maintain one Go module, one database and explicit composition. Each capability
 under `backend/internal/modules/<name>` has a small composition root. Go's
-nested `internal` restricts access to its implementation. Use command and
+nested `internal` restricts access in the legacy layout below; migrated
+capabilities instead enforce ownership through import tests. Use command and
 query subpackages when they separate distinct responsibilities. Smaller applications can keep related
 operations and their ports in one private application package.
 

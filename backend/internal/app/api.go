@@ -10,7 +10,7 @@ import (
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging"
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	moderationpolicy "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"

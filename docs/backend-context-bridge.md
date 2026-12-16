@@ -27,6 +27,8 @@ Cases and Messaging entry points. Its fourth edge is the Participants
 contract used as an input. The next assembly adds only the existing Geo
 coverage contract into Rescue wiring. The Participants slice adds its app
 entry, its existing Responders constructor plus four existing typed ports.
+Moving Messaging to direct layers redirects the app and Rescue construction
+edges to its PostgreSQL assembly without increasing the edge count.
 No foreign implementation is imported into either context.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
@@ -36,26 +38,28 @@ assembly. For example, responders are bound to Identity, Geo, Cases
 revocation and Delivery notice creation, and Staff binds both owners and
 entry-point decisions on the same transaction. Merely observing contract
 imports is not evidence that their SQL crosses no boundaries. In particular,
-candidate delivery and stalled selection
-still live in Delivery's [response job code](../backend/internal/modules/notifications/internal/application/job/response.go);
-that is a known target ownership gap despite compliant Go imports.
+the candidate-set/inbox statement is still shared. The [stalled sweep](#stalled-sweep-ownership)
+has since moved to Cases, while Delivery retains its timer and outer transaction.
 
 ## First composed slice: Rescue conversation
 
 [Rescue PostgreSQL wiring](../backend/internal/modules/rescue/wiring/postgres/conversations.go)
-constructs the existing Messaging module and injects Cases' existing
-LockForMessage. The app passes the old pool, active-account contract binder,
-feature flag and mobile/Staff keys in the same startup step. No forwarding
-application service or new public business contract is added. The old
-Messaging object still registers its routes and supplies the Staff history
-reader. The Staff scope, private read authorization and audit are unchanged.
+constructs the [Messaging PostgreSQL assembly](../backend/internal/modules/messaging/wiring/postgres)
+with Cases' existing LockForMessage. The app passes the same pool,
+active-account contract binder, feature flag and mobile/Staff keys in the
+same startup step. Only the driver assembly binds reads, sends, Staff
+history, message moderation and erasure to PostgreSQL. The [portable root](../backend/internal/modules/messaging/module.go)
+composes its direct layers over existing typed ports. Its [HTTP test](../backend/internal/modules/messaging/module_test.go)
+uses no database. Cursor serialization stays in the codec with
+[bidirectional compatibility checks](../backend/internal/modules/messaging/infrastructure/cursor/cursor_test.go).
+The Staff scope, private read authorization and audit are unchanged.
 
 The real send path takes the same account, Case and sender locks, rechecks
 the current assignment/grant, and persists message, event, outbox job and
 idempotency receipt in its original transaction. Proof covers the exact
 Case lock via pg_blocking_pids, one commit plus same-key replay, late outbox
 failure rollback, current participant grants and failed Staff audit withholding
-private text. [Messaging's bound Store](../backend/internal/modules/messaging/internal/infrastructure/postgres/store.go)
+private text. [Messaging's bound Store](../backend/internal/modules/messaging/infrastructure/postgres/store.go)
 and the [Case lock](../backend/db/queries/case_assignments.sql) are unchanged.
 The direct Rescue layout is checked; other business layers cannot import
 its concrete wiring. Rollback is a code revert with no state migration.

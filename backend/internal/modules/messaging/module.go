@@ -1,16 +1,13 @@
+// Package messaging composes Rescue conversations over caller-supplied work.
 package messaging
 
 import (
-	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
-	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application/command"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application/command"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application/query"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/infrastructure/cursor"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/infrastructure/postgres"
-	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/transport/http"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/infrastructure/cursor"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/transport/http"
 )
 
 type Module struct {
@@ -19,32 +16,26 @@ type Module struct {
 }
 
 type Dependencies struct {
-	Account func(pgx.Tx) identity.ActiveAccount
-	Lock    func(pgx.Tx) cases.LockForMessage
+	Reads  application.Work[query.Store]
+	Writes application.Work[command.Store]
 }
 
-type Config struct {
-	Enabled       bool
-	Key, StaffKey [32]byte
-}
-
-func New(pool *pgxpool.Pool, deps Dependencies, cfg Config) (*Module, error) {
-	mobile, err := cursor.New(cfg.Key)
+func New(deps Dependencies, enabled bool, key, staffKey [32]byte) (*Module, error) {
+	mobile, err := cursor.New(key)
 	if err != nil {
 		return nil, err
 	}
-	staff, err := cursor.New(cfg.StaffKey)
+	staff, err := cursor.New(staffKey)
 	if err != nil {
 		return nil, err
 	}
-	reads := postgres.Work(pool, deps.Account, nil, func(s postgres.Store) query.Store { return s })
-	writes := postgres.Work(pool, deps.Account, deps.Lock, func(s postgres.Store) command.Store { return s })
 	return &Module{staff: staff, handler: transport.Handler{
-		Send:    command.Send{Key: cfg.Key, Work: writes, Enabled: cfg.Enabled},
-		History: query.History{Cursor: mobile, Work: reads},
+		Send:    command.Send{Key: key, Work: deps.Writes, Enabled: enabled},
+		History: query.History{Cursor: mobile, Work: deps.Reads},
 	}}, nil
 }
 
-func (m *Module) Staff(tx pgx.Tx) contract.StaffHistory {
-	return query.Staff{Reader: postgres.History(tx), Cursor: m.staff}.Read
+// StaffHistory receives a reader bound to the caller's authorized transaction.
+func (m *Module) StaffHistory(reader query.Reader) contract.StaffHistory {
+	return query.Staff{Reader: reader, Cursor: m.staff}.Read
 }

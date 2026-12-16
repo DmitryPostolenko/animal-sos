@@ -5,10 +5,18 @@ import (
 	"crypto/cipher"
 	"encoding/base64"
 	"encoding/json"
+	"time"
 
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application/query"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application/query"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
+
+// Keep the persisted position format independent of application field tags.
+type payload struct {
+	Time *time.Time `json:"sent_at"`
+	ID   value.ID   `json:"id"`
+}
 
 type Codec struct{ cipher cipher.AEAD }
 
@@ -22,7 +30,7 @@ func New(key [32]byte) (Codec, error) {
 }
 
 func (c Codec) Encode(scope string, position query.Position) (string, error) {
-	data, err := json.Marshal(position)
+	data, err := json.Marshal(payload(position))
 	if err != nil {
 		return "", err
 	}
@@ -37,13 +45,13 @@ func (c Codec) Decode(scope, raw string) (query.Position, error) {
 	if err != nil || base64.RawURLEncoding.EncodeToString(data) != raw {
 		return query.Position{}, contract.ErrInvalidCursor
 	}
-	payload, err := c.cipher.Open(nil, nil, data, []byte(scope))
+	plain, err := c.cipher.Open(nil, nil, data, []byte(scope))
 	if err != nil {
 		return query.Position{}, contract.ErrInvalidCursor
 	}
-	var result query.Position
-	if err := json.Unmarshal(payload, &result); err != nil || (result.Time != nil) != result.ID.Valid {
+	var result payload
+	if err := json.Unmarshal(plain, &result); err != nil || (result.Time != nil) != result.ID.Valid {
 		return query.Position{}, contract.ErrInvalidCursor
 	}
-	return result, nil
+	return query.Position(result), nil
 }

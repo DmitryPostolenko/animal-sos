@@ -5,15 +5,15 @@ import (
 	"time"
 
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/internal/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
 type Position struct {
-	Time *time.Time `json:"sent_at"`
-	ID   value.ID   `json:"id"`
+	Time *time.Time
+	ID   value.ID
 }
 
 type Filter struct {

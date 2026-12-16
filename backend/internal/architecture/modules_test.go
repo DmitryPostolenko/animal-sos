@@ -41,11 +41,11 @@ const modules = root + "modules/"
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
 	"cases": true, "deletion": true, "identity": true, "media": true,
-	"messaging": true, "moderation": true, "notifications": true,
+	"moderation": true, "notifications": true,
 	"responders": true, "staff": true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "participants": true, "publicconfig": true, "rescue": true}
+var directModuleLayout = map[string]bool{"geo": true, "messaging": true, "participants": true, "publicconfig": true, "rescue": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -57,7 +57,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "rescue" || module == "participants"
+		return "postgres-wiring", module == "geo" || module == "messaging" || module == "rescue" || module == "participants"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -96,9 +96,10 @@ func allowed(module, layer, pkg string) bool {
 			return false
 		}
 		if owner != module {
-			// The first Rescue assembly can bind only its two existing roots;
-			// no context business layer or foreign adapter gets this exception.
-			if module == "rescue" && layer == "postgres-wiring" && sub == "" && (owner == "cases" || owner == "messaging") {
+			// Rescue binds the legacy Cases root and the explicit Messaging
+			// assembly. No business layer or adapter gets this exception.
+			if module == "rescue" && layer == "postgres-wiring" &&
+				(owner == "cases" && sub == "" || owner == "messaging" && sub == "wiring/postgres") {
 				return true
 			}
 			if module == "participants" && layer == "postgres-wiring" && sub == "" && owner == "responders" {
@@ -354,7 +355,7 @@ func (g dependencies) wiringViolation(owner string) string {
 		// This incremental context starts at explicit PostgreSQL assembly;
 		// its existing business layers still live in the sub-capabilities.
 		wiring := owner + "/wiring/postgres"
-		for _, dep := range []string{modules + "cases", modules + "messaging"} {
+		for _, dep := range []string{modules + "cases", modules + "messaging/wiring/postgres"} {
 			if !slices.Contains(g[wiring], dep) {
 				return "conversation composition must wire " + dep
 			}
