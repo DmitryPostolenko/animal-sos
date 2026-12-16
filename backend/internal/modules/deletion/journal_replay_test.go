@@ -108,6 +108,8 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 	session := id(`INSERT INTO public.staff_sessions(account_id,token_digest,expires_at,step_up_until)
 		VALUES ($1,decode(repeat('00',32),'hex'),now()+interval '1 day',now()+interval '1 minute') RETURNING id`, reporter)
 
+	const restoredAccountObject = "accepted/demo-recovery-account-object"
+	trackFixture{t, source}.cleanup(restoredAccountObject, victim, history, time.Now().UTC().Add(24*time.Hour))
 	source.Close()
 	_, recovered := cloneRecoveryDB(t, admin, sourceName)
 	source = openRecoveryDB(t, admin, sourceName)
@@ -207,7 +209,7 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		t.Fatal("could not anchor recovery to the database clock")
 	}
 	var firstTaskDue time.Time
-	var firstVictimGrants string
+	var firstVictimGrants, firstMediaRegistry, firstMediaLinks string
 	for i := range 2 {
 		if err := replay.ReplayJournal(t.Context()); err != nil {
 			t.Fatal(err)
@@ -237,6 +239,23 @@ func TestReplayRestoredSnapshot(t *testing.T) {
 		check(`SELECT removed_at IS NOT NULL AND organization_name IS NULL AND name IS NULL AND url IS NULL
 			AND phone IS NULL AND cardinality(capabilities)=0 AND hours='[]'::jsonb FROM public.regional_contacts WHERE id=$1`, contact)
 		check("SELECT processing_state='deleted' AND processed_key IS NULL AND preview_key IS NULL FROM public.case_media WHERE id=$1", photo)
+		check(`SELECT EXISTS(SELECT 1 FROM public.deletion_job_objects o JOIN public.deletion_jobs j ON j.id=o.job_id
+			JOIN public.media_object_cleanup c USING(object_key) WHERE j.account_id=$1 AND o.object_key=$3
+				AND c.delete_after >= $4 AND c.delete_after<=clock_timestamp())
+			AND EXISTS(SELECT 1 FROM public.deletion_job_objects o JOIN public.deletion_jobs j ON j.id=o.job_id
+				WHERE j.case_id=$2 AND o.object_key='quarantine/'||$5::uuid::text)
+			AND NOT EXISTS(SELECT 1 FROM public.deletion_job_objects o JOIN public.deletion_jobs j ON j.id=o.job_id
+				WHERE (j.case_id=$2 AND o.object_key=$3) OR (j.account_id=$1 AND o.object_key='quarantine/'||$5::uuid::text))`,
+			victim, incident, restoredAccountObject, replayStarted, photo)
+		registry := (trackFixture{t, recovered}).registry(restoredAccountObject)
+		var links string
+		if err := recovered.QueryRow(t.Context(), `SELECT jsonb_agg(jsonb_build_array(to_jsonb(o),o.xmin::text)
+			ORDER BY o.job_id,o.object_key)::text FROM public.deletion_job_objects o
+			JOIN public.deletion_jobs j ON j.id=o.job_id WHERE j.account_id=$1 OR j.case_id=$2`, victim, incident).Scan(&links); err != nil ||
+			(i > 0 && (registry != firstMediaRegistry || links != firstMediaLinks)) {
+			t.Fatal("second journal replay rewrote a track link or the cleanup registry")
+		}
+		firstMediaRegistry, firstMediaLinks = registry, links
 		check("SELECT visibility='hidden' AND deletion_requested_at IS NOT NULL AND chat_moderation_revision=0 FROM public.cases WHERE id=$1", incident)
 		check("SELECT chat_moderation_revision=8 AND visibility='listed' AND deletion_requested_at IS NULL FROM public.cases WHERE id=$1", history)
 		check(`SELECT NOT EXISTS(SELECT 1 FROM public.in_app_notifications WHERE id IN ($1,$4))
