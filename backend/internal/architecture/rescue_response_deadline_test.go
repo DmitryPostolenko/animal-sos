@@ -27,9 +27,9 @@ func TestRescueResponsePaths(t *testing.T) {
 					return true
 				}
 				switch sel.Sel.Name {
-				case "EvaluateCaseResponseDeadline", "HasResponseCandidates", "ReadResponseCandidates", "DeliverDispatchNotifications":
+				case "EvaluateCaseResponseDeadline", "HasResponseCandidates", "ReadResponseCandidates", "DeliverDispatchNotifications", "LockStalledCases":
 					got[rel+":"+sel.Sel.Name]++
-				case "EvaluateResponseDeadline", "RecordEmptyDispatch", "RecordCandidateDispatch":
+				case "EvaluateResponseDeadline", "RecordEmptyDispatch", "RecordCandidateDispatch", "SweepStalledCases":
 					if commandAlias != "" && selector(sel, commandAlias, sel.Sel.Name) {
 						got[rel+":"+sel.Sel.Name+":command"]++
 					} else if sel.Sel.Name != "EvaluateResponseDeadline" {
@@ -45,6 +45,10 @@ func TestRescueResponsePaths(t *testing.T) {
 		})
 	}
 	want := map[string]int{
+		"notifications/internal/application/job/response.go:SweepStalledCases":                         1,
+		"cases/internal/infrastructure/postgres/stalled_sweep.go:SweepStalledCases:command":            1,
+		"cases/internal/infrastructure/postgres/stalled_sweep.go:LockStalledCases":                     1,
+		"cases/internal/application/command/stalled_sweep.go:LockStalledCases":                         1,
 		"notifications/internal/application/job/outbox.go:EvaluateCaseResponseDeadline":                1,
 		responseDeadlineAdapter + ":EvaluateResponseDeadline:command":                                  1,
 		responseDeadlineAdapter + ":HasResponseCandidates":                                             1,
@@ -56,6 +60,6 @@ func TestRescueResponsePaths(t *testing.T) {
 		"cases/internal/infrastructure/postgres/candidate_dispatch.go:RecordCandidateDispatch:command": 1,
 	}
 	if !maps.Equal(got, want) {
-		t.Fatalf("response decisions and the original Delivery candidate statement must use the expected transaction path: got %v, want %v", got, want)
+		t.Fatalf("response decisions, stalled sweep and the original Delivery candidate statement must use the expected transaction path: got %v, want %v", got, want)
 	}
 }

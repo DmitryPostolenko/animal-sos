@@ -12,26 +12,13 @@ type ResponseThresholds struct {
 	Urgent, Standard time.Duration
 }
 
-func (t ResponseThresholds) deadline(from time.Time, urgency string) time.Time {
-	if urgency == "urgent" {
-		return from.Add(t.Urgent)
-	}
-	return from.Add(t.Standard)
-}
-
-type StalledCase struct {
-	ID        value.ID
-	UpdatedAt time.Time
-	Urgency   string
-}
-
 type Responses interface {
 	casecontract.CandidateDispatchRecorder
 	casecontract.ResponseDeadlineEvaluator
 	casecontract.EmptyDispatchRecorder
 	Dispatch(ctx context.Context, event, id value.ID, kind string) (bool, error)
 	Signal(ctx context.Context, id value.ID, kind string, due time.Time) error
-	Stalled(context.Context, ResponseThresholds, int32) ([]StalledCase, error)
+	casecontract.StalledSweepRecorder
 }
 
 func (s Outbox) dispatch(ctx context.Context, r Responses, eventID value.ID, event Event) error {
@@ -59,15 +46,8 @@ func (s Outbox) Stalled(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return s.Work(ctx, func(ctx context.Context, r Delivery) error {
-		rows, err := r.Stalled(ctx, s.Thresholds, BatchSize)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			if err = r.Signal(ctx, row.ID, "stalled", s.Thresholds.deadline(row.UpdatedAt, row.Urgency)); err != nil {
-				return err
-			}
-		}
-		return nil
+		return r.SweepStalledCases(ctx, casecontract.StalledSweep{
+			UrgentWindow: s.Thresholds.Urgent, StandardWindow: s.Thresholds.Standard, Limit: BatchSize,
+		})
 	})
 }
