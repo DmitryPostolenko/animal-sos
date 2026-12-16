@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -116,7 +117,7 @@ func testResponseScheduleRollback(t *testing.T) {
 			FOR EACH ROW WHEN (OLD.id = '%s'::uuid AND NEW.status = 'done')
 			EXECUTE FUNCTION public.demo_fail_response_ack('%s')`, parent, f.candidate.id))
 		t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_fail_response_ack ON public.outbox_jobs") })
-		err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Deliver(f.ctx, f.lease)
+		err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery, moderation.ProjectionDeliveredMarker()).Deliver(f.ctx, f.lease)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Message != "DEMO response acknowledgement failed after all dispatch writes" {
 			t.Fatalf("expected the witnessed late acknowledgement fault: %v", err)

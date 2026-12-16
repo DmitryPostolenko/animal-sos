@@ -9,6 +9,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
@@ -34,7 +35,7 @@ func (f caseTestFixture) testFencedCaseJobLockOrder(t *testing.T) {
 		}
 		holderPID := int32(holder.Conn().PgConn().PID())
 		go func() {
-			replied <- notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind).Deliver(ctx, lease)
+			replied <- notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), bind, moderation.ProjectionDeliveredMarker()).Deliver(ctx, lease)
 		}()
 
 		wait, stop := context.WithTimeout(ctx, 3*time.Second)
@@ -101,7 +102,7 @@ func (f caseTestFixture) testFencedCaseJobEventMiss(t *testing.T) {
 	if lease.EventID == other.EventID {
 		t.Fatal("fixture should supply two distinct real events")
 	}
-	outbox := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery)
+	outbox := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery, moderation.ProjectionDeliveredMarker())
 	for _, eventID := range []value.ID{value.ParseID(newID(t)), other.EventID} {
 		fenced := lease
 		fenced.EventID = eventID

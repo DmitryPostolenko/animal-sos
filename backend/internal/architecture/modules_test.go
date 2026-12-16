@@ -158,6 +158,12 @@ func moduleViolation(dir string, file *ast.File) string {
 	}
 	imports := inspectImports(file)
 	for pkg, alias := range imports {
+		if pkg == root+"platform/moderationprojection" && !slices.Contains([]string{
+			"internal/modules/moderation", "internal/modules/moderation/internal/infrastructure/postgres",
+			"internal/modules/notifications", "internal/modules/notifications/internal/infrastructure/postgres",
+		}, dir) {
+			return "moderation projection contribution is restricted to trusted infrastructure composition"
+		}
 		if pkg == root+"platform/erasuretracking" && !slices.Contains([]string{
 			"internal/modules/media", "internal/modules/media/internal/infrastructure/postgres",
 			"internal/modules/deletion", "internal/modules/deletion/internal/infrastructure/postgres",
@@ -222,6 +228,9 @@ func packageViolation(dir string, file *ast.File) string {
 		}
 	}
 	for pkg, alias := range inspectImports(file) {
+		if pkg == root+"platform/moderationprojection" {
+			return "moderation projection contribution is restricted to trusted infrastructure composition"
+		}
 		if pkg == root+"platform/erasuretracking" {
 			return "media erasure tracking contribution is restricted to trusted infrastructure composition"
 		}

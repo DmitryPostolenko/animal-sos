@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -61,7 +62,7 @@ func testOperatorSignalInboxRollback(t *testing.T) {
 			FOR EACH ROW WHEN (NEW.case_id='%s' AND NEW.type='no_candidates')
 			EXECUTE FUNCTION public.demo_signal_inbox_fault()`, f.item.ID))
 		t.Cleanup(func() { f.caseDDL(t, "DROP TRIGGER demo_signal_inbox_fault ON public.in_app_notifications") })
-		err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery).Deliver(f.ctx, lease)
+		err := notifications.Outbox(f.db, cases.WorkerOutboxLeases(f.db), cases.WorkerOutboxDelivery, moderation.ProjectionDeliveredMarker()).Deliver(f.ctx, lease)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Message != "DEMO reporter inbox rejected the CTE event" {
 			t.Fatalf("expected the exact returned-event inbox failure: %v", err)
