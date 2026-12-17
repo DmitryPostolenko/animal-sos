@@ -9,7 +9,7 @@ import (
 	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	moderationpolicy "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/wiring/postgres"
@@ -98,7 +98,7 @@ func configureAPI(_ context.Context, p *process) error {
 	chat.Register(routes)
 	inbox.Register(routes)
 	if mediaStore != nil {
-		media.New(pool, identity.Access, mediaStore, access.MediaKey, cfg.ReportsEnabled).Register(routes)
+		rescue.RegisterMobileMedia(routes, pool, identity.Access, mediaStore, access.MediaKey, cfg.ReportsEnabled)
 	}
 	publicconfig.Register(routes, geo.Regions(pool), publicconfig.Config{
 		TermsVersion: identityCfg.TermsVersion, PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion,

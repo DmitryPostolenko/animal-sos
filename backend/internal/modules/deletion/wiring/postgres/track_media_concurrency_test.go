@@ -9,6 +9,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/infrastructure/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	mediaPG "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,7 +52,7 @@ func (f trackFixture) caseTrackJob(incident pgtype.UUID) pgtype.UUID {
 }
 
 func applyTrackMedia(ctx context.Context, tx pgx.Tx, job, incident pgtype.UUID) error {
-	return postgres.Bind(tx, nil, nil, nil, nil, nil, nil, nil, nil, media.ErasureCleanupTracking()).TrackMedia(ctx, value.ID(job), value.ID{}, value.ID(incident))
+	return postgres.Bind(tx, nil, nil, nil, nil, nil, nil, nil, nil, mediaPG.ErasureCleanupTracking()).TrackMedia(ctx, value.ID(job), value.ID{}, value.ID(incident))
 }
 
 func (f trackFixture) startConcurrentTrack(ctx context.Context, job, incident pgtype.UUID) (<-chan int32, <-chan error) {
@@ -139,7 +140,7 @@ func (f trackFixture) trackWhileCleanupReleases(reschedule bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	worker := media.NewWorker(f.db, objects, nil)
+	worker := mediaPG.NewWorker(f.db, objects, nil)
 	worked := make(chan error, 1)
 	go func() {
 		did, err := worker.Cleanup.Next(ctx)

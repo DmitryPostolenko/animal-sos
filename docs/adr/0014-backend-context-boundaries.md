@@ -18,7 +18,7 @@ Adapters implement the calling use case's interfaces; applications and
 domain packages do not import concrete sibling implementations. Amend the existing package guard when a slice first introduces a new layout. No bulk
 package move, generic repository or runtime transport is required for this ADR.
 The [context migration bridge](../backend-context-bridge.md) now checks actual
-Go import edges and binds existing conversation/mobile Cases assembly under Rescue and
+Go import edges and binds conversation, mobile Cases and mobile Media assembly under Rescue and
 mobile responder-profile construction under Participants. It records the
 proven claim/review gates and remaining shared data coupling without
 changing database topology.
@@ -50,8 +50,14 @@ Rescue, Delivery or Moderation ownership of any scheduled operation.
 for Erasure. The existing proof and confirmation ports compose its HTTP
 surface; the PostgreSQL wiring preserves the same journal, queue,
 transaction bindings and sealed contributions. The private v1 checkpoint
-format preserves existing recovery artifacts. Other legacy capabilities
-are not migrated by these slices.
+format preserves existing recovery artifacts.
+
+As of 2026-12-17, [Rescue Media](../../backend/internal/modules/media)
+uses direct layers. Rescue wires the optional mobile routes, while the
+app retains object storage selection and the separate worker entry point.
+Only PostgreSQL wiring binds the mobile work units, worker queues and
+caller-owned Staff and Erasure transactions to the database adapter.
+The original tracking statement and private access rules are unchanged.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.

@@ -156,10 +156,10 @@ only updates the message.
 
 ## Media
 
-[Media operations](../backend/internal/modules/media/internal/application)
+[Media operations](../backend/internal/modules/media/application)
 separate upload reservation, immutable attachment, temporary access, deletion
 and background work. The signed request rows cover the local HTTPS storage service
-outside the API group. The [staff decision writer](../backend/internal/modules/media/staff_moderation.go)
+outside the API group. The [staff decision writer](../backend/internal/modules/media/wiring/postgres/staff_moderation.go)
 applies the authorized decision inside the Staff transaction. It reports the
 trigger-adjusted media state. Staff retains scope, step-up, locks, policy,
 receipt and audit. Existing triggers revoke prior media grants.
@@ -400,7 +400,7 @@ TestHealthRoutes checks GET /healthz and GET /readyz with the database and
 worker independently unavailable. TestSafeRequestMetrics covers log fields.
 [TestWorkloadCounters](../backend/internal/app/workload/postgres/metrics_test.go)
 checks all nine aggregate fields and rejects a partial scan.
-[The local object gateway](../backend/internal/modules/media/internal/transport/http/gateway.go)
+[The local object gateway](../backend/internal/modules/media/transport/http/gateway.go)
 has a separate GET /healthz, GET /download/ and PUT /upload/ on the local
 storage origin. TestLocalMediaRoutes checks the probe and routing of invalid
 tickets. TestGateway exercises the signed operations above.

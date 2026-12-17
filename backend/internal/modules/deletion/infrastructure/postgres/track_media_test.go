@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/erasuretracking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

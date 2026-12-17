@@ -26,6 +26,7 @@ import (
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	mediaPG "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	"github.com/gin-gonic/gin"
 )
@@ -160,7 +161,7 @@ func (f photoFixture) completeUpload(t *testing.T, upload, access, key string) m
 
 func (f photoFixture) processPhoto(t *testing.T, proc media.Processor) {
 	t.Helper()
-	processed, err := media.NewWorker(f.db, f.store, proc).Process.Next(f.ctx)
+	processed, err := mediaPG.NewWorker(f.db, f.store, proc).Process.Next(f.ctx)
 	if err != nil || !processed {
 		t.Fatalf("media job did not process as expected: %v", err)
 	}
@@ -349,7 +350,7 @@ func testMediaDeletionAndFailure(t *testing.T) {
 		SET write_until=statement_timestamp()-interval '1 day', delete_after=statement_timestamp()-interval '1 day',
 		    sweep_until=NULL WHERE object_key=$1`, accepted)
 	for range 8 {
-		cleaned, err := media.NewWorker(f.db, f.store, media.NewVipsProcessor()).Cleanup.Next(f.ctx)
+		cleaned, err := mediaPG.NewWorker(f.db, f.store, media.NewVipsProcessor()).Cleanup.Next(f.ctx)
 		if err != nil {
 			t.Fatalf("private object cleanup failed: %v", err)
 		}
@@ -371,7 +372,7 @@ func (f photoFixture) duringDecode(t *testing.T, change func()) {
 	gate := heldPhotoProcessor{started: make(chan struct{}), resume: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, err := media.NewWorker(f.db, f.store, gate).Process.Next(f.ctx)
+		_, err := mediaPG.NewWorker(f.db, f.store, gate).Process.Next(f.ctx)
 		done <- err
 	}()
 	select {
@@ -439,7 +440,7 @@ func testMediaReadOnly(t *testing.T) {
 	copy(requestKey[:], raw)
 	router := gin.New()
 	api := router.Group("/api/v1")
-	media.New(f.db, identity.Access, f.store, requestKey, false).Register(api)
+	mediaPG.New(f.db, identity.Access, f.store, requestKey, false).Register(api)
 	publicconfig.Register(api, regions.Regions(f.db), publicconfig.Config{TermsVersion: f.terms, PrivacyVersion: f.privacy, UGCRulesVersion: f.ugcRules, AllowMedia: true})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)

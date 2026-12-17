@@ -7,8 +7,8 @@
 | Erasure PostgreSQL Store.TrackMedia, original intake transaction, one Exec | backend/internal/modules/deletion/infrastructure/postgres/request_sql.go, trackObjects | Erasure: INSERT deletion_job_objects. Rescue.Media: UPDATE media_object_cleanup. | Joint. Erasure supplies the tracked-key INSERT; Rescue.Media supplies the exact registry UPDATE leg. |
 
 The Erasure adapter concatenates its fixed prefix and the immutable Media
-UPDATE supplied by the Media PostgreSQL adapter via trusted infrastructure
-composition. The final executed SQL has the same raw SHA-256 as the original:
+UPDATE supplied by the [Media PostgreSQL adapter](../backend/internal/modules/media/infrastructure/postgres/erasure_tracking.go)
+via [trusted wiring](../backend/internal/modules/media/wiring/postgres/erasure_tracking.go). The final executed SQL has the same raw SHA-256 as the original:
 dc585498b03c95bb91344d325cf4a57b195d353bfc437e581740d532629be5e6.
 The actual source and binding declarations are pinned, and the caller test
 captures one Exec with exactly those assembled bytes and the original
