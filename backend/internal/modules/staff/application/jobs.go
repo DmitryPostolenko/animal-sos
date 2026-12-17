@@ -37,7 +37,7 @@ func requeueJob(ctx context.Context, tx OperationsStore, scope directoryScope, r
 		return result, err
 	}
 	if caseID.Valid {
-		lockJobCaseValue, err := tx.Jobs().LockJobCase(ctx, caseID, scope.global, scope.regions)
+		lockJobCaseValue, err := tx.LockJobCase(ctx, caseID, scope.global, scope.regions)
 		event.RegionID = lockJobCaseValue
 		if err != nil {
 			return result, err

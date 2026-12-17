@@ -404,7 +404,28 @@ func testStaffOperatorResponse(t *testing.T) {
 	}
 	t.Run("late outbox retry audit restores the failed job and its deadline", func(t *testing.T) {
 		f.failLateCaseOutboxRequeueAudit(t)
-		wantError(t, requeue(), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		holder := f.holdBlockCase(t, waiting.ID)
+		defer holder.Rollback(f.ctx)
+		replied := make(chan response, 1)
+		go func() { replied <- requeue() }()
+		f.waitForBlockProbe(t, holder.Conn().PgConn().PID(), replied)
+
+		probe, err := f.db.Begin(f.ctx)
+		if err != nil {
+			t.Fatal("could not start the local job-row lock probe")
+		}
+		defer probe.Rollback(f.ctx)
+		var locked string
+		if err := probe.QueryRow(f.ctx, "SELECT id::text FROM public.outbox_jobs WHERE id=$1 FOR UPDATE NOWAIT", jobID).Scan(&locked); err != nil || locked != jobID {
+			t.Fatal("retry reached the job row before it acquired the parent case")
+		}
+		if err := probe.Rollback(f.ctx); err != nil {
+			t.Fatal("could not release the local job-row probe")
+		}
+		if err := holder.Commit(f.ctx); err != nil {
+			t.Fatal("could not release the parent fixture lock")
+		}
+		wantError(t, <-replied, http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
 		if got := f.readCaseOutboxRequeueEffects(t, jobID); got != beforeRetry {
 			t.Fatalf("late audit changed the original failed job, deadline or receipt: got %+v, before %+v", got, beforeRetry)
 		}

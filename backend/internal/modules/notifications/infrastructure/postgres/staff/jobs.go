@@ -74,15 +74,6 @@ func (s Store) JobSource(ctx context.Context, targetID value.ID, globalScope boo
 	return out, dbtx.Result(err)
 }
 
-func (s Store) LockJobCase(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error) {
-	row := s.tx.QueryRow(ctx, `SELECT c.region_id FROM public.cases c
-			JOIN public.service_regions r ON r.id=c.region_id
-			WHERE c.id=$1 AND ($2::boolean OR c.region_id=ANY($3::uuid[])) FOR SHARE OF c,r`, pgtype.UUID(caseID), globalScope, dbtx.UUIDs(regions))
-	var out value.ID
-	err := row.Scan((*pgtype.UUID)(&out))
-	return out, dbtx.Result(err)
-}
-
 func (s Store) RequeuePush(ctx context.Context, targetID value.ID) (int64, error) {
 	tag, err := s.tx.Exec(ctx, requeuePush, pgtype.UUID(targetID))
 	return tag.RowsAffected(), err
