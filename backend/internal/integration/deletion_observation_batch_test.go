@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
+	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

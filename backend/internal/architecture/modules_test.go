@@ -40,11 +40,11 @@ const modules = root + "modules/"
 // Legacy and direct layouts coexist only while whole modules are migrated.
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
-	"cases": true, "deletion": true, "media": true,
+	"cases": true, "media": true,
 	"staff": true,
 }
 
-var directModuleLayout = map[string]bool{"geo": true, "identity": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
+var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -56,7 +56,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
+		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -158,7 +158,12 @@ func allowed(module, layer, pkg string) bool {
 	return false
 }
 
-const responderFingerprintPath = "responders/application/command/fingerprint"
+const (
+	responderFingerprintPath = "responders/application/command/fingerprint"
+	deletionCheckpointPath   = "deletion/application/checkpoint"
+	deletionPostgresAdapter  = "internal/modules/deletion/infrastructure/postgres"
+	deletionPostgresWiring   = "internal/modules/deletion/wiring/postgres"
+)
 
 func moduleViolation(dir string, file *ast.File) string {
 	module, sub, _ := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
@@ -171,6 +176,9 @@ func moduleViolation(dir string, file *ast.File) string {
 		if pkg == modules+responderFingerprintPath && dir != "internal/modules/responders/application/command" {
 			return "responder v1 fingerprints are private to the writing use cases"
 		}
+		if pkg == modules+deletionCheckpointPath && dir != "internal/modules/deletion/application" {
+			return "the deletion checkpoint format is private to journal maintenance"
+		}
 		if pkg == root+"platform/moderationprojection" && !slices.Contains([]string{
 			moderationPostgresWiring, moderationPostgresAdapter,
 			notificationsPostgresWiring, notificationsPostgresAdapter,
@@ -179,12 +187,12 @@ func moduleViolation(dir string, file *ast.File) string {
 		}
 		if pkg == root+"platform/erasuretracking" && !slices.Contains([]string{
 			"internal/modules/media", "internal/modules/media/internal/infrastructure/postgres",
-			"internal/modules/deletion", "internal/modules/deletion/internal/infrastructure/postgres",
+			deletionPostgresWiring, deletionPostgresAdapter,
 		}, dir) {
 			return "media erasure tracking contribution is restricted to trusted infrastructure composition"
 		}
 		if pkg == root+"platform/erasurebatch" && !slices.Contains([]string{
-			"internal/modules/cases", "internal/modules/cases/internal/infrastructure/postgres", "internal/modules/deletion", "internal/modules/deletion/internal/infrastructure/postgres",
+			"internal/modules/cases", "internal/modules/cases/internal/infrastructure/postgres", deletionPostgresWiring, deletionPostgresAdapter,
 		}, dir) {
 			return "case erasure batch contribution is restricted to trusted infrastructure composition"
 		}
@@ -348,6 +356,14 @@ func TestModuleBoundaries(t *testing.T) {
 }
 
 func (g dependencies) wiringViolation(owner string) string {
+	if owner == modules+"deletion" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
+			return "Deletion must bind its HTTP, Staff and cleanup work in PostgreSQL wiring"
+		}
+	}
 	if owner == modules+"identity" {
 		wiring := owner + "/wiring/postgres"
 		adapter := owner + "/infrastructure/postgres"

@@ -4,7 +4,7 @@
 
 | Binding | Statement source | Writes | Disposition |
 | --- | --- | --- | --- |
-| Erasure PostgreSQL Store.TrackMedia, original intake transaction, one Exec | backend/internal/modules/deletion/internal/infrastructure/postgres/request_sql.go, trackObjects | Erasure: INSERT deletion_job_objects. Rescue.Media: UPDATE media_object_cleanup. | Joint. Erasure supplies the tracked-key INSERT; Rescue.Media supplies the exact registry UPDATE leg. |
+| Erasure PostgreSQL Store.TrackMedia, original intake transaction, one Exec | backend/internal/modules/deletion/infrastructure/postgres/request_sql.go, trackObjects | Erasure: INSERT deletion_job_objects. Rescue.Media: UPDATE media_object_cleanup. | Joint. Erasure supplies the tracked-key INSERT; Rescue.Media supplies the exact registry UPDATE leg. |
 
 The Erasure adapter concatenates its fixed prefix and the immutable Media
 UPDATE supplied by the Media PostgreSQL adapter via trusted infrastructure

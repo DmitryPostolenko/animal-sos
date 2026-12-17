@@ -46,7 +46,7 @@ request and journal record.
 ## Context and Orientation
 
 [ADR 0014](../../adr/0014-backend-context-boundaries.md) assigns case outbox
-ownership to Rescue. `deletion/internal/infrastructure/postgres` owns the
+ownership to Rescue. `deletion/infrastructure/postgres` owns the
 current intake sequence and the order of journal persistence. `Unit.Store`
 is shared by Staff, mobile/worker composition and recovery.
 

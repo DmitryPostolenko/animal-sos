@@ -13,11 +13,11 @@ import (
 
 // This pins the named jointly composed operation, not all media writes.
 const (
-	trackMediaSQLFile = "internal/modules/deletion/internal/infrastructure/postgres/request_sql.go"
-	trackMediaBind    = "internal/modules/deletion/internal/infrastructure/postgres/intake.go"
-	trackMediaUnit    = "internal/modules/deletion/internal/infrastructure/postgres/unit.go"
-	trackMediaModule  = "internal/modules/deletion/module.go"
-	trackMediaApp     = "internal/modules/deletion/internal/application/intake.go"
+	trackMediaSQLFile = "internal/modules/deletion/infrastructure/postgres/request_sql.go"
+	trackMediaBind    = "internal/modules/deletion/infrastructure/postgres/intake.go"
+	trackMediaUnit    = "internal/modules/deletion/infrastructure/postgres/unit.go"
+	trackMediaModule  = "internal/modules/deletion/wiring/postgres/module.go"
+	trackMediaApp     = "internal/modules/deletion/application/intake.go"
 	trackMediaOwner   = "internal/modules/media/internal/infrastructure/postgres/erasure_tracking.go"
 	trackMediaRoot    = "internal/modules/media/erasure_tracking.go"
 	trackMediaSeal    = "internal/platform/erasuretracking/cleanup_update.go"
@@ -183,17 +183,31 @@ func TestTrackMediaRegistrationRejectsChanges(t *testing.T) {
 }
 
 func TestTrackMediaSealRestrictedImports(t *testing.T) {
-	for _, dir := range []string{
-		"internal/modules/media/contract", "internal/modules/deletion/internal/application", "internal/modules/cases",
-		"internal/modules/deletion/internal/domain", "internal/app",
+	for _, tc := range []struct {
+		dir     string
+		allowed bool
+	}{
+		{"internal/modules/media", true},
+		{"internal/modules/media/internal/infrastructure/postgres", true},
+		{deletionPostgresWiring, true},
+		{deletionPostgresAdapter, true},
+		{"internal/modules/media/contract", false},
+		{"internal/modules/deletion", false},
+		{"internal/modules/deletion/application", false},
+		{"internal/modules/deletion/domain", false},
+		{"internal/modules/deletion/infrastructure/journal", false},
+		{deletionPostgresAdapter + "/staff", false},
+		{"internal/modules/cases", false},
+		{"internal/app", false},
 	} {
-		source := "package fixture; import \"" + root + "platform/erasuretracking\""
+		source := "package fixture; import seal \"" + root + "platform/erasuretracking\""
 		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", source, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if issue := packageViolation(dir, file); !strings.Contains(issue, "restricted to trusted infrastructure composition") {
-			t.Errorf("%s can import media tracking seal: %q", dir, issue)
+		issue := packageViolation(tc.dir, file)
+		if (tc.allowed && issue != "") || (!tc.allowed && !strings.Contains(issue, "restricted to trusted infrastructure composition")) {
+			t.Errorf("%s: allowed=%t, violation=%q", tc.dir, tc.allowed, issue)
 		}
 	}
 }

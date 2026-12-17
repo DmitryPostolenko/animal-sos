@@ -46,7 +46,12 @@ direct layers. The Inbox and device root composes typed operations;
 PostgreSQL wiring preserves the existing worker, transaction-bound
 Delivery contracts and contribution seal. That move does not change the
 Rescue, Delivery or Moderation ownership of any scheduled operation.
-Other legacy capabilities are not migrated by these slices.
+[Deletion](../../backend/internal/modules/deletion) uses direct layers
+for Erasure. The existing proof and confirmation ports compose its HTTP
+surface; the PostgreSQL wiring preserves the same journal, queue,
+transaction bindings and sealed contributions. The private v1 checkpoint
+format preserves existing recovery artifacts. Other legacy capabilities
+are not migrated by these slices.
 
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.

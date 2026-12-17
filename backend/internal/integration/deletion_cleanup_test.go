@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion"
 	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
+	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"

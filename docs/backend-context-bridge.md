@@ -20,7 +20,7 @@ The [checked production import inventory](../backend/internal/architecture/testd
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
 imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
-114 and 115. The current bridge finds 122: 106 contracts, 13 app-assembly
+114 and 115. The current bridge finds 123: 107 contracts, 13 app-assembly
 imports, two concrete Rescue assembly imports and one Participants assembly
 import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. Its fourth edge is the Participants
@@ -38,7 +38,10 @@ capability dependency. Identity's app edge now points to its PostgreSQL
 wiring, leaving the edge count and typed Staff and Erasure bindings intact.
 Notifications similarly points the app at PostgreSQL wiring. Its Rescue
 and Moderation transaction and worker handoffs use the same contracts.
-No foreign implementation is imported into business layers.
+Erasure's app edge also points to its PostgreSQL wiring. The driver-free
+route entry adds a package edge to the existing Identity proof contract,
+not a new capability dependency. No foreign implementation is imported
+into business layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,

@@ -66,7 +66,7 @@ docker build --quiet --target runtime --tag "$runtime" backend >/dev/null
 docker build --platform linux/amd64 --quiet --file infra/backup/Dockerfile --tag "$archive_tool" . >/dev/null
 # The fixture runs as the unprivileged app UID in the pinned age tooling image.
 docker run --rm --network none -e GOARCH=amd64 --mount "type=volume,source=$fixture_tools,target=/tools" \
-  "$tooling" go test -c -o /tools/restore-fixture ./internal/modules/deletion
+  "$tooling" go test -c -o /tools/restore-fixture ./internal/modules/deletion/wiring/postgres
 
 platform=(--platform linux/amd64)
 secret_mount=(--mount "type=volume,source=$pgpass,target=/database-secret,readonly")

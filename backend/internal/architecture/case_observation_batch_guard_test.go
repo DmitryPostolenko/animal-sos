@@ -16,8 +16,8 @@ import (
 const (
 	observationOwner  = "internal/modules/cases/internal/infrastructure/postgres/erasure_observation.go"
 	observationRoot   = "internal/modules/cases/erasure_observation.go"
-	observationBatch  = "internal/modules/deletion/internal/infrastructure/postgres/cleanup_sql.go"
-	observationQueue  = "internal/modules/deletion/internal/infrastructure/postgres/cleanup.go"
+	observationBatch  = "internal/modules/deletion/infrastructure/postgres/cleanup_sql.go"
+	observationQueue  = "internal/modules/deletion/infrastructure/postgres/cleanup.go"
 	observationToken  = "internal/platform/erasurebatch/case_observation.go"
 	outboxOwner       = "internal/modules/cases/internal/infrastructure/postgres/erasure_outbox.go"
 	outboxRoot        = "internal/modules/cases/erasure_outbox.go"
@@ -25,7 +25,7 @@ const (
 	senderOutboxOwner = "internal/modules/cases/internal/infrastructure/postgres/erasure_sender_outbox.go"
 	senderOutboxRoot  = "internal/modules/cases/erasure_sender_outbox.go"
 	senderOutboxToken = "internal/platform/erasurebatch/sender_outbox.go"
-	observationWire   = "internal/modules/deletion/module.go"
+	observationWire   = "internal/modules/deletion/wiring/postgres/module.go"
 )
 
 type caseBatchFunction struct{ path, signature, hash string }
@@ -282,20 +282,30 @@ func TestCaseObservationBatchRejectsCommentDecoys(t *testing.T) {
 }
 
 func TestCaseObservationBatchRestrictedImports(t *testing.T) {
-	for _, dir := range []string{
-		"internal/modules/cases/contract",
-		"internal/modules/cases/internal/application",
-		"internal/modules/deletion/internal/domain",
-		"internal/modules/deletion/internal/transport/http",
-		"internal/modules/notifications/infrastructure/postgres",
-		"internal/app",
+	for _, tc := range []struct {
+		dir     string
+		allowed bool
+	}{
+		{"internal/modules/cases", true},
+		{"internal/modules/cases/internal/infrastructure/postgres", true},
+		{deletionPostgresWiring, true},
+		{deletionPostgresAdapter, true},
+		{"internal/modules/cases/contract", false},
+		{"internal/modules/cases/internal/application", false},
+		{"internal/modules/deletion", false},
+		{"internal/modules/deletion/domain", false},
+		{"internal/modules/deletion/transport/http", false},
+		{deletionPostgresAdapter + "/staff", false},
+		{"internal/modules/notifications/infrastructure/postgres", false},
+		{"internal/app", false},
 	} {
-		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", "package fixture; import \""+root+"platform/erasurebatch\"", 0)
+		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", "package fixture; import seal \""+root+"platform/erasurebatch\"", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if issue := packageViolation(dir, file); !strings.Contains(issue, "restricted to trusted infrastructure composition") {
-			t.Errorf("%s can import the infrastructure contribution: %q", dir, issue)
+		issue := packageViolation(tc.dir, file)
+		if (tc.allowed && issue != "") || (!tc.allowed && !strings.Contains(issue, "restricted to trusted infrastructure composition")) {
+			t.Errorf("%s: allowed=%t, violation=%q", tc.dir, tc.allowed, issue)
 		}
 	}
 }
