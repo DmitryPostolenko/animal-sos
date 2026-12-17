@@ -14,7 +14,7 @@ type ModerationStore interface {
 	RoleLockStore
 	Cases() cases.CaseAccess
 	Visibility() cases.CaseVisibility
-	Lifecycle() cases.StaffOperations
+	Suspension() cases.SuspensionCoordination
 	Accounts() moderation.Accounts
 	AccountStatus() identity.AccountStatusWriter
 	Content() moderation.Content

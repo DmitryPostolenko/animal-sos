@@ -71,6 +71,7 @@ func configureAPI(_ context.Context, p *process) error {
 		MessageJobs:       cases.CaseMessageJobs,
 		MessageInbox:      notifications.CaseMessageInbox,
 		AccountStatus:     identity.StaffAccountStatus,
+		Suspension:        cases.StaffSuspension,
 		TaskResolver:      cases.StaffTaskResolution,
 		CaseOutbox:        cases.StaffOutboxRequeue,
 	}, staff.Config{

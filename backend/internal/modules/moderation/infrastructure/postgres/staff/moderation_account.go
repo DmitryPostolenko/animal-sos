@@ -83,21 +83,6 @@ func (s Store) CheckStaffGrants(ctx context.Context, id value.ID) (contract.Staf
 	return out, dbtx.Result(err)
 }
 
-func (s Store) CoordinatedCases(ctx context.Context, target value.ID) ([]contract.ModerationHandoff, error) {
-	rows, err := s.tx.Query(ctx, `SELECT c.id,c.region_id,c.version FROM public.cases c
-		WHERE c.closed_at IS NULL AND (c.author_id=$1 OR EXISTS (
-			SELECT 1 FROM public.case_assignments a WHERE a.case_id=c.id AND a.ended_at IS NULL AND a.responder_id=$1))
-		ORDER BY c.id FOR UPDATE OF c`, pgtype.UUID(target))
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (contract.ModerationHandoff, error) {
-		var out contract.ModerationHandoff
-		err := row.Scan((*pgtype.UUID)(&out.ID), (*pgtype.UUID)(&out.RegionID), &out.Version)
-		return out, err
-	})
-}
-
 func (s Store) FindNotice(ctx context.Context, notice value.ID, id value.ID) (*time.Time, error) {
 	row := s.tx.QueryRow(ctx, "SELECT created_at FROM public.moderation_notices WHERE id=$1 AND recipient_id=$2", pgtype.UUID(notice), pgtype.UUID(id))
 	var out *time.Time

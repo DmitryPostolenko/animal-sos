@@ -84,6 +84,11 @@ keeps the current Rescue decision separate from Staff discovery. It preserves
 both joint reads in PostgreSQL and does not replace live grants with an
 advisory projection.
 
+[Suspension coordination](../backend-context-bridge.md#rescues-case-coordination-when-staff-suspends-an-account)
+joins the existing Staff transaction. Rescue locks the cases and owns
+release/handoff. Workforce authorizes every affected case and records the
+receipt and audit. Participants.Identity owns the subsequent status write.
+
 All checked modules now use direct layers; this does not remove shared
 database coupling.
 

@@ -25,6 +25,7 @@ type moderationDesk struct {
 	mediaDecisions    []media.ModerationDecision
 	mediaWriteError   error
 	visibilityChanges []cases.StaffVisibilityChange
+	suspensionCases   []cases.SuspensionCase
 
 	messageCalls   []messageSanctionWrite
 	messageFailAt  string
@@ -37,11 +38,11 @@ func (d *moderationDesk) Accounts() moderation.Accounts            { return d }
 func (d *moderationDesk) Content() moderation.Content              { return d }
 func (d *moderationDesk) Cases() cases.CaseAccess                  { return d }
 func (d *moderationDesk) Visibility() cases.CaseVisibility         { return d }
-func (d *moderationDesk) Clock(context.Context) (time.Time, error) { return time.Unix(100, 0), nil }
-func (d *moderationDesk) Assignment(context.Context, value.ID) (value.ID, error) {
-	return value.ID{}, value.ErrMissing
+func (d *moderationDesk) Suspension() cases.SuspensionCoordination { return d }
+func (d *moderationDesk) Coordinate(_ context.Context, _ value.ID, ids []value.ID) error {
+	d.handoffs += len(ids)
+	return nil
 }
-func (d *moderationDesk) Handoff(context.Context, value.ID) error { d.handoffs++; return nil }
 func (d *moderationDesk) Apply(_ context.Context, change cases.StaffVisibilityChange) error {
 	d.visibilityChanges = append(d.visibilityChanges, change)
 	return nil
@@ -66,8 +67,11 @@ func (d *moderationDesk) ChangeAccountStatus(context.Context, identity.AccountSt
 func (d *moderationDesk) CheckStaffGrants(context.Context, value.ID) (moderation.StaffCheckStaffGrantsResult, error) {
 	return moderation.StaffCheckStaffGrantsResult{}, nil
 }
-func (d *moderationDesk) CoordinatedCases(context.Context, value.ID) ([]moderation.ModerationHandoff, error) {
-	return []moderation.ModerationHandoff{{ID: testID(8), RegionID: testID(9)}}, nil
+func (d *moderationDesk) LockCases(context.Context, value.ID) ([]cases.SuspensionCase, error) {
+	if d.suspensionCases != nil {
+		return d.suspensionCases, nil
+	}
+	return []cases.SuspensionCase{{ID: testID(8), RegionID: testID(9)}}, nil
 }
 func (d *moderationDesk) InsertNotice(context.Context, value.ID, string) (moderation.StaffInsertNoticeResult, error) {
 	return moderation.StaffInsertNoticeResult{Notice: testID(5)}, nil
@@ -153,12 +157,23 @@ func TestAccountModeration(t *testing.T) {
 		_, err := s.UpdateAccountStatus(ctx, c, id, ChangeModerationUserStatusInput{Status: "suspended"}, request("suspend"), "reason")
 		return err
 	}
+	d.suspensionCases = []cases.SuspensionCase{
+		{ID: testID(8), RegionID: testID(2)},
+		{ID: testID(9), RegionID: testID(9)},
+	}
 	d.regional = true
 	if err := suspend(); err != errAccessDenied || d.changed || d.handoffs != 0 {
-		t.Fatal("foreign region changed", err)
+		t.Fatal("a later out-of-scope case must prevent all coordination", err)
 	}
+	d.suspensionCases[1].RegionID = testID(2)
+	d.suspensionCases[1].Version = MaxStaffCaseVersion
+	previousReceipt := d.receipt
+	if err := suspend(); err != staffTransitionDenied || d.changed || d.handoffs != 0 || d.receipt != previousReceipt {
+		t.Fatal("a later version-limit case must prevent all coordination, status and receipt writes", err)
+	}
+	d.suspensionCases[1].Version = 0
 	d.regional = false
-	if err := suspend(); err != nil || !d.changed || d.handoffs != 1 {
+	if err := suspend(); err != nil || !d.changed || d.handoffs != 2 {
 		t.Fatal(err, d.handoffs)
 	}
 }
