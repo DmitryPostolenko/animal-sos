@@ -37,6 +37,7 @@ type Bindings struct {
 	Messages     func(pgx.Tx) messaging.StaffHistory
 	Erase        func(pgx.Tx) erasure.Erasure
 
+	MediaGrantTarget  func(pgx.Tx) media.StaffGrantTargetReader
 	MediaModeration   func(pgx.Tx) media.ModerationWriter
 	MessageModeration func(pgx.Tx) messaging.ModerationWriter
 	MessageJobs       func(pgx.Tx) cases.MessageJobs
@@ -79,6 +80,10 @@ func (s Store) CaseOutbox() cases.OutboxRequeuer { return s.bind.CaseOutbox(s.tx
 
 func (s Store) LockReportCaseRegion(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error) {
 	return s.Cases().LockReportCaseRegion(ctx, caseID, globalScope, regions)
+}
+
+func (s Store) MediaTarget(ctx context.Context, input media.StaffGrantTargetParams) (media.StaffGrantTargetResult, error) {
+	return s.bind.MediaGrantTarget(s.tx).MediaTarget(ctx, input)
 }
 
 func (s Store) LimitWait(ctx context.Context) error {

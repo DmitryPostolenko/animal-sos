@@ -15,22 +15,6 @@ type InsertMediaGrantParams struct {
 	ExpiresAt   time.Time
 }
 
-type MediaTargetParams struct {
-	ID          value.ID
-	Rendition   string
-	GlobalScope bool
-	Regions     []value.ID
-	ExpiresAt   time.Time
-}
-
-type MediaTargetResult struct {
-	RegionID    value.ID
-	ObjectKey   string
-	ContentType string
-	ByteLimit   int64
-	ExpiresAt   time.Time
-}
-
 type MediaGrantResult struct {
 	Rendition string
 	Reason    string

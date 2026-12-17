@@ -13,7 +13,7 @@ type MediaStore interface {
 	CountMediaGrants(ctx context.Context, id value.ID) (int, error)
 	InsertMediaGrant(ctx context.Context, p InsertMediaGrantParams) error
 	MediaGrant(ctx context.Context, digest []byte, id value.ID, mediaID value.ID) (MediaGrantResult, error)
-	MediaTarget(ctx context.Context, p MediaTargetParams) (MediaTargetResult, error)
+	media.StaffGrantTargetReader
 	VerifyGrant(ctx context.Context, digest []byte, id value.ID, mediaID value.ID) (bool, error)
 }
 
