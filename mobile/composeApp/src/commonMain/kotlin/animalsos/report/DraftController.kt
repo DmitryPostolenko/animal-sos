@@ -101,6 +101,8 @@ class DraftController internal constructor(
     private val caseApi: CaseApi?,
     openOnStart: Boolean = true,
     internal val policies: PolicyCatalog = PolicyCatalog.Development,
+    private val geocodingApi: DraftGeocodingApi? = null,
+    private val geocodingLocale: String = "en",
 ) {
     constructor(
         repository: DraftRepository,
@@ -235,6 +237,37 @@ class DraftController internal constructor(
     fun selectPoint(point: GeoPoint) = edit { it.copy(location = it.location.select(point)) }
 
     fun selectDeviceLocation(fix: LocationResult.Found) = edit { it.copy(location = it.location.select(fix)) }
+
+    internal fun createGeocoding(
+        draft: Draft, slot: DraftSlot, config: GeocodingConfig, lookupScope: CoroutineScope,
+    ): DraftGeocoding? {
+        val api = geocodingApi ?: return null
+        val owner = draft.ownerId ?: return null
+        val expectedOwnerVersion = ownerVersion
+        return DraftGeocoding(api, owner, geocodingLocale, config, lookupScope) {
+            val now = state.value
+            val current = now.draft
+            ownerVersion == expectedOwnerVersion && owner == ownerId && now.slot == slot &&
+                current != null && current.ownerId == owner && current.clientRequestId == draft.clientRequestId &&
+                current.state == DraftState.Draft && now.publishedCase == null &&
+                !repository.isExpired(current) && now.publication.configuration?.geocoding == config
+        }
+    }
+
+    internal fun selectAddress(point: GeoPoint) = edit { it.copy(location = it.location.selectAddress(point)) }
+
+    internal fun acceptPrivateAddress(geocoding: DraftGeocoding) {
+        val draft = state.value.draft ?: return
+        if (draft.privateLandmark.isNotBlank()) return
+        val label = geocoding.takeReverseLabel(draft.location.confirmedPoint) ?: return
+        edit { it.copy(privateLandmark = label) }
+    }
+
+    internal fun lookupConfirmedAddress(geocoding: DraftGeocoding) {
+        // Confirmation remains a local action; only the separate lookup button calls this.
+        val point = state.value.draft?.location?.confirmedPoint ?: return
+        geocoding.lookupAddress(point) { state.value.draft?.location?.confirmedPoint == point }
+    }
 
     fun confirmPoint() {
         val current = state.value

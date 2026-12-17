@@ -1,5 +1,6 @@
 package animalsos.cases
 
+import animalsos.report.toGeocodingConfig
 import animalsos.auth.DocumentVersions
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
@@ -34,6 +35,7 @@ internal class HttpCaseApi(
             mediaUploadEnabled = json.getValue("flags").jsonObject["media_upload_enabled"]?.jsonPrimitive?.boolean == true,
             ugcRulesVersion = json.string("ugc_rules_version").also { require(it.isNotBlank()) },
             documents = if (terms != null && privacy != null) DocumentVersions(terms, privacy) else null,
+            geocoding = json.toGeocodingConfig(),
         )
     }
 

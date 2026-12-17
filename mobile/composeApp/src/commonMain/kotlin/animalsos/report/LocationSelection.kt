@@ -3,7 +3,7 @@ package animalsos.report
 import animalsos.location.GeoPoint
 import animalsos.location.LocationResult
 
-enum class LocationSource(val wire: String) { Manual("manual"), Gps("gps") }
+enum class LocationSource(val wire: String) { Manual("manual"), Gps("gps"), Address("address") }
 
 data class LocationSelection(
     val latitudeText: String = "",
@@ -30,6 +30,8 @@ data class LocationSelection(
         latitudeText = point.lat.toString(),
         longitudeText = point.lon.toString(),
     )
+
+    internal fun selectAddress(point: GeoPoint): LocationSelection = select(point).copy(source = LocationSource.Address)
 
     fun select(fix: LocationResult.Found): LocationSelection = select(fix.point).copy(
         source = LocationSource.Gps, accuracyMeters = fix.accuracyMeters,

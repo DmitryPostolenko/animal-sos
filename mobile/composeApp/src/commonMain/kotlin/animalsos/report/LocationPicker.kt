@@ -75,6 +75,7 @@ fun LocationPicker(
     locationProvider: LocationProvider = LocalLocationProvider.current,
     onContacts: (() -> Unit)? = null,
     onDeviceLocation: (LocationResult.Found) -> Unit = { onSelectPoint(it.point) },
+    addressLookup: @Composable (cancelDeviceLocation: () -> Unit) -> Unit = {},
     details: @Composable () -> Unit = {},
 ) {
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
@@ -97,6 +98,7 @@ fun LocationPicker(
             modifier = Modifier.semantics { heading() },
             style = TextStyle(color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold),
         )
+        addressLookup { locationJob?.cancel(); focus.clearFocus() }
         if (mapMode == MapPreviewMode.Manual) {
             BasicText(stringResource(Res.string.map_manual_notice), style = TextStyle(color = Body, fontSize = 14.sp))
         } else {
@@ -109,7 +111,8 @@ fun LocationPicker(
             if (mapStatus != MapStatus.Unavailable) {
                 AnimalMap(
                     point = selection.point,
-                    recenterPoint = selection.confirmedPoint,
+                    recenterPoint = selection.confirmedPoint
+                        ?: selection.point.takeIf { selection.source == LocationSource.Address },
                     mode = mapMode,
                     onPointSelected = {
                         locationJob?.cancel()

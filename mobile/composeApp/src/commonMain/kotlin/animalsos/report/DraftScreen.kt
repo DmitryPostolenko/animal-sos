@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -227,17 +229,37 @@ internal fun DraftScreen(
             Box(Modifier.weight(1f)) {
                 when (step) {
                     DraftStep.What -> DraftWhatHappened(draft, controller)
-                    DraftStep.Where -> key(draft.ownerId, draft.clientRequestId) {
+                    DraftStep.Where -> key(draft.ownerId, draft.clientRequestId, state.slot) {
+                        val config = state.publication.configuration?.geocoding
+                        val geocoding = key(config) {
+                            val lookupScope = rememberCoroutineScope()
+                            val lookup = remember(controller) {
+                                config?.let { controller.createGeocoding(draft, state.slot, it, lookupScope) }
+                            }
+                            LaunchedEffect(lookup) { lookup?.loadRegions() }
+                            lookup
+                        }
                         LocationPicker(
                             mapMode = mapMode,
                             selection = draft.location,
-                            onEditLatitude = controller::editLatitude,
-                            onEditLongitude = controller::editLongitude,
-                            onSelectPoint = controller::selectPoint,
-                            onDeviceLocation = controller::selectDeviceLocation,
+                            onEditLatitude = { geocoding?.pointChanged(); controller.editLatitude(it) },
+                            onEditLongitude = { geocoding?.pointChanged(); controller.editLongitude(it) },
+                            onSelectPoint = { geocoding?.pointChanged(); controller.selectPoint(it) },
+                            onDeviceLocation = { geocoding?.pointChanged(); controller.selectDeviceLocation(it) },
                             onConfirmPoint = controller::confirmPoint,
                             onContacts = onContacts,
+                            addressLookup = { cancelDeviceLocation ->
+                                if (geocoding != null) DraftAddressSearch(geocoding) { point ->
+                                    cancelDeviceLocation()
+                                    controller.selectAddress(point)
+                                }
+                            },
                         ) {
+                            if (geocoding != null) DraftReverseAddress(
+                                geocoding, draft.location.confirmedPoint, draft.privateLandmark,
+                                lookup = { controller.lookupConfirmedAddress(geocoding) },
+                                accept = { controller.acceptPrivateAddress(geocoding) },
+                            )
                             DraftWhereAndWhen(draft, state.observationInFuture, controller)
                         }
                     }
