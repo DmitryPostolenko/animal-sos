@@ -44,15 +44,15 @@ func matchesRescueMobileCases(source string) bool {
 				return true
 			}
 			call, ok := assign.Rhs[0].(*ast.CallExpr)
-			if !ok || !selector(call.Fun, "rescue", "RegisterMobileCases") || len(call.Args) != 5 ||
+			if !ok || !selector(call.Fun, "rescue", "RegisterMobileCases") || len(call.Args) != 6 ||
 				text(x.Cond) != "err != nil" || x.Else != nil || len(x.Body.List) != 1 || text(x.Body.List[0]) != "return err" {
 				return true
 			}
 			matches := true
-			for i, want := range []string{"routes", "pool", "identity.ActiveAccount", "geo.Bind"} {
+			for i, want := range []string{"routes", "pool", "identity.ActiveAccount", "geo.Bind", "participants.LockResponderProfile"} {
 				matches = matches && text(call.Args[i]) == want
 			}
-			cfg, ok := call.Args[4].(*ast.CompositeLit)
+			cfg, ok := call.Args[5].(*ast.CompositeLit)
 			if !matches || !ok || !selector(cfg.Type, "cases", "Config") {
 				return true
 			}
@@ -82,12 +82,13 @@ func matchesRescueMobileCases(source string) bool {
 func TestRescueMobileCasesComposition(t *testing.T) {
 	files := os.DirFS("../..")
 	source := readSignalGuardFile(t, files, "internal/app/api.go")
-	pin := caseBatchFunction{mobileCasesWiring, "RegisterMobileCases", "7e1c81c12e9acd3a2a3b19b137f09a21e4ef8782f608d41e38afc3cb9601b646"}
+	pin := caseBatchFunction{mobileCasesWiring, "RegisterMobileCases", "24da9b1c1decd24b5eec4a00f33a195b4be1f90eff270b748108bd59f144ebd9"}
 	if !matchesRescueMobileCases(source) || !caseBatchFunctionMatches(readSignalGuardFile(t, files, pin.path), pin) {
 		t.Fatal("configured API must register the existing Cases group once, with the original config and injected bindings")
 	}
 	for _, tc := range []struct{ before, after string }{
 		{"rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind", "rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, wrongCoverage"},
+		{"participants.LockResponderProfile, cases.Config", "wrongProfileLock, cases.Config"},
 		{"TermsVersion: identityCfg.TermsVersion", "TermsVersion: wrongPolicy"},
 		{"inbox, err := notifications.New", "cases.New(nil, d, c)\n\tinbox, err := notifications.New"},
 	} {

@@ -71,6 +71,12 @@ func (s Store) Lock(ctx context.Context, actor value.ID) (*command.State, error)
 	return &command.State{Status: row.VerificationStatus, Region: value.ID(row.RegionID), Ordinary: row.OrdinaryAccess}, nil
 }
 
+// LockForCaseClaim acquires the existing profile lock without exposing its state.
+func LockForCaseClaim(ctx context.Context, tx pgx.Tx, actor value.ID) error {
+	_, err := (Store{q: sqlc.New(tx)}).Lock(ctx, actor)
+	return err
+}
+
 func (s Store) Profile(ctx context.Context, actor value.ID) (*application.Profile, error) {
 	row, err := s.q.ReadResponderProfile(ctx, pgtype.UUID(actor))
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -13,6 +13,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/infrastructure/postgres"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -48,6 +49,10 @@ func (m *Module) Bind(tx pgx.Tx) contract.Verification {
 		Revoke:  m.deps.Cases(tx).RevokeIncompatible,
 		Notice:  m.deps.Notices(tx),
 	}
+}
+
+func LockForCaseClaim(ctx context.Context, tx pgx.Tx, actor value.ID) error {
+	return postgres.LockForCaseClaim(ctx, tx, actor)
 }
 
 func Retention(pool *pgxpool.Pool) func(context.Context) error { return postgres.Retention(pool) }

@@ -134,6 +134,17 @@ decisions and Erasure to the caller's transaction through [Media PostgreSQL
 wiring](../backend/internal/modules/media/wiring/postgres). The [joint
 TrackMedia statement](erasure-track-media-boundary.md) is unchanged.
 
+### Participants profile lock for a Rescue claim
+
+The [mobile claim work](../backend/internal/modules/cases/infrastructure/postgres/case_lock.go)
+passes its existing transaction to the [Participants owner binder](../backend/internal/modules/participants/wiring/postgres/responder_profiles.go).
+Responders uses the same profile row lock as its own profile changes and
+does not return the row to Rescue. Missing profiles still go through the
+ordinary claim decision. The account, profile, pair, and case/region lock
+ordering stays the same. Rescue rechecks the shared matching view for the
+actual case before awarding it; this does not make the shortlist authoritative
+or remove shared-database matching.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |

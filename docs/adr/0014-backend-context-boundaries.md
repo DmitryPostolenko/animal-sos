@@ -74,6 +74,11 @@ and mutation ports. [PostgreSQL wiring](../../backend/internal/modules/cases/wir
 preserves the caller's Staff, conversation and Erasure transactions and
 Cases worker bindings. The API projections, stored command fingerprints,
 cursor formats and reciprocal SQL registrations retain their original bytes.
+Mobile claim work uses a transaction-bound
+[Participants profile lock](../../backend/internal/modules/participants/wiring/postgres/responder_profiles.go),
+not a direct profile query in Rescue. Rescue does not receive profile data;
+it still makes the case-specific award under the existing matching and locks.
+
 All checked modules now use direct layers; this does not remove shared
 database coupling.
 

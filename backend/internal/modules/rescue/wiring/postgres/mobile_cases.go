@@ -11,8 +11,8 @@ import (
 
 // RegisterMobileCases assembles and mounts the existing mobile Cases group.
 // Staff continues to bind the same scoped operations separately.
-func RegisterMobileCases(routes *gin.RouterGroup, pool *pgxpool.Pool, account func(pgx.Tx) identity.ActiveAccount, coverage func(pgx.Tx) geo.Coverage, cfg cases.Config) error {
-	module, err := cases.New(pool, cases.Dependencies{Account: account, Coverage: coverage}, cfg)
+func RegisterMobileCases(routes *gin.RouterGroup, pool *pgxpool.Pool, account func(pgx.Tx) identity.ActiveAccount, coverage func(pgx.Tx) geo.Coverage, profileLock cases.ProfileLock, cfg cases.Config) error {
+	module, err := cases.New(pool, cases.Dependencies{Account: account, Coverage: coverage, ProfileLock: profileLock}, cfg)
 	if err != nil {
 		return err
 	}

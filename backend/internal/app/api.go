@@ -84,7 +84,7 @@ func configureAPI(_ context.Context, p *process) error {
 	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
 	registerResponderProfiles(routes)
 	moderation.New(pool, identity.Access, access.CaseKey).Register(routes)
-	if err := rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind, cases.Config{
+	if err := rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind, participants.LockResponderProfile, cases.Config{
 		ReportsEnabled: cfg.ReportsEnabled, TermsVersion: identityCfg.TermsVersion,
 		PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion, CreateKey: access.CaseKey,
 	}); err != nil {
