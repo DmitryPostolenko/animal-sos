@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
@@ -28,8 +29,8 @@ func (d *mediaDesk) MediaGrant(_ context.Context, digest []byte, _, _ value.ID) 
 	return MediaGrantResult{Rendition: d.grant.Rendition}, nil
 }
 
-func (d *mediaDesk) MediaTarget(context.Context, MediaTargetParams) (MediaTargetResult, error) {
-	return MediaTargetResult{ObjectKey: "version", ByteLimit: 1}, nil
+func (d *mediaDesk) MediaTarget(context.Context, media.StaffGrantTargetParams) (media.StaffGrantTargetResult, error) {
+	return media.StaffGrantTargetResult{ObjectKey: "version", ByteLimit: 1}, nil
 }
 
 func (d *mediaDesk) ConsumeGrant(context.Context, []byte) error          { d.used = true; return nil }

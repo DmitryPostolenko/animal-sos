@@ -22,7 +22,7 @@ type staffMediaTarget struct {
 func readStaffMediaTarget(ctx context.Context, tx MediaStore, actor Principal, id value.ID, rendition string) (staffMediaTarget, error) {
 	scope := scopeDirectory(actor.Roles)
 	var target staffMediaTarget
-	mediaTargetRow, err := tx.MediaTarget(ctx, MediaTargetParams{
+	mediaTargetRow, err := tx.MediaTarget(ctx, media.StaffGrantTargetParams{
 		ID:          id,
 		Rendition:   rendition,
 		GlobalScope: scope.global,

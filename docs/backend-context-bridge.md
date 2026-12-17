@@ -187,6 +187,15 @@ the current scope before replay, and retain the report and case locks through
 receipt and audit. Moderation still owns the decision and notice, and
 the original joined result and page reads remain intentionally shared.
 
+### Media owns the Staff grant target
+
+[Media](../backend/internal/modules/media/infrastructure/postgres/staff_grant_target.go)
+selects and locks the current scoped object using the original joint SQL on
+the caller's Staff transaction. Staff still owns its scope, step-up checks,
+grant token, audit and the final target reread after object I/O. The same
+case, media and upload locks, rendition selection and expiry bounds apply.
+This is not a storage split or a cacheable authorization decision.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
