@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
+	mediaPG "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 )
 
@@ -15,7 +16,7 @@ func configureMediaWorker(_ context.Context, p *process) error {
 		return err
 	}
 	p.jobs = append(p.jobs, func(ctx context.Context) {
-		media.NewWorker(p.pool, store, media.NewVipsProcessor()).Run(ctx, p.logger)
+		mediaPG.NewWorker(p.pool, store, media.NewVipsProcessor()).Run(ctx, p.logger)
 	})
 	return nil
 }

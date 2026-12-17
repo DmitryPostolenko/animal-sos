@@ -10,7 +10,7 @@ introduce internal HTTP, shared generic repositories or an extraction project.
 
 | Target | Current source | First boundary / current limit |
 | --- | --- | --- |
-| Rescue | cases, messaging, media; case-specific response policy transitioning from notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Conversation and mobile Cases assembly are under Rescue. Cases, Messaging and Media still own their existing layers and SQL. |
+| Rescue | cases, messaging, media; case-specific response policy transitioning from notifications | SOS lifecycle, assignments, case access, chat and attachments with distinct domain lifecycles. Rescue assembles conversations, mobile Cases and mobile Media. Cases, Messaging and Media still own their existing layers and SQL. |
 | Participants | identity, responders | Responder-profile assembly is now under Participants; credentials/session and enrollment/eligibility remain distinct. Supply facts through contracts and never infer permission to touch a case from an active account alone. |
 | Moderation | moderation plus sanction policy currently coordinated at staff surfaces | Reports, decisions, notices, policy; the target owner still applies case, message, media or account changes. |
 | Supporting capabilities | geo, staff (Workforce), notifications (Delivery), deletion (Erasure) | Geo supplies coverage; Workforce retains authorization, scope, MFA, receipt and audit; Delivery owns inbox/push; Erasure owns journal, workflow and tracked links. |
@@ -20,8 +20,8 @@ The [checked production import inventory](../backend/internal/architecture/testd
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
 imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
-114 and 115. The current bridge finds 123: 107 contracts, 13 app-assembly
-imports, two concrete Rescue assembly imports and one Participants assembly
+114 and 115. The current bridge finds 126: 108 contracts, 14 app-assembly
+imports, three concrete Rescue assembly imports and one Participants assembly
 import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. Its fourth edge is the Participants
 contract used as an input. The next assembly adds only the existing Geo
@@ -40,8 +40,10 @@ Notifications similarly points the app at PostgreSQL wiring. Its Rescue
 and Moderation transaction and worker handoffs use the same contracts.
 Erasure's app edge also points to its PostgreSQL wiring. The driver-free
 route entry adds a package edge to the existing Identity proof contract,
-not a new capability dependency. No foreign implementation is imported
-into business layers.
+not a new capability dependency. Media keeps its app edge for object
+storage and adds three edges: app to its PostgreSQL wiring and Rescue
+assembly to that wiring and the existing Media object contract. No foreign
+implementation is imported into business layers.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,
@@ -112,6 +114,19 @@ effective vs proposed coverage, scoped/MFA review and replay, selective
 release and handoff, and a late audit fault that rolls back every
 participating profile/case/outbox tuple and receipt. Removing the
 composition delegation requires no state change.
+
+## Private attachments: Rescue mobile Media
+
+[Rescue mobile Media wiring](../backend/internal/modules/rescue/wiring/postgres/mobile_media.go)
+registers the same five private routes only when storage exists. The API
+supplies the same Identity binder, pool, storage, key and reporting switch.
+[Media's root](../backend/internal/modules/media/module.go) accepts typed work
+units. A [separate worker](../backend/internal/modules/media/worker.go)
+receives queue work, cleanup and retention ports. Its processing and object
+I/O remain outside the database work units. The app still binds Staff
+decisions and Erasure to the caller's transaction through [Media PostgreSQL
+wiring](../backend/internal/modules/media/wiring/postgres). The [joint
+TrackMedia statement](erasure-track-media-boundary.md) is unchanged.
 
 ## Remaining coupling before any storage split
 

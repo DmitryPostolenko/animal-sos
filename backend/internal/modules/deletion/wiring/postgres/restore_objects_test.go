@@ -14,6 +14,7 @@ import (
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	mediaPG "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -258,7 +259,7 @@ func recoverDrillMedia(t *testing.T, db *pgxpool.Pool, write bool) {
 }
 
 func cleanDrillMedia(t *testing.T, db *pgxpool.Pool) {
-	worker := media.NewWorker(db, drillStore(t), nil)
+	worker := mediaPG.NewWorker(db, drillStore(t), nil)
 	for range 8 {
 		found, err := worker.Cleanup.Next(t.Context())
 		if err != nil {

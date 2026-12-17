@@ -277,7 +277,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-026 — Authorized access and mobile media viewer
 
 - Requirements: INV-10, §3, §8.4; AC-21/34. Depends on: ASOS-025, ASOS-018, ASOS-021.
-- Files: backend/db/migrations/0017_media_access.sql, backend/internal/modules/media/internal/application/command/open.go, backend/internal/modules/staff/internal/application/media.go, admin/src/cases/CasePhotos.tsx, mobile/composeApp/src/commonMain/kotlin/animalsos/media/, Android and iOS photo adapters.
+- Files: backend/db/migrations/0017_media_access.sql, backend/internal/modules/media/application/command/open.go, backend/internal/modules/staff/internal/application/media.go, admin/src/cases/CasePhotos.tsx, mobile/composeApp/src/commonMain/kotlin/animalsos/media/, Android and iOS photo adapters.
 - Contract: media access/delete, short GET up to 60 seconds, authenticated stream for extreme content or staff access, explicit reveal, HEIC → JPEG/PNG before upload and no public original or cache.
 - Verification: preaccept eligibility, revoked assignment, another region, hidden/deleted media, expired URL, cache clearing and photo permissions on Android and iOS.
 - Done when: the public map never shows photos. Restricted content stays behind an opaque placeholder. Account for the remaining TTL of any URL already issued.

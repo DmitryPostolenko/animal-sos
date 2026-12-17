@@ -18,8 +18,8 @@ const (
 	trackMediaUnit    = "internal/modules/deletion/infrastructure/postgres/unit.go"
 	trackMediaModule  = "internal/modules/deletion/wiring/postgres/module.go"
 	trackMediaApp     = "internal/modules/deletion/application/intake.go"
-	trackMediaOwner   = "internal/modules/media/internal/infrastructure/postgres/erasure_tracking.go"
-	trackMediaRoot    = "internal/modules/media/erasure_tracking.go"
+	trackMediaOwner   = mediaPostgresAdapter + "/erasure_tracking.go"
+	trackMediaRoot    = mediaPostgresWiring + "/erasure_tracking.go"
 	trackMediaSeal    = "internal/platform/erasuretracking/cleanup_update.go"
 )
 
@@ -187,8 +187,13 @@ func TestTrackMediaSealRestrictedImports(t *testing.T) {
 		dir     string
 		allowed bool
 	}{
-		{"internal/modules/media", true},
-		{"internal/modules/media/internal/infrastructure/postgres", true},
+		{mediaPostgresWiring, true},
+		{mediaPostgresAdapter, true},
+		{"internal/modules/media", false},
+		{"internal/modules/media/application", false},
+		{"internal/modules/media/domain", false},
+		{"internal/modules/media/infrastructure/object", false},
+		{mediaPostgresAdapter + "/staff", false},
 		{deletionPostgresWiring, true},
 		{deletionPostgresAdapter, true},
 		{"internal/modules/media/contract", false},

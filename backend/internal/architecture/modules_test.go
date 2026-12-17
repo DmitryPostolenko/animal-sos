@@ -40,11 +40,11 @@ const modules = root + "modules/"
 // Legacy and direct layouts coexist only while whole modules are migrated.
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
-	"cases": true, "media": true,
+	"cases": true,
 	"staff": true,
 }
 
-var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
+var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "media": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -56,7 +56,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
+		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "media" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -96,9 +96,9 @@ func allowed(module, layer, pkg string) bool {
 		}
 		if owner != module {
 			// Rescue binds the legacy Cases root and the explicit Messaging
-			// assembly. No business layer or adapter gets this exception.
+			// and Media assemblies. No business layer or adapter gets this exception.
 			if module == "rescue" && layer == "postgres-wiring" &&
-				(owner == "cases" && sub == "" || owner == "messaging" && sub == "wiring/postgres") {
+				(owner == "cases" && sub == "" || (owner == "messaging" || owner == "media") && sub == "wiring/postgres") {
 				return true
 			}
 			if module == "participants" && layer == "postgres-wiring" && sub == "wiring/postgres" && owner == "responders" {
@@ -163,6 +163,8 @@ const (
 	deletionCheckpointPath   = "deletion/application/checkpoint"
 	deletionPostgresAdapter  = "internal/modules/deletion/infrastructure/postgres"
 	deletionPostgresWiring   = "internal/modules/deletion/wiring/postgres"
+	mediaPostgresAdapter     = "internal/modules/media/infrastructure/postgres"
+	mediaPostgresWiring      = "internal/modules/media/wiring/postgres"
 )
 
 func moduleViolation(dir string, file *ast.File) string {
@@ -186,7 +188,7 @@ func moduleViolation(dir string, file *ast.File) string {
 			return "moderation projection contribution is restricted to trusted infrastructure composition"
 		}
 		if pkg == root+"platform/erasuretracking" && !slices.Contains([]string{
-			"internal/modules/media", "internal/modules/media/internal/infrastructure/postgres",
+			mediaPostgresAdapter, mediaPostgresWiring,
 			deletionPostgresWiring, deletionPostgresAdapter,
 		}, dir) {
 			return "media erasure tracking contribution is restricted to trusted infrastructure composition"
@@ -364,6 +366,14 @@ func (g dependencies) wiringViolation(owner string) string {
 			return "Deletion must bind its HTTP, Staff and cleanup work in PostgreSQL wiring"
 		}
 	}
+	if owner == modules+"media" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[root+"app"], wiring) {
+			return "Media must bind worker, Staff and Erasure operations in PostgreSQL wiring"
+		}
+	}
 	if owner == modules+"identity" {
 		wiring := owner + "/wiring/postgres"
 		adapter := owner + "/infrastructure/postgres"
@@ -407,9 +417,9 @@ func (g dependencies) wiringViolation(owner string) string {
 		// This incremental context starts at explicit PostgreSQL assembly;
 		// its existing business layers still live in the sub-capabilities.
 		wiring := owner + "/wiring/postgres"
-		for _, dep := range []string{modules + "cases", modules + "messaging/wiring/postgres"} {
+		for _, dep := range []string{modules + "cases", modules + "messaging/wiring/postgres", modules + "media/wiring/postgres"} {
 			if !slices.Contains(g[wiring], dep) {
-				return "conversation composition must wire " + dep
+				return "Rescue composition must wire " + dep
 			}
 		}
 		if !slices.Contains(g[root+"app"], wiring) {

@@ -11,6 +11,7 @@ import (
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media"
 	objects "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
+	mediaPG "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
@@ -43,7 +44,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, media.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, media.ErasureCleanupTracking(), cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
+	service := deletion.New(db, journal, cases.Revocations, cases.ErasureJobs, notifications.CaseErasureInbox, staff.ErasureGrants, mediaPG.Erasure, identity.ErasureStatus, cases.ErasureAccess, messaging.ErasureHistory, mediaPG.ErasureCleanupTracking(), cases.ErasureObservationDelete(), cases.ErasureOutboxDelete(), cases.ErasureSenderOutboxDelete())
 	owner, peer := newID(t), newID(t)
 	f.exec(t, `INSERT INTO public.identity_accounts(id,email,display_name,locale)
 		VALUES($1,$2,'DEMO reporter','en'),($3,$4,'DEMO peer','bg')`, owner, demoEmail(t), peer, demoEmail(t))
@@ -177,11 +178,11 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	if err := store.PutImmutable(f.ctx, late, "image/jpeg", []byte("DEMO private object")); err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || worked {
+	if worked, err := mediaPG.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || worked {
 		t.Fatal("sweep ignored an unfinished write window")
 	}
 	f.exec(t, `UPDATE public.media_object_cleanup SET write_until=now(),delete_after=now() WHERE object_key=$1`, late)
-	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
+	if worked, err := mediaPG.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
 		t.Fatal("object sweep did not delete the late candidate")
 	}
 	if _, err := store.Read(f.ctx, late, 100); !errors.Is(err, objects.ErrObjectMissing) {
@@ -191,7 +192,7 @@ func TestDeletionCleanupIntegration(t *testing.T) {
 	tickCleanup(t, f, service)
 	assertCleanupDB(t, f, "completed while an unattributed legacy object still awaited cleanup", `SELECT completed_at IS NULL FROM public.deletion_jobs WHERE id=$1`, job)
 	f.exec(t, `UPDATE public.media_object_cleanup SET write_until=now(),delete_after=now() WHERE object_key=$1`, legacy)
-	if worked, err := media.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
+	if worked, err := mediaPG.NewWorker(db, store, media.NewVipsProcessor()).Cleanup.Next(f.ctx); err != nil || !worked {
 		t.Fatal("legacy object sweep did not finish")
 	}
 	f.exec(t, `UPDATE public.deletion_jobs SET available_at=now() WHERE id=$1`, job)

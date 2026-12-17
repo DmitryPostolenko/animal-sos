@@ -1,12 +1,12 @@
 package media
 
 import (
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/internal/domain"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/internal/infrastructure/imageproc"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/internal/infrastructure/object"
-	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/internal/transport/http"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/domain"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/infrastructure/imageproc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/infrastructure/object"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/transport/http"
 )
 
 type LocalStore = object.LocalStore
