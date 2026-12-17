@@ -165,16 +165,23 @@ func (f staffAuthFixture) createRegionalFixtures(t *testing.T, admin staffCreden
 	body["name"] = "DEMO Disabled Coverage"
 	body["enabled"] = false
 	wantError(t, f.staff(http.MethodPost, "/regions", body, admin, key), 409, "IDEMPOTENCY_KEY_REUSED")
-	disabled := decode[regionView](t, f.staff(http.MethodPost, "/regions", body, admin, newID(t)), http.StatusCreated)
-	if disabled.Enabled || disabled.ID == "" || disabled.ID == region.ID {
-		t.Fatal("disabled coverage fixture was not created")
+	delete(body, "public_grid_m")
+	delete(body, "responder_radius_max_m")
+	disabledKey := newID(t)
+	disabled := decode[regionView](t, f.staff(http.MethodPost, "/regions", body, admin, disabledKey), http.StatusCreated)
+	body["public_grid_m"], body["responder_radius_max_m"] = 500, 50000
+	defaultReplay := decode[regionView](t, f.staff(http.MethodPost, "/regions", body, admin, disabledKey), http.StatusCreated)
+	if disabled.Enabled || disabled.ID == "" || disabled.ID == region.ID || disabled.GridM != 500 || disabled.MaxRadiusM != 50000 ||
+		defaultReplay.ID != disabled.ID || defaultReplay.GridM != disabled.GridM || defaultReplay.MaxRadiusM != disabled.MaxRadiusM {
+		t.Fatal("omitted defaults and explicit defaults did not produce the same replayed region")
 	}
 
 	hours = geo.Hours{{DayOfWeek: 2, OpensAt: "10:00", ClosesAt: "16:00"}}
 	updated := decode[regionView](t, f.staff(http.MethodPatch, "/regions/"+region.ID, map[string]any{
 		"operator_hours": hours, "reason": regionalFixtureReason,
 	}, admin, newID(t)), 200)
-	if updated.ID != region.ID || !updated.Enabled || !slices.Equal(updated.Hours, hours) {
+	if updated.ID != region.ID || !updated.Enabled || !slices.Equal(updated.Hours, hours) ||
+		updated.GridM != region.GridM || updated.MaxRadiusM != region.MaxRadiusM {
 		t.Fatal("staff region patch did not apply its operator schedule")
 	}
 	return updated, disabled
