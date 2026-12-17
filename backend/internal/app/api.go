@@ -18,7 +18,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/publicconfig"
 	rescue "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/rescue/wiring/postgres"
 	responders "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
+	staff "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/jackc/pgx/v5"
 )
@@ -58,24 +58,23 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
-	staffRoutes, err := staff.New(pool, access.StaffOrigin, access.StaffKey, staff.Dependencies{
-		Start: auth.StartStaff, Rules: cases.Rules(), Media: mediaStore,
-		Bindings: staff.Bindings{
-			Proofs: auth.Staff, Lifecycle: cases.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
-			Visibility: func(tx pgx.Tx) casecontract.CaseVisibility {
-				return cases.StaffVisibility(tx, moderationpolicy.CaseVisibility, geo.Bind)
-			},
-			Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
-			Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
-
-			MediaModeration:   media.StaffModeration,
-			MessageModeration: messaging.StaffModeration,
-			MessageJobs:       cases.CaseMessageJobs,
-			MessageInbox:      notifications.CaseMessageInbox,
-			AccountStatus:     identity.StaffAccountStatus,
-			TaskResolver:      cases.StaffTaskResolution,
-			CaseOutbox:        cases.StaffOutboxRequeue,
+	staffRoutes, err := staff.New(pool, staff.Bindings{
+		Proofs: auth.Staff, Lifecycle: cases.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
+		Visibility: func(tx pgx.Tx) casecontract.CaseVisibility {
+			return cases.StaffVisibility(tx, moderationpolicy.CaseVisibility, geo.Bind)
 		},
+		Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
+		Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
+
+		MediaModeration:   media.StaffModeration,
+		MessageModeration: messaging.StaffModeration,
+		MessageJobs:       cases.CaseMessageJobs,
+		MessageInbox:      notifications.CaseMessageInbox,
+		AccountStatus:     identity.StaffAccountStatus,
+		TaskResolver:      cases.StaffTaskResolution,
+		CaseOutbox:        cases.StaffOutboxRequeue,
+	}, staff.Config{
+		Origin: access.StaffOrigin, Key: access.StaffKey, Start: auth.StartStaff, Rules: cases.Rules(), Media: mediaStore,
 	})
 	if err != nil {
 		return errors.New("failed to initialize staff identity")

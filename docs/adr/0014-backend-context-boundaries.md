@@ -59,6 +59,15 @@ Only PostgreSQL wiring binds the mobile work units, worker queues and
 caller-owned Staff and Erasure transactions to the database adapter.
 The original tracking statement and private access rules are unchanged.
 
+[Staff](../../backend/internal/modules/staff) also has direct layers. Its
+HTTP assembly receives typed work units and keeps operations in their
+existing caller-owned transaction. [PostgreSQL wiring](../../backend/internal/modules/staff/wiring/postgres)
+binds sessions, audit, owner contracts, bootstrap, pruning and Erasure's
+grant retirement. Workforce still owns privileged access and receipts;
+Staff routes remain surfaces for decisions owned by other capabilities.
+The original request fingerprints and authenticated cursor formats survive
+that packaging change.
+
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.
 `notifications` supplies Delivery and the Rescue-owned response policy

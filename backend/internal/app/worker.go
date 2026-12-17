@@ -13,7 +13,7 @@ import (
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/wiring/postgres"
 	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
 	responders "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/responders/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
+	staff "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/retention"
 )

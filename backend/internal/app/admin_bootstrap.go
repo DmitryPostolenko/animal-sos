@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
+	staff "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/database"
 )

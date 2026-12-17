@@ -87,10 +87,10 @@ func checkFile(dir string, file *ast.File) string {
 				violation = "move HTTP handling to transport"
 			}
 		case *ast.Field:
-			// Only the purpose-specific leaf packages may declare immutable
-			// persisted JSON. Neither leaf is an HTTP DTO.
+			// Only purpose-specific leaf packages may declare compatibility
+			// JSON for persisted data or authenticated tokens.
 			if directModuleLayout[owner] && layer == "application" && node.Tag != nil &&
-				dir != "internal/modules/"+responderFingerprintPath && dir != "internal/modules/"+deletionCheckpointPath {
+				dir != "internal/modules/"+responderFingerprintPath && dir != "internal/modules/"+deletionCheckpointPath && dir != "internal/modules/"+staffCursorPath {
 				tag, _ := strconv.Unquote(node.Tag.Value)
 				if _, ok := reflect.StructTag(tag).Lookup("json"); ok {
 					violation = "move HTTP response tags to transport"
