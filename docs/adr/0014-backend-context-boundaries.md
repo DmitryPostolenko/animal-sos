@@ -79,6 +79,11 @@ Mobile claim work uses a transaction-bound
 not a direct profile query in Rescue. Rescue does not receive profile data;
 it still makes the case-specific award under the existing matching and locks.
 
+The [award and shortlist registration](../backend-context-bridge.md#registered-award-and-shortlist-reads)
+keeps the current Rescue decision separate from Staff discovery. It preserves
+both joint reads in PostgreSQL and does not replace live grants with an
+advisory projection.
+
 All checked modules now use direct layers; this does not remove shared
 database coupling.
 
