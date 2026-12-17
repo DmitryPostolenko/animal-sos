@@ -4,17 +4,16 @@ This exact baseline lists production Go package-to-package imports from
 application composition or between capability packages. It does not certify
 runtime transaction or schema isolation. Same-capability imports, third-party
 libraries, platform helpers, SQL, triggers and generated packages are outside
-this list. Every added or retired edge must be deliberate. Concrete legacy
-roots may be imported by the app. The first Rescue assembly may import only
-the Cases root and Messaging and Media PostgreSQL assemblies; this is not a
+this list. Every added or retired edge must be deliberate. The app imports concrete PostgreSQL assembly only at its composition entry.
+Rescue may import only the Cases, Messaging and Media PostgreSQL assemblies; this is not a
 permission for business layers or other cross-context implementations.
-Participants assembly is permitted to import only its legacy Responders
-entry point and the existing injected contracts for this slice.
+Participants assembly is permitted to import only the Responders
+PostgreSQL entry point and the existing injected contracts.
 
 <!-- context-edges:start -->
 | Source | Target | Kind |
 | --- | --- | --- |
-| `internal/app` | `internal/modules/cases` | app assembly |
+| `internal/app` | `internal/modules/cases/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/cases/contract` | contract |
 | `internal/app` | `internal/modules/deletion/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/geo/wiring/postgres` | app assembly |
@@ -30,18 +29,19 @@ entry point and the existing injected contracts for this slice.
 | `internal/app` | `internal/modules/rescue/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/responders/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/staff/wiring/postgres` | app assembly |
-| `internal/modules/cases` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases` | `internal/modules/identity/contract` | contract |
-| `internal/modules/cases/internal/application` | `internal/modules/identity/contract` | contract |
-| `internal/modules/cases/internal/application/command` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases/internal/application/command` | `internal/modules/identity/contract` | contract |
-| `internal/modules/cases/internal/application/model` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases/internal/application/query` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases/internal/application/query` | `internal/modules/identity/contract` | contract |
-| `internal/modules/cases/internal/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases/internal/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
-| `internal/modules/cases/internal/transport/http` | `internal/modules/geo/contract` | contract |
-| `internal/modules/cases/internal/transport/http` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/wiring/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/wiring/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/application` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/application/command` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/application/command` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/application/command/fingerprint` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/application/model` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/application/query` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/application/query` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/infrastructure/postgres` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
+| `internal/modules/cases/transport/http` | `internal/modules/geo/contract` | contract |
+| `internal/modules/cases/transport/http` | `internal/modules/identity/contract` | contract |
 | `internal/modules/deletion/application` | `internal/modules/identity/contract` | contract |
 | `internal/modules/deletion/infrastructure/postgres` | `internal/modules/cases/contract` | contract |
 | `internal/modules/deletion/infrastructure/postgres` | `internal/modules/identity/contract` | contract |
@@ -95,7 +95,7 @@ entry point and the existing injected contracts for this slice.
 | `internal/modules/publicconfig` | `internal/modules/geo/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/cases/contract` | contract |
 | `internal/modules/publicconfig/application/query` | `internal/modules/geo/contract` | contract |
-| `internal/modules/rescue/wiring/postgres` | `internal/modules/cases` | Rescue assembly |
+| `internal/modules/rescue/wiring/postgres` | `internal/modules/cases/wiring/postgres` | Rescue assembly |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/geo/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/identity/contract` | contract |
 | `internal/modules/rescue/wiring/postgres` | `internal/modules/media/wiring/postgres` | Rescue assembly |

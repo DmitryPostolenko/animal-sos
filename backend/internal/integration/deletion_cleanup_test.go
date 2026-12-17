@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	erasure "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/contract"
 	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"

@@ -1,7 +1,7 @@
 package postgres
 
 import (
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	"github.com/gin-gonic/gin"

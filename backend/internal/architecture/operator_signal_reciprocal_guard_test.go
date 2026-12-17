@@ -25,7 +25,7 @@ const (
 )
 
 var signalInboxSite = writeSite{
-	"internal/modules/cases/internal/infrastructure/postgres/outbox_signal.go",
+	"internal/modules/cases/infrastructure/postgres/outbox_signal.go",
 	"OutboxDelivery.Signal", signalQuerySource, "call", inboxTable, "INSERT", signalSQLSHA,
 }
 

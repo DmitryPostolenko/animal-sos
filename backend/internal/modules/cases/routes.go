@@ -1,7 +1,7 @@
 package cases
 
 import (
-	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/transport/http"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/transport/http"
 	"github.com/gin-gonic/gin"
 )
 

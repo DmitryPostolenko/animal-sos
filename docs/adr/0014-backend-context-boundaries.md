@@ -68,6 +68,15 @@ Staff routes remain surfaces for decisions owned by other capabilities.
 The original request fingerprints and authenticated cursor formats survive
 that packaging change.
 
+[Rescue Cases](../../backend/internal/modules/cases) has the final direct
+layout. Its portable route root accepts the existing search, scoped read
+and mutation ports. [PostgreSQL wiring](../../backend/internal/modules/cases/wiring/postgres)
+preserves the caller's Staff, conversation and Erasure transactions and
+Cases worker bindings. The API projections, stored command fingerprints,
+cursor formats and reciprocal SQL registrations retain their original bytes.
+All checked modules now use direct layers; this does not remove shared
+database coupling.
+
 The current `cases`, `messaging` and `media` capabilities become Rescue
 sub-capabilities. `identity` and `responders` become Participants.
 `notifications` supplies Delivery and the Rescue-owned response policy

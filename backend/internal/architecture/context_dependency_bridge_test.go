@@ -43,7 +43,7 @@ func contextBridgeEdges(from string, file *ast.File) []contextBridgeEdge {
 			kind = "contract"
 		case app:
 			kind = "app assembly"
-		case from == rescueConversations && (target == "cases" && sub == "" || (target == "messaging" || target == "media") && sub == "wiring/postgres"):
+		case from == rescueConversations && (target == "cases" || target == "messaging" || target == "media") && sub == "wiring/postgres":
 			kind = "Rescue assembly"
 		case from == "internal/modules/participants/wiring/postgres" && target == "responders" && sub == "wiring/postgres":
 			kind = "Participants assembly"
@@ -121,7 +121,7 @@ func TestContextBridgeDependencyBaseline(t *testing.T) {
 }
 
 func TestContextBridgeRejectsNewConcreteAndStaleEdges(t *testing.T) {
-	source := `package test; import "` + modules + `cases/internal/infrastructure/postgres"`
+	source := `package test; import "` + modules + `cases/infrastructure/postgres"`
 	file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", source, parser.ImportsOnly)
 	if err != nil {
 		t.Fatal(err)

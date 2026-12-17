@@ -8,7 +8,7 @@ A staff case read used to pass a JSON document from SQL through the case and sta
 
 ## Decision
 
-The [cases contract](../../backend/internal/modules/cases/contract/staff_case_detail.go) owns the detail and event types, including nullable values and nested observations. The [PostgreSQL reader](../../backend/internal/modules/cases/internal/infrastructure/postgres/staff/case_reader.go) applies region and disclosure rules before scanning rows. Only media and queued review requests use ordered JSON aggregates, which the adapter decodes into typed slices. Preserve required null keys, empty arrays and UTC instants. For completed cases a deletion request masks both reporter ID and outcome note. The outcome remains visible.
+The [cases contract](../../backend/internal/modules/cases/contract/staff_case_detail.go) owns the detail and event types, including nullable values and nested observations. The [PostgreSQL reader](../../backend/internal/modules/cases/infrastructure/postgres/staff/case_reader.go) applies region and disclosure rules before scanning rows. Only media and queued review requests use ordered JSON aggregates, which the adapter decodes into typed slices. Preserve required null keys, empty arrays and UTC instants. For completed cases a deletion request masks both reporter ID and outcome note. The outcome remains visible.
 
 The staff module authorizes and audits reads, binds cursors to the account, roles and case, and orders comparison results by source and target. Commands and replays read the current permitted projection in the existing transaction. Neither the generated types nor the caller's choice of screen grants access.
 

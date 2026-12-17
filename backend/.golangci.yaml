@@ -22,15 +22,15 @@ linters:
       rules:
         case-domain:
           files:
-            - "**/internal/modules/cases/internal/domain/**.go"
+            - "**/internal/modules/cases/domain/**.go"
             - "!$test"
           list-mode: strict
           allow:
             - errors$
         case-application:
           files:
-            - "**/internal/modules/cases/internal/application/**.go"
-            - "**/internal/modules/cases/internal/application/**/*.go"
+            - "**/internal/modules/cases/application/**.go"
+            - "**/internal/modules/cases/application/**/*.go"
             - "!$test"
           list-mode: strict
           allow:
@@ -44,15 +44,15 @@ linters:
             - slices$
             - sort$
             - time$
-            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/application
-            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/internal/domain$
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/application
+            - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/domain$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract$
             - github.com/DmitryPostolenko/animal-sos/backend/internal/value$
         case-read-adapters:
           files:
-            - "**/internal/modules/cases/internal/infrastructure/postgres/staff/**.go"
+            - "**/internal/modules/cases/infrastructure/postgres/staff/**.go"
             - "!$test"
           list-mode: strict
           allow:

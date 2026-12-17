@@ -1,7 +1,8 @@
 # ADR 0004 — Case module boundaries
 
 Accepted 2026-12-12 for ASOS-053. The package layout below describes that
-revision. [ADR 0006](0006-module-contracts.md) supersedes the layout. The
+revision. [ADR 0006](0006-module-contracts.md), [ADR 0013](0013-module-first-query-ports.md)
+and [ADR 0014](0014-backend-context-boundaries.md) supersede that placement. The
 [case operation map](../backend-operation-map.md#cases) identifies the
 current commands and queries. The assignment invariants still apply.
 
@@ -16,7 +17,8 @@ would check eligibility for the wrong account and lose the operator's identity.
 
 Organize by business capability first. Keep one Go module, one PostgreSQL
 database and separate API and worker entry points. Use explicit constructors.
-Within [cases](../../backend/internal/modules/cases), keep these responsibilities local.
+The original revision kept these responsibilities local. The following table
+is historical; current Cases layers are direct.
 
 | Package | Responsibility | Allowed dependencies |
 |---|---|---|
@@ -27,8 +29,8 @@ Within [cases](../../backend/internal/modules/cases), keep these responsibilitie
 | `cases/internal/query` | Map authorized rows to public, eligible, participant or closed responses | sqlc rows, pgx types and geo values |
 | `admin/internal/postgres` | Staff queue, locks, detail, history and candidates scoped to the current transaction | pgx and standard library |
 
-Go's nested `internal` keeps the implementation private to cases. Staff code
-calls `cases.AppointResponder`. The application owns the three-method
+At that revision, Go's nested `internal` kept the implementation private
+to cases, and Staff called `cases.AppointResponder`. The application owns the three-method
 `Assignments` interface. The PostgreSQL adapter requires a pgx transaction.
 Domain and application code cannot open a transaction or send a notification.
 

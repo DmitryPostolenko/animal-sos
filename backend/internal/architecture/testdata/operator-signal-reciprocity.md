@@ -10,7 +10,7 @@ case's reporter only. Stalled does not write an inbox row.
 <!-- operator-signal-reciprocity:start -->
 | Go file | Scope | SQL source | Use | Table | Verb | SHA-256 | Count | Reason | Retire with | Behavioral evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `internal/modules/cases/internal/infrastructure/postgres/outbox_signal.go` | `OutboxDelivery.Signal` | `db/queries/case_response.sql:RecordOperatorSignal` | `call` | `in_app_notifications` | `INSERT` | `3f6a3ffa145cb12a63681be9de05980f093287915de183c97164e869bfd0d4ba` | `1` | Preserve one statement, recipient selection, statement time and rollback. | A separately approved design with equivalent snapshot, lock, clock, failure and deduplication evidence. | [Operator response and contention](../../integration/operator_response_test.go) |
+| `internal/modules/cases/infrastructure/postgres/outbox_signal.go` | `OutboxDelivery.Signal` | `db/queries/case_response.sql:RecordOperatorSignal` | `call` | `in_app_notifications` | `INSERT` | `3f6a3ffa145cb12a63681be9de05980f093287915de183c97164e869bfd0d4ba` | `1` | Preserve one statement, recipient selection, statement time and rollback. | A separately approved design with equivalent snapshot, lock, clock, failure and deduplication evidence. | [Operator response and contention](../../integration/operator_response_test.go) |
 <!-- operator-signal-reciprocity:end -->
 
 This gate rejects statically identifiable INSERT/UPDATE/DELETE of the

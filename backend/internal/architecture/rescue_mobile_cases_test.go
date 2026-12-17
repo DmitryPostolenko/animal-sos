@@ -102,12 +102,14 @@ func TestRescueMobileCasesComposition(t *testing.T) {
 // their actual import paths, including aliases and method values.
 func mobileCasesConstructionSites(name string, file *ast.File) map[string]int {
 	imports := inspectImports(file)
-	casesAlias := imports[modules+"cases"]
+	casesAlias := imports[modules+"cases/wiring/postgres"]
+	coreAlias := imports[modules+"cases"]
 	rescueAlias := imports[modules+"rescue/wiring/postgres"]
 	found := map[string]int{}
 	ast.Inspect(file, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
 		if ok && ((casesAlias != "" && selector(sel, casesAlias, "New")) ||
+			(coreAlias != "" && selector(sel, coreAlias, "New")) ||
 			(rescueAlias != "" && selector(sel, rescueAlias, "RegisterMobileCases"))) {
 			found[name+":"+sel.Sel.Name]++
 		}
@@ -121,15 +123,15 @@ func TestRescueMobileCasesConstructionSites(t *testing.T) {
 	productionFiles(t, "internal", func(name string, file *ast.File) {
 		maps.Copy(actual, mobileCasesConstructionSites(name, file))
 	})
-	want := map[string]int{"internal/app/api.go:RegisterMobileCases": 1, mobileCasesWiring + ":New": 1}
+	want := map[string]int{"internal/app/api.go:RegisterMobileCases": 1, mobileCasesWiring + ":New": 1, casePostgresWiring + "/module.go:New": 1}
 	if !maps.Equal(actual, want) {
 		t.Errorf("unexpected mobile Cases registration sites: %v", actual)
 	}
 }
 
-func TestRescueMobileCasesDetectsAliasedLegacyConstructor(t *testing.T) {
+func TestRescueMobileCasesDetectsAliasedPostgresConstructor(t *testing.T) {
 	const source = `package alternate
-	import older "` + modules + `cases"
+	import older "` + modules + `cases/wiring/postgres"
 	import cases "` + modules + `geo/wiring/postgres"
 	var borrowed = older.New
 	var unrelated = cases.New

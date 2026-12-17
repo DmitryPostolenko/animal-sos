@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const responseDeadlineAdapter = "cases/internal/infrastructure/postgres/response_deadline.go"
+const responseDeadlineAdapter = "cases/infrastructure/postgres/response_deadline.go"
 
 // This scoped census locks these response call chains across Cases and notifications. It
 // counts references as well as calls, deliberately rejecting a same-named
@@ -20,7 +20,7 @@ func TestRescueResponsePaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			commandAlias := inspectImports(file)[modules+"cases/internal/application/command"]
+			commandAlias := inspectImports(file)[modules+"cases/application/command"]
 			ast.Inspect(file, func(n ast.Node) bool {
 				sel, ok := n.(*ast.SelectorExpr)
 				if !ok {
@@ -45,19 +45,19 @@ func TestRescueResponsePaths(t *testing.T) {
 		})
 	}
 	want := map[string]int{
-		"notifications/application/job/response.go:SweepStalledCases":                                  1,
-		"cases/internal/infrastructure/postgres/stalled_sweep.go:SweepStalledCases:command":            1,
-		"cases/internal/infrastructure/postgres/stalled_sweep.go:LockStalledCases":                     1,
-		"cases/internal/application/command/stalled_sweep.go:LockStalledCases":                         1,
-		"notifications/application/job/outbox.go:EvaluateCaseResponseDeadline":                         1,
-		responseDeadlineAdapter + ":EvaluateResponseDeadline:command":                                  1,
-		responseDeadlineAdapter + ":HasResponseCandidates":                                             1,
-		"cases/internal/application/command/response_deadline.go:ReadResponseCandidates":               1,
-		"notifications/application/job/response.go:RecordEmptyDispatch":                                1,
-		"notifications/infrastructure/postgres/response.go:DeliverDispatchNotifications":               1,
-		"cases/internal/infrastructure/postgres/empty_dispatch.go:RecordEmptyDispatch:command":         1,
-		"notifications/application/job/response.go:RecordCandidateDispatch":                            1,
-		"cases/internal/infrastructure/postgres/candidate_dispatch.go:RecordCandidateDispatch:command": 1,
+		"notifications/application/job/response.go:SweepStalledCases":                         1,
+		"cases/infrastructure/postgres/stalled_sweep.go:SweepStalledCases:command":            1,
+		"cases/infrastructure/postgres/stalled_sweep.go:LockStalledCases":                     1,
+		"cases/application/command/stalled_sweep.go:LockStalledCases":                         1,
+		"notifications/application/job/outbox.go:EvaluateCaseResponseDeadline":                1,
+		responseDeadlineAdapter + ":EvaluateResponseDeadline:command":                         1,
+		responseDeadlineAdapter + ":HasResponseCandidates":                                    1,
+		"cases/application/command/response_deadline.go:ReadResponseCandidates":               1,
+		"notifications/application/job/response.go:RecordEmptyDispatch":                       1,
+		"notifications/infrastructure/postgres/response.go:DeliverDispatchNotifications":      1,
+		"cases/infrastructure/postgres/empty_dispatch.go:RecordEmptyDispatch:command":         1,
+		"notifications/application/job/response.go:RecordCandidateDispatch":                   1,
+		"cases/infrastructure/postgres/candidate_dispatch.go:RecordCandidateDispatch:command": 1,
 	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("response decisions, stalled sweep and the original Delivery candidate statement must use the expected transaction path: got %v, want %v", got, want)

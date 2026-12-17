@@ -25,7 +25,7 @@ func postgresAdapter(dir string) bool {
 	if !valid {
 		return false
 	}
-	prefix := strings.TrimPrefix(moduleSubtree(owner), "/") + "infrastructure/postgres"
+	const prefix = "infrastructure/postgres"
 	return layer == "infrastructure" && (sub == prefix || strings.HasPrefix(sub, prefix+"/"))
 }
 
@@ -76,7 +76,7 @@ func checkFile(dir string, file *ast.File) string {
 	}
 	owner, sub, _ := strings.Cut(strings.TrimPrefix(dir, "internal/modules/"), "/")
 	layer, _ := moduleLayer(owner, sub)
-	transport := layer == "transport" && strings.HasPrefix(strings.TrimPrefix(sub, "internal/")+"/", "transport/http/") ||
+	transport := layer == "transport" && strings.HasPrefix(sub+"/", "transport/http/") ||
 		dir == "internal/platform" || dir == "internal/platform/http" || dir == "internal/requestmeta"
 	var violation string
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -90,7 +90,8 @@ func checkFile(dir string, file *ast.File) string {
 			// Only purpose-specific leaf packages may declare compatibility
 			// JSON for persisted data or authenticated tokens.
 			if directModuleLayout[owner] && layer == "application" && node.Tag != nil &&
-				dir != "internal/modules/"+responderFingerprintPath && dir != "internal/modules/"+deletionCheckpointPath && dir != "internal/modules/"+staffCursorPath {
+				dir != "internal/modules/"+responderFingerprintPath && dir != "internal/modules/"+deletionCheckpointPath && dir != "internal/modules/"+staffCursorPath &&
+				dir != "internal/modules/"+caseFingerprintPath && dir != "internal/modules/"+caseCursorPath {
 				tag, _ := strconv.Unquote(node.Tag.Value)
 				if _, ok := reflect.StructTag(tag).Lookup("json"); ok {
 					violation = "move HTTP response tags to transport"
@@ -112,15 +113,15 @@ func checkFile(dir string, file *ast.File) string {
 
 func TestBoundaryViolations(t *testing.T) {
 	for dir, source := range map[string]string{
-		"internal/modules/cases/internal/infrastructure/postgres": "import db \"github.com/jackc/pgx/v5\"\ntype result = db.Row",
-		"internal/modules/geo":             "import db \"github.com/jackc/pgx/v5\"\nfunc Read() db.Rows",
-		"internal/geo":                     "const x=1",
-		"internal/value":                   "import \"net/http\"",
-		"internal/platform":                "import \"github.com/jackc/pgx/v5/pgxpool\"",
-		"internal/platform/config":         "import \"" + modules + "identity/contract\"",
-		"internal/app":                     "import h \"net/http\"\nfunc serve(w h.ResponseWriter){}",
-		"internal/" + workloadPostgresPath: "import db \"github.com/jackc/pgx/v5\"\nfunc Workload() db.Row",
-		"internal/modules/cases":           "import g \"github.com/gin-gonic/gin\"\nfunc serve(c *g.Context){}",
+		"internal/modules/cases/infrastructure/postgres": "import db \"github.com/jackc/pgx/v5\"\ntype result = db.Row",
+		"internal/modules/geo":                           "import db \"github.com/jackc/pgx/v5\"\nfunc Read() db.Rows",
+		"internal/geo":                                   "const x=1",
+		"internal/value":                                 "import \"net/http\"",
+		"internal/platform":                              "import \"github.com/jackc/pgx/v5/pgxpool\"",
+		"internal/platform/config":                       "import \"" + modules + "identity/contract\"",
+		"internal/app":                                   "import h \"net/http\"\nfunc serve(w h.ResponseWriter){}",
+		"internal/" + workloadPostgresPath:               "import db \"github.com/jackc/pgx/v5\"\nfunc Workload() db.Row",
+		"internal/modules/cases":                         "import g \"github.com/gin-gonic/gin\"\nfunc serve(c *g.Context){}",
 	} {
 		file, err := parser.ParseFile(token.NewFileSet(), "bad.go", "package bad\n"+source, 0)
 		if err != nil {
@@ -160,7 +161,7 @@ func TestWorkloadPostgresOwnership(t *testing.T) {
 		allowed  bool
 	}{
 		{"internal/app", adapter, true},
-		{"internal/modules/cases/internal/infrastructure/postgres", adapter, false},
+		{"internal/modules/cases/infrastructure/postgres", adapter, false},
 		{"internal/modules/rescue/wiring/postgres", adapter, false},
 		{"internal/platform/database", adapter, false},
 		{"internal/integration", adapter, false},

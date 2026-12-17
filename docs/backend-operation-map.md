@@ -9,9 +9,9 @@ module that executes its use case, even when another module registers it.
 
 ## Cases
 
-[HTTP registration](../backend/internal/modules/cases/internal/transport/http/routes.go)
-binds the [commands](../backend/internal/modules/cases/internal/application/command)
-and [queries](../backend/internal/modules/cases/internal/application/query).
+[HTTP registration](../backend/internal/modules/cases/transport/http/routes.go)
+binds the [commands](../backend/internal/modules/cases/application/command)
+and [queries](../backend/internal/modules/cases/application/query).
 Staff and deletion call the [case contract](../backend/internal/modules/cases/contract)
 in the caller's transaction.
 
@@ -184,12 +184,12 @@ receipt and audit. Existing triggers revoke prior media grants.
 
 [Device and inbox operations](../backend/internal/modules/notifications/application)
 bind access to the current installation or recipient. Delivery requests
-outbox leases from [Cases](../backend/internal/modules/cases/outbox_worker.go)
+outbox leases from [Cases](../backend/internal/modules/cases/wiring/postgres/outbox_worker.go)
 using the same due-order, batch and lease policy. After rollback, Delivery
 passes the current lease, unchanged attempt budget and computed delay to
 that pooled Cases adapter. Retry under an expired or replaced lease is
 a no-op. Delivery delegates
-the fenced event read and acknowledgement to [Cases](../backend/internal/modules/cases/outbox_delivery.go)
+the fenced event read and acknowledgement to [Cases](../backend/internal/modules/cases/wiring/postgres/outbox_delivery.go)
 in the same transaction as the inbox write and response state. Cases
 locks the case and region in the first statement before locking the exact
 leased job, as the [PostGIS lock-order fixture](../backend/internal/integration/notification_fence_test.go)
@@ -230,10 +230,10 @@ of work as a protected change. The [Staff root](../backend/internal/modules/staf
 receives typed ports. [PostgreSQL wiring](../backend/internal/modules/staff/wiring/postgres)
 keeps those operations, Erasure's grant retirement, bootstrap and expiry
 on the existing adapters. The HTTP layer maps the same wire responses;
-the Staff application retains its authenticated cursor bindings. The [manual task resolution writer](../backend/internal/modules/cases/operator_task.go)
+the Staff application retains its authenticated cursor bindings. The [manual task resolution writer](../backend/internal/modules/cases/wiring/postgres/operator_task.go)
 uses the same transaction after Staff locks the scoped task and checks
 replay. It does not touch the parent case. Job retry instead uses the
-current database source: [Cases](../backend/internal/modules/cases/outbox_requeue.go)
+current database source: [Cases](../backend/internal/modules/cases/wiring/postgres/outbox_requeue.go)
 owns the case-outbox reset, and Delivery still owns push retry. The
 [Identity status writer](../backend/internal/modules/identity/wiring/postgres/staff_status.go)
 uses that transaction after Staff's protected-target checks, replay and
@@ -253,7 +253,7 @@ CSRF, current scope and replay, and records the receipt and private audit
 reason in the same transaction. Manual replies do not require fresh step-up.
 For case visibility, Staff authorizes, holds the current case/scope locks,
 checks replay and, for a fresh request, the version before calling the
-[Cases command](../backend/internal/modules/cases/internal/application/command/visibility.go).
+[Cases command](../backend/internal/modules/cases/application/command/visibility.go).
 Staff records the receipt, audits and current private projection in the same
 transaction. Cases keeps the exact point used for Geo projection inside its
 command.

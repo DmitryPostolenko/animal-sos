@@ -14,16 +14,16 @@ import (
 
 // This is an infrastructure-cohort gate, not a general data-flow solver.
 const (
-	observationOwner  = "internal/modules/cases/internal/infrastructure/postgres/erasure_observation.go"
-	observationRoot   = "internal/modules/cases/erasure_observation.go"
+	observationOwner  = "internal/modules/cases/infrastructure/postgres/erasure_observation.go"
+	observationRoot   = "internal/modules/cases/wiring/postgres/erasure_observation.go"
 	observationBatch  = "internal/modules/deletion/infrastructure/postgres/cleanup_sql.go"
 	observationQueue  = "internal/modules/deletion/infrastructure/postgres/cleanup.go"
 	observationToken  = "internal/platform/erasurebatch/case_observation.go"
-	outboxOwner       = "internal/modules/cases/internal/infrastructure/postgres/erasure_outbox.go"
-	outboxRoot        = "internal/modules/cases/erasure_outbox.go"
+	outboxOwner       = "internal/modules/cases/infrastructure/postgres/erasure_outbox.go"
+	outboxRoot        = "internal/modules/cases/wiring/postgres/erasure_outbox.go"
 	outboxToken       = "internal/platform/erasurebatch/case_outbox.go"
-	senderOutboxOwner = "internal/modules/cases/internal/infrastructure/postgres/erasure_sender_outbox.go"
-	senderOutboxRoot  = "internal/modules/cases/erasure_sender_outbox.go"
+	senderOutboxOwner = "internal/modules/cases/infrastructure/postgres/erasure_sender_outbox.go"
+	senderOutboxRoot  = "internal/modules/cases/wiring/postgres/erasure_sender_outbox.go"
 	senderOutboxToken = "internal/platform/erasurebatch/sender_outbox.go"
 	observationWire   = "internal/modules/deletion/wiring/postgres/module.go"
 )
@@ -286,12 +286,14 @@ func TestCaseObservationBatchRestrictedImports(t *testing.T) {
 		dir     string
 		allowed bool
 	}{
-		{"internal/modules/cases", true},
-		{"internal/modules/cases/internal/infrastructure/postgres", true},
+		{casePostgresWiring, true},
+		{casePostgresAdapter, true},
+		{"internal/modules/cases", false},
+		{"internal/modules/cases/infrastructure/cryptoimpl", false},
 		{deletionPostgresWiring, true},
 		{deletionPostgresAdapter, true},
 		{"internal/modules/cases/contract", false},
-		{"internal/modules/cases/internal/application", false},
+		{"internal/modules/cases/application", false},
 		{"internal/modules/deletion", false},
 		{"internal/modules/deletion/domain", false},
 		{"internal/modules/deletion/transport/http", false},

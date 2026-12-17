@@ -14,11 +14,9 @@ to internal/app. Keep the staff web entry point limited to mounting React.
 
 Under `backend/internal/modules`, use an explicit contract when other
 capabilities consume an operation. Keep domain, application, infrastructure
-and transport packages owned by their module. Geo, public configuration,
-Rescue Messaging and Media, Moderation, Responders, Identity, Notifications,
-Deletion and Staff use direct layer directories. Import guards replace
-the nested Go `internal` boundary. Cases keeps the older checked layout
-until migrated. See [ADR 0013](../adr/0013-module-first-query-ports.md).
+and transport packages owned by their module. All backend modules use
+direct layer directories. Import guards replace the former second Go `internal` boundary; nested module layers
+are rejected. See [ADR 0013](../adr/0013-module-first-query-ports.md).
 Composition roots bind concrete dependencies. A transport receives only its operations. Keep HTTP and database types out of use cases. Keep
 driver-specific results and scanning inside infrastructure. Use narrow
 interfaces at the consuming operation. A query returns a typed read model.
@@ -185,8 +183,9 @@ the current version even for repeated milestones. Check staff scope and MFA
 before calling the lifecycle coordinator and keep both merge locks until commit.
 
 Resolve the current grant before selecting a mobile projection. Keep public,
-eligible, participant and former assignee responses in
-`modules/cases/internal/application/model`. See the
+eligible, participant and former assignee read projections independently
+typed in `modules/cases/application/model`. The [HTTP DTOs](../../backend/internal/modules/cases/transport/http/response_wire.go)
+preserve the wire fields. See the
 [operation map](../backend-operation-map.md#cases) for the corresponding use cases.
 An earlier receipt never grants access. Construct the staff case reader inside
 the transaction with current roles. Scope queries before paging and bind the
