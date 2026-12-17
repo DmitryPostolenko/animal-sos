@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/application/command"
@@ -17,20 +18,26 @@ import (
 
 type Config = cases.Config
 
+type ProfileLock = postgres.ProfileLock
+
 type Dependencies struct {
-	Account  func(pgx.Tx) identity.ActiveAccount
-	Coverage func(pgx.Tx) geo.Coverage
+	Account     func(pgx.Tx) identity.ActiveAccount
+	Coverage    func(pgx.Tx) geo.Coverage
+	ProfileLock ProfileLock
 }
 
 func New(pool *pgxpool.Pool, dependencies Dependencies, cfg Config) (*cases.Module, error) {
-	deps := postgres.Dependencies(dependencies)
+	if dependencies.ProfileLock == nil {
+		return nil, errors.New("missing responder profile lock")
+	}
+	deps := postgres.Dependencies{Account: dependencies.Account, Coverage: dependencies.Coverage}
 	return cases.New(cases.Work{
 		Search:      postgres.NewSearch(pool),
 		Snapshot:    postgres.Snapshot(pool),
 		Reads:       postgres.Work(pool, deps, false, func(s postgres.Store) query.Reader { return s }),
 		Publication: postgres.Work(pool, deps, true, func(s postgres.Store) command.PublicationStore { return s }),
 		Edit:        postgres.Work(pool, deps, true, func(s postgres.Store) command.EditStore { return s }),
-		Assignment:  postgres.Work(pool, deps, true, func(s postgres.Store) command.AssignmentStore { return s }),
+		Assignment:  postgres.AssignmentWork(pool, deps, dependencies.ProfileLock),
 		Lifecycle:   postgres.Work(pool, deps, true, func(s postgres.Store) command.LifecycleStore { return s }),
 		Follow:      postgres.Work(pool, deps, true, func(s postgres.Store) command.FollowStore { return s }),
 		Block:       postgres.Work(pool, deps, true, func(s postgres.Store) command.BlockStore { return s }),

@@ -43,7 +43,8 @@ func TestCaseAssignmentIntegration(t *testing.T) {
 	f.exec(t, "INSERT INTO public.user_blocks (blocker_id, blocked_user_id) VALUES ($1, $2)", owner.id, blocked.id)
 	t.Run("denies self claims, pending applicants and blocks without side effects", func(t *testing.T) {
 		wantError(t, claim("", newID(t), initial.Version), http.StatusUnauthorized, "AUTH_REQUIRED")
-		for _, access := range []string{owner.access, blocked.access, unverifiedAccess} {
+		_, noProfileAccess := f.reporter(t)
+		for _, access := range []string{owner.access, blocked.access, unverifiedAccess, noProfileAccess} {
 			assertAssignmentError(t, claim(access, newID(t), initial.Version), http.StatusForbidden, "ACCESS_DENIED")
 		}
 		f.exec(t, "DELETE FROM public.user_blocks WHERE blocker_id = $1 AND blocked_user_id = $2", owner.id, blocked.id)

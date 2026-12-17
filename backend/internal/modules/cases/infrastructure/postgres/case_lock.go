@@ -6,19 +6,32 @@ import (
 	"time"
 
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/generated/sqlc"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func (s Store) LockProfile(ctx context.Context, actor value.ID) error {
-	_, err := s.q.LockResponderProfileStatus(ctx, pgtype.UUID(actor))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	return err
+// ProfileLock uses the caller's transaction and returns no profile data.
+type ProfileLock = func(context.Context, pgx.Tx, value.ID) error
+
+type assignmentStore struct {
+	Store
+	profileLock ProfileLock
+}
+
+func (s assignmentStore) LockProfile(ctx context.Context, actor value.ID) error {
+	return s.profileLock(ctx, s.tx, actor)
+}
+
+// AssignmentWork keeps the Participants lock in the claim's existing work unit.
+func AssignmentWork(pool *pgxpool.Pool, deps Dependencies, lock ProfileLock) application.Work[command.AssignmentStore] {
+	return Work(pool, deps, true, func(s Store) command.AssignmentStore {
+		return assignmentStore{Store: s, profileLock: lock}
+	})
 }
 
 func (s Store) LockPair(ctx context.Context, id, actor value.ID) error {
