@@ -130,4 +130,13 @@
     <string name="case_observation_send">Send private observation</string>
     <string name="case_observation_saved">Your private observation was saved.</string>
     <string name="draft_pilot_policy_changed">Your draft is kept. Review current Terms and Privacy in your profile, then check the Community Rules.</string>
+    <string name="draft_address_region">Choose an area for address search</string>
+    <string name="draft_address_search">Search for an address</string>
+    <string name="draft_address_online">Address search sends what you type through our server to MapTiler. You can place the pin manually instead.</string>
+    <string name="draft_address_unavailable">Address lookup unavailable. You can still place the pin manually.</string>
+    <string name="draft_address_empty">No address suggestions in this area.</string>
+    <string name="draft_address_use_landmark">Use as a private landmark</string>
+    <string name="draft_address_reverse">Look up the address</string>
+    <string name="draft_address_reverse_online">This sends the exact pin through our server to MapTiler.</string>
+    <string name="draft_address_reverse_unavailable">No address found. Your pin and landmark are unchanged.</string>
 </resources>

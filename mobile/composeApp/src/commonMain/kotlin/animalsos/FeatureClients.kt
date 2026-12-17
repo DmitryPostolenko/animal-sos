@@ -16,6 +16,8 @@ import animalsos.notifications.HttpInboxApi
 import animalsos.notifications.InboxApi
 import animalsos.push.DeviceApi
 import animalsos.push.HttpDeviceApi
+import animalsos.report.DraftGeocodingApi
+import animalsos.report.HttpDraftGeocodingApi
 import animalsos.responder.CaseAssignmentApi
 import animalsos.responder.HttpCaseAssignmentApi
 import animalsos.responder.HttpResponderApi
@@ -28,6 +30,7 @@ import kotlin.time.Instant
 internal class FeatureClients(private val transport: ApiTransport) {
     private val lifecycle = HttpCaseLifecycleApi(transport)
     val cases: CaseApi = HttpCaseApi(transport, lifecycle)
+    val draftGeocoding: DraftGeocodingApi = HttpDraftGeocodingApi(transport, cases::regions)
     val assignments: CaseAssignmentApi = HttpCaseAssignmentApi(transport, lifecycle)
     val responders: ResponderApi = HttpResponderApi(transport)
     val chat: CaseChatApi = HttpCaseChatApi(transport, cases, assignments)

@@ -27,6 +27,7 @@ import animalsos.push.DevicePushController
 import animalsos.push.PushLinks
 import animalsos.push.PushRegistration
 import animalsos.report.DraftController
+import animalsos.report.DraftGeocodingApi
 import animalsos.responder.CaseAssignmentController
 import animalsos.responder.ResponderController
 import kotlin.time.Clock
@@ -51,7 +52,8 @@ internal fun createAppController(
     policies: PolicyCatalog = PolicyCatalog.Development,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ): AppController {
-    fun createDraft(api: CaseApi?) = DraftController(
+    val language = if (locale == "bg") "bg" else "en"
+    fun createDraft(api: CaseApi?, geocoding: DraftGeocodingApi? = null) = DraftController(
         repository = DraftRepository(
             storage = draftStorage,
             nowEpochMillis = { Clock.System.now().toEpochMilliseconds() },
@@ -61,6 +63,8 @@ internal fun createAppController(
         openOnStart = api == null,
         caseApi = api,
         policies = policies,
+        geocodingApi = geocoding,
+        geocodingLocale = language,
     )
 
     if (backendOrigin == null) return AppController(draft = createDraft(null), auth = null)
@@ -69,8 +73,7 @@ internal fun createAppController(
     val authApi = HttpAuthApi(client, backendOrigin)
     val sessions = SessionRepository(authApi, secureSessionStore, { Uuid.random().toString() })
     val features = FeatureClients(ApiTransport(client, backendOrigin, sessions))
-    val draft = createDraft(features.cases)
-    val language = if (locale == "bg") "bg" else "en"
+    val draft = createDraft(features.cases, features.draftGeocoding)
     val auth = AuthController(
         api = authApi,
         sessions = sessions,

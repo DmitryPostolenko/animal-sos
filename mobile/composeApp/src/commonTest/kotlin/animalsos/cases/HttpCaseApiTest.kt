@@ -28,6 +28,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Instant
@@ -37,6 +38,88 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class HttpCaseApiTest {
+    @Test
+    fun draftGeocodingUsesThePrivateAuthenticatedContractAndEffectiveConfig() = runTest {
+        val contacts = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            contacts.add(path)
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            when (path) {
+                "/api/v1/config" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertNull(request.headers[HttpHeaders.Authorization])
+                    respond("""{
+                      "flags":{"reports_enabled":true,"geocoding_enabled":true},
+                      "enabled_region_ids":["$regionId"],"ugc_rules_version":"DEMO",
+                      "limits":{"geocode_min_query_chars":4,"geocode_max_query_chars":99,
+                       "geocode_search_debounce_ms":600,"geocode_search_max_results":3}
+                    }""")
+                }
+                "/api/v1/geo/search" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+                    assertEquals(parseObject("""{"query":"DEMO square","region_id":"$regionId","locale":"bg"}"""),
+                        parseObject(request.body.toByteArray().decodeToString()))
+                    respond("""{"items":[{"label":"DEMO square","point":{"lat":0.25,"lon":0.5},
+                        "provider_ref":"DEMO_REF","accuracy_m":null}]}""")
+                }
+                else -> {
+                    assertEquals("/api/v1/geo/reverse", path)
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+                    assertEquals(parseObject("""{"point":{"lat":0.25,"lon":0.5},"region_id":"$regionId","locale":"bg"}"""),
+                        parseObject(request.body.toByteArray().decodeToString()))
+                    respond("""{"result":null}""")
+                }
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val clients = features(client)
+            val config = assertNotNull(clients.cases.configuration().geocoding)
+            assertEquals(listOf(regionId), config.enabledRegions)
+            assertEquals(4, config.minChars)
+            assertEquals(99, config.maxChars)
+            assertEquals(600L, config.debounceMs)
+            assertEquals(3, config.maxResults)
+            val matches = clients.draftGeocoding.search(ownerId, regionId, "bg", "DEMO square")
+            assertEquals("DEMO square", matches.single().label)
+            assertEquals(GeoPoint(0.25, 0.5), matches.single().point)
+            assertNull(clients.draftGeocoding.reverse(ownerId, regionId, "bg", matches.single().point))
+        }
+        assertEquals(listOf("/api/v1/config", "/api/v1/geo/search", "/api/v1/geo/reverse"), contacts)
+    }
+
+    @Test
+    fun draftGeocodingIsDisabledByDefaultOrIfEnabledConfigIsInvalid() = runTest {
+        var call = 0
+        val engine = MockEngine {
+            val flag = if (++call == 1) "" else ""","geocoding_enabled":true"""
+            respond("""{"flags":{"reports_enabled":true$flag},"ugc_rules_version":"DEMO"}""")
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = features(client).cases
+            assertNull(api.configuration().geocoding)
+            assertNull(api.configuration().geocoding)
+        }
+    }
+    @Test
+    fun confirmedAddressKeepsProvenanceWithoutAddingProviderFieldsToPublication() {
+        val point = GeoPoint(0.25, 0.5)
+        val locations = listOf(
+            LocationSelection().select(point).confirm() to "manual",
+            LocationSelection().select(LocationResult.Found(point, 12.0)).confirm() to "gps",
+            LocationSelection().selectAddress(point).confirm() to "address",
+        )
+        locations.forEach { (selection, source) ->
+            val body = draft().copy(location = selection).createRequest(draftId)
+            val location = body.getValue("location").jsonObject
+            assertEquals(source, location.getValue("source").jsonPrimitive.content)
+            assertEquals(if (source == "gps") setOf("lat", "lon", "source", "confirmed", "accuracy_m")
+                else setOf("lat", "lon", "source", "confirmed"), location.keys)
+        }
+    }
+
     @Test
     fun reporterEditsSendOnlyTheConfirmedFieldsWithTheOriginalVersion() = runTest {
         val received = mutableListOf<String>()

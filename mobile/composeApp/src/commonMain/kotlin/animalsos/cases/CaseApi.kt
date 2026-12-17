@@ -29,6 +29,7 @@ internal data class CaseConfiguration(
     val ugcRulesVersion: String,
     val mediaUploadEnabled: Boolean = false,
     val documents: DocumentVersions? = null,
+    val geocoding: animalsos.report.GeocodingConfig? = null,
 )
 
 internal typealias CaseViewport = animalsos.location.GeoBounds

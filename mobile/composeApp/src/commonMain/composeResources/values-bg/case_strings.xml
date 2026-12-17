@@ -130,4 +130,13 @@
     <string name="case_observation_send">Изпращане на поверително наблюдение</string>
     <string name="case_observation_saved">Поверителното ви наблюдение е запазено.</string>
     <string name="draft_pilot_policy_changed">Черновата е запазена. Прегледайте актуалните условия и уведомлението за поверителност в профила си, след което проверете правилата на общността.</string>
+    <string name="draft_address_region">Изберете район за търсене на адрес</string>
+    <string name="draft_address_search">Търсене на адрес</string>
+    <string name="draft_address_online">Търсенето изпраща въведения текст през нашия сървър до MapTiler. Можете да поставите маркера ръчно.</string>
+    <string name="draft_address_unavailable">Търсенето на адрес е недостъпно. Можете да поставите маркера ръчно.</string>
+    <string name="draft_address_empty">Няма предложения за адрес в този район.</string>
+    <string name="draft_address_use_landmark">Използване като личен ориентир</string>
+    <string name="draft_address_reverse">Намиране на адреса</string>
+    <string name="draft_address_reverse_online">Това изпраща точното местоположение на маркера през нашия сървър до MapTiler.</string>
+    <string name="draft_address_reverse_unavailable">Няма намерен адрес. Маркерът и ориентирът не са променени.</string>
 </resources>
