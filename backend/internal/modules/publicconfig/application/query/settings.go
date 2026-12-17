@@ -10,7 +10,7 @@ import (
 
 type Config struct {
 	TermsVersion, PrivacyVersion, UGCRulesVersion string
-	AllowReports, AllowMedia                      bool
+	AllowReports, AllowMedia, AllowGeocoding      bool
 }
 
 type Flags struct {
@@ -55,7 +55,7 @@ func (s Service) Load(ctx context.Context) (Settings, error) {
 	}
 	if cfg.AllowReports && len(ids) > 0 {
 		settings.Mode = "normal"
-		settings.Flags = Flags{Reports: true, Media: cfg.AllowMedia}
+		settings.Flags = Flags{Reports: true, Media: cfg.AllowMedia, Geocoding: cfg.AllowGeocoding}
 	} else {
 		key := "service.read_only"
 		settings.Mode = "read_only"

@@ -39,3 +39,23 @@ func TestReportsAndMediaRequireCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestGeocodingRequiresConfiguredProviderAndNormalMode(t *testing.T) {
+	for _, tc := range []struct {
+		reports, provider, covered, expected bool
+	}{
+		{true, true, true, true},
+		{true, false, true, false},
+		{false, true, true, false},
+		{true, true, false, false},
+	} {
+		var regions coverage
+		if tc.covered {
+			regions = coverage{{Valid: true}}
+		}
+		settings, err := (Service{Config: Config{AllowReports: tc.reports, AllowGeocoding: tc.provider}, Regions: regions}).Load(t.Context())
+		if err != nil || settings.Flags.Geocoding != tc.expected {
+			t.Fatalf("unexpected Geo flag for reports=%t provider=%t covered=%t", tc.reports, tc.provider, tc.covered)
+		}
+	}
+}

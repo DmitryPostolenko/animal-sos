@@ -45,8 +45,11 @@ environment. See [deployment](deployment.md) and [isolated recovery](backup-rest
 Track usage for the affected environment. Configure owner alerts at 50%, 80%
 and 100% of the approved map budget and record internal API traffic and
 provider usage independently. Confirm scope, limit and owner before changing
-a quota. The current mobile client uses the offline map fixture, and the
-public config leaves geocoding and both support flags off.
+a quota. The base deployment leaves geocoding and both support flags off.
+
+Optional [geocoding configuration](#optional-address-lookup) requires written
+provider permission covering the proxy and intended use, and a separate
+deployment decision.
 
 | Dependency | Degraded operation | Recovery check |
 | --- | --- | --- |
@@ -73,3 +76,33 @@ controlled reason and verify that moderation hides only the intended target.
 Keep raw material in the authorized system. If a provider or signing
 credential was exposed, use [credential rotation](key-rotation.md). If a
 privacy request is involved, follow [user deletion](user-deletion.md).
+
+## Optional address lookup
+
+The base stack is disabled. Under [MapTiler Cloud terms](https://www.maptiler.com/terms/cloud/),
+server-proxied end-user requests require written provider approval (§6.1).
+The terms also restrict uses in which failures can lead to death, personal
+injury, or environmental or property damage (§7.6.4). Before enabling, obtain written
+confirmation that optional, non-authoritative address suggestions in Animal
+SOS are permitted for the intended use as well as written proxy approval.
+The switch records an operator assertion, not provider permission itself. Do
+not infer permission from a public mobile key or a standard subscription.
+Confirm applicable attribution, user privacy disclosures, data handling and
+budget/quotas before real traffic. Use a separate server key mounted as
+`maptiler-geocoding-key`; inline values are not accepted. Keep it out of
+source, telemetry and the mobile app.
+
+The optional `infra/compose.prod.geocoding.yaml` overlay requires explicit
+`ANIMAL_SOS_GEOCODING_ENABLED=true` and
+`ANIMAL_SOS_MAPTILER_GEOCODING_AUTHORIZED=true` to activate with that key.
+Only normal reporting mode uses the provider, and the public flag requires
+at least one enabled region. The flag expresses configuration, not health.
+A requested search sends address text, region bounds and language; a requested
+reverse lookup sends the selected exact point and language. Neither sends an
+account or case identifier, and the adapter does not log or cache queries or
+results. Provider failure is sanitized; manually confirmed points and SOS
+remain independent. Direct runtime integration and signed-device acceptance
+were not verified by the synthetic checks.
+
+If the provider must be disabled, set the geocoding switch to false in the
+next authorized API rollout; leave manual location and case creation available.

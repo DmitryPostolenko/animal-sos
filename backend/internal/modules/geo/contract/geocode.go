@@ -16,7 +16,7 @@ type Result struct {
 }
 
 // Geocoder returns draft suggestions. Implementations must honor cancellation
-// and limit the number of results. The Docker stack leaves it unconfigured.
+// and limit the number of results. The base stack leaves it unconfigured.
 type Geocoder interface {
 	Search(ctx context.Context, query, locale string, bounds Bounds, limit int) ([]Result, error)
 	Reverse(ctx context.Context, point Point, locale string) (*Result, error)
