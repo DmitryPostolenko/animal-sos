@@ -47,8 +47,8 @@ func (d *moderationDesk) Apply(_ context.Context, change cases.StaffVisibilityCh
 	d.visibilityChanges = append(d.visibilityChanges, change)
 	return nil
 }
-func (d *moderationDesk) LockModerationAccount(context.Context, value.ID) (moderation.StaffLockModerationAccountResult, error) {
-	return moderation.StaffLockModerationAccountResult{ID: testID(4), Status: "active"}, nil
+func (d *moderationDesk) LockModerationAccount(context.Context, value.ID) (identity.LockedModerationAccount, error) {
+	return identity.LockedModerationAccount{ID: testID(4), Status: "active"}, nil
 }
 func (d *moderationDesk) AccountRegion(context.Context, value.ID, bool, bool, []value.ID) (value.ID, error) {
 	return testID(2), nil
@@ -59,7 +59,7 @@ func (d *moderationDesk) ContactEmail(context.Context, value.ID) (string, error)
 func (d *moderationDesk) BlockPage(context.Context, moderation.StaffBlockPageParams) ([]moderation.StaffBlock, error) {
 	return []moderation.StaffBlock{{ID: testID(7)}}, nil
 }
-func (d *moderationDesk) AccountStatus() identity.AccountStatusWriter { return d }
+func (d *moderationDesk) AccountStatus() identity.AccountModerationTarget { return d }
 func (d *moderationDesk) ChangeAccountStatus(context.Context, identity.AccountStatusChange) error {
 	d.changed = true
 	return nil

@@ -20,12 +20,20 @@ type accountStatusDesk struct {
 	statusError error
 }
 
-func (d *accountStatusDesk) Accounts() moderation.Accounts               { return d }
-func (d *accountStatusDesk) Cases() cases.CaseAccess                     { return d }
-func (d *accountStatusDesk) AccountStatus() identity.AccountStatusWriter { return d }
+func (d *accountStatusDesk) Accounts() moderation.Accounts                   { return d }
+func (d *accountStatusDesk) Cases() cases.CaseAccess                         { return d }
+func (d *accountStatusDesk) AccountStatus() identity.AccountModerationTarget { return d }
 func (d *accountStatusDesk) LockRoleChanges(context.Context) error {
 	d.trace = append(d.trace, "global role lock")
 	return nil
+}
+func (d *accountStatusDesk) LockModerationAccount(ctx context.Context, id value.ID) (identity.LockedModerationAccount, error) {
+	d.trace = append(d.trace, "identity account lock")
+	return d.moderationDesk.LockModerationAccount(ctx, id)
+}
+func (d *accountStatusDesk) AccountRegion(ctx context.Context, id value.ID, operational, global bool, regions []value.ID) (value.ID, error) {
+	d.trace = append(d.trace, "current scope")
+	return d.moderationDesk.AccountRegion(ctx, id, operational, global, regions)
 }
 func (d *accountStatusDesk) CheckStaffGrants(context.Context, value.ID) (moderation.StaffCheckStaffGrantsResult, error) {
 	d.trace = append(d.trace, "protected target guard")
@@ -58,7 +66,7 @@ func TestAccountStatusUsesIdentityWriter(t *testing.T) {
 		d := &accountStatusDesk{statusError: failure}
 		s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
 		want := identity.AccountStatusChange{AccountID: id, Status: "suspended", RegionID: testID(2)}
-		wantOrder := []string{"global role lock", "protected target guard", "receipt lookup", "rescue case locks", "rescue coordination", "identity status"}
+		wantOrder := []string{"global role lock", "identity account lock", "current scope", "protected target guard", "receipt lookup", "rescue case locks", "rescue coordination", "identity status"}
 		if _, err := s.UpdateAccountStatus(ctx, c, id, body, key, "reason"); err != failure ||
 			!slices.Equal(d.writes, []identity.AccountStatusChange{want}) || !slices.Equal(d.trace, wantOrder) ||
 			d.receipt != nil || len(d.audit) != 0 {
@@ -77,16 +85,16 @@ func TestAccountStatusUsesIdentityWriter(t *testing.T) {
 		d.receipt = &RecordRequestParams{Operation: key.Operation, KeyDigest: key.KeyDigest, CommandDigest: key.CommandDigest, ResultID: id}
 		s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
 		_, err := s.UpdateAccountStatus(ctx, c, id, body, key, "reason")
-		want := []string{"global role lock", "protected target guard"}
+		want := []string{"global role lock", "identity account lock", "current scope", "protected target guard"}
 		if err != errLastActiveAdmin || !slices.Equal(d.trace, want) || d.handoffs != 0 || len(d.writes) != 0 || len(d.audit) != 0 {
 			t.Fatalf("matching receipt bypassed the current guard: got err %v, trace %v", err, d.trace)
 		}
 	})
-	t.Run("an unchanged status does not call Rescue or Identity", func(t *testing.T) {
+	t.Run("an unchanged status does not call Rescue or change Identity status", func(t *testing.T) {
 		d := &accountStatusDesk{}
 		s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
 		got, err := s.UpdateAccountStatus(ctx, c, id, ChangeModerationUserStatusInput{Status: "active"}, key, "reason")
-		want := []string{"global role lock", "protected target guard", "receipt lookup"}
+		want := []string{"global role lock", "identity account lock", "current scope", "protected target guard", "receipt lookup"}
 		if err != nil || got.Status != "active" || !slices.Equal(d.trace, want) || d.handoffs != 0 ||
 			len(d.writes) != 0 || d.receipt == nil || d.actions() != "change_status" {
 			t.Fatalf("unchanged status reached owner writes or lost the existing receipt/audit: got err %v, trace %v", err, d.trace)

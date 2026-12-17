@@ -42,7 +42,7 @@ type Bindings struct {
 	MessageModeration func(pgx.Tx) messaging.ModerationTarget
 	MessageJobs       func(pgx.Tx) cases.MessageJobs
 	MessageInbox      func(pgx.Tx) notices.MessageInbox
-	AccountStatus     func(pgx.Tx) identity.AccountStatusWriter
+	AccountStatus     func(pgx.Tx) identity.AccountModerationTarget
 	TaskResolver      func(pgx.Tx) cases.OperatorTaskResolver
 	CaseOutbox        func(pgx.Tx) cases.OutboxRequeuer
 }
@@ -69,10 +69,10 @@ func (s Store) Proofs() identity.StaffProofs             { return s.bind.Proofs(
 func (s Store) Messages() messaging.StaffHistory         { return s.bind.Messages(s.tx) }
 func (s Store) Erase() erasure.Erasure                   { return s.bind.Erase(s.tx) }
 
-func (s Store) MessageModeration() messaging.ModerationTarget { return s.bind.MessageModeration(s.tx) }
-func (s Store) MessageJobs() cases.MessageJobs                { return s.bind.MessageJobs(s.tx) }
-func (s Store) MessageInbox() notices.MessageInbox            { return s.bind.MessageInbox(s.tx) }
-func (s Store) AccountStatus() identity.AccountStatusWriter   { return s.bind.AccountStatus(s.tx) }
+func (s Store) MessageModeration() messaging.ModerationTarget   { return s.bind.MessageModeration(s.tx) }
+func (s Store) MessageJobs() cases.MessageJobs                  { return s.bind.MessageJobs(s.tx) }
+func (s Store) MessageInbox() notices.MessageInbox              { return s.bind.MessageInbox(s.tx) }
+func (s Store) AccountStatus() identity.AccountModerationTarget { return s.bind.AccountStatus(s.tx) }
 
 func (s Store) TaskResolver() cases.OperatorTaskResolver { return s.bind.TaskResolver(s.tx) }
 

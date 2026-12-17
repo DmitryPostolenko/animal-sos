@@ -206,6 +206,15 @@ apply only policy-approved effects after replay. Staff still owns scope,
 step-up, receipt and audit, and the original delivery retirement sequence
 remains. Joined content discovery and queue reads are unchanged.
 
+### Identity owns the moderation account lock
+
+The [Identity adapter](../backend/internal/modules/identity/infrastructure/postgres/staff_status.go)
+now acquires the existing account row lock and returns its summary on the
+existing Staff transaction. Staff still checks current scope, the last-admin
+guard and replay in the original order; Rescue coordinates cases before any
+approved Identity status change, and Staff still records the receipt and audit.
+The joined regional scope projection and read-only Moderation queries remain.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |

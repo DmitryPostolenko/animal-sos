@@ -16,7 +16,7 @@ type ModerationStore interface {
 	Visibility() cases.CaseVisibility
 	Suspension() cases.SuspensionCoordination
 	Accounts() moderation.Accounts
-	AccountStatus() identity.AccountStatusWriter
+	AccountStatus() identity.AccountModerationTarget
 	Content() moderation.Content
 	MediaModeration() media.ModerationTarget
 	MessageModeration() messaging.ModerationTarget
