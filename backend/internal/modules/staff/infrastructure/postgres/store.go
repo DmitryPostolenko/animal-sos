@@ -30,6 +30,7 @@ type Bindings struct {
 	Requests     func(pgx.Tx) erasure.Requests
 	Verification func(pgx.Tx) verification.Verification
 	Lifecycle    func(pgx.Tx) cases.StaffOperations
+	Suspension   func(pgx.Tx) cases.SuspensionCoordination
 	Visibility   func(pgx.Tx) cases.CaseVisibility
 	Proofs       func(pgx.Tx) identity.StaffProofs
 	Messages     func(pgx.Tx) messaging.StaffHistory
@@ -49,21 +50,22 @@ type Store struct {
 	bind Bindings
 }
 
-func (s Store) Geo() geo.Directory                      { return s.bind.Geo(s.tx) }
-func (s Store) Cases() cases.CaseAccess                 { return s.bind.Cases(s.tx) }
-func (s Store) Accounts() moderation.Accounts           { return s.bind.Review(s.tx) }
-func (s Store) Content() moderation.Content             { return s.bind.Review(s.tx) }
-func (s Store) MediaModeration() media.ModerationWriter { return s.bind.MediaModeration(s.tx) }
-func (s Store) Reports() moderation.Reports             { return s.bind.Review(s.tx) }
-func (s Store) Applicants() verification.Applicants     { return s.bind.Applicants(s.tx) }
-func (s Store) Jobs() notices.Jobs                      { return s.bind.Jobs(s.tx) }
-func (s Store) Requests() erasure.Requests              { return s.bind.Requests(s.tx) }
-func (s Store) Verification() verification.Verification { return s.bind.Verification(s.tx) }
-func (s Store) Lifecycle() cases.StaffOperations        { return s.bind.Lifecycle(s.tx) }
-func (s Store) Visibility() cases.CaseVisibility        { return s.bind.Visibility(s.tx) }
-func (s Store) Proofs() identity.StaffProofs            { return s.bind.Proofs(s.tx) }
-func (s Store) Messages() messaging.StaffHistory        { return s.bind.Messages(s.tx) }
-func (s Store) Erase() erasure.Erasure                  { return s.bind.Erase(s.tx) }
+func (s Store) Geo() geo.Directory                       { return s.bind.Geo(s.tx) }
+func (s Store) Cases() cases.CaseAccess                  { return s.bind.Cases(s.tx) }
+func (s Store) Accounts() moderation.Accounts            { return s.bind.Review(s.tx) }
+func (s Store) Content() moderation.Content              { return s.bind.Review(s.tx) }
+func (s Store) MediaModeration() media.ModerationWriter  { return s.bind.MediaModeration(s.tx) }
+func (s Store) Reports() moderation.Reports              { return s.bind.Review(s.tx) }
+func (s Store) Applicants() verification.Applicants      { return s.bind.Applicants(s.tx) }
+func (s Store) Jobs() notices.Jobs                       { return s.bind.Jobs(s.tx) }
+func (s Store) Requests() erasure.Requests               { return s.bind.Requests(s.tx) }
+func (s Store) Verification() verification.Verification  { return s.bind.Verification(s.tx) }
+func (s Store) Lifecycle() cases.StaffOperations         { return s.bind.Lifecycle(s.tx) }
+func (s Store) Suspension() cases.SuspensionCoordination { return s.bind.Suspension(s.tx) }
+func (s Store) Visibility() cases.CaseVisibility         { return s.bind.Visibility(s.tx) }
+func (s Store) Proofs() identity.StaffProofs             { return s.bind.Proofs(s.tx) }
+func (s Store) Messages() messaging.StaffHistory         { return s.bind.Messages(s.tx) }
+func (s Store) Erase() erasure.Erasure                   { return s.bind.Erase(s.tx) }
 
 func (s Store) MessageModeration() messaging.ModerationWriter { return s.bind.MessageModeration(s.tx) }
 func (s Store) MessageJobs() cases.MessageJobs                { return s.bind.MessageJobs(s.tx) }

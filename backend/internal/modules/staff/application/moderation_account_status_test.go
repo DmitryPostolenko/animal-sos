@@ -35,9 +35,14 @@ func (d *accountStatusDesk) ReadRequest(ctx context.Context, actor value.ID, op 
 	d.trace = append(d.trace, "receipt lookup")
 	return d.moderationDesk.ReadRequest(ctx, actor, op, digest)
 }
-func (d *accountStatusDesk) Handoff(ctx context.Context, caseID value.ID) error {
-	d.trace = append(d.trace, "rescue handoff")
-	return d.moderationDesk.Handoff(ctx, caseID)
+func (d *accountStatusDesk) Suspension() cases.SuspensionCoordination { return d }
+func (d *accountStatusDesk) LockCases(ctx context.Context, target value.ID) ([]cases.SuspensionCase, error) {
+	d.trace = append(d.trace, "rescue case locks")
+	return d.moderationDesk.LockCases(ctx, target)
+}
+func (d *accountStatusDesk) Coordinate(ctx context.Context, actor value.ID, ids []value.ID) error {
+	d.trace = append(d.trace, "rescue coordination")
+	return d.moderationDesk.Coordinate(ctx, actor, ids)
 }
 func (d *accountStatusDesk) ChangeAccountStatus(_ context.Context, p identity.AccountStatusChange) error {
 	d.trace = append(d.trace, "identity status")
@@ -53,7 +58,7 @@ func TestAccountStatusUsesIdentityWriter(t *testing.T) {
 		d := &accountStatusDesk{statusError: failure}
 		s := Moderation{Access: testAccess(), Work: inMemory[ModerationStore](d)}
 		want := identity.AccountStatusChange{AccountID: id, Status: "suspended", RegionID: testID(2)}
-		wantOrder := []string{"global role lock", "protected target guard", "receipt lookup", "rescue handoff", "identity status"}
+		wantOrder := []string{"global role lock", "protected target guard", "receipt lookup", "rescue case locks", "rescue coordination", "identity status"}
 		if _, err := s.UpdateAccountStatus(ctx, c, id, body, key, "reason"); err != failure ||
 			!slices.Equal(d.writes, []identity.AccountStatusChange{want}) || !slices.Equal(d.trace, wantOrder) ||
 			d.receipt != nil || len(d.audit) != 0 {

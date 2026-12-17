@@ -6,7 +6,6 @@ import (
 	"errors"
 	"time"
 
-	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	cursorfmt "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/application/cursor"
@@ -63,11 +62,13 @@ func checkModerationStaffTarget(ctx context.Context, tx ModerationStore, actor P
 }
 
 func (s Moderation) suspendAccountCoordination(ctx context.Context, tx ModerationStore, actor Principal, target value.ID) error {
-	items, err := tx.Accounts().CoordinatedCases(ctx, target)
+	coordination := tx.Suspension()
+	items, err := coordination.LockCases(ctx, target)
 	if err != nil {
 		return err
 	}
 	scope := scopeDirectory(actor.Roles)
+	authorized := make([]value.ID, 0, len(items))
 	for _, item := range items {
 		if !scope.allows(item.RegionID) {
 			return denyDirectory(ctx, tx, actor, "user", "Active coordination outside staff scope", errAccessDenied)
@@ -75,26 +76,9 @@ func (s Moderation) suspendAccountCoordination(ctx context.Context, tx Moderatio
 		if item.Version == MaxStaffCaseVersion {
 			return staffTransitionDenied
 		}
+		authorized = append(authorized, item.ID)
 	}
-	q := tx.Cases()
-	at, err := q.Clock(ctx)
-	if err != nil {
-		return err
-	}
-	for _, item := range items {
-		assignment, err := q.Assignment(ctx, item.ID)
-		if err != nil && !errors.Is(err, value.ErrMissing) {
-			return err
-		}
-		if assignment.Valid {
-			if err := tx.Lifecycle().Revoke(ctx, item.ID, assignment, actor.AccountID, cases.ParticipantSuspended, at); err != nil {
-				return err
-			}
-		} else if err := q.Handoff(ctx, item.ID); err != nil {
-			return err
-		}
-	}
-	return nil
+	return coordination.Coordinate(ctx, actor.AccountID, authorized)
 }
 
 func (s Moderation) ModerationAccountDetail(

@@ -44,6 +44,8 @@ in the caller's transaction.
 | Recheck a responder's current assignments | command.Staff.RevokeIncompatible | TestStaffAppointmentAndRevocation |
 | Apply case visibility and coordinate its case writes | command.Visibility.Apply | TestVisibility |
 | Revoke a grant for suspension, erasure or moderation | command.Staff.Revoke | TestStaffAppointmentAndRevocation |
+| Lock Rescue cases affected by an account suspension | command.Suspension.LockCases | TestRescueCoordinatesLockedCasesInCallerOrder |
+| Release or hand off the Staff-authorized cases in the same transaction | command.Suspension.Coordinate | TestRescueCoordinatesLockedCasesInCallerOrder, TestRescueSuspensionKeepsEmptyClockReadAndStopsOnFailure |
 | Apply authenticated work and handle commit failure | application.Execute | TestExecuteDiscardsFailedCommit |
 | Lock the case and candidate pair | command.Staff.LockPair | TestStaffPairLock |
 | Award a claim | command.Claim.Execute | TestClaim |

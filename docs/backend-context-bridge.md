@@ -165,6 +165,18 @@ for its candidate-set materialization and inbox write. Do not substitute a
 stale shortlist for any of these decisions. Scope and deletion also keep
 the Staff shortlist itself out of a public or shared cache.
 
+### Rescue's case coordination when Staff suspends an account
+
+[Rescue](../backend/internal/modules/cases/application/command/suspension.go)
+supplies the same ordered and locked open case summaries, then performs the
+original release or handoff for the authorized case IDs. Staff still checks
+scope and the version of every case before any coordination. A missing
+assignment takes the same handoff branch; all branches use the existing
+transaction and clock. Only after Rescue succeeds does Participants.Identity
+change account status; its session revocation, the Staff receipt and audit,
+case events, and tasks still commit or roll back together. No stale
+projection may stand in for these locks or immediate effects.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |

@@ -6,12 +6,6 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
-type ModerationHandoff struct {
-	ID       value.ID
-	RegionID value.ID
-	Version  int64
-}
-
 type StaffBlock struct {
 	ID        value.ID   `json:"id"`
 	Blocker   value.ID   `json:"blocker_id"`
