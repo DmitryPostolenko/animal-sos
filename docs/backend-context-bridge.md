@@ -20,7 +20,7 @@ The [checked production import inventory](../backend/internal/architecture/testd
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
 imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
-114 and 115. The current bridge finds 126: 108 contracts, 14 app-assembly
+114 and 115. The current bridge finds 127: 109 contracts, 14 app-assembly
 imports, three concrete Rescue assembly imports and one Participants assembly
 import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. Its fourth edge is the Participants
@@ -42,8 +42,10 @@ Erasure's app edge also points to its PostgreSQL wiring. The driver-free
 route entry adds a package edge to the existing Identity proof contract,
 not a new capability dependency. Media keeps its app edge for object
 storage and adds three edges: app to its PostgreSQL wiring and Rescue
-assembly to that wiring and the existing Media object contract. No foreign
-implementation is imported into business layers.
+assembly to that wiring and the existing Media object contract. Staff's
+app edge points to its PostgreSQL wiring. Its HTTP response mappings add
+one edge to the existing Responder view contract, not a new dependency
+between capability implementations.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,
@@ -136,7 +138,7 @@ TrackMedia statement](erasure-track-media-boundary.md) is unchanged.
 | Rescue chat/block ↔ Participants/Workforce | [Message grant/history SQL](../backend/db/queries/case_messages.sql), [block workflow](../backend/internal/modules/cases/internal/application/command/blocks.go), [privacy history view](../backend/db/migrations/0021_deletion_retention.sql). Block, assignment release, account deletion, and Staff authorization/audit can hide existing text or invalidate cursors. | Preserve fenced reads and message-send/deny atomicity. Do not cross the boundary with raw private content or replace immediate invalidation with an unreviewed projection. |
 | Rescue/Moderation ↔ Delivery | [Job projections and triggers](../backend/db/migrations/0015_operator_tasks.sql), [operator signal lock/reciprocity evidence](operator-signal-handoff.md), [joint moderation projection](moderation-projection-boundary.md). Case/job/event locks and leases, scoped inbox writes, moderation snapshot and marker remain transactional. | Carry original timing, lease fences, statement snapshot/conflict and recipient semantics. Preserve or replace FK/cascade and audience checks explicitly; no network hop inserted under a lock. |
 | Rescue.Media ↔ Erasure/Participants | [Media grant and object triggers](../backend/db/migrations/0016_media.sql), [joint TrackMedia](erasure-track-media-boundary.md), [deletion journal triggers](../backend/db/migrations/0021_deletion_retention.sql). Account and Case changes fence objects/grants; tracking and registry scheduling share one statement. | Specify immutable object/lease identity, stale writer fencing and rollback. Preserve serializable journal recovery plus scope and retention; verify real snapshot restore before changing topology. |
-| Workforce ↔ other owners | [Startup assembly](../backend/internal/app/api.go), [scope/replay/last-admin policy](../backend/internal/modules/staff/internal/application/moderation_account.go), [report rollback witnesses](../backend/internal/integration/reports_test.go). Authorization, target transition and receipt/audit share outcomes. | Do not move permission/receipt into the target business owner. Preserve audit rollback, durable denials, current-scope replay and last-admin ordering. |
+| Workforce ↔ other owners | [Startup assembly](../backend/internal/app/api.go), [scope/replay/last-admin policy](../backend/internal/modules/staff/application/moderation_account.go), [report rollback witnesses](../backend/internal/integration/reports_test.go). Authorization, target transition and receipt/audit share outcomes. | Do not move permission/receipt into the target business owner. Preserve audit rollback, durable denials, current-scope replay and last-admin ordering. |
 
 This list is a targeted migration queue, not an exhaustive SQL or trigger
 inventory. The separate Rescue writer guard's zero foreign Go sites covers

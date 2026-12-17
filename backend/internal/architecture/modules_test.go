@@ -41,10 +41,9 @@ const modules = root + "modules/"
 // Unknown owners and a second layout for a known owner must fail closed.
 var legacyModuleLayout = map[string]bool{
 	"cases": true,
-	"staff": true,
 }
 
-var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "media": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true}
+var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "media": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true, "staff": true}
 
 func moduleLayer(module, sub string) (string, bool) {
 	if !legacyModuleLayout[module] && !directModuleLayout[module] {
@@ -56,7 +55,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "media" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders"
+		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "media" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders" || module == "staff"
 	}
 	if legacyModuleLayout[module] {
 		if !strings.HasPrefix(sub, "internal/") {
@@ -160,6 +159,7 @@ func allowed(module, layer, pkg string) bool {
 
 const (
 	responderFingerprintPath = "responders/application/command/fingerprint"
+	staffCursorPath          = "staff/application/cursor"
 	deletionCheckpointPath   = "deletion/application/checkpoint"
 	deletionPostgresAdapter  = "internal/modules/deletion/infrastructure/postgres"
 	deletionPostgresWiring   = "internal/modules/deletion/wiring/postgres"
@@ -177,6 +177,9 @@ func moduleViolation(dir string, file *ast.File) string {
 	for pkg, alias := range imports {
 		if pkg == modules+responderFingerprintPath && dir != "internal/modules/responders/application/command" {
 			return "responder v1 fingerprints are private to the writing use cases"
+		}
+		if pkg == modules+staffCursorPath && dir != "internal/modules/staff/application" {
+			return "Staff cursor formats are private to the Staff application"
 		}
 		if pkg == modules+deletionCheckpointPath && dir != "internal/modules/deletion/application" {
 			return "the deletion checkpoint format is private to journal maintenance"
@@ -364,6 +367,14 @@ func (g dependencies) wiringViolation(owner string) string {
 		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
 			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
 			return "Deletion must bind its HTTP, Staff and cleanup work in PostgreSQL wiring"
+		}
+	}
+	if owner == modules+"staff" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[root+"app"], wiring) {
+			return "Staff must bind its routes, bootstrap, pruning and Erasure grants in PostgreSQL wiring"
 		}
 	}
 	if owner == modules+"media" {

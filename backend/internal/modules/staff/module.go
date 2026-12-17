@@ -6,72 +6,85 @@ import (
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/contract"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/internal/application"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/internal/infrastructure/authkey"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/internal/infrastructure/postgres"
-	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/internal/transport/http"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/application"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/infrastructure/authkey"
+	transport "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/transport/http"
 )
 
-type Bindings = postgres.Bindings
+type Module struct{ routes transport.Routes }
 
-type Dependencies struct {
-	Bindings Bindings
-	Start    identity.StartStaff
-	Media    media.Reader
-	Rules    cases.Rules
+// Work supplies separately scoped transaction participants for staff operations.
+type Work struct {
+	Sessions   application.Work[application.SessionsStore]
+	Grants     application.Work[application.GrantsStore]
+	Directory  application.Work[application.DirectoryStore]
+	Profiles   application.Work[application.ProfilesStore]
+	Casework   application.Work[application.CaseworkStore]
+	Operations application.Work[application.OperationsStore]
+	Reviews    application.Work[application.ReviewsStore]
+	Moderation application.Work[application.ModerationStore]
+	Media      application.Work[application.MediaStore]
+	Deletion   application.Work[application.DeletionStore]
 }
 
-func New(db *pgxpool.Pool, origin string, key [32]byte, deps Dependencies) (*transport.Routes, error) {
-	keys, err := authkey.New(key)
+// Config supplies the HTTP policy and the existing owner contracts.
+type Config struct {
+	Origin string
+	Key    [32]byte
+	Start  identity.StartStaff
+	Media  media.Reader
+	Rules  cases.Rules
+}
+
+func New(work Work, cfg Config) (*Module, error) {
+	keys, err := authkey.New(cfg.Key)
 	if err != nil {
 		return nil, err
 	}
-	u := postgres.Unit{Pool: db, Bind: deps.Bindings}
 	access := application.Access{Digest: keys.Digest}
-	return &transport.Routes{
-		Origin: origin, Access: access, Rules: deps.Rules,
+	return &Module{routes: transport.Routes{
+		Origin: cfg.Origin, Access: access, Rules: cfg.Rules,
 		Sessions: application.Sessions{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.SessionsStore { return s }),
-			Start:  deps.Start, Keys: keys, Now: time.Now,
+			Work:   work.Sessions,
+			Start:  cfg.Start, Keys: keys, Now: time.Now,
 		},
 		Grants: application.Grants{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.GrantsStore { return s }),
+			Work:   work.Grants,
 		},
 		Directory: application.Directory{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.DirectoryStore { return s }),
+			Work:   work.Directory,
 		},
 		Profiles: application.Profiles{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.ProfilesStore { return s }),
+			Work:   work.Profiles,
 		},
 		Casework: application.Casework{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.CaseworkStore { return s }),
+			Work:   work.Casework,
 		},
 		Operations: application.Operations{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.OperationsStore { return s }),
+			Work:   work.Operations,
 		},
 		Reviews: application.Reviews{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.ReviewsStore { return s }),
+			Work:   work.Reviews,
 		},
 		Moderation: application.Moderation{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.ModerationStore { return s }),
+			Work:   work.Moderation,
 		},
 		Media: application.Media{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.MediaStore { return s }),
-			Reader: deps.Media, Token: keys.Token,
+			Work:   work.Media,
+			Reader: cfg.Media, Token: keys.Token,
 		},
 		Deletion: application.Deletion{
 			Access: access,
-			Work:   postgres.Within(u, func(s postgres.Store) application.DeletionStore { return s }),
+			Work:   work.Deletion,
 		},
-	}, nil
+	}}, nil
 }

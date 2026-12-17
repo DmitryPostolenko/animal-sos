@@ -224,14 +224,18 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 
 ## Staff
 
-[Staff operations](../backend/internal/modules/staff/internal/application)
+[Staff operations](../backend/internal/modules/staff/application)
 check the session, permissions, region, step-up and replay in the same unit
-of work as a protected change. The [manual task resolution writer](../backend/internal/modules/cases/operator_task.go)
+of work as a protected change. The [Staff root](../backend/internal/modules/staff/module.go)
+receives typed ports. [PostgreSQL wiring](../backend/internal/modules/staff/wiring/postgres)
+keeps those operations, Erasure's grant retirement, bootstrap and expiry
+on the existing adapters. The HTTP layer maps the same wire responses;
+the Staff application retains its authenticated cursor bindings. The [manual task resolution writer](../backend/internal/modules/cases/operator_task.go)
 uses the same transaction after Staff locks the scoped task and checks
 replay. It does not touch the parent case. Job retry instead uses the
 current database source: [Cases](../backend/internal/modules/cases/outbox_requeue.go)
 owns the case-outbox reset, and Delivery still owns push retry. The
-[Identity status writer](../backend/internal/modules/identity/staff_status.go)
+[Identity status writer](../backend/internal/modules/identity/wiring/postgres/staff_status.go)
 uses that transaction after Staff's protected-target checks, replay and
 any required Rescue coordination. The staff route prefix is included below.
 Case reads use separate projections for detail, history and candidates.

@@ -18,7 +18,7 @@ import (
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	notifications "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/wiring/postgres"
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff"
+	staff "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/wiring/postgres"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

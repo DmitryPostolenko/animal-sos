@@ -61,10 +61,10 @@ without calling one another over HTTP to run a local use case.
 ## Example change
 
 For a new approval rule, start with a failing test in
-[the staff application](../../backend/internal/modules/staff/internal/application).
-Express the transition in the [review policy](../../backend/internal/modules/staff/internal/domain).
+[the staff application](../../backend/internal/modules/staff/application).
+Express the transition in the [review policy](../../backend/internal/modules/staff/domain).
 Keep the staff session, fresh step-up, region locks, replay and audit in the
-[staff coordinator](../../backend/internal/modules/staff/internal/application/responders.go). Update the
+[staff coordinator](../../backend/internal/modules/staff/application/responders.go). Update the
 [PostGIS scenario](../../backend/internal/integration/responder_verification_test.go)
 when a state transition or access rule changes.
 
