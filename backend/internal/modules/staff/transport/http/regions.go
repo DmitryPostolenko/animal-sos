@@ -97,20 +97,13 @@ func readRegionCommand(c *gin.Context, create bool) (application.RegionCommand, 
 	if command.OperatorHours != nil && !geo.ValidHours(*command.OperatorHours) {
 		return command, false
 	}
-	if command.PublicGridM != nil && (*command.PublicGridM < 250 || *command.PublicGridM > 5000) {
+	policy, valid := (geo.RegionPolicyInput{
+		PublicGridM: command.PublicGridM, ResponderRadiusMaxM: command.ResponderRadiusMaxM,
+	}).Normalize(create)
+	if !valid {
 		return command, false
 	}
-	if command.ResponderRadiusMaxM != nil && (*command.ResponderRadiusMaxM < 1000 || *command.ResponderRadiusMaxM > 50000) {
-		return command, false
-	}
-	if create {
-		if command.PublicGridM == nil {
-			command.PublicGridM = new(500)
-		}
-		if command.ResponderRadiusMaxM == nil {
-			command.ResponderRadiusMaxM = new(50000)
-		}
-	}
+	command.PublicGridM, command.ResponderRadiusMaxM = policy.PublicGridM, policy.ResponderRadiusMaxM
 	return command, true
 }
 

@@ -151,6 +151,12 @@ Notifications contract, using the original review ID, applicant ID and review
 time. The caller still commits the profile, releases, notice, receipt and audit
 together.
 
+Geo owns the scalar range and default rules for a region's public grid and
+responder radius. Staff applies the pure Geo input normalization before
+hashing its region command. Create defaults become part of the original
+digest; patch omissions remain absent. Staff still owns access, replay and
+audit. Geo persistence and database checks do not normalize these inputs.
+
 Read environment settings in `platform/config` and construct pools in
 [`platform/database`](../../backend/internal/platform/database). Health routes
 receive a readiness callback. The [workload adapter](../../backend/internal/app/workload/postgres)
