@@ -34,7 +34,6 @@ type Content interface {
 type Reports interface {
 	ReportPage(ctx context.Context, p StaffReportPageParams) ([]ReportSummary, error)
 	ReportCase(ctx context.Context, id value.ID, globalScope bool, regions []value.ID) (StaffReportCaseResult, error)
-	LockReportCase(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error)
 	ReportDetail(ctx context.Context, id value.ID) (StaffReportDetailResult, error)
 	LatestAppeal(ctx context.Context, id value.ID) (StaffLatestAppealResult, error)
 	// DecideReport uses the current facts locked by ReportCase in this transaction.

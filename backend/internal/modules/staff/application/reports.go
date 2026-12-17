@@ -91,7 +91,7 @@ func lockReport(ctx context.Context, tx ReviewsStore, actor Principal, id value.
 	caseID = reportCaseRow.CaseID
 	if err == nil && caseID.Valid {
 		// Lock the current region through audit/commit even when the context moved after intake.
-		r.Region, err = tx.Reports().LockReportCase(ctx, caseID, scope.global, scope.regions)
+		r.Region, err = tx.LockReportCaseRegion(ctx, caseID, scope.global, scope.regions)
 	}
 	if errors.Is(err, value.ErrMissing) {
 		err = insertAudit(ctx, tx, auditEntry{ActorID: actor.AccountID, Action: "deny_access", TargetType: "report", TargetID: id, Reason: "Report unavailable in current staff scope"})

@@ -16,6 +16,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/staff/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/dbtx"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/unitofwork"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,6 +76,10 @@ func (s Store) AccountStatus() identity.AccountStatusWriter   { return s.bind.Ac
 func (s Store) TaskResolver() cases.OperatorTaskResolver { return s.bind.TaskResolver(s.tx) }
 
 func (s Store) CaseOutbox() cases.OutboxRequeuer { return s.bind.CaseOutbox(s.tx) }
+
+func (s Store) LockReportCaseRegion(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error) {
+	return s.Cases().LockReportCaseRegion(ctx, caseID, globalScope, regions)
+}
 
 func (s Store) LimitWait(ctx context.Context) error {
 	return dbtx.SetLockTimeout(ctx, s.tx)

@@ -186,8 +186,25 @@ func testReportReview(t *testing.T) {
 	committed := reportDecisionEffects{status: "resolved", decision: d1.ID, decisions: 1, notices: 1, receipts: 1, logs: 1}
 	expectReportDecisionEffects(t, f, r.ID, staffID, committed)
 	t.Run("decision replay requires current case scope", func(t *testing.T) {
-		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, scope.regionID)
+		tx, err := f.db.Begin(f.ctx)
+		if err != nil {
+			t.Fatal("could not begin synthetic case region change")
+		}
+		defer tx.Rollback(f.ctx)
+		if _, err := tx.Exec(f.ctx, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, scope.regionID); err != nil {
+			t.Fatal("could not prepare synthetic region change")
+		}
+
+		replied := make(chan response, 1)
+		go func() { replied <- decide() }()
+		// The joined report read can still see the old region. The later case
+		// row lock must wait and recheck its scope after this update commits.
+		f.waitForBlockProbe(t, tx.Conn().PgConn().PID(), replied)
+		if err := tx.Commit(f.ctx); err != nil {
+			t.Fatal("could not commit synthetic region change")
+		}
 		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, <-replied, 404, "NOT_FOUND")
 		wantError(t, decide(), 404, "NOT_FOUND")
 		expectReportDecisionEffects(t, f, r.ID, staffID, committed)
 	})

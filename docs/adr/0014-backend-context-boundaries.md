@@ -89,6 +89,11 @@ joins the existing Staff transaction. Rescue locks the cases and owns
 release/handoff. Workforce authorizes every affected case and records the
 receipt and audit. Participants.Identity owns the subsequent status write.
 
+In [report review](../backend-context-bridge.md#report-review-locks-the-current-rescue-case-region),
+Rescue owns the live case-region row lock on the existing Staff transaction,
+after Moderation locks the report. Staff retains scope, replay, receipt and
+audit; Moderation still owns the report decision and notice.
+
 All checked modules now use direct layers; this does not remove shared
 database coupling.
 
