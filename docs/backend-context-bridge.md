@@ -177,6 +177,16 @@ change account status; its session revocation, the Staff receipt and audit,
 case events, and tasks still commit or roll back together. No stale
 projection may stand in for these locks or immediate effects.
 
+### Report review locks the current Rescue case region
+
+Staff first locks the report through Moderation, using the original joined
+scope read. For a case-linked report, [Rescue](../backend/internal/modules/cases/infrastructure/postgres/staff/case_actions.go)
+then takes the same scoped case row lock on the **same Staff transaction**.
+The case can move regions between the two reads. Staff must therefore check
+the current scope before replay, and retain the report and case locks through
+receipt and audit. Moderation still owns the decision and notice, and
+the original joined result and page reads remain intentionally shared.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |

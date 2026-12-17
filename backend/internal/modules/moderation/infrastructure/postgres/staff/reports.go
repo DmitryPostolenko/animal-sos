@@ -42,14 +42,6 @@ func (s Store) ReportCase(ctx context.Context, id value.ID, globalScope bool, re
 	return out, dbtx.Result(err)
 }
 
-func (s Store) LockReportCase(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error) {
-	row := s.tx.QueryRow(ctx, `SELECT region_id FROM public.cases WHERE id=$1
-            AND ($2 OR region_id=ANY($3::uuid[])) FOR SHARE`, pgtype.UUID(caseID), globalScope, dbtx.UUIDs(regions))
-	var out value.ID
-	err := row.Scan((*pgtype.UUID)(&out))
-	return out, dbtx.Result(err)
-}
-
 func (s Store) ReportDetail(ctx context.Context, id value.ID) (contract.StaffReportDetailResult, error) {
 	row := s.tx.QueryRow(ctx, `SELECT target_type,target_id,category,created_at,explanation FROM public.reports WHERE id=$1`, pgtype.UUID(id))
 	var out contract.StaffReportDetailResult

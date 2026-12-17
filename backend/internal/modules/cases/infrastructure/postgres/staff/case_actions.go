@@ -16,3 +16,11 @@ func (s Store) CheckCaseScope(ctx context.Context, id value.ID, globalScope bool
 	err := row.Scan(&out)
 	return out, dbtx.Result(err)
 }
+
+func (s Store) LockReportCaseRegion(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error) {
+	row := s.tx.QueryRow(ctx, `SELECT region_id FROM public.cases WHERE id=$1
+            AND ($2 OR region_id=ANY($3::uuid[])) FOR SHARE`, pgtype.UUID(caseID), globalScope, dbtx.UUIDs(regions))
+	var out value.ID
+	err := row.Scan((*pgtype.UUID)(&out))
+	return out, dbtx.Result(err)
+}

@@ -10,4 +10,6 @@ import (
 type CaseAccess interface {
 	CheckCaseScope(ctx context.Context, id value.ID, globalScope bool, regions []value.ID) (bool, error)
 	Reader(bool, []value.ID) StaffReader
+	// LockReportCaseRegion rechecks the scope after the report row is locked.
+	LockReportCaseRegion(ctx context.Context, caseID value.ID, globalScope bool, regions []value.ID) (value.ID, error)
 }

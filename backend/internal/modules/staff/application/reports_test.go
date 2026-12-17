@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
@@ -15,6 +16,8 @@ type reportDesk struct {
 	replies, replyReplays  int
 	decisions, replays     int
 	appeals, appealReplays int
+	scopeTrace             []string
+	caseRegionError        error
 }
 
 func (d *reportDesk) Reports() moderation.Reports     { return d }
@@ -24,11 +27,18 @@ func (d *reportDesk) ReportPage(context.Context, moderation.StaffReportPageParam
 }
 
 func (d *reportDesk) ReportCase(_ context.Context, id value.ID, _ bool, _ []value.ID) (moderation.StaffReportCaseResult, error) {
+	d.scopeTrace = append(d.scopeTrace, "report lock")
 	return moderation.StaffReportCaseResult{ID: id, Owner: testID(5), Status: "pending_review", CaseID: testID(6)}, nil
 }
 
-func (d *reportDesk) LockReportCase(context.Context, value.ID, bool, []value.ID) (value.ID, error) {
-	return testID(2), nil
+func (d *reportDesk) LockReportCaseRegion(context.Context, value.ID, bool, []value.ID) (value.ID, error) {
+	d.scopeTrace = append(d.scopeTrace, "case region lock")
+	return testID(2), d.caseRegionError
+}
+
+func (d *reportDesk) ReadRequest(ctx context.Context, actor value.ID, op string, key []byte) (ReadRequestResult, error) {
+	d.scopeTrace = append(d.scopeTrace, "receipt lookup")
+	return d.desk.ReadRequest(ctx, actor, op, key)
 }
 
 func (d *reportDesk) ReportDetail(context.Context, value.ID) (moderation.StaffReportDetailResult, error) {
@@ -90,5 +100,26 @@ func TestStaffReports(t *testing.T) {
 	}
 	if d.appeals != 1 || d.appealReplays != 1 || d.decisions != 1 || d.replays != 1 || d.replies != 1 || d.replyReplays != 1 {
 		t.Fatal("report decisions or replies diverged")
+	}
+}
+
+func TestStaffReportCaseScopeRecheckPrecedesReplay(t *testing.T) {
+	d := &reportDesk{}
+	s := Reviews{Access: testAccess(), Work: inMemory[ReviewsStore](d)}
+	id, key := testID(4), request("decide_report")
+	run := func() error {
+		_, err := s.ApplyReportAction(t.Context(), signedIn(), id, "decide_report", key, ReportInput{Action: "uphold"})
+		return err
+	}
+	if err := run(); err != nil || !slices.Equal(d.scopeTrace, []string{"report lock", "case region lock", "receipt lookup"}) {
+		t.Fatalf("wrong review order: %v, %v", err, d.scopeTrace)
+	}
+	originalReceipt := d.receipt
+	d.scopeTrace = nil
+	d.caseRegionError = value.ErrMissing
+	if err := run(); err != ErrStaffNotFound || !slices.Equal(d.scopeTrace, []string{"report lock", "case region lock"}) ||
+		d.replays != 0 || d.decisions != 1 || d.receipt != originalReceipt ||
+		d.actions() != "moderate,deny_access" {
+		t.Fatalf("missing current case scope must deny before replay: %v, %v, %s", err, d.scopeTrace, d.actions())
 	}
 }
