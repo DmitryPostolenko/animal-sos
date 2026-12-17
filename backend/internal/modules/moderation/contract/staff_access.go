@@ -15,7 +15,6 @@ type Review interface {
 }
 
 type Accounts interface {
-	LockModerationAccount(ctx context.Context, id value.ID) (StaffLockModerationAccountResult, error)
 	AccountRegion(ctx context.Context, id value.ID, operational bool, globalScope bool, regions []value.ID) (value.ID, error)
 	ContactEmail(ctx context.Context, id value.ID) (string, error)
 	BlockPage(ctx context.Context, p StaffBlockPageParams) ([]StaffBlock, error)

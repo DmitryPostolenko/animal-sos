@@ -7,6 +7,6 @@ import (
 )
 
 // StaffAccountStatus uses the current Staff transaction; the caller owns commit.
-func StaffAccountStatus(tx pgx.Tx) contract.AccountStatusWriter {
+func StaffAccountStatus(tx pgx.Tx) contract.AccountModerationTarget {
 	return postgres.BindAccountStatus(tx)
 }

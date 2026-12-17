@@ -23,7 +23,7 @@ type ModerationAccount struct {
 
 func lockModerationAccount(ctx context.Context, tx ModerationStore, actor Principal, id value.ID, operational bool) (ModerationAccount, error) {
 	var account ModerationAccount
-	lockModerationAccountRow, err := tx.Accounts().LockModerationAccount(ctx, id)
+	lockModerationAccountRow, err := tx.AccountStatus().LockModerationAccount(ctx, id)
 	account.ID = lockModerationAccountRow.ID
 	account.Status = lockModerationAccountRow.Status
 	account.DisplayName = lockModerationAccountRow.DisplayName

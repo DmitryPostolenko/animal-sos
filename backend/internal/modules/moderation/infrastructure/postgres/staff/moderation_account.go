@@ -11,14 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (s Store) LockModerationAccount(ctx context.Context, id value.ID) (contract.StaffLockModerationAccountResult, error) {
-	row := s.tx.QueryRow(ctx, `SELECT id,status,display_name,nullif(locale,''),created_at
-		FROM public.identity_accounts WHERE id=$1 FOR NO KEY UPDATE`, pgtype.UUID(id))
-	var out contract.StaffLockModerationAccountResult
-	err := row.Scan((*pgtype.UUID)(&out.ID), &out.Status, &out.DisplayName, &out.Locale, &out.CreatedAt)
-	return out, dbtx.Result(err)
-}
-
 func (s Store) AccountRegion(ctx context.Context, id value.ID, operational bool, globalScope bool, regions []value.ID) (value.ID, error) {
 	row := s.tx.QueryRow(ctx, `SELECT region_id FROM (
 		SELECT c.region_id FROM public.cases c

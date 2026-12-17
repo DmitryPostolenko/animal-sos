@@ -21,14 +21,6 @@ type StaffBlockPageParams struct {
 	Limit       int
 }
 
-type StaffLockModerationAccountResult struct {
-	ID          value.ID
-	Status      string
-	DisplayName *string
-	Locale      *string
-	CreatedAt   *time.Time
-}
-
 type StaffCheckStaffGrantsResult struct {
 	Staff            bool
 	AdminTarget      bool
