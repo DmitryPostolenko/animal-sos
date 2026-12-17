@@ -33,7 +33,7 @@ previously tested artifact without a rebuild.
 Once deployment is authorized, review the recovery readiness and provider
 checklist with the operator. The base manifest keeps reporting, SMTP, push
 and private media off. Built-in inbox and worker processing use the local
-PostgreSQL outbox. Optional SMTP TLS, FCM and R2 overlays are independent.
+PostgreSQL outbox. Optional SMTP TLS, FCM, R2 and geocoding overlays are independent.
 Attach only authorized overlays and give each service the provider file mounts
 listed in its Compose file. Start with real approved public policy versions.
 Confirm the public config and operational scope before enabling reporting.

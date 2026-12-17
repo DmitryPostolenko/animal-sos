@@ -23,18 +23,19 @@ type Settings struct {
 	DeviceKey [32]byte
 	Storage   Storage
 
-	Environment        string
-	TrustedProxyIPs    []string
-	Mail               Mail
-	DatabaseURL        string
-	APIPoolCap         int32
-	WorkerReadyURL     string
-	ReportsEnabled     bool
-	DeliveryEnabled    bool
-	DeletionEnabled    bool
-	PushMode           string
-	FCMProject         string
-	ResponseThresholds ResponseThresholds
+	Environment          string
+	TrustedProxyIPs      []string
+	Mail                 Mail
+	DatabaseURL          string
+	APIPoolCap           int32
+	WorkerReadyURL       string
+	ReportsEnabled       bool
+	MapTilerGeocodingKey string
+	DeliveryEnabled      bool
+	DeletionEnabled      bool
+	PushMode             string
+	FCMProject           string
+	ResponseThresholds   ResponseThresholds
 }
 
 func Load(service Role) (Settings, error) {

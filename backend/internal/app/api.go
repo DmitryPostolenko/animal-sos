@@ -7,6 +7,7 @@ import (
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
+	geomodule "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
@@ -83,7 +84,13 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	staffRoutes.Register(routes)
 	erasure.Register(routes, deletion.Proofs{Start: auth.StartDeletion, Bind: auth.Deletion})
-	geo.New(pool, auth.Authenticate, access.StaffKey, nil).Register(routes)
+	// Read-only mode turns off provider traffic even with configured credentials.
+	key := ""
+	if cfg.ReportsEnabled {
+		key = cfg.MapTilerGeocodingKey
+	}
+	geocoder := geomodule.MapTilerGeocoder(key)
+	geo.New(pool, auth.Authenticate, access.StaffKey, geocoder).Register(routes)
 	registerResponderProfiles(routes)
 	moderation.New(pool, identity.Access, access.CaseKey).Register(routes)
 	if err := rescue.RegisterMobileCases(routes, pool, identity.ActiveAccount, geo.Bind, participants.LockResponderProfile, cases.Config{
@@ -103,7 +110,7 @@ func configureAPI(_ context.Context, p *process) error {
 	}
 	publicconfig.Register(routes, geo.Regions(pool), publicconfig.Config{
 		TermsVersion: identityCfg.TermsVersion, PrivacyVersion: identityCfg.PrivacyVersion, UGCRulesVersion: access.UGCRulesVersion,
-		AllowReports: cfg.ReportsEnabled, AllowMedia: mediaStore != nil,
+		AllowReports: cfg.ReportsEnabled, AllowMedia: mediaStore != nil, AllowGeocoding: geocoder != nil,
 	})
 	return nil
 }

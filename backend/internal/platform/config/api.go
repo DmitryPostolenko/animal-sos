@@ -45,5 +45,5 @@ func (cfg *Settings) apiSettings() error {
 		endpoint.ForceQuery || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return errors.New("WORKER_READY_URL must be an HTTP readiness endpoint")
 	}
-	return nil
+	return cfg.geocodingSettings()
 }

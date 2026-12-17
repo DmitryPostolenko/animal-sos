@@ -1,0 +1,18 @@
+# Only attach after written provider proxy and use approval and project release authorization.
+services:
+  api:
+    environment:
+      GEOCODING_ENABLED: "${ANIMAL_SOS_GEOCODING_ENABLED:-false}"
+      MAPTILER_GEOCODING_AUTHORIZED: "${ANIMAL_SOS_MAPTILER_GEOCODING_AUTHORIZED:-false}"
+      MAPTILER_GEOCODING_KEY_FILE: /run/secrets/maptiler-geocoding-key
+    secrets: [maptiler-geocoding-key]
+    networks:
+      provider:
+        gw_priority: 1
+
+networks:
+  provider: {}
+
+secrets:
+  maptiler-geocoding-key:
+    file: "${ANIMAL_SOS_SECRETS_DIR:?set the dedicated absolute secrets directory}/maptiler-geocoding-key"

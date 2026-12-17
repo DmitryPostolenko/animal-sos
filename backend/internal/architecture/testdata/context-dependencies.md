@@ -16,6 +16,7 @@ PostgreSQL entry point and the existing injected contracts.
 | `internal/app` | `internal/modules/cases/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/cases/contract` | contract |
 | `internal/app` | `internal/modules/deletion/wiring/postgres` | app assembly |
+| `internal/app` | `internal/modules/geo` | app assembly |
 | `internal/app` | `internal/modules/geo/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/identity/wiring/postgres` | app assembly |
 | `internal/app` | `internal/modules/media` | app assembly |

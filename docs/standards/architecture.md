@@ -250,6 +250,9 @@ Route authenticated address search and reverse lookup through the
 Check the requested region before spending a shared account slot, bound the
 provider call separately and recheck each valid suggestion against live
 coverage. Manual validation needs neither a geocoder nor a slot.
+MapTiler Cloud is an optional Geo infrastructure adapter; its fixed HTTPS
+origin and contract mapping stay outside the command. The base deployment is
+off and server proxy use requires [provider approval](../runbooks/provider-failure.md#optional-address-lookup).
 
 Public bounding-box and radius searches, clustering and sorting use only
 the public projection. Exact points, private text, participant contacts, chat and media are
