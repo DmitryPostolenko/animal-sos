@@ -196,6 +196,16 @@ grant token, audit and the final target reread after object I/O. The same
 case, media and upload locks, rendition selection and expiry bounds apply.
 This is not a storage split or a cacheable authorization decision.
 
+### Media and Messaging own the locks for Staff content moderation
+
+Staff still finds and locks the scoped Rescue case first. The same bound
+[Media](../backend/internal/modules/media/infrastructure/postgres/moderation.go)
+and [Messaging](../backend/internal/modules/messaging/infrastructure/postgres/staff_moderation.go)
+ports now lock their own content rows in the calling Staff transaction, and
+apply only policy-approved effects after replay. Staff still owns scope,
+step-up, receipt and audit, and the original delivery retirement sequence
+remains. Joined content discovery and queue reads are unchanged.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |

@@ -28,22 +28,6 @@ func (s Store) MediaReviewPage(ctx context.Context, p contract.StaffMediaReviewP
 	})
 }
 
-func (s Store) LockReviewMedia(ctx context.Context, id value.ID, caseID value.ID) (contract.StaffLockReviewMediaResult, error) {
-	row := s.tx.QueryRow(ctx, `SELECT id,processing_state,moderation_state,sensitivity FROM public.case_media
-			WHERE id=$1 AND case_id=$2 AND processing_state<>'deleted' FOR UPDATE`, pgtype.UUID(id), pgtype.UUID(caseID))
-	var out contract.StaffLockReviewMediaResult
-	err := row.Scan((*pgtype.UUID)(&out.ID), &out.Processing, &out.Moderation, &out.Sensitivity)
-	return out, dbtx.Result(err)
-}
-
-func (s Store) LockMessage(ctx context.Context, id value.ID, caseID value.ID) (contract.StaffLockMessageResult, error) {
-	row := s.tx.QueryRow(ctx, `SELECT id,event_id,moderation_state,coalesce(moderated_at,sent_at)
-			FROM public.case_messages WHERE id=$1 AND case_id=$2 FOR UPDATE`, pgtype.UUID(id), pgtype.UUID(caseID))
-	var out contract.StaffLockMessageResult
-	err := row.Scan((*pgtype.UUID)(&out.ID), (*pgtype.UUID)(&out.EventID), &out.State, &out.UpdatedAt)
-	return out, dbtx.Result(err)
-}
-
 func (s Store) ContentCase(ctx context.Context, id value.ID, kind string) (value.ID, error) {
 	query := `SELECT m.case_id FROM public.case_messages m JOIN public.cases c ON c.id=m.case_id
 		WHERE m.id=$1 AND (c.closed_at IS NULL OR c.closed_at>clock_timestamp()-interval '90 days')`

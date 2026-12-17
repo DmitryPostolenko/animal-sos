@@ -38,8 +38,8 @@ type Bindings struct {
 	Erase        func(pgx.Tx) erasure.Erasure
 
 	MediaGrantTarget  func(pgx.Tx) media.StaffGrantTargetReader
-	MediaModeration   func(pgx.Tx) media.ModerationWriter
-	MessageModeration func(pgx.Tx) messaging.ModerationWriter
+	MediaModeration   func(pgx.Tx) media.ModerationTarget
+	MessageModeration func(pgx.Tx) messaging.ModerationTarget
 	MessageJobs       func(pgx.Tx) cases.MessageJobs
 	MessageInbox      func(pgx.Tx) notices.MessageInbox
 	AccountStatus     func(pgx.Tx) identity.AccountStatusWriter
@@ -56,7 +56,7 @@ func (s Store) Geo() geo.Directory                       { return s.bind.Geo(s.t
 func (s Store) Cases() cases.CaseAccess                  { return s.bind.Cases(s.tx) }
 func (s Store) Accounts() moderation.Accounts            { return s.bind.Review(s.tx) }
 func (s Store) Content() moderation.Content              { return s.bind.Review(s.tx) }
-func (s Store) MediaModeration() media.ModerationWriter  { return s.bind.MediaModeration(s.tx) }
+func (s Store) MediaModeration() media.ModerationTarget  { return s.bind.MediaModeration(s.tx) }
 func (s Store) Reports() moderation.Reports              { return s.bind.Review(s.tx) }
 func (s Store) Applicants() verification.Applicants      { return s.bind.Applicants(s.tx) }
 func (s Store) Jobs() notices.Jobs                       { return s.bind.Jobs(s.tx) }
@@ -69,7 +69,7 @@ func (s Store) Proofs() identity.StaffProofs             { return s.bind.Proofs(
 func (s Store) Messages() messaging.StaffHistory         { return s.bind.Messages(s.tx) }
 func (s Store) Erase() erasure.Erasure                   { return s.bind.Erase(s.tx) }
 
-func (s Store) MessageModeration() messaging.ModerationWriter { return s.bind.MessageModeration(s.tx) }
+func (s Store) MessageModeration() messaging.ModerationTarget { return s.bind.MessageModeration(s.tx) }
 func (s Store) MessageJobs() cases.MessageJobs                { return s.bind.MessageJobs(s.tx) }
 func (s Store) MessageInbox() notices.MessageInbox            { return s.bind.MessageInbox(s.tx) }
 func (s Store) AccountStatus() identity.AccountStatusWriter   { return s.bind.AccountStatus(s.tx) }

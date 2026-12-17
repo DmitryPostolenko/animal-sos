@@ -68,7 +68,8 @@ func (s Moderation) ReviewMedia(
 		if err != nil {
 			return err
 		}
-		lockReviewMediaRow, err := tx.Content().LockReviewMedia(ctx, id, record.ID)
+		target := tx.MediaModeration()
+		lockReviewMediaRow, err := target.LockReviewMedia(ctx, id, record.ID)
 		result.ID = lockReviewMediaRow.ID
 		result.Processing = lockReviewMediaRow.Processing
 		result.Moderation = lockReviewMediaRow.Moderation
@@ -83,7 +84,7 @@ func (s Moderation) ReviewMedia(
 		if !result.Allows(command.Moderation, command.Sensitivity) {
 			return staffTransitionDenied
 		}
-		stored, err := tx.MediaModeration().ApplyDecision(ctx, media.ModerationDecision{
+		stored, err := target.ApplyDecision(ctx, media.ModerationDecision{
 			MediaID: id, Moderation: command.Moderation, Sensitivity: command.Sensitivity,
 		})
 		result.Processing = stored.Processing
@@ -131,7 +132,8 @@ func (s Moderation) ReviewMessage(
 			return err
 		}
 		var eventID value.ID
-		lockMessageRow, err := tx.Content().LockMessage(ctx, id, record.ID)
+		target := tx.MessageModeration()
+		lockMessageRow, err := target.LockMessage(ctx, id, record.ID)
 		result.ID = lockMessageRow.ID
 		eventID = lockMessageRow.EventID
 		result.State = lockMessageRow.State
@@ -150,7 +152,7 @@ func (s Moderation) ReviewMessage(
 		if !ok {
 			return staffTransitionDenied
 		}
-		moderateMessageRow, err := tx.MessageModeration().ApplyMessageDecision(ctx, id, next)
+		moderateMessageRow, err := target.ApplyMessageDecision(ctx, id, next)
 		result.State = moderateMessageRow.State
 		result.UpdatedAt = moderateMessageRow.UpdatedAt
 		if err != nil {
