@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	deletion "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/wiring/postgres"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"

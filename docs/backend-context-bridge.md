@@ -20,7 +20,7 @@ The [checked production import inventory](../backend/internal/architecture/testd
 covers each direct package edge from app composition or between capabilities.
 At exact #142 it found 110 distinct edges: 99 contracts and 11 app-assembly
 imports. After Rescue's conversation and Cases bridges (#143 and #144) it found
-114 and 115. The current bridge finds 127: 109 contracts, 14 app-assembly
+114 and 115. The current bridge finds 128: 110 contracts, 14 app-assembly
 imports, three concrete Rescue assembly imports and one Participants assembly
 import. The first Rescue slice added three composition edges: app to Rescue PostgreSQL wiring, and Rescue wiring to the
 Cases and Messaging entry points. Its fourth edge is the Participants
@@ -45,7 +45,10 @@ storage and adds three edges: app to its PostgreSQL wiring and Rescue
 assembly to that wiring and the existing Media object contract. Staff's
 app edge points to its PostgreSQL wiring. Its HTTP response mappings add
 one edge to the existing Responder view contract, not a new dependency
-between capability implementations.
+between capability implementations. Cases now points app and Rescue
+composition at its PostgreSQL wiring. Its command-private fingerprint codec
+adds an edge to the same Geo point contract. Neither change adds a foreign
+concrete dependency in a business layer.
 
 At #142, the concentrated bindings in [configureAPI](../backend/internal/app/api.go)
 and [configureWorker](../backend/internal/app/worker.go) are legal,
@@ -83,7 +86,8 @@ its concrete wiring. Rollback is a code revert with no state migration.
 ## Second composed slice: mobile Cases registration
 
 [Rescue mobile Cases wiring](../backend/internal/modules/rescue/wiring/postgres/mobile_cases.go)
-takes the existing Cases constructor and its one route-group registration.
+takes the [Cases PostgreSQL constructor](../backend/internal/modules/cases/wiring/postgres/module.go)
+and its one route-group registration.
 The app hands it the same pool, Identity account and Geo coverage binders,
 reporting flag, policy versions and key at the original startup position.
 It does not give Rescue a concrete Geo, Identity or Responders implementation.
@@ -134,8 +138,8 @@ TrackMedia statement](erasure-track-media-boundary.md) is unchanged.
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
 | --- | --- | --- |
-| Rescue claim ↔ Participants/Geo | [Eligibility/matching view](../backend/db/migrations/0023_volunteer_onboarding.sql), [assignment query](../backend/db/queries/case_assignments.sql), [award command](../backend/internal/modules/cases/internal/application/command/assignment.go). Active accounts, approved capability/coverage, precise geometry and pair blocks enter the shared decision. | Prove authoritative eligibility at award time and preserve single winner, release and recheck ordering. A delayed shortlist may not authorize a claim. |
-| Rescue chat/block ↔ Participants/Workforce | [Message grant/history SQL](../backend/db/queries/case_messages.sql), [block workflow](../backend/internal/modules/cases/internal/application/command/blocks.go), [privacy history view](../backend/db/migrations/0021_deletion_retention.sql). Block, assignment release, account deletion, and Staff authorization/audit can hide existing text or invalidate cursors. | Preserve fenced reads and message-send/deny atomicity. Do not cross the boundary with raw private content or replace immediate invalidation with an unreviewed projection. |
+| Rescue claim ↔ Participants/Geo | [Eligibility/matching view](../backend/db/migrations/0023_volunteer_onboarding.sql), [assignment query](../backend/db/queries/case_assignments.sql), [award command](../backend/internal/modules/cases/application/command/assignment.go). Active accounts, approved capability/coverage, precise geometry and pair blocks enter the shared decision. | Prove authoritative eligibility at award time and preserve single winner, release and recheck ordering. A delayed shortlist may not authorize a claim. |
+| Rescue chat/block ↔ Participants/Workforce | [Message grant/history SQL](../backend/db/queries/case_messages.sql), [block workflow](../backend/internal/modules/cases/application/command/blocks.go), [privacy history view](../backend/db/migrations/0021_deletion_retention.sql). Block, assignment release, account deletion, and Staff authorization/audit can hide existing text or invalidate cursors. | Preserve fenced reads and message-send/deny atomicity. Do not cross the boundary with raw private content or replace immediate invalidation with an unreviewed projection. |
 | Rescue/Moderation ↔ Delivery | [Job projections and triggers](../backend/db/migrations/0015_operator_tasks.sql), [operator signal lock/reciprocity evidence](operator-signal-handoff.md), [joint moderation projection](moderation-projection-boundary.md). Case/job/event locks and leases, scoped inbox writes, moderation snapshot and marker remain transactional. | Carry original timing, lease fences, statement snapshot/conflict and recipient semantics. Preserve or replace FK/cascade and audience checks explicitly; no network hop inserted under a lock. |
 | Rescue.Media ↔ Erasure/Participants | [Media grant and object triggers](../backend/db/migrations/0016_media.sql), [joint TrackMedia](erasure-track-media-boundary.md), [deletion journal triggers](../backend/db/migrations/0021_deletion_retention.sql). Account and Case changes fence objects/grants; tracking and registry scheduling share one statement. | Specify immutable object/lease identity, stale writer fencing and rollback. Preserve serializable journal recovery plus scope and retention; verify real snapshot restore before changing topology. |
 | Workforce ↔ other owners | [Startup assembly](../backend/internal/app/api.go), [scope/replay/last-admin policy](../backend/internal/modules/staff/application/moderation_account.go), [report rollback witnesses](../backend/internal/integration/reports_test.go). Authorization, target transition and receipt/audit share outcomes. | Do not move permission/receipt into the target business owner. Preserve audit rollback, durable denials, current-scope replay and last-admin ordering. |
@@ -154,7 +158,7 @@ statements still intentionally execute jointly.
 Delivery still gates applicability, due time and an existing signal in its
 [event worker](../backend/internal/modules/notifications/application/job/outbox.go).
 It calls a single typed operation on the existing Cases binding inside
-`Queue.Work`. The [Rescue command](../backend/internal/modules/cases/internal/application/command/response_deadline.go)
+`Queue.Work`. The [Rescue command](../backend/internal/modules/cases/application/command/response_deadline.go)
 rechecks the original candidate view, then leaves the observation untouched
 for `no_response` or writes `no_candidates` with the original generation
 and exact deadline. It records the same operator signal before Delivery's
@@ -179,7 +183,7 @@ Delivery keeps [the original candidate statement](../backend/db/queries/notifica
 one materialized candidate set supplies the inbox insertion and the returned
 existence fact. An existing inbox conflict does not turn a present candidate
 into an empty result. Only a false result calls Rescue through the existing
-Cases transaction binding. The [Rescue command](../backend/internal/modules/cases/internal/application/command/empty_dispatch.go)
+Cases transaction binding. The [Rescue command](../backend/internal/modules/cases/application/command/empty_dispatch.go)
 writes the current-generation observation with no due time, then signals at
 the original case event timestamp. A technical error still stops the worker
 before acknowledgement. The sole selector, positive observation and deadline
@@ -198,7 +202,7 @@ and scheduled job remain unchanged.
 
 Delivery still runs the same indivisible candidate-set/inbox statement, and
 its existence flag still selects the positive command even when the inbox
-already contains that notice. [The Cases command](../backend/internal/modules/cases/internal/application/command/candidate_dispatch.go)
+already contains that notice. [The Cases command](../backend/internal/modules/cases/application/command/candidate_dispatch.go)
 receives only the fenced case/event/generation, source time, urgency and two
 configured timing values. It picks the existing urgent or standard window,
 records the waiting observation with that exact due, then schedules the job

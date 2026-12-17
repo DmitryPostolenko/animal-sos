@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"

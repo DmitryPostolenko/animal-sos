@@ -166,7 +166,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-013 — Core case, idempotency and transactional outbox
 
 - Requirements: INV-05/07/08, FR-REPORT-01–05, §12–13; AC-04/05/06. Depends on: ASOS-012.
-- Files: backend/internal/modules/cases/internal/application/command/publish.go, backend/db/migrations/0005_cases_idempotency_outbox.sql, backend/db/queries/cases.sql, backend/internal/integration/case_creation_test.go.
+- Files: backend/internal/modules/cases/application/command/publish.go, backend/db/migrations/0005_cases_idempotency_outbox.sql, backend/db/queries/cases.sql, backend/internal/integration/case_creation_test.go.
 - Data: cases, case_locations, case_private_details, case_events, idempotency_records, outbox_jobs. UNIQUE(author_id, client_request_id); case, event and outbox share one pgx.Tx.
 - Contract: POST cases without photo IDs; return 201 after commit. Reusing an HTTP key with a different body is a conflict. Reusing client_request_id with a changed original command is an explicitly defined conflict, never a silent update.
 - Verification: timeout after commit, concurrent retry, expired HTTP idempotency with an old draft ID, rollback, no photo and invalid time.
@@ -175,7 +175,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-014 — Safe case listing, map and updates
 
 - Requirements: INV-10, §3, §7, §13; AC-21/22/36. Depends on: ASOS-013.
-- Files: backend/internal/modules/cases/internal/application/{query/public,query/detail,command/patch}.go, backend/db/queries/{case_search,case_views,case_update}.sql, backend/internal/integration/case_views_test.go.
+- Files: backend/internal/modules/cases/application/{query/public,query/detail,command/patch}.go, backend/db/queries/{case_search,case_views,case_update}.sql, backend/internal/integration/case_views_test.go.
 - Contract: cases/me-cases/detail/events/PATCH. Public bounding-box and radius searches and sorting use the public point. Pilot clustering uses that projection in the client. Private responses use no-store. Updates are versioned.
 - Verification: access matrix, IDOR, bounding-box probing, limit/zoom_in_required, pagination ties, stale version and private idempotency replay after access revocation.
 - Done when: public responses exclude names, free text, photos, exact point and exact distance. A reporter moving the point adds an event and a version. See [case view evidence](test-evidence/asos-014-case-views.md).
@@ -191,7 +191,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-016 — Duplicates, following and additional observations
 
 - Requirements: US-02, §3.2, §12; AC-24/21/22. Depends on: ASOS-015.
-- Files: backend/internal/modules/cases/internal/application/query/duplicates.go, backend/db/migrations/0007_follows_observations.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseFollowUpScreen.kt.
+- Files: backend/internal/modules/cases/application/query/duplicates.go, backend/db/migrations/0007_follows_observations.sql, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseFollowUpScreen.kt.
 - Contract: possible-duplicates/follow/observations. Suggestions for users rely only on the public projection. private_note does not extend permissions.
 - Verification: publish a separate report for a different incident. Following does not expose another person's chat, coordinates or media. Check unfollow and idempotent retry.
 - Done when: the heuristic does not merge cases automatically. Staff merge and terminal history are completed in ASOS-019.
@@ -209,7 +209,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-018 — Concurrent claim and release
 
 - Requirements: INV-08/09, US-05, §13.4; AC-07–10/21. Depends on: ASOS-017, ASOS-013.
-- Files: backend/internal/modules/cases/internal/application/command/assignment_change.go, backend/db/migrations/0009_case_assignments.sql, backend/internal/integration/assignment_test.go, mobile case actions.
+- Files: backend/internal/modules/cases/application/command/assignment_change.go, backend/db/migrations/0009_case_assignments.sql, backend/internal/integration/assignment_test.go, mobile case actions.
 - Contract: recheck eligibility in a transaction that keeps it consistent with the claim; enforce one active assignment; persist case, event and outbox together. Release revokes access and increments dispatch_generation.
 - Verification: 20 real competing transactions, self-claim, ineligible or blocked responder, role change during the race, timeout/retry and private replay after release.
 - Done when: one claim succeeds and the rest conflict without private data. Assignment history persists. The UI shows the server result. See [case assignment evidence](test-evidence/asos-018-atomic-case-assignment.md).
@@ -217,7 +217,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-019 — Transitions, outcomes and operator coordination
 
 - Requirements: INV-05/06/11, §5; AC-11/12/36. Depends on: ASOS-018, ASOS-016.
-- Files: backend/internal/modules/cases/internal/application/command/lifecycle.go, backend/db/migrations/0010_case_outcomes.sql, backend/internal/modules/staff/application/case_actions.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
+- Files: backend/internal/modules/cases/application/command/lifecycle.go, backend/db/migrations/0010_case_outcomes.sql, backend/internal/modules/staff/application/case_actions.go, admin/src/cases/, mobile/composeApp/src/commonMain/kotlin/animalsos/cases/CaseTimeline.kt.
 - Contract: progress/complete/cancel/reopen-request/events; staff assign/release/reopen/merge. Expected version, reason, outcome_note and audit are mandatory where applicable.
 - Verification: allowed transition matrix, repeated progress, closure releases the assignment, handover does not imply the animal was rescued, and the reporter cannot overwrite the responder's outcome.
 - Done when: the complete open → accepted → in_progress → completed flow works, with reasons for release/cancellation and a limited post-closure summary. Merge keeps case histories independent. See [case outcomes evidence](test-evidence/asos-019-case-outcomes.md).
@@ -233,7 +233,7 @@ Fixed constraints: SOS and coordination are free; payments do not change permiss
 ### ASOS-021 — Blocking between two users and revoking access
 
 - Requirements: §8.5, §9.2; AC-23/21. Depends on: ASOS-020.
-- Files: backend/internal/modules/cases/internal/application/command/blocks.go, block assignment schema migration, backend/tests/integration/block_assignment_test.go, mobile block action.
+- Files: backend/internal/modules/cases/application/command/blocks.go, block assignment schema migration, backend/tests/integration/block_assignment_test.go, mobile block action.
 - Contract: POST/DELETE blocks. Remove the active assignment atomically, return the case to open and persist the operator event and new dispatch generation.
 - Verification: block/claim/message races, delayed delivery of a blocked message, idempotency and old media or session permissions.
 - Done when: direct communication stops and the SOS remains available for alternative help. Unblocking does not restore the old assignment by itself.

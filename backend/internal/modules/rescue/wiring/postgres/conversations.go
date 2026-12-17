@@ -3,7 +3,7 @@
 package postgres
 
 import (
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/contract"
 	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/wiring/postgres"
 	"github.com/jackc/pgx/v5"

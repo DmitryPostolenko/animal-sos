@@ -46,7 +46,7 @@ without calling one another over HTTP to run a local use case.
 
 | Capability | Application operation | Decision or invariant |
 |---|---|---|
-| [Cases](../../backend/internal/modules/cases/internal/application) | Claim, appoint, release and progress | One primary responder. A replacement and a release have different effects |
+| [Cases](../../backend/internal/modules/cases/application) | Claim, appoint, release and progress | One primary responder. A replacement and a release have different effects |
 | [Identity](../../backend/internal/modules/identity/application/command/refresh.go) | Refresh a session | An identical retry may replay. A different use of a consumed credential revokes the family |
 | [Responders](../../backend/internal/modules/responders/application/command/changes.go) | Record onboarding intent | A change of intent cannot resume a suspended profile or replace its area |
 | [Verification](../../backend/internal/modules/responders/application/command/review.go) | Validate a review | Approval checks requested capabilities and the current or proposed area |

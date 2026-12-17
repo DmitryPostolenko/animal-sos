@@ -37,16 +37,11 @@ func databaseImport(pkg string) bool {
 
 const modules = root + "modules/"
 
-// Legacy and direct layouts coexist only while whole modules are migrated.
-// Unknown owners and a second layout for a known owner must fail closed.
-var legacyModuleLayout = map[string]bool{
-	"cases": true,
-}
-
-var directModuleLayout = map[string]bool{"deletion": true, "geo": true, "identity": true, "media": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true, "staff": true}
+// Unknown owners and a second internal tree fail closed.
+var directModuleLayout = map[string]bool{"cases": true, "deletion": true, "geo": true, "identity": true, "media": true, "messaging": true, "moderation": true, "notifications": true, "participants": true, "publicconfig": true, "rescue": true, "responders": true, "staff": true}
 
 func moduleLayer(module, sub string) (string, bool) {
-	if !legacyModuleLayout[module] && !directModuleLayout[module] {
+	if !directModuleLayout[module] {
 		return "", false
 	}
 	switch sub {
@@ -55,13 +50,7 @@ func moduleLayer(module, sub string) (string, bool) {
 	case "contract":
 		return "contract", true
 	case "wiring/postgres":
-		return "postgres-wiring", module == "deletion" || module == "geo" || module == "identity" || module == "media" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders" || module == "staff"
-	}
-	if legacyModuleLayout[module] {
-		if !strings.HasPrefix(sub, "internal/") {
-			return "", false
-		}
-		sub = strings.TrimPrefix(sub, "internal/")
+		return "postgres-wiring", module == "cases" || module == "deletion" || module == "geo" || module == "identity" || module == "media" || module == "messaging" || module == "moderation" || module == "notifications" || module == "rescue" || module == "participants" || module == "responders" || module == "staff"
 	}
 	if slices.Contains(strings.Split(sub, "/"), "internal") {
 		return "", false
@@ -72,13 +61,6 @@ func moduleLayer(module, sub string) (string, bool) {
 		return layer, true
 	}
 	return "", false
-}
-
-func moduleSubtree(module string) string {
-	if legacyModuleLayout[module] {
-		return "/internal/"
-	}
-	return "/"
 }
 
 // Module roots wire their own packages. Only contract packages may cross
@@ -94,10 +76,9 @@ func allowed(module, layer, pkg string) bool {
 			return false
 		}
 		if owner != module {
-			// Rescue binds the legacy Cases root and the explicit Messaging
-			// and Media assemblies. No business layer or adapter gets this exception.
+			// Rescue binds only the explicit Cases, Messaging and Media assemblies.
 			if module == "rescue" && layer == "postgres-wiring" &&
-				(owner == "cases" && sub == "" || (owner == "messaging" || owner == "media") && sub == "wiring/postgres") {
+				(owner == "cases" || owner == "messaging" || owner == "media") && sub == "wiring/postgres" {
 				return true
 			}
 			if module == "participants" && layer == "postgres-wiring" && sub == "wiring/postgres" && owner == "responders" {
@@ -159,6 +140,10 @@ func allowed(module, layer, pkg string) bool {
 
 const (
 	responderFingerprintPath = "responders/application/command/fingerprint"
+	caseFingerprintPath      = "cases/application/command/fingerprint"
+	caseCursorPath           = "cases/application/query/cursor"
+	casePostgresWiring       = "internal/modules/cases/wiring/postgres"
+	casePostgresAdapter      = "internal/modules/cases/infrastructure/postgres"
 	staffCursorPath          = "staff/application/cursor"
 	deletionCheckpointPath   = "deletion/application/checkpoint"
 	deletionPostgresAdapter  = "internal/modules/deletion/infrastructure/postgres"
@@ -177,6 +162,12 @@ func moduleViolation(dir string, file *ast.File) string {
 	for pkg, alias := range imports {
 		if pkg == modules+responderFingerprintPath && dir != "internal/modules/responders/application/command" {
 			return "responder v1 fingerprints are private to the writing use cases"
+		}
+		if pkg == modules+caseFingerprintPath && dir != "internal/modules/cases/application/command" {
+			return "Case fingerprints are private to the writing use cases"
+		}
+		if pkg == modules+caseCursorPath && dir != "internal/modules/cases/application/query" {
+			return "Case cursor formats are private to case queries"
 		}
 		if pkg == modules+staffCursorPath && dir != "internal/modules/staff/application" {
 			return "Staff cursor formats are private to the Staff application"
@@ -197,15 +188,13 @@ func moduleViolation(dir string, file *ast.File) string {
 			return "media erasure tracking contribution is restricted to trusted infrastructure composition"
 		}
 		if pkg == root+"platform/erasurebatch" && !slices.Contains([]string{
-			"internal/modules/cases", "internal/modules/cases/internal/infrastructure/postgres", deletionPostgresWiring, deletionPostgresAdapter,
+			casePostgresWiring, casePostgresAdapter, deletionPostgresWiring, deletionPostgresAdapter,
 		}, dir) {
 			return "case erasure batch contribution is restricted to trusted infrastructure composition"
 		}
 		if databaseImport(pkg) && !postgresAdapter(dir) {
-			// Only the explicit PostgreSQL assembly or a legacy module root may
-			// bind a transaction or pool; generated queries stay in the adapter.
-			assembly := layer == "postgres-wiring" || layer == "wiring" && legacyModuleLayout[module]
-			if !assembly || (pkg != "github.com/jackc/pgx/v5" && pkg != "github.com/jackc/pgx/v5/pgxpool") {
+			// Only PostgreSQL wiring may bind a transaction or pool; queries stay in the adapter.
+			if layer != "postgres-wiring" || (pkg != "github.com/jackc/pgx/v5" && pkg != "github.com/jackc/pgx/v5/pgxpool") {
 				return "database dependency outside PostgreSQL adapter: " + pkg
 			}
 		}
@@ -369,6 +358,14 @@ func (g dependencies) wiringViolation(owner string) string {
 			return "Deletion must bind its HTTP, Staff and cleanup work in PostgreSQL wiring"
 		}
 	}
+	if owner == modules+"cases" {
+		wiring := owner + "/wiring/postgres"
+		adapter := owner + "/infrastructure/postgres"
+		if !slices.Contains(g[wiring], owner) || !slices.Contains(g[wiring], adapter) ||
+			!slices.Contains(g[wiring], adapter+"/staff") || !slices.Contains(g[root+"app"], wiring) {
+			return "Cases must bind its mobile, worker, Staff and Erasure operations in PostgreSQL wiring"
+		}
+	}
 	if owner == modules+"staff" {
 		wiring := owner + "/wiring/postgres"
 		adapter := owner + "/infrastructure/postgres"
@@ -428,7 +425,7 @@ func (g dependencies) wiringViolation(owner string) string {
 		// This incremental context starts at explicit PostgreSQL assembly;
 		// its existing business layers still live in the sub-capabilities.
 		wiring := owner + "/wiring/postgres"
-		for _, dep := range []string{modules + "cases", modules + "messaging/wiring/postgres", modules + "media/wiring/postgres"} {
+		for _, dep := range []string{modules + "cases/wiring/postgres", modules + "messaging/wiring/postgres", modules + "media/wiring/postgres"} {
 			if !slices.Contains(g[wiring], dep) {
 				return "Rescue composition must wire " + dep
 			}
@@ -441,7 +438,7 @@ func (g dependencies) wiringViolation(owner string) string {
 	if len(g[owner]) == 0 {
 		return "missing composition root"
 	}
-	subtree := owner + moduleSubtree(strings.TrimPrefix(owner, modules))
+	subtree := owner + "/"
 	app, domain := subtree+"application", subtree+"domain"
 	if !g.reaches(owner, app, map[string]bool{}) {
 		return "application is not wired"
@@ -490,7 +487,7 @@ func (g dependencies) reaches(pkg, target string, seen map[string]bool) bool {
 }
 
 func TestDatabasePath(t *testing.T) {
-	const handler = modules + "cases/internal/transport/http"
+	const handler = modules + "cases/transport/http"
 	const helper = root + "platform/http"
 	graph := dependencies{handler: {"net/http", helper}, helper: {"context"}}
 	if path := graph.databasePath(handler, map[string]bool{}); path != nil {
@@ -537,8 +534,9 @@ func TestSimpleReadWiring(t *testing.T) {
 			}
 		})
 	}
-	const other = modules + "cases"
-	graph := dependencies{other: {other + "/internal/application/query", other + "/internal/transport/http"}}
+	const other = modules + "media"
+	binding := other + "/wiring/postgres"
+	graph := dependencies{other: {other + "/application/query", other + "/transport/http"}, binding: {other, other + "/infrastructure/postgres"}, root + "app": {binding}}
 	if reason := graph.wiringViolation(other); reason != "domain is not wired" {
 		t.Errorf("other modules must still wire a domain: %q", reason)
 	}
@@ -550,8 +548,8 @@ func TestTargetExamples(t *testing.T) {
 		dir, source string
 		allowed     bool
 	}{
-		{"internal/transport/http", "import \"github.com/gin-gonic/gin\"", true},
-		{"internal/application/query", `import (
+		{"transport/http", "import \"github.com/gin-gonic/gin\"", true},
+		{"application/query", `import (
 			"context"
 			geo "` + modules + `geo/contract"
 			"` + root + `value"
@@ -561,31 +559,31 @@ func TestTargetExamples(t *testing.T) {
 			ids, err := regions.ListEnabledRegionIDs(ctx)
 			return Settings{Regions: ids}, err
 		}`, true},
-		{"internal/application/query", "import \"github.com/gin-gonic/gin\"", false},
-		{"internal/application/query", "import \"" + root + "platform/unitofwork\"", false},
-		{"internal/transport/http", "import \"" + root + "platform/unitofwork\"", false},
-		{"internal/transport/http", "import \"" + modules + "geo/internal/application/query\"", false},
-		{"internal/infrastructure/postgres", "import \"" + root + "platform/unitofwork\"", true},
-		{"internal/infrastructure/provider", "import \"github.com/jackc/pgx/v5\"", false},
-		{"internal/application/command", "import \"github.com/gin-gonic/gin\"", false},
-		{"internal/application/query", "import \"github.com/jackc/pgx/v5/pgxpool\"", false},
-		{"internal/domain", "import \"" + modules + "cases/contract\"", false},
-		{"internal/domain", "import \"os\"", false},
-		{"internal/application", "import \"" + modules + "identity\"", false},
-		{"internal/application", "const q=`DELETE FROM cases`", false},
-		{"internal/postgres", "import \"github.com/jackc/pgx/v5\"", false},
-		{"internal/infrastructure/postgres", "import tag \"github.com/jackc/pgx/v5/pgconn\"\nfunc (r Store) Write() (tag.CommandTag,error)", false},
-		{"internal/infrastructure/postgres", "import rows \"" + root + "generated/sqlc\"\nfunc (r Store) Read() ([]rows.Case,error)", false},
-		{"internal/transport/http", "import pool \"github.com/jackc/pgx/v5/pgxpool\"\ntype Handler struct{ db *pool.Pool }", false},
-		{"internal/application/command", "import \"" + modules + "cases/internal/domain\"", true},
-		{"internal/application/query", "import \"" + root + "generated/sqlc\"", false},
-		{"internal/application", "import \"" + modules + "identity/contract\"", true},
-		{"internal/application", "import \"" + modules + "identity/internal/application\"", false},
-		{"internal/application", "import \"" + modules + "cases/internal/infrastructure/postgres\"", false},
-		{"internal/domain", "import \"net/http\"", false},
+		{"application/query", "import \"github.com/gin-gonic/gin\"", false},
+		{"application/query", "import \"" + root + "platform/unitofwork\"", false},
+		{"transport/http", "import \"" + root + "platform/unitofwork\"", false},
+		{"transport/http", "import \"" + modules + "geo/internal/application/query\"", false},
+		{"infrastructure/postgres", "import \"" + root + "platform/unitofwork\"", true},
+		{"infrastructure/provider", "import \"github.com/jackc/pgx/v5\"", false},
+		{"application/command", "import \"github.com/gin-gonic/gin\"", false},
+		{"application/query", "import \"github.com/jackc/pgx/v5/pgxpool\"", false},
+		{"domain", "import \"" + modules + "cases/contract\"", false},
+		{"domain", "import \"os\"", false},
+		{"application", "import \"" + modules + "identity\"", false},
+		{"application", "const q=`DELETE FROM cases`", false},
+		{"postgres", "import \"github.com/jackc/pgx/v5\"", false},
+		{"infrastructure/postgres", "import tag \"github.com/jackc/pgx/v5/pgconn\"\nfunc (r Store) Write() (tag.CommandTag,error)", false},
+		{"infrastructure/postgres", "import rows \"" + root + "generated/sqlc\"\nfunc (r Store) Read() ([]rows.Case,error)", false},
+		{"transport/http", "import pool \"github.com/jackc/pgx/v5/pgxpool\"\ntype Handler struct{ db *pool.Pool }", false},
+		{"application/command", "import \"" + modules + "cases/domain\"", true},
+		{"application/query", "import \"" + root + "generated/sqlc\"", false},
+		{"application", "import \"" + modules + "identity/contract\"", true},
+		{"application", "import \"" + modules + "identity/internal/application\"", false},
+		{"application", "import \"" + modules + "cases/infrastructure/postgres\"", false},
+		{"domain", "import \"net/http\"", false},
 		{"contract", "import \"github.com/jackc/pgx/v5/pgtype\"", false},
-		{"internal/infrastructure/postgres", "import db \"github.com/jackc/pgx/v5\"\nfunc (r Store) Get() (db.Rows,error)", false},
-		{"internal/infrastructure/postgres", "import db \"github.com/jackc/pgx/v5\"\nfunc (r Store) Get() (Case,error)", true},
+		{"infrastructure/postgres", "import db \"github.com/jackc/pgx/v5\"\nfunc (r Store) Get() (db.Rows,error)", false},
+		{"infrastructure/postgres", "import db \"github.com/jackc/pgx/v5\"\nfunc (r Store) Get() (Case,error)", true},
 	} {
 		f, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+tc.source, 0)
 		if err != nil {

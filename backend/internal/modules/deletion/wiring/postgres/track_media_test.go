@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases"
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/wiring/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/deletion/infrastructure/postgres"
 	identity "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/identity/wiring/postgres"
 	media "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/media/wiring/postgres"

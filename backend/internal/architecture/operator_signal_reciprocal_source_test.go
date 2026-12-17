@@ -49,7 +49,7 @@ func(s OutboxDelivery) Signal(){ BODY }
 				t.Fatal(err)
 			}
 			queries := map[string]canonicalWrite{signalQueryName: {signalQuerySource, signalSQLSHA, []sqlWrite{{inboxTable, "INSERT"}}}}
-			sites, err := boundedGoWriteSites(&check, fset, root+"modules/cases/internal/infrastructure/postgres", []*ast.File{file}, queries, inspectSignalInboxSQL)
+			sites, err := boundedGoWriteSites(&check, fset, root+"modules/cases/infrastructure/postgres", []*ast.File{file}, queries, inspectSignalInboxSQL)
 			if err != nil {
 				t.Fatal(err)
 			}
