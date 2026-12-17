@@ -28,17 +28,3 @@ type StaffMediaReviewPageParams struct {
 	After       value.ID
 	Limit       int
 }
-
-type StaffLockReviewMediaResult struct {
-	ID          value.ID
-	Processing  string
-	Moderation  string
-	Sensitivity string
-}
-
-type StaffLockMessageResult struct {
-	ID        value.ID
-	EventID   value.ID
-	State     string
-	UpdatedAt *time.Time
-}

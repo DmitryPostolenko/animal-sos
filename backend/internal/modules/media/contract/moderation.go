@@ -6,9 +6,10 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
-// ModerationWriter applies a policy-approved decision to media locked by the
-// caller in the same transaction. It does not own authorization or the commit.
-type ModerationWriter interface {
+// ModerationTarget locks the owner's row and applies an approved decision
+// on the caller's transaction; authorization and commit stay with Staff.
+type ModerationTarget interface {
+	LockReviewMedia(ctx context.Context, id value.ID, caseID value.ID) (LockedReviewMedia, error)
 	ApplyDecision(ctx context.Context, p ModerationDecision) (ModerationResult, error)
 }
 
@@ -20,6 +21,13 @@ type ModerationDecision struct {
 
 // ModerationResult reports the stored state, including trigger adjustments.
 type ModerationResult struct {
+	Processing  string
+	Moderation  string
+	Sensitivity string
+}
+
+type LockedReviewMedia struct {
+	ID          value.ID
 	Processing  string
 	Moderation  string
 	Sensitivity string

@@ -6,6 +6,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// StaffModeration binds the Media write to the existing Staff transaction.
+// StaffModeration binds the Media target to the existing Staff transaction.
 // The database operation does not require an object-store adapter.
-func StaffModeration(tx pgx.Tx) contract.ModerationWriter { return postgres.BindModeration(tx) }
+func StaffModeration(tx pgx.Tx) contract.ModerationTarget { return postgres.BindModeration(tx) }

@@ -18,8 +18,8 @@ type ModerationStore interface {
 	Accounts() moderation.Accounts
 	AccountStatus() identity.AccountStatusWriter
 	Content() moderation.Content
-	MediaModeration() media.ModerationWriter
-	MessageModeration() messaging.ModerationWriter
+	MediaModeration() media.ModerationTarget
+	MessageModeration() messaging.ModerationTarget
 	MessageJobs() cases.MessageJobs
 	MessageInbox() notices.MessageInbox
 }

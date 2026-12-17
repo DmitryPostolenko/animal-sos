@@ -82,24 +82,24 @@ func (d *moderationDesk) MediaReviewPage(context.Context, moderation.StaffMediaR
 func (d *moderationDesk) ContentCase(context.Context, value.ID, string) (value.ID, error) {
 	return testID(8), nil
 }
-func (d *moderationDesk) LockReviewMedia(context.Context, value.ID, value.ID) (moderation.StaffLockReviewMediaResult, error) {
-	out := moderation.StaffLockReviewMediaResult{ID: testID(4), Processing: "ready"}
+func (d *moderationDesk) LockReviewMedia(context.Context, value.ID, value.ID) (media.LockedReviewMedia, error) {
+	out := media.LockedReviewMedia{ID: testID(4), Processing: "ready"}
 	if d.prohibited {
 		out.Sensitivity = "prohibited"
 	}
 	return out, nil
 }
-func (d *moderationDesk) MediaModeration() media.ModerationWriter { return d }
+func (d *moderationDesk) MediaModeration() media.ModerationTarget { return d }
 func (d *moderationDesk) ApplyDecision(_ context.Context, p media.ModerationDecision) (media.ModerationResult, error) {
 	d.mediaDecisions = append(d.mediaDecisions, p)
 	return media.ModerationResult{Processing: "failed", Moderation: p.Moderation, Sensitivity: p.Sensitivity}, d.mediaWriteError
 }
-func (d *moderationDesk) LockMessage(context.Context, value.ID, value.ID) (moderation.StaffLockMessageResult, error) {
+func (d *moderationDesk) LockMessage(context.Context, value.ID, value.ID) (messaging.LockedMessage, error) {
 	state := d.messageState
 	if state == "" {
 		state = "visible"
 	}
-	return moderation.StaffLockMessageResult{ID: testID(4), State: state, EventID: testID(6), UpdatedAt: d.messageAt}, nil
+	return messaging.LockedMessage{ID: testID(4), State: state, EventID: testID(6), UpdatedAt: d.messageAt}, nil
 }
 
 type messageSanctionWrite struct {
@@ -108,7 +108,7 @@ type messageSanctionWrite struct {
 	state string
 }
 
-func (d *moderationDesk) MessageModeration() messaging.ModerationWriter { return d }
+func (d *moderationDesk) MessageModeration() messaging.ModerationTarget { return d }
 func (d *moderationDesk) MessageJobs() cases.MessageJobs                { return d }
 func (d *moderationDesk) MessageInbox() notices.MessageInbox            { return d }
 

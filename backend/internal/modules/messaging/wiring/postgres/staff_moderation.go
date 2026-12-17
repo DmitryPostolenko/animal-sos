@@ -7,4 +7,4 @@ import (
 )
 
 // StaffModeration joins the transaction that already locked the case and message.
-func StaffModeration(tx pgx.Tx) contract.ModerationWriter { return adapter.BindModeration(tx) }
+func StaffModeration(tx pgx.Tx) contract.ModerationTarget { return adapter.BindModeration(tx) }
