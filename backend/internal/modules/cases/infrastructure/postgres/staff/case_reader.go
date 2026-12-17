@@ -184,10 +184,8 @@ func (r CaseReader) History(ctx context.Context, id, after value.ID, limit int) 
 	})
 }
 
-func (r CaseReader) Candidates(ctx context.Context, id, after value.ID, limit int) ([]contract.StaffCandidate, error) {
-	// Use the same view as MayClaimCase. The assignment command rechecks the
-	// selected responder under lock even when the case version has not changed.
-	rows, err := r.tx.Query(ctx, `
+// Staff discovery is not an award check; keep the scoped join in one statement.
+const staffAssignmentShortlistSQL = `
 		SELECT m.responder_id, p.display_name
 		FROM public.responder_case_matches m
 		JOIN public.responder_profiles p ON p.user_id = m.responder_id
@@ -196,7 +194,12 @@ func (r CaseReader) Candidates(ctx context.Context, id, after value.ID, limit in
 		  AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM public.case_assignments a
 		                  WHERE a.case_id = m.case_id AND a.responder_id = m.responder_id AND a.ended_at IS NULL)
-		ORDER BY m.responder_id LIMIT $3`, pgtype.UUID(id), pgtype.UUID(after), limit, r.global, r.regions)
+		ORDER BY m.responder_id LIMIT $3`
+
+func (r CaseReader) Candidates(ctx context.Context, id, after value.ID, limit int) ([]contract.StaffCandidate, error) {
+	// Use the same view as MayClaimCase. The assignment command rechecks the
+	// selected responder under lock even when the case version has not changed.
+	rows, err := r.tx.Query(ctx, staffAssignmentShortlistSQL, pgtype.UUID(id), pgtype.UUID(after), limit, r.global, r.regions)
 	if err != nil {
 		return nil, dbtx.Result(err)
 	}

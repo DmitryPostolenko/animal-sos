@@ -145,6 +145,26 @@ ordering stays the same. Rescue rechecks the shared matching view for the
 actual case before awarding it; this does not make the shortlist authoritative
 or remove shared-database matching.
 
+### Registered award and shortlist reads
+
+Both operations still use the live PostgreSQL matching view, but they
+answer different questions:
+
+| Binding | Authorities and evidence |
+| --- | --- |
+| [Rescue award lookup](../backend/internal/modules/cases/infrastructure/postgres/assignment.go) | The original `MayClaimCase` query is the current case-specific eligibility check for both mobile claim and Staff appointment. It is called on the locked transaction and does not alone grant the assignment. Rescue still owns the status, version, active grant, and atomic award. |
+| [Scoped Staff shortlist](../backend/internal/modules/cases/infrastructure/postgres/staff/case_reader.go) | Advice for choosing a responder, not authorization for a later write. The same query reads the matching view and Participants display name under the existing Staff region scope. The result, cursor, version check and audit are unchanged. A case version can be unchanged after a volunteer is paused or suspended; Staff must recheck on award. |
+
+The bounded [registration](../backend/internal/architecture/assignment_matching_registration_test.go)
+pins these two statements and their existing executors and uses. It does not
+replace the shared view or register every matching consumer. Current chat,
+media and inbox grants are not discovery projections and must continue using
+live eligibility. Availability blocks new assignments, not access to an
+otherwise-compatible existing assignment. Delivery still uses one snapshot
+for its candidate-set materialization and inbox write. Do not substitute a
+stale shortlist for any of these decisions. Scope and deletion also keep
+the Staff shortlist itself out of a public or shared cache.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
