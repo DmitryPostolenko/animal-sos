@@ -215,6 +215,17 @@ guard and replay in the original order; Rescue coordinates cases before any
 approved Identity status change, and Staff still records the receipt and audit.
 The joined regional scope projection and read-only Moderation queries remain.
 
+### Staff retry uses Rescue's parent case and region lock
+
+Delivery still discovers and projects the scoped job, and owns push writes.
+Before writing or replaying either job source, Staff calls the existing
+transaction-bound Cases adapter to lock the current parent case and region.
+The [original scoped query](../backend/internal/modules/cases/infrastructure/postgres/staff/retry_case.go)
+remains a separate share lock before the job, with the same scope and
+missing-row result. Rescue still owns case job writes; the job projection,
+lease authorities, receipt and audit stay where they were. A caseless job
+does not take a case lock. This does not split the joint job projections.
+
 ## Remaining coupling before any storage split
 
 | Boundary | Concrete evidence | Requirement before stronger isolation |
