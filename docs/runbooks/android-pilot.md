@@ -95,6 +95,15 @@ store package identity and signing plan before Play registration. To produce
 the corresponding Android App Bundle, use the same inputs with
 `:androidApp:bundleRelease`.
 
+Release builds use R8 for code and resource optimization. For each candidate,
+retain the exact bundle checksum and its matching
+`mobile/androidApp/build/outputs/mapping/release/mapping.txt` privately before
+another build overwrites it. Use that mapping to retrace crashes. Check the
+bundle with `android --no-metrics analyze --analysis=optimization --format=json <bundle.aab>`.
+Confirm R8 is enabled and exercise the optimized APK, including a cold start,
+offline draft recovery and cached public data after an update. Debug tests alone
+cannot verify the optimized code.
+
 Check that the manifest denies cleartext traffic and has Internet permission,
 the config asset has the intended HTTPS origin, style and revisions, and all
 12 text files are present. Check the street map and visible MapTiler and

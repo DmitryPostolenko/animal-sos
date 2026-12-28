@@ -30,6 +30,13 @@ android {
         versionCode = 1
         versionName = "0.1.0-dev"
     }
+    buildTypes {
+        release {
+            optimization {
+                enable = true
+            }
+        }
+    }
     buildFeatures.compose = true
     lint {
         checkDependencies = true
