@@ -290,6 +290,25 @@ func (f caseTestFixture) testAssignmentRelease(
 		f.assertAssignmentFacts(t, published.ID, awarded)
 	})
 
+	checkReleaseTask := func(want int) {
+		t.Helper()
+		var count int
+		err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM public.operator_tasks
+            WHERE case_id=$1 AND region_id=$2 AND kind='voluntary_release' AND dispatch_generation=2
+            AND resolved_at IS NULL`, published.ID, f.regionID).Scan(&count)
+		if err != nil || count != want {
+			t.Fatal("unexpected voluntary release notice count", count, err)
+		}
+	}
+	t.Run("operator notification failure leaves the assignment and receipt intact", func(t *testing.T) {
+		f.caseDDL(t, `ALTER TABLE public.operator_tasks ADD CONSTRAINT demo_block_release_notice
+            CHECK (kind <> 'voluntary_release') NOT VALID`)
+		t.Cleanup(func() { f.caseDDL(t, "ALTER TABLE public.operator_tasks DROP CONSTRAINT demo_block_release_notice") })
+		wantError(t, release(reason, winner.access, releaseKey, awarded.Version), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		f.assertAssignmentFacts(t, published.ID, awarded)
+		checkReleaseTask(0)
+	})
+
 	ended := assignmentFacts{
 		Status: "open", Version: 3, DispatchGeneration: 2, Assignments: 1, EndReason: reason,
 		Events: 3, Jobs: 4, ClaimEvents: 1, ClaimJobs: 1, ClaimKeys: 1, ReleaseEvents: 1, ReleaseJobs: 2, ReleaseKeys: 1,
@@ -300,6 +319,7 @@ func (f caseTestFixture) testAssignmentRelease(
 	assertSafeAssignmentResponse(t, f.api(http.MethodGet, path, nil, winner.access, ""), published, "open")
 	wantError(t, release("DEMO different reason", winner.access, releaseKey, awarded.Version), http.StatusConflict, "IDEMPOTENCY_KEY_REUSED")
 	wantError(t, f.api(http.MethodGet, next, nil, winner.access, ""), http.StatusBadRequest, "VALIDATION_FAILED")
+	checkReleaseTask(1)
 	f.assertAssignmentLists(t, winner, published, ended)
 	f.assertAssignmentFacts(t, published.ID, ended)
 
@@ -330,6 +350,7 @@ func (f caseTestFixture) testAssignmentRelease(
 	reassigned.ClaimJobs++
 	reassigned.ClaimKeys++
 	f.assertAssignmentFacts(t, published.ID, reassigned)
+	checkReleaseTask(1)
 }
 
 func (f caseTestFixture) newAssignmentResponder(t *testing.T, point publicationLocation) responderActor {

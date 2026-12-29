@@ -2,10 +2,12 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"testing"
 	"time"
 
+	cases "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	geo "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/geo/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -13,8 +15,12 @@ import (
 type directoryDesk struct {
 	desk
 	geo.Directory
-	record  geo.ContactRecord
-	changes int
+	record    geo.ContactRecord
+	changes   int
+	enabled   bool
+	restored  []value.ID
+	resumed   []value.ID
+	resumeErr error
 }
 
 func (d *directoryDesk) Geo() geo.Directory { return d }
@@ -23,12 +29,75 @@ func (d *directoryDesk) RegionPage(context.Context, bool, []value.ID, value.ID, 
 }
 
 func (d *directoryDesk) LockRegion(context.Context, value.ID) (geo.StaffRegion, error) {
-	return geo.StaffRegion{ID: testID(2)}, nil
+	return geo.StaffRegion{ID: testID(2), Enabled: d.enabled}, nil
 }
 
-func (d *directoryDesk) SaveRegion(context.Context, geo.RegionChange) (geo.StaffRegion, error) {
+func (d *directoryDesk) SaveRegion(_ context.Context, p geo.RegionChange) (geo.StaffRegion, error) {
 	d.changes++
-	return geo.StaffRegion{ID: testID(2)}, nil
+	if p.Enabled != nil {
+		d.enabled = *p.Enabled
+	}
+	return geo.StaffRegion{ID: testID(2), Enabled: d.enabled}, nil
+}
+
+func (d *directoryDesk) RegionCoordination() cases.RegionCoordination { return d }
+
+func (d *directoryDesk) ResumeMissedDispatches(_ context.Context, id value.ID) error {
+	d.resumed = append(d.resumed, id)
+	return d.resumeErr
+}
+
+func (d *directoryDesk) RetireRestoredRegionHolds(_ context.Context, id value.ID) error {
+	d.restored = append(d.restored, id)
+	return nil
+}
+
+func TestRegionCoverageRechecksAccessWithoutDispatch(t *testing.T) {
+	d := &directoryDesk{enabled: true}
+	s := Directory{Access: testAccess(), Work: inMemory[DirectoryStore](d)}
+	radius := 2000
+	for key, cmd := range map[string]RegionCommand{
+		"radius": {ID: testID(2), ResponderRadiusMaxM: &radius},
+		"area":   {ID: testID(2), Polygon: new(geo.Polygon)},
+	} {
+		if _, err := s.SaveRegion(t.Context(), signedIn(), false, cmd, request(key), "coverage"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(d.resumed) != 0 || len(d.restored) != 2 || d.restored[0] != testID(2) || d.restored[1] != testID(2) {
+		t.Fatal("changing live coverage should only recheck assignment access")
+	}
+}
+
+func TestRegionDispatchResumption(t *testing.T) {
+	d := &directoryDesk{}
+	s := Directory{Access: testAccess(), Work: inMemory[DirectoryStore](d)}
+	save := func(key string, create, enabled bool) error {
+		cmd := RegionCommand{Enabled: &enabled}
+		if !create {
+			cmd.ID = testID(2)
+		}
+		_, err := s.SaveRegion(t.Context(), signedIn(), create, cmd, request(key), "change")
+		return err
+	}
+	for _, step := range []struct {
+		key             string
+		create, enabled bool
+	}{
+		{"create", true, true}, {"same", false, true}, {"disable", false, false},
+		{"resume", false, true}, {"resume", false, true},
+	} {
+		if err := save(step.key, step.create, step.enabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.changes != 4 || len(d.audit) != 4 || len(d.resumed) != 1 || d.resumed[0] != testID(2) || len(d.restored) != 1 {
+		t.Fatal("only the first disabled-to-enabled change should resume dispatches")
+	}
+	d.enabled, d.resumeErr = false, errors.New("dispatch failed")
+	if err := save("failure", false, true); !errors.Is(err, d.resumeErr) || d.receipt.Operation != "resume" || len(d.audit) != 4 {
+		t.Fatal("failed dispatch resumption must abort before receipt and audit")
+	}
 }
 
 func (d *directoryDesk) ContactPage(context.Context, geo.StaffContactPageParams) ([]geo.StaffContact, error) {

@@ -75,11 +75,11 @@ internal fun CaseChatPanel(
         support.foreground.collect { active -> chat.updateAvailability(active, checking, projection) }
     }
     if (projection == null || checking || !foreground || support.currentOwner() != target.ownerId) return
-    key(chat) { CaseChatContent(chat, target.ownerId) }
+    key(chat) { CaseChatContent(chat, target.ownerId, projection.assignmentOnHold) }
 }
 
 @Composable
-private fun CaseChatContent(chat: CaseChatController, ownerId: String) {
+private fun CaseChatContent(chat: CaseChatController, ownerId: String, assignmentOnHold: Boolean) {
     val state by chat.state.collectAsState()
     Column(Modifier.testTag("case_chat"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BrowserTitle(stringResource(Res.string.chat_title))
@@ -104,6 +104,10 @@ private fun CaseChatContent(chat: CaseChatController, ownerId: String) {
                 BrowserText(localTimestamp(message.sentAt), Modifier.testTag("case_chat_sent_at"))
                 ComplaintAction(ownerId, ComplaintTarget.Message, message.id)
             }
+        }
+        if (assignmentOnHold || state.access?.assignmentOnHold == true) {
+            BrowserText(stringResource(Res.string.case_chat_hold))
+            return@Column
         }
         if (state.canWrite) {
             DraftField(

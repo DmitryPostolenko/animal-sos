@@ -79,6 +79,66 @@ class CaseChatControllerTest {
     }
 
     @Test
+    fun holdDetectedBeforeSendKeepsReporterHistoryAndRequiresExplicitRetryAfterRestore() = runTest {
+        val active = CaseChatAccess(assignment)
+        val held = active.copy(assignmentOnHold = true)
+        val api = ChatApi(active)
+        api.read = { _, _ -> CaseMessagesPage(listOf(message("prior")), null, "current") }
+        api.write = { message("sent") }
+        val storage = ChatDraftTestStorage()
+        var nextId = 0
+        val chat = CaseChatController(api, reporter, backgroundScope, { true },
+            newId = { key(++nextId) }, drafts = draftStore(storage))
+        chat.show(active)
+        runCurrent()
+        chat.edit("DEMO pending")
+        api.access = held
+        chat.send()
+        runCurrent()
+        assertEquals(held, chat.state.value.access)
+        assertFalse(chat.state.value.canWrite)
+        assertEquals(listOf("prior"), chat.state.value.ids)
+        assertNotNull(storage.value)
+
+        chat.show(held)
+        chat.retry()
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertFalse(chat.state.value.canWrite)
+        assertTrue(api.sends.isEmpty())
+        api.access = active
+        chat.show(active)
+        runCurrent()
+        assertTrue(chat.state.value.canWrite)
+        assertEquals(ChatSendIssue.Retry, chat.state.value.sendIssue)
+        assertTrue(api.sends.isEmpty())
+        chat.retry()
+        runCurrent()
+        assertEquals(key(1), api.sends.single().clientMessageId)
+        assertEquals(key(2), api.sends.single().requestKey)
+        assertNull(storage.value)
+    }
+
+    @Test
+    fun heldDetailOverridesAnOlderChatGrantForTheSameAssignment() = runTest {
+        val active = CaseChatAccess(assignment)
+        val api = ChatApi(active)
+        val chat = CaseChatController(api, reporter, backgroundScope, { true }, drafts = draftStore())
+        chat.show(active)
+        runCurrent()
+        assertTrue(chat.state.value.canWrite)
+        chat.show(active.copy(assignmentOnHold = true))
+        assertFalse(chat.state.value.canWrite)
+        runCurrent()
+        assertTrue(chat.state.value.loaded)
+        assertFalse(chat.state.value.canWrite)
+        chat.edit("DEMO not sent")
+        chat.send()
+        runCurrent()
+        assertTrue(api.sends.isEmpty())
+    }
+
+    @Test
     fun ambiguousSendRetriesSameCommandOnlyOnExplicitAction() = runTest {
         val api = ChatApi(CaseChatAccess(assignment))
         api.write = { if (api.sends.size == 1) throw AuthApiError(503, "UNAVAILABLE", null) else message("a") }

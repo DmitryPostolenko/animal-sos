@@ -69,7 +69,7 @@ internal class CaseBrowserController(
     private var publicExpiry: Job? = null
     private var nearbyDepth = 1
     private var nearbyVisible = false
-    private val reportedPages = PageLoader<CaseSummary>(scope)
+    private val reportedPages = PageLoader<ReportedCase>(scope)
     private val regionPages = PageLoader<ServiceRegion>(scope)
     private val contactPages = PageLoader<RegionalContact>(scope)
     private val ownerContactPages = PageLoader<RegionalContact>(scope)
@@ -487,7 +487,7 @@ internal class CaseBrowserController(
             current.working || ownerWriting || blockChanging || pendingOwnerAction != null ||
             detail.version != version || !edit.allowed(detail)) return
         val key = newKey()
-        performOwnerAction(owner, OwnerAction(caseId) {
+        performOwnerAction(owner, OwnerAction(caseId, sharesPhone = edit is ReporterEdit.SharePhone) {
             CaseActionResult.Reported(api.editCase(owner, caseId, version, key, edit))
         })
     }
@@ -538,8 +538,12 @@ internal class CaseBrowserController(
             val result = readResponder { api.detail(id, owner) }
             if (ownerId.value != owner || ownerCase.value?.id != id) return@launch
             val denied = result.status == 401 || result.status == 403 || result.status == 404
-            if (denied) pendingOwnerAction = null
             val value = result.value
+            // A refreshed hold must not offer replay of a phone share. The current projection
+            // still lets the reporter revoke a number if the original command committed.
+            if (denied || (pending?.sharesPhone == true && value?.assignmentOnHold == true)) {
+                pendingOwnerAction = null
+            }
             val currentReceipt = if (denied) null else receipt?.takeIf {
                 value == null || when (it.type) {
                     CaseReviewType.Cancellation -> value.summary.status.assigned
@@ -551,7 +555,7 @@ internal class CaseBrowserController(
                 id, value, failed = value == null, ownerId = owner,
                 issue = if (denied) result.issue else issue ?: result.issue,
                 recovering = pendingOwnerAction != null,
-                canRetry = pending != null && value != null,
+                canRetry = pendingOwnerAction != null && value != null,
                 receipt = currentReceipt,
             )
             if (quiet && previous?.value == value && value != null) {
@@ -572,7 +576,11 @@ internal class CaseBrowserController(
         }
     }
 
-    private class OwnerAction(val id: String, val send: suspend () -> CaseActionResult)
+    private class OwnerAction(
+        val id: String,
+        val sharesPhone: Boolean = false,
+        val send: suspend () -> CaseActionResult,
+    )
 }
 
 private class PageLoader<T>(private val scope: CoroutineScope) {

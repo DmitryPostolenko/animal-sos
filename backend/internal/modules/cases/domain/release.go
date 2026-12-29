@@ -4,12 +4,23 @@ import "errors"
 
 var ErrGrantChanged = errors.New("assignment changed")
 
+// Only an explicit release identifies an initiator. Revocations use
+// their own handoff rules regardless of the free-text release reason.
+type ReleaseInitiator uint8
+
+const (
+	AutomaticRelease ReleaseInitiator = iota
+	ResponderRelease
+	StaffRelease
+)
+
 // Release describes an end that reopens a case. Replacement and terminal
 // closure end grants without reopening or starting another dispatch.
 type Release struct {
-	Reason  string
-	Notices []string
-	Handoff bool
+	Reason    string
+	Notices   []string
+	Handoff   bool
+	Initiator ReleaseInitiator
 }
 
 func RequestedRelease(reason string) Release {

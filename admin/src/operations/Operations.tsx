@@ -28,7 +28,18 @@ type Job = {
 
 type Summary = Wire["StaffOperationsSummary"];
 
-const taskKinds = ["no_candidates", "no_response", "stalled", "assignment_handoff", "account_deletion_review", "case_reopen_review", "moderation_appeal"];
+const taskKinds = [
+  "no_candidates",
+  "no_response",
+  "stalled",
+  "restricted_review",
+  "assignment_hold",
+  "voluntary_release",
+  "assignment_handoff",
+  "account_deletion_review",
+  "case_reopen_review",
+  "moderation_appeal",
+];
 const jobKinds = ["dispatch", "notification_delivery", "media_processing", "case_escalation", "deletion", "retention"];
 const retryableFailures = ["ATTEMPTS_EXHAUSTED", "TRANSIENT", "THROTTLED", "PROVIDER_AUTH", "TOKEN_UNAVAILABLE"];
 
@@ -137,6 +148,18 @@ function OperatorTasks({ onCase, ...session }: CoverageSession & { onCase: (id: 
           {list.view.page.items.map((item) => (
             <li key={item.id}>
               <strong>{words(item.kind)}</strong> · {item.state} · Region {item.region_id}
+              {item.state === "open" && item.kind === "assignment_hold" && (
+                <p>
+                  The primary slot remains occupied. The responder lost access to the case and chat. Review the case and restore visibility when safe. This task
+                  closes automatically when access returns or the assignment ends.
+                </p>
+              )}
+              {item.state === "open" && item.kind === "voluntary_release" && (
+                <p>A responder stepped down. Check the current assignment before acknowledging this notice.</p>
+              )}
+              {item.state === "open" && item.kind === "restricted_review" && (
+                <p>This case is outside public matching. Review the case before acknowledging it. Resolving this task does not publish the case.</p>
+              )}
               <div>
                 Created {new Date(item.created_at).toLocaleString()}
                 {item.due_at && ` · Due ${new Date(item.due_at).toLocaleString()}`}
@@ -154,7 +177,7 @@ function OperatorTasks({ onCase, ...session }: CoverageSession & { onCase: (id: 
                     Open case {item.case_id}
                   </button>
                 )}
-                {item.state === "open" && (
+                {item.state === "open" && item.kind !== "assignment_hold" && (
                   <button type="button" className="secondary" disabled={!!task} onClick={() => setTask(item)}>
                     Resolve
                   </button>

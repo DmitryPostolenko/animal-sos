@@ -104,6 +104,12 @@ func (f caseTestFixture) testAssignedReporterEdits(t *testing.T) {
 		f.assignmentCommand(path+"/claim", nil, replacement.access, newID(t), 7), updated, replacement.id, 8)
 	patch(grant, grantKey, 3).want(t, http.StatusOK)
 	wantError(t, patch(grant, newID(t), 8), http.StatusConflict, "CASE_ASSIGNMENT_CHANGED")
+	var notices, handoffs int
+	err := f.db.QueryRow(f.ctx, `SELECT count(*) FILTER (WHERE kind='voluntary_release'),
+        count(*) FILTER (WHERE kind='assignment_handoff') FROM public.operator_tasks WHERE case_id=$1 AND resolved_at IS NULL`, published.ID).Scan(&notices, &handoffs)
+	if err != nil || notices != 1 || handoffs != 0 {
+		t.Fatal("a replacement should leave just the original release notice", err)
+	}
 	assertPhone(replacement.access, "")
 	assertPhone(ownerAccess, phone)
 }

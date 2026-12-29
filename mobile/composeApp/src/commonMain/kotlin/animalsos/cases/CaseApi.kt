@@ -17,7 +17,7 @@ internal interface CaseApi : CaseLifecycleApi, ReporterEdits {
     suspend fun nearby(
         viewport: CaseViewport? = null, cursor: String? = null, filters: NearbyFilters = NearbyFilters(),
     ): CasesPage
-    suspend fun reported(ownerId: String, cursor: String? = null): CasesPage
+    suspend fun reported(ownerId: String, cursor: String? = null): ReportedCasesPage
     suspend fun detail(caseId: String, ownerId: String? = null): CaseDetail
     suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String? = null): CasesPage
     suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?)
@@ -70,6 +70,11 @@ internal enum class CaseResponseState(val wire: String) {
     Closed("closed"),
 }
 
+internal enum class CoordinationReview(val wire: String) {
+    RestrictedReview("restricted_review"),
+    AssignmentHold("assignment_hold"),
+}
+
 internal data class CaseSummary(
     val id: String,
     val animalType: DraftAnimal,
@@ -96,17 +101,30 @@ internal data class CaseDetail(
     val regionId: String? = null,
     val responseState: CaseResponseState? = null,
     val photos: List<animalsos.media.Photo> = emptyList(),
+    val coordinationReview: CoordinationReview? = null,
 ) {
+    val matchingState: CaseResponseState?
+        get() = responseState.takeIf { summary.status == CaseStatus.Open && coordinationReview == null }
+
     val contactRegionId: String?
-        get() = regionId.takeIf {
-            summary.status == CaseStatus.Open &&
-                (responseState == CaseResponseState.NoCandidates || responseState == CaseResponseState.WaitingForAcceptance)
+        get() = when (matchingState) {
+            CaseResponseState.NoCandidates, CaseResponseState.WaitingForAcceptance -> regionId
+            else -> null
         }
+
+    val assignmentOnHold: Boolean get() = coordinationReview == CoordinationReview.AssignmentHold
 
     override fun toString(): String = "CaseDetail"
 }
 
 internal data class CasesPage(val items: List<CaseSummary>, val nextCursor: String?)
+
+// Keep operator review out of public summaries and the nearby cache.
+internal data class ReportedCase(val summary: CaseSummary, val coordinationReview: CoordinationReview?) {
+    override fun toString(): String = "ReportedCase"
+}
+
+internal data class ReportedCasesPage(val items: List<ReportedCase>, val nextCursor: String?)
 
 internal data class CaseObservation(
     val observedAt: Instant,

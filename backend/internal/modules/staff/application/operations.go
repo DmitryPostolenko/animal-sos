@@ -14,7 +14,7 @@ func validQueueFilter(target, field, value string) bool {
 	switch target {
 	case "operator_task":
 		if field == "kind" {
-			return slices.Contains([]string{"no_candidates", "no_response", "stalled", "assignment_handoff", "account_deletion_review", "case_reopen_review", "moderation_appeal"}, value)
+			return slices.Contains([]string{"no_candidates", "no_response", "stalled", "restricted_review", "assignment_hold", "voluntary_release", "assignment_handoff", "account_deletion_review", "case_reopen_review", "moderation_appeal"}, value)
 		}
 		return value == "open" || value == "resolved"
 	case "job":
@@ -77,7 +77,7 @@ func resolveTask(ctx context.Context, tx OperationsStore, scope directoryScope, 
 	if err != nil || replay.Valid {
 		return t, err
 	}
-	if t.State != "open" {
+	if t.State != "open" || t.Kind == "assignment_hold" {
 		return t, staffTransitionDenied
 	}
 	if err := tx.TaskResolver().ResolveOperatorTask(ctx, t.ID); err != nil {

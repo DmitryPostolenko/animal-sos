@@ -25,16 +25,14 @@ const specialist = { responder_id: "9351f8da-dbaa-4d1c-822c-2b5f4befa631", displ
 const reason = "DEMO regional coordination";
 const denied = () => Response.json({ error: { code: "ACCESS_DENIED" } }, { status: 403 });
 
-function mockWorkspace(detail: () => typeof caseDetail | typeof openCase, respond: (route: string) => Response) {
+function mockWorkspace(detail: () => typeof caseDetail | typeof openCase, respond: (route: string) => Response, kind = "assignment_handoff") {
   fetchMock.mockImplementation(async (url) => {
     const route = String(url).replace("/api/v1/admin", "");
     if (route === "/me") return sessionResponse("moderator");
     if (route === "/regions") return page([demoRegion]);
     if (route === "/audit" || route === `${path}/events`) return page([]);
     if (route === "/operator-tasks")
-      return page([
-        { id: "demo-task", region_id: demoRegionId, kind: "assignment_handoff", case_id: caseID, created_at: caseDetail.observed_at, state: "open" },
-      ]);
+      return page([{ id: "demo-task", region_id: demoRegionId, kind, case_id: caseID, created_at: caseDetail.observed_at, state: "open" }]);
     if (route === "/cases") return page([{ ...detail(), assigned: !!detail().assignment }]);
     if (route === path) return Response.json(detail());
     return respond(route);
@@ -47,6 +45,48 @@ async function openAssignment() {
   await clickButton(caseID);
   await clickButton("Assign responder");
 }
+
+it("opens a monitored hold from operations and restores visibility using current proof and version", async () => {
+  let restored = false;
+  mockWorkspace(
+    () => ({ ...caseDetail, visibility: restored ? "listed" : "restricted", moderation_state: restored ? "normal" : "under_review" }),
+    (route) => {
+      if (route === "/auth/step-up") return new Response(null, { status: 204 });
+      if (route === `${path}/moderation`) {
+        restored = true;
+        return new Response(null, { status: 204 });
+      }
+      return denied();
+    },
+    "assignment_hold",
+  );
+  await renderConsole();
+  await clickButton("Operations");
+  const tasks = find('[aria-label="Operator task queue"]');
+  expect(tasks.textContent).toContain("The primary slot remains occupied");
+  expect(tasks.textContent).not.toContain("Resolve");
+  await clickButton(`Open case ${caseID}`);
+  await clickButton("Restore case visibility");
+  find<HTMLTextAreaElement>("#restore-visibility-reason").value = reason;
+  await submit("#restore-visibility-code", demoMfaCode);
+  expect(requests("/auth/step-up", "POST")).toHaveLength(1);
+  const [write] = requests(`${path}/moderation`, "POST");
+  expect(new Headers(write.headers).get("If-Match")).toBe('"4"');
+  expect(JSON.parse(String(write.body))).toEqual({ action: "restore", reason });
+  expect(container.textContent).not.toContain("Restore case visibility");
+});
+
+it.each([
+  ["restricted_review", "outside public matching"],
+  ["voluntary_release", "Check the current assignment"],
+])("explains the %s notice and offers acknowledgement", async (kind, expected) => {
+  mockWorkspace(() => openCase, denied, kind);
+  await renderConsole();
+  await clickButton("Operations");
+  expect(find('[aria-label="Operator task queue"]').textContent).toContain(expected);
+  await clickButton("Resolve");
+  expect(container.querySelector("#operator-task-reason")).not.toBeNull();
+});
 
 function chooseFirst() {
   const select = find<HTMLSelectElement>("select[name=responder_id]");

@@ -28,6 +28,9 @@
     <string name="case_response_pending">Responder matching is pending.</string>
     <string name="case_response_no_candidates">No eligible responders were found.</string>
     <string name="case_response_waiting">Waiting for a responder to accept.</string>
+    <string name="case_restricted_review">Sent for operator review. This case is excluded from regular volunteer matching. Help is not guaranteed.</string>
+    <string name="case_assignment_hold">The volunteer is still assigned but cannot see the case or chat while access is restricted. The case is under operator review. Help is not guaranteed.</string>
+    <string name="case_chat_hold">Sending messages is paused while the volunteer cannot access this chat.</string>
     <string name="case_owner_contacts_title">Verified regional contacts</string>
     <string name="case_owner_contacts_local_hours">Hours are listed in local time.</string>
     <string name="case_owner_contacts_expired">Some listings have expired verification.</string>

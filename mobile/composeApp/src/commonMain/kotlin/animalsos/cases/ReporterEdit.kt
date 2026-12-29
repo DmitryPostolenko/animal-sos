@@ -28,7 +28,7 @@ internal fun ReporterEdit.allowed(detail: CaseDetail): Boolean {
     return when (this) {
         is ReporterEdit.Move -> point != detail.exactPoint
         is ReporterEdit.Nearby -> value != detail.reporterIsNearby
-        is ReporterEdit.SharePhone -> status.assigned && assignmentId == detail.assignmentId
+        is ReporterEdit.SharePhone -> status.assigned && !detail.assignmentOnHold && assignmentId == detail.assignmentId
         ReporterEdit.ClearPhone -> detail.hasReporterPhone
     }
 }

@@ -79,6 +79,19 @@ Rescue owns manual operator task resolution. Staff checks the task's stored
 region and locks the task before replay. The Cases writer uses that same
 transaction and does not lock or change the parent case. Case-triggered task
 retirement and job requeue remain separate.
+Under [ADR 0015](../adr/0015-operator-continuity.md), the [coordination migration](../../backend/db/migrations/0024_operator_continuity.sql)
+maintains restricted intake and assignment holds on case transitions. An
+assignment end retires its hold even if a replacement leaves the case
+accepted. The responder release command adds the operator notice separately
+from Staff and automatic revocations, regardless of the free-text reason.
+Region activation calls Cases inside the Staff region transaction after Geo
+has updated the region. The writer takes no case lock under the region lock.
+It reuses the event and generation and refunds only the skipped attempt.
+Jobs still leased, exhausted, delivered, observed or ambiguous are excluded.
+Activation and edits to an enabled region's boundary or radius also retire
+holds if current matching confirms the assignee has regained access.
+Profile approval checks the same grant for the affected locked cases.
+A geometry or radius edit alone does not replay a missed wave.
 For a staff job retry, Staff uses the current scoped database source to
 select the owner, not the displayed kind. Cases resets case-outbox jobs;
 Delivery resets only push jobs. The existing case/region share locks,

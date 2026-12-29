@@ -64,3 +64,12 @@ ON CONFLICT (account_id, operation, key_digest) DO UPDATE SET
     command_digest = EXCLUDED.command_digest, case_id = EXCLUDED.case_id,
     assignment_id = EXCLUDED.assignment_id, expires_at = EXCLUDED.expires_at
 WHERE idempotency_records.expires_at <= clock_timestamp();
+
+-- name: QueueVoluntaryRelease :exec
+INSERT INTO public.operator_tasks (region_id, case_id, kind, dispatch_generation, due_at)
+SELECT c.region_id, c.id, 'voluntary_release', c.dispatch_generation, c.updated_at
+FROM public.cases c WHERE c.id = $1
+ON CONFLICT (case_id, dispatch_generation, kind, activity_version) DO NOTHING;
+
+-- name: QueueRestrictedCoordination :exec
+SELECT public.queue_restricted_coordination(sqlc.arg(case_id)::uuid);

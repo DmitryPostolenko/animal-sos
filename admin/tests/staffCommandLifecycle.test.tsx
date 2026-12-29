@@ -98,6 +98,18 @@ async function confirm(target = hide) {
   await submit(`#${target.type}-moderation-code`, demoMfaCode);
 }
 
+it("warns staff before restricting an ordinary assignment", async () => {
+  mockStaff({});
+  await renderConsole();
+  await clickButton("Moderation");
+  await clickButton(reportId);
+  await clickButton("Open reported case");
+  await clickButton("Restrict case");
+  expect(container.textContent).toContain("loses access to the case and chat");
+  expect(container.textContent).toContain("monitor the hold");
+  expect(requests(hide.path, "POST")).toHaveLength(0);
+});
+
 it.each(targets)("does not send $label after the report is closed and reopened during verification", async (target) => {
   const proof = delayed();
   mockStaff({ target, proof: proof.wait });

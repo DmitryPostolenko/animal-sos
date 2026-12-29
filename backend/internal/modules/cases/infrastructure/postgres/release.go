@@ -51,6 +51,13 @@ func (s Assignments) ReleaseLocked(ctx context.Context, assignment, actor pgtype
 	if err := s.q.EnqueueCaseDispatch(ctx, sqlc.EnqueueCaseDispatchParams{EventID: event, AvailableAt: s.at}); err != nil {
 		return err
 	}
+	switch change.Initiator {
+	case domain.ResponderRelease:
+		return s.q.QueueVoluntaryRelease(ctx, s.caseID)
+	case domain.StaffRelease:
+		// Restricted cases have no public wave to take over from the old hold.
+		return s.q.QueueRestrictedCoordination(ctx, s.caseID)
+	}
 	if change.Handoff {
 		return s.q.QueueAssignmentHandoff(ctx, s.caseID)
 	}

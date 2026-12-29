@@ -36,6 +36,7 @@ const staffJobs = `WITH raw_jobs AS (
 			WHEN status='failed' THEN 'failed' END AS state,
 		coalesce(lease_until, available_at) AS due_at,
 		CASE WHEN status='leased' AND lease_until <= statement_timestamp() THEN 'LEASE_EXPIRED'
+			WHEN source='outbox' AND last_error_code='DISPATCH_REGION_DISABLED' THEN 'GRANT_OR_EVENT_STALE'
 			WHEN last_error_code IN ('DISPATCH_SUPERSEDED','GRANT_OR_EVENT_STALE','RELATIONSHIP_BLOCKED',
 				'ATTEMPTS_EXHAUSTED','DELIVERY_FAILED','EXPIRED','STALE_TARGET','TRANSIENT',
 				'THROTTLED','PROVIDER_AUTH','TOKEN_UNAVAILABLE','UNREGISTERED','PROVIDER_REJECTED')

@@ -19,6 +19,7 @@ type EligibilityStore interface {
 	RevokeStore
 	AssignedCases(context.Context, value.ID) ([]value.ID, error)
 	Incompatible(context.Context, value.ID, []value.ID) ([]GrantRef, error)
+	RetireRestoredHolds(context.Context, []value.ID) error
 	Clock(context.Context) (time.Time, error)
 }
 
@@ -55,6 +56,10 @@ func (s Staff) Revoke(ctx context.Context, id, assignment, actor value.ID, cause
 func (s Staff) RevokeIncompatible(ctx context.Context, responder, actor value.ID) error {
 	ids, err := s.Store.AssignedCases(ctx, responder)
 	if err != nil || len(ids) == 0 {
+		return err
+	}
+	// A review can also restore access without replacing the assignment.
+	if err := s.Store.RetireRestoredHolds(ctx, ids); err != nil {
 		return err
 	}
 	// Recheck under the locks. A release may have won the race.

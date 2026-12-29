@@ -1075,7 +1075,9 @@ paths:
         establishes scope. Audit actor, scope, target, reason and time. Require a current step-up for
         this staff session. Recheck current permissions before replaying the result. Apply the action
         through case versioning. Hiding or restricting a case removes public exposure while retaining
-        safe coordination and history. One complaint never changes the case automatically.
+        safe coordination and history. A restricted assignment that loses access stays occupied under
+        operator supervision until access returns or that assignment ends. One complaint never changes
+        the case automatically.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -2091,6 +2093,9 @@ paths:
           - no_response
           - stalled
           - assignment_handoff
+          - restricted_review
+          - assignment_hold
+          - voluntary_release
           - account_deletion_review
           - case_reopen_review
           - moderation_appeal
@@ -2133,7 +2138,8 @@ paths:
       description: Require current staff grants, object scope and CSRF. A caller-supplied region never
         establishes scope. Audit actor, scope, target, reason and time. Recheck current permissions before
         replaying the result. Record the staff action. Resolving the task does not close the case, record
-        rescue, or guarantee a participant response.
+        rescue, or guarantee a participant response. An assignment hold is managed automatically.
+        Manual resolution returns 409 TRANSITION_NOT_ALLOWED.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -2261,7 +2267,8 @@ paths:
         A caller-supplied region never establishes scope. Audit actor, scope, target, reason and time.
         Require a current step-up for this staff session. Validate merged geometry, operating hours and
         policy. Re-evaluate authorization affected by a region change. Recheck current permissions before
-        replaying the result.
+        replaying the result. Re-enabling a region resumes the eligible matching jobs missed during
+        the outage and retires holds for assignments with restored access.
       security:
       - StaffSession: []
         StaffCSRF: []
@@ -3681,7 +3688,7 @@ paths:
         \ or return 400 OUTSIDE_SERVICE_AREA. Lock the case and any active assignment and recheck the\
         \ new point against the current assignee\u2019s approved scope. If incompatible, return 409 CASE_REASSIGNMENT_REQUIRED\
         \ without saving the edit or notifying the assignee. Scoped staff must first release the assignment.\
-        \ The reporter then retries with the latest version. A compatible location edit commits the new\
+        \ The reporter then retries with the latest version. The reporter of a restricted case may separately withdraw the phone and consent even during a hold. A compatible location edit commits the new\
         \ point, version, location_updated event and any assignee notification together. Record other edits as a private\
         \ case_updated event. Disallowed fields fail validation. A known case in a disallowed state returns 409 TRANSITION_NOT_ALLOWED."
       security:
@@ -7335,6 +7342,9 @@ components:
           - no_response
           - stalled
           - assignment_handoff
+          - restricted_review
+          - assignment_hold
+          - voluntary_release
           - account_deletion_review
           - case_reopen_review
           - moderation_appeal
@@ -7443,6 +7453,10 @@ components:
           $ref: '#/components/schemas/CaseUrgency'
         response_state:
           $ref: '#/components/schemas/CaseResponseState'
+        coordination_review:
+          type: string
+          enum: [restricted_review, assignment_hold]
+          description: Present only for the reporter during restricted intake or a monitored assignment hold. Neither state promises assistance.
         location:
           anyOf:
           - $ref: '#/components/schemas/ExactLocation'

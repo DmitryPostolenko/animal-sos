@@ -28,7 +28,7 @@ internal data class CaseChatState(
     val sending: Boolean = false,
     val sendIssue: ChatSendIssue? = null,
 ) {
-    val canWrite: Boolean get() = loaded && !loadFailed && access?.assignmentId != null
+    val canWrite: Boolean get() = loaded && !loadFailed && access?.assignmentId != null && !access.assignmentOnHold
 
     override fun toString(): String = "CaseChatState"
 }
@@ -77,10 +77,13 @@ internal class CaseChatController(
         if (!isCurrent()) return
         if (projection != value) {
             projection = value
-            if (state.value.denied || (access != null && access != value)) {
+            if (state.value.denied || (access != null && access?.assignmentId != value.assignmentId)) {
                 pollJob?.cancel()
                 drafts?.discard(target)
                 resetScope()
+            } else if (access != null && access != value) {
+                // A hold changes contact availability, not the owner of the protected draft.
+                pause()
             }
         }
         if (pollJob?.isActive != true && !state.value.denied) {
@@ -182,7 +185,7 @@ internal class CaseChatController(
                     resetScope()
                     untilGrantCheck = Duration.ZERO
                 } else {
-                    val assignmentId = access?.assignmentId
+                    val assignmentId = access?.takeUnless { it.assignmentOnHold }?.assignmentId
                     val restoredDraft = if (assignmentId != null && restoredAssignment != assignmentId && pending == null) {
                         val stored = drafts?.restore(target, assignmentId)
                         if (!canApply() || access?.assignmentId != assignmentId) return
@@ -265,6 +268,11 @@ internal class CaseChatController(
                     restartScope(ChatSendIssue.Changed)
                     return@launch
                 }
+                if (grant.assignmentOnHold) {
+                    access = grant
+                    update { it.copy(access = grant, sending = false, sendIssue = ChatSendIssue.Retry) }
+                    return@launch
+                }
                 // The grant lookup may outlive the saved command or a session change.
                 if (!ensureProtected(command)) return@launch
                 if (!state.value.canWrite) {
@@ -304,13 +312,15 @@ internal class CaseChatController(
             revoke()
             return false
         }
-        if (access != null && access != grant) {
+        if (access != null && access?.assignmentId != grant.assignmentId) {
             drafts?.discard(target)
             resetScope()
         } else if (access == null && grant.assignmentId == null) {
             drafts?.discard(target)
         }
-        access = grant
+        val held = projection?.takeIf { it.assignmentOnHold && it.assignmentId == grant.assignmentId }
+        access = held ?: grant
+        if (access?.assignmentOnHold == true) update { it.copy(access = access) }
         return true
     }
 

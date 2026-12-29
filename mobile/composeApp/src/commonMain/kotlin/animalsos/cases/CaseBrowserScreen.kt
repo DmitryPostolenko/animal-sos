@@ -287,8 +287,8 @@ internal fun MyCasesScreen(
                     }
                 }
             }
-            items(visibleCases.items, key = { it.id }) { entry ->
-                CaseCard(entry, onOpen = { onOpenCase(entry.id) })
+            items(visibleCases.items, key = { it.summary.id }) { entry ->
+                CaseCard(entry.summary, entry.coordinationReview) { onOpenCase(entry.summary.id) }
             }
             item {
                 BrowserPageActions(visibleCases, Res.string.case_mine_empty, "case_mine") { append ->
@@ -342,14 +342,14 @@ internal fun OwnerCaseScreen(
         when {
             detail != null -> {
                 if (justPublished) {
-                    val confirmed = if (detail.summary.status == CaseStatus.Open) {
+                    val confirmed = if (detail.summary.status == CaseStatus.Open && detail.coordinationReview == null) {
                         Res.string.case_created_open
                     } else {
                         Res.string.case_created
                     }
                     BrowserTitle(stringResource(confirmed), Modifier.testTag("owner_case_confirmation"))
                 }
-                CaseCard(detail.summary)
+                CaseCard(detail.summary, detail.coordinationReview)
                 if (!request.working) ComplaintAction(owner, ComplaintTarget.Case, caseId)
                 BrowserText(stringResource(Res.string.case_reference, detail.summary.id))
                 OwnerCaseResponse(detail, controller, owner)
@@ -390,7 +390,7 @@ internal fun OwnerCaseScreen(
             activeCase = detail?.summary?.status in publicStatuses,
             checking = !active || request == null || request.working)
         CaseChatPanel(
-            chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
+            chat, CaseChatTarget(owner, caseId, reporter = true), detail?.reporterChatAccess,
             checking = !active || currentRequest == null || currentRequest.working ||
                 (currentRequest.value == null && currentRequest.issue == ResponderIssue.Unavailable),
         )
@@ -408,8 +408,7 @@ internal fun OwnerCaseScreen(
 
 @Composable
 private fun OwnerCaseResponse(detail: CaseDetail, controller: CaseBrowserController, owner: String) {
-    if (detail.summary.status != CaseStatus.Open) return
-    val response = detail.responseState ?: return
+    val response = detail.matchingState ?: return
     val label = when (response) {
         CaseResponseState.NotEvaluated -> Res.string.case_response_pending
         CaseResponseState.NoCandidates -> Res.string.case_response_no_candidates
@@ -565,7 +564,7 @@ private fun <T> BrowserPageActions(
 }
 
 @Composable
-internal fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
+internal fun CaseCard(summary: CaseSummary, review: CoordinationReview? = null, onOpen: (() -> Unit)? = null) {
     val card = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))
     Column(
         (if (onOpen == null) card else card.clickable(role = Role.Button, onClick = onOpen)
@@ -574,7 +573,11 @@ internal fun CaseCard(summary: CaseSummary, onOpen: (() -> Unit)? = null) {
     ) {
         BrowserTitle(stringResource(summary.animalType.label))
         BrowserText(stringResource(summary.situation.label))
-        BrowserText(stringResource(summary.status.label))
+        if (review == null) {
+            BrowserText(stringResource(summary.status.label))
+        } else {
+            BrowserText(stringResource(review.label), Modifier.testTag("case_coordination_${review.wire}"))
+        }
         summary.district?.let { BrowserText(it) }
         BrowserText(stringResource(Res.string.case_seen_at, localTimestamp(summary.observedAt)))
         BrowserText(stringResource(Res.string.case_updated_at, localTimestamp(summary.updatedAt)))

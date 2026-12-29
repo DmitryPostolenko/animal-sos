@@ -37,15 +37,16 @@ type Bindings struct {
 	Messages     func(pgx.Tx) messaging.StaffHistory
 	Erase        func(pgx.Tx) erasure.Erasure
 
-	MediaGrantTarget  func(pgx.Tx) media.StaffGrantTargetReader
-	MediaModeration   func(pgx.Tx) media.ModerationTarget
-	ReportMessage     func(pgx.Tx) messaging.StaffReportMessage
-	MessageModeration func(pgx.Tx) messaging.ModerationTarget
-	MessageJobs       func(pgx.Tx) cases.MessageJobs
-	MessageInbox      func(pgx.Tx) notices.MessageInbox
-	AccountStatus     func(pgx.Tx) identity.AccountModerationTarget
-	TaskResolver      func(pgx.Tx) cases.OperatorTaskResolver
-	CaseOutbox        func(pgx.Tx) cases.OutboxRequeuer
+	MediaGrantTarget   func(pgx.Tx) media.StaffGrantTargetReader
+	MediaModeration    func(pgx.Tx) media.ModerationTarget
+	ReportMessage      func(pgx.Tx) messaging.StaffReportMessage
+	MessageModeration  func(pgx.Tx) messaging.ModerationTarget
+	MessageJobs        func(pgx.Tx) cases.MessageJobs
+	MessageInbox       func(pgx.Tx) notices.MessageInbox
+	AccountStatus      func(pgx.Tx) identity.AccountModerationTarget
+	TaskResolver       func(pgx.Tx) cases.OperatorTaskResolver
+	CaseOutbox         func(pgx.Tx) cases.OutboxRequeuer
+	RegionCoordination func(pgx.Tx) cases.RegionCoordination
 }
 
 type Store struct {
@@ -78,6 +79,8 @@ func (s Store) AccountStatus() identity.AccountModerationTarget { return s.bind.
 func (s Store) TaskResolver() cases.OperatorTaskResolver { return s.bind.TaskResolver(s.tx) }
 
 func (s Store) CaseOutbox() cases.OutboxRequeuer { return s.bind.CaseOutbox(s.tx) }
+
+func (s Store) RegionCoordination() cases.RegionCoordination { return s.bind.RegionCoordination(s.tx) }
 
 func (s Store) ReportMessage() messaging.StaffReportMessage { return s.bind.ReportMessage(s.tx) }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/domain"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -49,4 +50,20 @@ func (s Store) Incompatible(ctx context.Context, responder value.ID, locked []va
 
 func (s Store) ReleaseLocked(ctx context.Context, id, assignment, actor value.ID, change domain.Release, at time.Time) error {
 	return NewAssignments(s.tx, pgtype.UUID(id), timestamp(at)).ReleaseLocked(ctx, pgtype.UUID(assignment), pgtype.UUID(actor), change)
+}
+
+func (s Store) RetireRestoredHolds(ctx context.Context, locked []value.ID) error {
+	return retireRestoredHolds(ctx, s.tx, dbIDs(locked), pgtype.UUID{})
+}
+
+// Either the current profile's locked assignments or the reactivated region
+// bound this update. No case locks are taken below a region lock.
+func retireRestoredHolds(ctx context.Context, tx pgx.Tx, locked []pgtype.UUID, region pgtype.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE public.operator_tasks t SET resolved_at=statement_timestamp()
+        WHERE t.kind='assignment_hold' AND t.resolved_at IS NULL
+          AND (t.case_id=ANY($1::uuid[]) OR t.region_id=$2)
+          AND EXISTS (SELECT 1 FROM public.case_assignments a
+              JOIN public.responder_case_matches m ON m.case_id=a.case_id AND m.responder_id=a.responder_id
+              WHERE a.case_id=t.case_id AND a.ended_at IS NULL)`, locked, region)
+	return err
 }

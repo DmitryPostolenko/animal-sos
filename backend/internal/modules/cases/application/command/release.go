@@ -27,7 +27,9 @@ func (cmd Release) Execute(ctx context.Context, store ReleaseStore) (domain.ID, 
 	if err := cmd.Case.CheckRelease(active, cmd.Actor, cmd.Listed, cmd.ExpectedVersion); err != nil {
 		return domain.ID{}, err
 	}
-	if err := store.Release(ctx, active.ID, cmd.Actor, domain.RequestedRelease(cmd.Reason)); err != nil {
+	change := domain.RequestedRelease(cmd.Reason)
+	change.Initiator = domain.ResponderRelease
+	if err := store.Release(ctx, active.ID, cmd.Actor, change); err != nil {
 		return domain.ID{}, err
 	}
 	return active.ID, nil
