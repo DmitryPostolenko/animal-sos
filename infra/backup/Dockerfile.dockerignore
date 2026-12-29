@@ -7,3 +7,6 @@
 !infra/scripts/backup/*.sh
 !infra/scripts/restore/
 !infra/scripts/restore/*.sh
+!infra/scripts/migrate/
+!infra/scripts/migrate/grants.sql
+!infra/scripts/restore/*.sql

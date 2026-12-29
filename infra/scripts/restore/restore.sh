@@ -28,10 +28,22 @@ age --decrypt -i "$identity" "$scratch/archive.age" >"$scratch/archive.dump" 2>/
     fail 'Archive decryption or authentication failed.'
 pg_restore --format=custom --list "$scratch/archive.dump" >/dev/null 2>&1 || fail 'Invalid PostgreSQL custom archive.'
 
+policy=/usr/local/lib/animal-sos-restore
+check_policy() {
+    psql -X -w -q --single-transaction -v ON_ERROR_STOP=1 "$@" >/dev/null 2>&1
+}
+check_policy -d postgres -f "$policy/role.sql" ||
+    fail 'Recovery requires an isolated, unprivileged NOLOGIN runtime role.'
+
 # CREATE DATABASE is the atomic empty-target check, including concurrent restore attempts.
 createdb --no-password --maintenance-db=postgres --template=template0 "$target" >/dev/null 2>&1 ||
     fail 'Could not create a new recovery database. Check target name, connection and role.'
+# Seal the empty target before loading data. Never bootstrap table privileges from the current schema.
+check_policy -d "$target" -v restore_database_only=1 -f "$policy/role.sql" -f "$policy/grants.sql" ||
+    fail 'Cannot restrict recovery database access. Keep the target isolated.'
 pg_restore --no-password --single-transaction --exit-on-error --format=custom --dbname="$target" \
     "$scratch/archive.dump" >/dev/null 2>&1 ||
     fail 'Transactional database restore failed. Inspect the isolated target and use a new name for a retry.'
+check_policy -d "$target" -f "$policy/verify.sql" ||
+    fail 'Restored access policy mismatch. Keep the target isolated and use a new name for a retry.'
 printf 'restore_started_epoch=%s\nrestore_completed_epoch=%s\n' "$started" "$(date +%s)"

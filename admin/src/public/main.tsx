@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../styles.css";
-import { AccountDeletionPage } from "./AccountDeletionPage";
+import "./deletion.css";
+import { AccountDeletionPage, DeletionHelp } from "./AccountDeletionPage";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -10,6 +10,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <AccountDeletionPage />
+    <AccountDeletionPage help={import.meta.env.MODE === "deletion-web" && <DeletionHelp />} />
   </StrictMode>,
 );

@@ -27,7 +27,8 @@ Play uses its app signing key to sign the APKs it delivers. Use a higher
 `versionCode` for each subsequent Play build.
 [Android signing documentation](https://developer.android.com/studio/publish/app-signing)
 
-Host the Privacy Notice as a public web page and confirm the deletion page works
+Host the Privacy Notice at the [approved public origin](user-deletion.md#public-web-entry)
+and confirm the deletion page works
 without an app or existing session. Verify the published URLs and the final
 artifact before adding testers.
 [Google Play user data requirements](https://support.google.com/googleplay/android-developer/answer/10144311)

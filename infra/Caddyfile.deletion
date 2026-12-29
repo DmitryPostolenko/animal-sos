@@ -1,0 +1,66 @@
+import /etc/caddy/base.caddy
+
+# This optional site is served from the single-entry web image.
+# Forward only the two anonymous operations, always to literal paths.
+(deletion_request) {
+	reverse_proxy api:8080 {
+		rewrite {args[0]}
+		header_up -Authorization
+		header_up -Cookie
+		header_up -X-CSRF-Token
+		header_down -Set-Cookie
+		import forward_client 8s
+	}
+}
+
+{$DELETION_ORIGIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		>Cache-Control no-store
+	}
+	@query expression `{http.request.uri.query} != ""`
+	@challenge {
+		method POST
+		path /api/v1/account-deletion/email/challenge
+	}
+	@confirm {
+		method POST
+		path /api/v1/account-deletion/request
+	}
+	@read method GET HEAD
+	@asset path_regexp ^/assets/account-deletion-[A-Za-z0-9_-]+[.](js|css)$
+	route {
+		respond @query 404
+		handle @challenge {
+			import deletion_request /api/v1/account-deletion/email/challenge
+		}
+		handle @confirm {
+			import deletion_request /api/v1/account-deletion/request
+		}
+		handle @read {
+			root * /srv/deletion
+			handle /account-deletion {
+				rewrite * /account-deletion.html
+				file_server
+			}
+			handle @asset {
+				file_server
+			}
+			handle /privacy {
+				rewrite * /privacy.txt
+				file_server
+			}
+			handle /deletion-help {
+				rewrite * /deletion-help.txt
+				file_server
+			}
+			handle {
+				respond 404
+			}
+		}
+		respond 404
+	}
+}

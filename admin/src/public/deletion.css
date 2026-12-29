@@ -1,0 +1,77 @@
+@import "../base.css";
+
+.account-deletion-card {
+    overflow-wrap: anywhere;
+}
+
+.account-deletion-card > p:first-child {
+    margin-block-start: 0;
+}
+
+.account-deletion-card form {
+    margin-block: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+}
+
+.account-deletion-card fieldset {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.account-deletion-card label {
+    font-weight: 600;
+}
+
+.account-deletion-card input:not([type="checkbox"]) {
+    box-sizing: border-box;
+    width: min(100%, 28rem);
+    min-height: 48px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #80928c;
+    border-radius: 0.5rem;
+    color: inherit;
+    font: inherit;
+}
+
+.account-deletion-card input[type="checkbox"] {
+    width: 1rem;
+    flex-shrink: 0;
+    accent-color: var(--primary);
+}
+
+.account-deletion-card .inline-choice {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.deletion-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block-start: 1rem;
+}
+
+.deletion-error {
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: #fff0eb;
+    color: var(--unavailable);
+}
+
+a {
+    color: var(--primary);
+}
+
+input:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+}

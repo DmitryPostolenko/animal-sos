@@ -1,68 +1,10 @@
-:root {
-    font-family: system-ui, sans-serif;
-    line-height: 1.5;
-    color: #37474f;
-    background: #f8f9f3;
-    --primary: #1d5d6f;
-    --border: #dce4df;
-    --ready: #245c43;
-    --unavailable: #902b24;
-}
-
-body {
-    margin: 0;
-}
-
-.page-width {
-    box-sizing: border-box;
-    max-width: 44rem;
-    margin-inline: auto;
-    padding-inline: 1rem;
-}
-
-.site-header {
-    background: #fff;
-    border-bottom: 1px solid var(--border);
-}
-
-.header-content {
-    min-height: 4rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-    padding-block: 0.5rem;
-}
-
-.wordmark {
-    color: var(--primary);
-    font-weight: 750;
-    font-size: 1.125rem;
-}
+@import "./base.css";
 
 .environment {
     padding: 0.25rem 0.75rem;
     border-radius: 1rem;
     background: #edf3f2;
     font-size: 0.875rem;
-}
-
-main {
-    padding-block: clamp(1.5rem, 6vw, 3rem);
-}
-
-h1 {
-    margin: 0 0 1rem;
-    font-size: clamp(1.625rem, 5vw, 2.25rem);
-    line-height: 1.2;
-}
-
-.status-card {
-    padding: clamp(1rem, 4vw, 1.5rem);
-    border: 1px solid var(--border);
-    border-radius: 1rem;
-    background: #fff;
 }
 
 .summary {
@@ -111,55 +53,16 @@ h1 {
     font-weight: 600;
 }
 
-button {
-    min-height: 48px;
-    max-width: 100%;
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--primary);
-    border-radius: 0.75rem;
-    color: #fff;
-    background: var(--primary);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-button:hover:not(:disabled):not([aria-disabled="true"]) {
-    background: #174958;
-}
-
-button:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
-}
-
-button:disabled,
-button[aria-disabled="true"] {
-    color: #37474f;
-    background: #edf3f2;
-    border-color: var(--border);
-    cursor: wait;
-}
-
-h2,
-h3,
-h4 {
-    margin: 0 0 0.75rem;
-    line-height: 1.25;
-}
-
 .staff-card {
     margin-block-start: 1rem;
     overflow-wrap: anywhere;
 }
 
-.staff-card form,
-.account-deletion-card form {
+.staff-card form {
     margin-block: 1rem;
 }
 
-.staff-card fieldset,
-.account-deletion-card fieldset {
+.staff-card fieldset {
     display: grid;
     justify-items: start;
     gap: 0.5rem;
@@ -169,13 +72,11 @@ h4 {
     border: 0;
 }
 
-.staff-card label,
-.account-deletion-card label {
+.staff-card label {
     font-weight: 600;
 }
 
 .staff-card input,
-.account-deletion-card input,
 .staff-card select,
 .staff-card textarea {
     box-sizing: border-box;
@@ -190,20 +91,10 @@ h4 {
 }
 
 .staff-card input:focus-visible,
-.account-deletion-card input:focus-visible,
 .staff-card select:focus-visible,
 .staff-card textarea:focus-visible {
     outline: 3px solid var(--primary);
     outline-offset: 2px;
-}
-
-button.secondary:not(:disabled) {
-    color: var(--primary);
-    background: #fff;
-}
-
-button.secondary:hover:not(:disabled) {
-    background: #edf3f2;
 }
 
 .staff-actions {
@@ -212,10 +103,6 @@ button.secondary:hover:not(:disabled) {
     align-items: center;
     gap: 0.75rem;
     margin-block: 1rem 0;
-}
-
-.account-deletion-card > p:first-child {
-    margin-block-start: 0;
 }
 
 .staff-actions p {

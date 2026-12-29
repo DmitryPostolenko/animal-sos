@@ -15,8 +15,15 @@ PostgreSQL has initialized. Keep each key and each database password separate.
 Use a URL-safe, randomly generated lowercase hexadecimal runtime password to
 match the migration client requirement and the password in `database-url`.
 
-Use a PostgreSQL database URL with `animalsos_runtime`, database `animalsos`
-and host `postgres`. The database network stays private. PostgreSQL accepts
+Use a PostgreSQL database URL with `animalsos_runtime`, the application
+database name (default `animalsos`) and host `postgres`. After a restore
+set `ANIMAL_SOS_DATABASE_NAME` to the verified target. This configures
+initialization, the health probe and the migration client together. A change
+does not move the database, rename an existing volume or edit `database-url`.
+Before running migrations, verify the mounted data volume, database name in
+the runtime URL and connected database for the migration role against the
+[recovery record](backup-restore.md#runtime-handoff). Stop on any mismatch.
+The database network stays private. PostgreSQL accepts
 client authentication using SCRAM. Caddy is the only service that publishes
 ports. Configure the actual DNS records and inbound IPv4 ports 80 and 443
 before authorizing public ACME. Publish IPv6 DNS only after testing IPv6 ingress.
@@ -54,6 +61,10 @@ remaining pending rows against those records and the audit log. They remain
 visible to aggregate lag monitoring. Preserve ambiguous evidence and prepare
 a reviewed forward correction if needed. Never clear the review queue or
 bulk-complete jobs to silence the alert.
+
+The [public deletion site](user-deletion.md#public-web-entry) is an
+optional overlay. It is absent from both the base deployment and the
+private pilot.
 
 For migration 0025, deploy the API and worker with the new inbox views
 before exposing staff outreach. Use a client that opts into operator prompts

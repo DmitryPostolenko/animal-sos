@@ -87,6 +87,10 @@ ios-check:
 test-restore:
 	scripts/restore-drill.sh
 
+.PHONY: test-public-deletion
+test-public-deletion:
+	scripts/public-deletion-drill.sh
+
 test-pilot-load:
 	scripts/pilot-load.sh
 

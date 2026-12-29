@@ -1,0 +1,22 @@
+# Explicit opt-in after approval of the host, notice and escalation channel.
+services:
+  proxy:
+    image: !reset null
+    build:
+      context: ../admin
+      target: deletion-gateway
+    environment:
+      DELETION_ORIGIN: "https://${ANIMAL_SOS_DELETION_HOST:?Set a distinct approved public hostname}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/base.caddy:ro
+      - ./Caddyfile.deletion:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: "${ANIMAL_SOS_DELETION_TEXT_DIR:?Set the approved public text directory}/privacy.txt"
+        target: /srv/deletion/privacy.txt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${ANIMAL_SOS_DELETION_TEXT_DIR:?Set the approved public text directory}/deletion-help.txt"
+        target: /srv/deletion/deletion-help.txt
+        read_only: true
+        bind: {create_host_path: false}

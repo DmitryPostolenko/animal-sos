@@ -63,13 +63,18 @@ local, hosted and approved signed evidence separate.
 Use a new recovery project and an empty, distinct database name. The recovery
 Compose file has a private network, no published ports and no API or delivery
 service. Copy `infra/recovery.env.example` outside Git and provide paths for
-keys, the trusted archive and the journal copy. Prepare any roles referenced by
-the source archive, including `animalsos_runtime` for a production snapshot.
-Create that role without login on the isolated target before restoring. The
-restore preserves objects, ownership and grants. Check the restored roles
-and permissions before changing the deployment to use the recovered database.
+keys, the trusted archive and the journal copy. Use a dedicated cluster.
+Roles and their login state apply across databases. Prepare the owner identities expected by the
+archive. The default recovery cluster already has `animalsos_admin`. Ensure
+`animalsos_runtime` has no login, memberships, role settings, ownership or
+existing sessions. Stop on any unexpected role instead of modifying a shared
+cluster. Use the reviewed backup image containing the current restore checks.
 
-The recovery secrets directory is operator-controlled. PostgreSQL reads
+The recovery secrets directory is operator-controlled. The recovery-only
+database URL must point to the chosen new name and use a separate identity
+authorized to replay the journal while the serving role is disabled. The
+password file needs entries for the maintenance and target databases.
+PostgreSQL reads
 `postgres-password`, the archive tool reads the mode-0600 `pgpass` and
 `backup-identity` as UID 70, and the worker reads `database-url` and
 `deletion-journal` as UID 65532. Mount the journal directory mode 0700 and make
@@ -79,9 +84,14 @@ sample scratch capacity is a local default. Limit PostgreSQL error context on
 the recovery instance to avoid logging protected data in failing statements.
 
 ```sh
+set -euo pipefail
 recovery=(docker compose --project-name "$recovery_project" \
   --env-file "$recovery_environment" --file infra/compose.recovery.yaml)
+"${recovery[@]}" build archive journal
 "${recovery[@]}" up -d --wait postgres
+# Once, on the new isolated cluster. Stop if the role already exists.
+"${recovery[@]}" run --rm --no-deps archive psql -X -w -v ON_ERROR_STOP=1 \
+  -d postgres -c 'CREATE ROLE animalsos_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 "${recovery[@]}" run --rm --no-deps -e "BACKUP_EXPECTED_SHA256=$archive_digest" \
   archive restore "$snapshot_id" "$new_database"
 "${recovery[@]}" run --rm --no-deps -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$cutoff_digest" journal
@@ -89,18 +99,57 @@ recovery=(docker compose --project-name "$recovery_project" \
 
 The recovery worker's database URL must name the restored database on the
 isolated `postgres` host. The restore opens only an independently selected
-archive and requires a new database. A failing restore rolls back the data
-transaction and may leave an empty database. Record the failed target and use
-a different empty name for any retry. Investigate backup or cutoff failures
+archive and requires a new database. Before loading it, restore applies
+database permissions to that specific target. PUBLIC loses CONNECT and
+TEMPORARY. The runtime role receives those two privileges without CREATE.
+Object grants must come from the snapshot. The final check rejects missing
+access, unexpected writes to the migration ledger and unsafe role attributes.
+A data load error rolls back the data transaction. A later policy failure
+can leave a populated database. Keep both kinds of failed targets isolated,
+record the failure and use a different name for any retry. Investigate backup or cutoff failures
 before attempting delivery or exposing recovery traffic.
 
 Replaying the same cutoff twice must preserve cleanup IDs and avoid duplicate
 handoffs. Check the affected accounts, assignments, mobile and staff access,
 contacts and device bindings. Drain pending privacy and media cleanup. Verify
-that unrelated data and required database extensions remain intact. Start any
-readiness smoke tests with SMTP and push off and the API behind private access.
-Approve readiness, access and storage evidence before reconnecting ingress or
-outbound notifications.
+that unrelated data and required database extensions remain intact.
+
+## Runtime handoff
+
+After replay, cleanup and [object reconciliation](#private-objects), repeat
+the archive policy check. It requires the serving role to still have NOLOGIN.
+
+```sh
+"${recovery[@]}" run --rm --no-deps archive psql -X -w -v ON_ERROR_STOP=1 \
+  --single-transaction -d "$new_database" -f /usr/local/lib/animal-sos-restore/verify.sql
+```
+
+1. Keep ingress, SMTP, push and worker delivery disabled. Confirm the target
+   database, role owners and expected permissions with the recovery operator.
+   Verify the source snapshot includes the required runtime object grants.
+   A failed check blocks activation. Do not repair it with blanket grants.
+2. Only after explicit cutover approval, use a protected interactive
+   administrator session on the dedicated cluster. Set a fresh credential
+   with `\password animalsos_runtime` and enable the role with
+   `ALTER ROLE animalsos_runtime LOGIN`. Keep credentials out of commands
+   and logs. A regular migration does not enable an existing NOLOGIN role.
+3. Follow the [deployment checks](deployment.md) for the target volume,
+   `ANIMAL_SOS_DATABASE_NAME` and runtime URL. Verify the migration client
+   with `SELECT current_database()` before any regular migration. Give the
+   API and worker only the restricted runtime connection file for this database. Use distinct application names for the private smoke test.
+   Check both readiness endpoints. In the administrator session, compare
+   `pg_stat_activity` with the expected two client addresses, service names,
+   database and `animalsos_runtime`. A successful administrator probe alone
+   is insufficient. Verify the journal mount and cutoff again before opening
+   inbound traffic or resuming delivery.
+4. On mismatch keep access blocked, stop both serving processes, disable
+   login for the isolated runtime role, verify its sessions have ended and
+   rotate the test credential. Preserve the recovery record for investigation.
+   NOLOGIN does not terminate existing sessions.
+
+The disposable `make test-restore` drill uses a new role and synthetic
+credentials. It simulates activation after reconciliation inside its private
+network and disables login again. It cannot authorize or perform cutover.
 
 Record outage time, the conservative snapshot capture start, and the time the
 verified service became ready. Snapshot age at outage is the observed RPO.

@@ -173,7 +173,7 @@ services:
     shm_size: 128m
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
-      POSTGRES_DB: animalsos
+      POSTGRES_DB: &database-name "${ANIMAL_SOS_DATABASE_NAME:-animalsos}"
       POSTGRES_USER: animalsos_admin
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin-password
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
@@ -196,7 +196,7 @@ services:
     networks: [database]
     healthcheck:
       <<: *ready
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "animalsos_admin", "-d", "animalsos"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "animalsos_admin", "-d", *database-name]
 
   migrate:
     <<: [*postgis, *container]
@@ -208,7 +208,7 @@ services:
     entrypoint: ["/bin/sh", "/deployment-migrate/run.sh"]
     environment:
       PGHOST: postgres
-      PGDATABASE: animalsos
+      PGDATABASE: *database-name
       PGUSER: animalsos_admin
       PGCONNECT_TIMEOUT: "5"
     secrets: [postgres-admin-password, database-runtime-password]

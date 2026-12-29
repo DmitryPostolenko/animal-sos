@@ -4,9 +4,20 @@ Updated 29 December 2026.
 
 ## Current state
 
-The [post-refactor audit](post-refactor-audit.md) records the current
-engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
-are tracked independently of the field release gates.
+The [post-refactor audit](post-refactor-audit.md) describes the original
+findings. [Plans 149–155](implementation-plan.md#post-refactor-corrections)
+cover V1, A1–A7 and B1–B8 with local checks. The [M0 checklist](release/m0-checklist.md)
+still requires field evidence. Run the entire optimized Android journey from
+interrupted publication through chat, photos, access loss, replacement help
+and a concrete outcome before signing off. Individual scenario tests cover
+only parts of that sequence.
+
+[Recovery and deletion](plans/completed/155-recovery-and-deletion.md)
+checks access on an isolated recovery target and exercises the API and worker
+under the restricted runtime role. The optional [deletion site](runbooks/user-deletion.md)
+was exercised on a private Docker network with synthetic text and mail.
+It remains disabled by default. Hosted recovery, approved public text, a
+monitored escalation channel and live HTTPS verification remain open.
 
 [Staff coordination](plans/completed/154-coordination-consistency.md)
 keeps review requests in the operator queue independently of delivery lag.

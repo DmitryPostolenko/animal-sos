@@ -1,6 +1,6 @@
 import { act } from "react";
 import { expect, it } from "vitest";
-import { AccountDeletionPage } from "../src/public/AccountDeletionPage";
+import { AccountDeletionPage, DeletionHelp } from "../src/public/AccountDeletionPage";
 import {
   caseDetail,
   caseID,
@@ -656,22 +656,77 @@ const deletionReceipt = {
   exception_codes: ["lawful_preservation"],
 };
 
-it("requests an independent email challenge and confirms public deletion without any staff credentials", async () => {
-  const challenge = {
+function deletionChallenge() {
+  return {
     challenge_id: "00000000-0000-4000-8000-000000000503",
     expires_at: new Date(Date.now() + 600_000).toISOString(),
     resend_after: new Date(Date.now() + 60_000).toISOString(),
   };
+}
+
+function expectDeletionHelp() {
+  const links = Array.from(container.querySelectorAll("a"));
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(["/privacy", "/deletion-help"]);
+  for (const link of links) expect(link.getAttribute("rel")).toContain("noreferrer");
+  expect(container.textContent).toContain("Never share a verification code with support");
+}
+
+it("omits public-only links on the operator origin", async () => {
+  await act(async () => root.render(<AccountDeletionPage />));
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.querySelector("#deletion-email")).not.toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("offers deletion help without a challenge when mail is unavailable or the challenge is invalid", async () => {
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ error: { private: demoEmail } }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ challenge_id: demoEmail }, { status: 202 }));
+
+  await act(async () => root.render(<AccountDeletionPage help={<DeletionHelp />} />));
+  expectDeletionHelp();
+  expect(container.textContent).toContain("cannot access your email");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await submit("#deletion-email", demoEmail);
+    expect(fetchMock).toHaveBeenCalledTimes(attempt);
+    expect(find('[role="alert"]').textContent).toContain("We could not confirm delivery");
+    expect(container.textContent).not.toContain(demoEmail);
+    expect(container.querySelector("#deletion-code")).toBeNull();
+    expectDeletionHelp();
+  }
+});
+
+it("does not present a malformed response as a deletion receipt or pass private data to help", async () => {
+  fetchMock
+    .mockResolvedValueOnce(Response.json(deletionChallenge(), { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ ...deletionReceipt, id: demoEmail }, { status: 202 }));
+
+  await act(async () => root.render(<AccountDeletionPage help={<DeletionHelp />} />));
+  await submit("#deletion-email", demoEmail);
+  find<HTMLInputElement>('input[name="confirm"]').checked = true;
+  await submit("#deletion-code", demoEmailCode);
+  expect(find('[role="alert"]').textContent).toContain("deletion may have started");
+  expect(container.textContent).not.toContain("Account deletion requested");
+  expect(container.textContent).not.toContain(demoEmail);
+  expect(find<HTMLInputElement>("#deletion-code").value).toBe("");
+  expectDeletionHelp();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("requests an independent email challenge and confirms public deletion without any staff credentials", async () => {
+  const challenge = deletionChallenge();
   fetchMock
     .mockResolvedValueOnce(Response.json(challenge, { status: 202 }))
     .mockResolvedValueOnce(Response.json({ error: { code: "AUTH_CHALLENGE_INVALID", private: demoEmail } }, { status: 401 }))
     .mockResolvedValueOnce(Response.json(deletionReceipt, { status: 202 }));
 
-  await act(async () => root.render(<AccountDeletionPage />));
+  await act(async () => root.render(<AccountDeletionPage help={<DeletionHelp />} />));
   expect(fetchMock).not.toHaveBeenCalled();
   expect(container.textContent).toContain("within 30 days");
   await submit("#deletion-email", demoEmail);
   expect(container.textContent).toContain("If the address is eligible");
+  expect(container.textContent).toContain("your code does not arrive");
+  expectDeletionHelp();
   expect(container.textContent).not.toContain(demoEmail);
   await submit("#deletion-code", demoEmailCode);
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -688,6 +743,9 @@ it("requests an independent email challenge and confirms public deletion without
   expect(container.textContent).toContain("Account deletion requested");
   expect(container.textContent).toContain(deletionJobId);
   expect(container.textContent).toContain("Legal requirements");
+  expect(container.textContent).toContain("Keep this receipt");
+  expect(container.querySelector(`time[datetime="${deletionReceipt.requested_at}"]`)).not.toBeNull();
+  expectDeletionHelp();
   expect(container.querySelector(`time[datetime="${deletionDue}"]`)).not.toBeNull();
   expect(container.querySelector("#deletion-code")).toBeNull();
 
