@@ -7,10 +7,11 @@ Updated 29 December 2026.
 The [post-refactor audit](post-refactor-audit.md) describes the original
 findings. [Plans 149–155](implementation-plan.md#post-refactor-corrections)
 cover V1, A1–A7 and B1–B8 with local checks. The [M0 checklist](release/m0-checklist.md)
-still requires field evidence. Run the entire optimized Android journey from
-interrupted publication through chat, photos, access loss, replacement help
-and a concrete outcome before signing off. Individual scenario tests cover
-only parts of that sequence.
+still requires field evidence. The [optimized Android rehearsal](test-evidence/optimized-android-journey.md)
+followed one report through interrupted publication, photo approval, chat,
+loss of eligibility, replacement and a concrete outcome. A cold start also
+rotated an expired access session. Only the instrumented client used local
+trust and test-library rules. Repeat on the approved field candidate.
 
 [Recovery and deletion](plans/completed/155-recovery-and-deletion.md)
 checks access on an isolated recovery target and exercises the API and worker

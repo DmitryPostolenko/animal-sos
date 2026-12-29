@@ -319,6 +319,129 @@ class PilotCaseJourneyTest {
     }
 
     @Test
+    fun recoversAndReassignsOneCase() {
+        assumeTrue(args.getString("pilotOptimizedJourney") == "true")
+        requireRehearsal()
+        check(Build.VERSION.SDK_INT == 36 && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        check(args.getString("pilotEmptyDemoGallery") == "true") { "Use a fresh disposable emulator with an empty gallery" }
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationInfo
+        check(app.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0)
+        try {
+            runOptimizedJourney()
+        } catch (failure: AssertionError) {
+            // Compose assertion errors can include the entire private semantics tree.
+            throw sanitizedFailure(failure)
+        } catch (failure: Exception) {
+            throw sanitizedFailure(failure)
+        }
+    }
+
+    private fun sanitizedFailure(failure: Throwable) =
+        AssertionError("Optimized journey failed (${failure.javaClass.simpleName})").apply {
+            stackTrace = failure.stackTrace
+        }
+
+    private fun runOptimizedJourney() {
+        val run = UUID.randomUUID()
+        val reporter = "demo-owner-$run@example.invalid"
+        val first = "demo-first-$run@example.invalid"
+        val replacement = "demo-next-$run@example.invalid"
+
+        signIn(reporter)
+        finishReporterOnboarding()
+        val case = UUID.fromString(publishCase(Description, loseReceipt = true)).toString()
+        fun mark(phase: String) {
+            InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+                putString("stream", "\nPILOT_OPTIMIZED_${phase}=$case\n")
+            })
+        }
+        fun claimAs(volunteer: String) {
+            signIn(volunteer)
+            finishResponderOnboarding()
+            await(hasTestTag("assignment_claim_$case") and isEnabled())
+            tap("assignment_claim_$case", scroll = true)
+            await(hasText(case, substring = true) and hasAnyAncestor(hasTestTag("responder_screen")))
+            await("assignment_release_reason")
+            await(privatePoint())
+        }
+
+        mark("PUBLISHED")
+        openReportedFromList(case)
+        selectGalleryFixture()
+        tap("photo_sensitivity_non_graphic", scroll = true)
+        tap("photo_upload", scroll = true)
+        val photo = revealPhotoAfterRefresh("case_refresh_owner_detail")
+        signOut()
+
+        claimAs(first)
+        assertPhotoHidden(photo)
+        // The host may approve only the single ready, pending DEMO photo on this case.
+        mark("AWAITING_APPROVAL")
+        check(revealPhotoAfterRefresh("assignment_refresh", timeoutMillis = 75_000) == photo)
+        mark("PHOTO_RENDERED")
+        tap("photo_close", scroll = true)
+        fill("case_chat_input", ResponderMessage)
+        tap("case_chat_send", scroll = true)
+        tap("case_chat_retry_send", scroll = true)
+        // Polling can show the committed message before the retry receipt clears the draft.
+        compose.waitUntil(timeoutMillis = Timeout) { manualFieldMatches("case_chat_input", "") }
+        await(message(ResponderMessage))
+        compose.onAllNodes(message(ResponderMessage)).assertCountEquals(1)
+        node("case_chat_retry_send").assertDoesNotExist()
+        mark("MESSAGE_RECOVERED")
+        signOut()
+
+        signIn(reporter)
+        openReported(case)
+        await(message(ResponderMessage))
+        tap("case_block_participant", scroll = true)
+        tap("case_block_confirm")
+        await("case_unblock_participant")
+        mark("BLOCKED")
+        signOut()
+
+        signIn(first)
+        tap("app_nav_mine")
+        tap("auth_account_action")
+        tap("responder_entry", scroll = true)
+        await(hasText("You have no active assignments.") or hasText("Нямате активни назначения."))
+        await(hasText("There are no matching cases right now.") or hasText("В момента няма подходящи случаи."))
+        node("assignment_list_retry").assertDoesNotExist()
+        node("responder_cases_retry").assertDoesNotExist()
+        node("responder_case_$case").assertDoesNotExist()
+        node("assignment_claim_$case").assertDoesNotExist()
+        tap("app_nav_nearby")
+        tap("case_card_$case")
+        val publicDetail = hasAnyAncestor(hasTestTag("case_public_detail"))
+        await(publicDetail and hasTestTag("case_timeline"))
+        await(publicDetail and (hasText("Open") or hasText("Отворен")))
+        assertPublicOnly()
+        assertPhotoHidden(photo)
+        compose.onAllNodes(openPhotoAction()).assertCountEquals(0)
+        compose.onAllNodes(SemanticsMatcher("private photo metadata") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_status_") == true
+        }).assertCountEquals(0)
+        // Nearby is public. Recheck the former participant's server grants separately.
+        mark("PUBLIC_ONLY")
+        signOut()
+
+        claimAs(replacement)
+        await(hasText("No messages yet.") or hasText("Все още няма съобщения."))
+        node("case_chat_message").assertDoesNotExist()
+        mark("REASSIGNED")
+        tap("case_complete_form", scroll = true)
+        select("case_outcome", "assistance_provided")
+        fill("case_lifecycle_note", "DEMO replacement provided assistance")
+        await(hasTestTag("case_complete_submit") and isEnabled())
+        tap("case_complete_submit", scroll = true)
+        val outcome = hasText("Outcome · Assistance provided") or hasText("Резултат · Оказана е помощ")
+        await(hasAnyAncestor(hasTestTag("case_closure")) and outcome)
+        assertPublicOnly()
+        assertPhotoHidden(photo)
+        mark("CLOSED")
+    }
+
+    @Test
     fun addsAWitnessObservationFromADuplicateSuggestion() {
         assumeTrue(args.getString("pilotWitnessProbe") == "true")
         requireRehearsal()
@@ -1903,7 +2026,12 @@ class PilotCaseJourneyTest {
         val deadline = SystemClock.elapsedRealtime() + Timeout
         do {
             val root = automation.rootInActiveWindow
-            if (root?.packageName?.toString() == "com.google.android.photopicker") {
+            // API 36 Play images may serve the system picker from the MediaProvider module.
+            if (root != null && root.packageName?.toString() in setOf(
+                    "com.google.android.photopicker",
+                    "com.google.android.providers.media.module",
+                )
+            ) {
                 val photos = pickerNodes(root).filter {
                     it.contentDescription?.startsWith("Photo taken on ") == true
                 }.toList()
@@ -1928,9 +2056,9 @@ class PilotCaseJourneyTest {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("photo_open_") == true
     }
 
-    private fun revealPhotoAfterRefresh(refreshTag: String): String {
+    private fun revealPhotoAfterRefresh(refreshTag: String, timeoutMillis: Long = Timeout): String {
         val openPhoto = openPhotoAction()
-        val deadline = SystemClock.elapsedRealtime() + Timeout
+        val deadline = SystemClock.elapsedRealtime() + timeoutMillis
         do {
             val photos = compose.onAllNodes(openPhoto).fetchSemanticsNodes()
             val photo = photos.singleOrNull()
