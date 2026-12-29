@@ -51,9 +51,17 @@ func TestNotificationWorkerCompose(t *testing.T) {
 	if os.Getenv("ASOS_NOTIFICATIONS_WORKER") != "1" {
 		t.Skip("requires the isolated Compose stack with notification delivery enabled")
 	}
+	t.Run("staff queue uses worker settings", testStaffQueueWindows)
+	for _, urgency := range []string{"urgent", "standard"} {
+		t.Run(urgency, func(t *testing.T) { testConfiguredDispatch(t, urgency) })
+	}
+}
+
+func testConfiguredDispatch(t *testing.T, urgency string) {
 	f := newCaseTestFixture(t, true)
 	reporter, access := f.reporter(t)
 	body := f.publication(t)
+	body.Urgency = urgency
 	recipient := f.newAssignmentResponder(t, body.Location)
 	item := f.assertPublished(t, f.createCase(body, access, newID(t)), reporter, body)
 	job := f.dispatchNotice(t, item.ID, "created", 1)
@@ -70,6 +78,10 @@ func TestNotificationWorkerCompose(t *testing.T) {
 			entry := assertInbox(t, reply, id).Items[0]
 			assertInboxCase(t, entry, "eligible_case_opened", item.ID)
 			f.assertNoticeJob(t, job, "done", 1, 1)
+			_, at, due := f.responseDeadline(t, item.ID, 1)
+			if due.Sub(at) != configuredWindow(t, urgency) {
+				t.Fatalf("unexpected %s response window %v", urgency, due.Sub(at))
+			}
 			f.awaitConfiguredModerationProjection(t, recipient.id)
 			return
 		}

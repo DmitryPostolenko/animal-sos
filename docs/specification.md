@@ -289,7 +289,7 @@ If someone else has already accepted the case, show the current state and withho
 
 If there are no suitable responders, the case details say so explicitly and offer verified local contacts. If there are candidates and no one accepts, show that the case is waiting and avoid promising arrival.
 
-Configurable initial timers [D]. Remind the operator after 15 minutes for `urgent` cases and after 60 minutes for other cases. This SLA applies to the internal signal only. Do not automatically expand dispatch beyond agreed areas or capabilities.
+Configurable initial timers [D]. Remind the operator after 15 minutes for `urgent` cases and after 60 minutes for other cases. The staff stale filter uses the same inclusive windows since the last update for cases without a closure timestamp. The worker additionally requires a current assignment, active reporter, enabled region, eligible case status and visibility, and no existing task for this activity. This SLA applies to the internal signal only. Do not automatically expand dispatch beyond agreed areas or capabilities.
 
 ### 4.8. Required states for each networked screen
 

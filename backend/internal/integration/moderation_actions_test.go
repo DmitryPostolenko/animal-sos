@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -43,6 +44,22 @@ func testCaseModeration(t *testing.T) {
 	f := newCaseTestFixture(t, true)
 	chat := f.assignedChat(t)
 	staff, session := f.moderationStaff(t)
+	// End the first staff page with the historical spelling, immediately
+	// before the current writer records the restriction.
+	f.exec(t, `INSERT INTO public.case_events (case_id, sequence, type, visibility_class, created_at)
+		VALUES ($1, 3, 'moderation_changed', 'staff', statement_timestamp())`, chat.item.ID)
+	assertMobileHistory := func(access, view string, types ...string) {
+		t.Helper()
+		reply := chat.api(http.MethodGet, chat.path+"/events", nil, access, "")
+		assertCaseNoStore(t, reply)
+		page := decode[casePage[caseObject]](t, reply, http.StatusOK)
+		if page.View != view || len(page.Items) != len(types) || page.Next != nil {
+			t.Fatal("mobile history did not keep staff moderation events private")
+		}
+		for i, kind := range types {
+			assertEvent(t, page.Items[i], kind, view == "private")
+		}
+	}
 	path := chat.path + "/moderation"
 	restrict := map[string]string{"action": "restrict", "reason": "DEMO review a safety report"}
 	key := newID(t)
@@ -61,6 +78,7 @@ func testCaseModeration(t *testing.T) {
 		t.Fatal("restriction replaced the approved responder's assignment")
 	}
 	chat.list(chat.assignee, "").want(t, http.StatusOK)
+	assertMobileHistory(chat.assignee.access, "private", "created", "assigned")
 	hide := map[string]string{"action": "hide", "reason": "DEMO operator handoff"}
 	wantError(t, staff.staffLifecycleCommand(path, hide, session, newID(t), 2), http.StatusConflict, "VERSION_CONFLICT")
 	hideKey := newID(t)
@@ -121,15 +139,58 @@ func testCaseModeration(t *testing.T) {
 			t.Fatalf("old hide receipt wrote more than a private-read audit: got %+v, want %+v", got, want)
 		}
 	})
+	assertMobileHistory(chat.reporter.access, "private", "created", "assigned", "assignment_released")
+	assertMobileHistory("", "safe", "created", "assigned", "assignment_released")
+	continuation := chat.assertStaffModerationHistory(t, staff, session)
 	t.Run("visibility replay requires current scope and fresh MFA", func(t *testing.T) {
 		foreignRegion := staff.staffRegion(t)
 		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, foreignRegion)
 		t.Cleanup(func() { f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID) })
+		wantError(t, staff.staff(http.MethodGet, continuation, nil, session, ""), http.StatusNotFound, "NOT_FOUND")
 		wantError(t, hideCase(), http.StatusNotFound, "NOT_FOUND")
 		f.exec(t, "UPDATE public.cases SET region_id=$2 WHERE id=$1", chat.item.ID, f.regionID)
 		staff.expireRegionalStepUp(t, session)
 		wantError(t, hideCase(), http.StatusForbidden, "STAFF_STEP_UP_REQUIRED")
 	})
+}
+
+func (chat caseMessageFixture) assertStaffModerationHistory(t *testing.T, staff staffAuthFixture, session staffCredentials) string {
+	t.Helper()
+	path := chat.path + "/events?limit=3"
+	want := [][]string{
+		{"created", "assigned", "moderation_changed"},
+		{"moderation_changed", "assignment_released", "moderation_changed"},
+		{"moderation_changed"},
+	}
+	var ids []string
+	next := path
+	for i, types := range want {
+		reply := staff.staff(http.MethodGet, next, nil, session, "")
+		assertCaseNoStore(t, reply)
+		page := decode[casePage[caseObject]](t, reply, http.StatusOK)
+		if page.View != "private" || len(page.Items) != len(types) || (page.Next != nil) != (i < len(want)-1) {
+			t.Fatalf("unexpected staff moderation history page %d", i+1)
+		}
+		for j, kind := range types {
+			assertEvent(t, page.Items[j], kind, true)
+			ids = append(ids, caseString(page.Items[j], "id"))
+		}
+		if page.Next != nil {
+			next = path + "&cursor=" + url.QueryEscape(*page.Next)
+		}
+	}
+
+	var storedIDs, staffTypes []string
+	var audits int
+	err := chat.db.QueryRow(chat.ctx, `SELECT array_agg(id::text ORDER BY sequence),
+		array_agg(type ORDER BY sequence) FILTER (WHERE visibility_class='staff'),
+		(SELECT count(*) FROM public.staff_audit_events WHERE target_type='case' AND target_id=$1 AND action='moderate')
+		FROM public.case_events WHERE case_id=$1`, chat.item.ID).Scan(&storedIDs, &staffTypes, &audits)
+	if err != nil || !slices.Equal(ids, storedIDs) || audits != 3 ||
+		!slices.Equal(staffTypes, []string{"moderation_changed", "case_moderated", "case_moderated", "case_moderated"}) {
+		t.Fatal("staff history must preserve every event in sequence, its stored spelling and the three moderation audits")
+	}
+	return next
 }
 
 type staffMessageDecision struct {

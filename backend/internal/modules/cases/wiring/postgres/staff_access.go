@@ -7,7 +7,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func StaffCases(tx pgx.Tx) contract.CaseAccess { return staff.Bind(tx) }
+func StaffCases(tx pgx.Tx, thresholds contract.ResponseThresholds) contract.CaseAccess {
+	return staff.BindAccess(tx, thresholds)
+}
 
 // StaffSuspension joins the existing Staff status-change transaction.
 func StaffSuspension(tx pgx.Tx) contract.SuspensionCoordination {

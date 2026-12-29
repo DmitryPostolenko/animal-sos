@@ -72,27 +72,44 @@ func TestPilotPoolCap(t *testing.T) {
 }
 
 func TestResponseThresholds(t *testing.T) {
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "")
-	t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "")
-	defaults, err := loadResponseThresholds()
-	if err != nil || defaults.Urgent != 15*time.Minute || defaults.Standard != time.Hour {
-		t.Fatal("default operator thresholds must remain 15 and 60 minutes")
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("DATABASE_URL_FILE", "")
+	t.Setenv("DATABASE_URL", "postgres://demo@db/animal_sos")
+	t.Setenv("WORKER_READY_URL", "http://worker:8080/readyz")
+	for _, service := range []Role{API, Worker} {
+		t.Run(string(service), func(t *testing.T) {
+			for _, tt := range []struct {
+				urgent, standard string
+				want             ResponseThresholds
+			}{
+				{"", "", ResponseThresholds{Urgent: 15 * time.Minute, Standard: time.Hour}},
+				{"19", "71", ResponseThresholds{Urgent: 19 * time.Minute, Standard: 71 * time.Minute}},
+				{"1", "1440", ResponseThresholds{Urgent: time.Minute, Standard: 24 * time.Hour}},
+				{"17", "17", ResponseThresholds{Urgent: 17 * time.Minute, Standard: 17 * time.Minute}},
+			} {
+				t.Setenv("URGENT_NO_RESPONSE_MINUTES", tt.urgent)
+				t.Setenv("STANDARD_NO_RESPONSE_MINUTES", tt.standard)
+				cfg, err := loadBase(service)
+				if err != nil || cfg.ResponseThresholds != tt.want {
+					t.Fatalf("thresholds = %+v, error = %v, want %+v", cfg.ResponseThresholds, err, tt.want)
+				}
+			}
+			for _, tt := range []struct{ urgent, standard string }{
+				{"18", "17"}, {"0", ""}, {"1441", ""}, {"60s", ""}, {"99999999999999999999", ""},
+				{"", "0"}, {"", "1441"}, {"", "60s"},
+			} {
+				t.Setenv("URGENT_NO_RESPONSE_MINUTES", tt.urgent)
+				t.Setenv("STANDARD_NO_RESPONSE_MINUTES", tt.standard)
+				if _, err := loadBase(service); err == nil {
+					t.Fatalf("accepted invalid thresholds %q and %q", tt.urgent, tt.standard)
+				}
+			}
+		})
 	}
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "2")
-	t.Setenv("STANDARD_NO_RESPONSE_MINUTES", "17")
-	custom, err := loadResponseThresholds()
-	if err != nil || custom.Urgent != 2*time.Minute || custom.Standard != 17*time.Minute {
-		t.Fatal("custom operator thresholds were not loaded")
-	}
-	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "18")
-	if _, err := loadResponseThresholds(); err == nil {
-		t.Fatal("the urgent operator threshold exceeded the standard threshold")
-	}
-	for _, invalid := range []string{"0", "1441", "60s", "99999999999999999999"} {
-		t.Setenv("URGENT_NO_RESPONSE_MINUTES", invalid)
-		if _, err := loadResponseThresholds(); err == nil {
-			t.Fatal("an invalid operator threshold was accepted")
-		}
+	t.Setenv("MEDIA_STORAGE_MODE", "local")
+	t.Setenv("URGENT_NO_RESPONSE_MINUTES", "invalid")
+	if cfg, err := loadBase(MediaWorker); err != nil || cfg.ResponseThresholds != (ResponseThresholds{}) {
+		t.Fatal("media worker must not read case response thresholds")
 	}
 }
 

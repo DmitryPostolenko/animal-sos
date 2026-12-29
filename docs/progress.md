@@ -7,6 +7,13 @@ Updated 29 December 2026.
 The [post-refactor audit](post-refactor-audit.md) records the current
 engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
 are tracked independently of the field release gates.
+
+[Staff coordination](plans/completed/154-coordination-consistency.md)
+keeps review requests in the operator queue independently of delivery lag.
+Staff history presents both visibility event names consistently. The API
+and worker use the same configured response windows. Follow the
+[upgrade procedure](runbooks/deployment.md) for historical handoffs.
+
 [Stalled case follow-up](plans/completed/153-stalled-outreach.md)
 adds private, fixed prompts and participant replies to the active incident.
 Staff distinguish inbox posting from a reply. This requires compatible

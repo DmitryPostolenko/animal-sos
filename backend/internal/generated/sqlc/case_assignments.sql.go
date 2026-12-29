@@ -54,8 +54,12 @@ const enqueueAssignmentNotice = `-- name: EnqueueAssignmentNotice :exec
 INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, status)
 VALUES ($1::uuid, $2::text,
         $2::text || ':' || $1::uuid::text, $3::timestamptz,
-        -- Operator notices are materialized in operator_tasks in this transaction.
-        CASE WHEN $2::text IN ('operator_case_blocked', 'operator_eligibility_changed') THEN 'done' ELSE 'pending' END)
+        -- Staff work already exists in operator_tasks or case_review_requests.
+        -- 'done' records that handoff, independently of the human decision.
+        CASE WHEN $2::text IN (
+            'operator_case_blocked', 'operator_eligibility_changed',
+            'case_cancel_requested', 'case_reopen_requested'
+        ) THEN 'done' ELSE 'pending' END)
 `
 
 type EnqueueAssignmentNoticeParams struct {

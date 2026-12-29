@@ -50,8 +50,12 @@ VALUES (
 INSERT INTO public.outbox_jobs (event_id, kind, dedup_key, available_at, status)
 VALUES (sqlc.arg(event_id)::uuid, sqlc.arg(kind)::text,
         sqlc.arg(kind)::text || ':' || sqlc.arg(event_id)::uuid::text, sqlc.arg(at)::timestamptz,
-        -- Operator notices are materialized in operator_tasks in this transaction.
-        CASE WHEN sqlc.arg(kind)::text IN ('operator_case_blocked', 'operator_eligibility_changed') THEN 'done' ELSE 'pending' END);
+        -- Staff work already exists in operator_tasks or case_review_requests.
+        -- 'done' records that handoff, independently of the human decision.
+        CASE WHEN sqlc.arg(kind)::text IN (
+            'operator_case_blocked', 'operator_eligibility_changed',
+            'case_cancel_requested', 'case_reopen_requested'
+        ) THEN 'done' ELSE 'pending' END);
 
 -- name: FindAssignmentRequest :one
 SELECT case_id, assignment_id, command_digest FROM public.idempotency_records

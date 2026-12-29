@@ -99,10 +99,13 @@ start_phase operator
 "${compose[@]}" run --rm --no-deps -e ASOS_REPORT_MODERATION=1 -e ASOS_MODERATION_ACTIONS=1 case-publication-test \
   go test ./internal/integration -run '^Test(ReportModeration|ModerationActions)Integration$' -count=1 -v
 
+# Check both running processes with non-default coordination windows.
+export ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES=19 ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES=71
 export ANIMAL_SOS_WORKER_DELIVERY_ENABLED=true
 "${compose[@]}" up --wait --wait-timeout 180 worker api
 "${compose[@]}" run --rm --no-deps -e ASOS_NOTIFICATIONS_WORKER=1 case-publication-test \
   go test ./internal/integration -run '^TestNotificationWorkerCompose$' -count=1 -v
+export ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES=15 ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES=60
 finish_phase
 
 # Use a separate account and object store fixture for the private media profile.

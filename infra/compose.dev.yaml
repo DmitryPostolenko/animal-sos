@@ -19,6 +19,8 @@ x-backend-runtime: &backend-runtime
     context: ../backend
     target: runtime
   environment: &backend-environment
+    URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
+    STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
     APP_ENV: dev
     DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/animalsos?sslmode=disable
   read_only: true
@@ -69,8 +71,6 @@ services:
       <<: *backend-environment
       WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
       DELETION_CLEANUP_ENABLED: "${ANIMAL_SOS_DELETION_CLEANUP_ENABLED:-true}"
-      URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
-      STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
       PUSH_MODE: "${ANIMAL_SOS_PUSH_MODE:-off}"
       FCM_PROJECT_ID: "${ANIMAL_SOS_FCM_PROJECT_ID:-}"
       PUSH_DEVICE_KEY_FILE: /run/auth-keys/push-device
@@ -389,6 +389,8 @@ services:
 
   case-publication-test:
     profiles: [tools]
+    volumes:
+      - ../backend/db/migrations:/src/db/migrations:ro
     build:
       context: ../backend
       target: tooling

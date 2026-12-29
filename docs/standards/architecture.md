@@ -103,6 +103,14 @@ Delivery stores a fixed in-app notice in that transaction and owns the
 participant reply. Both clients use the same current audience. No push
 worker or external contact lookup participates in this workflow.
 
+Cases records a cancellation or reopening request, staff event and completed
+handoff in one transaction. Staff consumes the queued review independently.
+Neither handoff kind belongs to the Delivery inbox worker. Scoped staff
+history maps both `case_moderated` and `moderation_changed` to the latter
+wire value and retains the original event sequence. The API and worker
+share response thresholds. Staff can also filter unassigned or otherwise
+ineligible cases by age.
+
 Cases owns acknowledging its leased outbox job. Delivery passes the job
 ID, token and outcome through the Cases contract using the existing
 delivery transaction. The final fence rechecks expiry after inbox and
@@ -116,7 +124,7 @@ computes the delay and joins errors. The retry write accepts only the
 current unexpired lease; a stale lease leaves the row unchanged.
 Cases records the response observation and inserts the deduplicated
 deadline job in the same transaction as the inbox and acknowledgement.
-Delivery still chooses the state, due time and order. The observation
+Cases derives the state, due time and write order from the dispatch result. The observation
 preserves its nullable due time; the no-response signal with a retained
 candidate does not write it. The mixed operator signal and moderation
 projection remain separate. Cases owns the single operator signal call.

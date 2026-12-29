@@ -8,9 +8,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
 
-type ResponseThresholds struct {
-	Urgent, Standard time.Duration
-}
+type ResponseThresholds = casecontract.ResponseThresholds
 
 type Responses interface {
 	casecontract.CandidateDispatchRecorder

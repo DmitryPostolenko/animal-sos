@@ -4,7 +4,6 @@ package config
 import (
 	"errors"
 	"os"
-	"time"
 )
 
 type Role string
@@ -14,8 +13,6 @@ const (
 	Worker      Role = "worker"
 	MediaWorker Role = "media-worker"
 )
-
-type ResponseThresholds struct{ Urgent, Standard time.Duration }
 
 type Settings struct {
 	Access    Access
@@ -87,6 +84,12 @@ func loadBase(service Role) (Settings, error) {
 
 	if service == API || service == MediaWorker {
 		if err := cfg.mediaSettings(service == MediaWorker); err != nil {
+			return Settings{}, err
+		}
+	}
+	if service == API || service == Worker {
+		cfg.ResponseThresholds, err = loadResponseThresholds()
+		if err != nil {
 			return Settings{}, err
 		}
 	}

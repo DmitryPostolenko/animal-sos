@@ -59,12 +59,16 @@ func configureAPI(_ context.Context, p *process) error {
 	if err != nil {
 		return err
 	}
+	thresholds := casecontract.ResponseThresholds(cfg.ResponseThresholds)
 	staffRoutes, err := staff.New(pool, staff.Bindings{
 		Proofs: auth.Staff, Lifecycle: cases.Bind, Verification: volunteers.Bind, Messages: chat.Staff,
 		Visibility: func(tx pgx.Tx) casecontract.CaseVisibility {
 			return cases.StaffVisibility(tx, moderationpolicy.CaseVisibility, geo.Bind)
 		},
-		Cases: cases.StaffCases, Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
+		Cases: func(tx pgx.Tx) casecontract.CaseAccess {
+			return cases.StaffCases(tx, thresholds)
+		},
+		Geo: geo.StaffGeo, Applicants: responders.StaffApplicants, Review: moderation.StaffReview,
 		Requests: deletion.StaffRequests, Erase: erasure.Bind, Jobs: notifications.StaffJobs,
 
 		MediaGrantTarget:   media.StaffGrantTarget,
