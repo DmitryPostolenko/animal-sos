@@ -1,8 +1,19 @@
 # Progress
 
-Updated 14 December 2026.
+Updated 29 December 2026.
 
 ## Current state
+
+The [post-refactor audit](post-refactor-audit.md) records the current
+engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
+are tracked independently of the field release gates.
+
+[ASOS-077](plans/completed/074-migration-integrity-and-delivery-health.md)
+covers migration digests and scoped delivery health.
+[Local recovery](release/candidate-rehearsal.md) used a synthetic candidate.
+The backend now uses [direct module layers](backend-context-bridge.md).
+[Android release optimization](plans/completed/148-android-release-optimization.md)
+was exercised offline. A signed field candidate and physical acceptance remain open.
 
 [ASOS-076](plans/completed/073-offline-draft-recovery.md) — During uncertain
 restoration, report edits use an isolated guest slot. Pending mobile chat
@@ -191,7 +202,10 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-ASOS-077 is next: verify applied migrations and distinguish delivery delays from API availability. The pilot acceptance path then spans interrupted publication, assignment, permitted media, chat, outcome and access changes on the same candidate.
+Finish the audit corrections. ASOS-078 still needs an approved signed artifact
+and its matching environment. ASOS-079 covers interrupted publication,
+assignment, permitted media, chat, outcome and access changes on that same
+candidate across two physical phones.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.

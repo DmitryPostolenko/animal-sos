@@ -1,0 +1,6 @@
+# Opt in only on hosts that cannot allocate another automatic bridge range.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: "${ANIMAL_SOS_TEST_SUBNET:?Specify a free private test subnet}"
