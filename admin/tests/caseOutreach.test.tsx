@@ -284,6 +284,20 @@ it.each(["write", "proof"])("revalidates access on workspace retry denial during
   expectSignedOut();
 });
 
+it("revalidates the current workspace when a closed form receives a late denial", async () => {
+  const delayed = deferred();
+  await openCase({ me: revokedSession(), post: delayed.wait });
+  await clickButton("Remind reporter");
+  await submit("#case-outreach-reason", reason);
+  expect(requests(remind, "POST")).toHaveLength(1);
+  await clickButton("Audit log");
+  await clickButton("Case coordination");
+  await clickButton(caseID);
+  expect(container.textContent).toContain(caseDetail.description);
+  await delayed.reply(failed(403, "ACCESS_DENIED"));
+  expectSignedOut();
+});
+
 it("clears the whole case and revalidates the session after losing access on a write", async () => {
   await openCase({
     me: revokedSession(),

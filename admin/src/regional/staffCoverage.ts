@@ -189,7 +189,7 @@ export function useStaffCommand(
       // The command retains this policy when the workspace retries it without the original form.
       const { outreachCaseID } = pending.command;
       if (outreachCaseID && requestError instanceof StaffRequestError && requestError.status === 403 && requestError.code === "ACCESS_DENIED") {
-        if (!signal.aborted && sessionActive()) onSessionExpired();
+        if (sessionActive()) onSessionExpired();
       }
       if (signal.aborted || (recovery && writing && !outstanding.current)) {
         const recheckCaseID = requestError instanceof StaffRequestError && requestError.status === 404 ? outreachCaseID : undefined;
