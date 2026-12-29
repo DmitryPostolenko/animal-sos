@@ -1,0 +1,44 @@
+# Apply after compose.dev, compose.integration and compose.prod.deletion.
+networks:
+  default:
+    internal: true
+
+services:
+  api:
+    ports: !reset []
+    environment:
+      SMTP_MODE: "${ASOS_TEST_MAIL:?Select a synthetic mail mode}"
+      MEDIA_STORAGE_MODE: "off"
+  worker:
+    environment:
+      DELETION_CLEANUP_ENABLED: "false"
+      WORKER_DELIVERY_ENABLED: "false"
+      PUSH_MODE: "off"
+      FCM_PROJECT_ID: ""
+  admin:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  proxy:
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /config:size=8m,mode=0700,uid=65532,gid=65532,noexec,nosuid,nodev
+      - /data:size=8m,mode=0700,uid=65532,gid=65532,noexec,nosuid,nodev
+    environment:
+      ACME_EMAIL: qa@example.invalid
+      API_HOST: http://:8081
+      ADMIN_HOST: http://:8082
+      DELETION_ORIGIN: http://:8083
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2018/healthz"]
+      interval: 3s
+      timeout: 4s
+      retries: 12

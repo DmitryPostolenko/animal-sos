@@ -4,5 +4,6 @@ COPY --chmod=0444 infra/backup/common.sh /usr/local/lib/animal-sos-backup.sh
 COPY --chmod=0555 infra/scripts/backup/backup.sh /usr/local/bin/backup
 COPY --chmod=0555 infra/scripts/backup/prune-backup.sh /usr/local/bin/prune-backup
 COPY --chmod=0555 infra/scripts/restore/restore.sh /usr/local/bin/restore
+COPY --chmod=0444 infra/scripts/migrate/grants.sql infra/scripts/restore/*.sql /usr/local/lib/animal-sos-restore/
 ENTRYPOINT []
 CMD ["backup"]

@@ -10,6 +10,17 @@ COPY tests ./tests
 FROM tooling AS build
 RUN npm run typecheck && npm run build
 
+FROM tooling AS deletion-build
+RUN npm run typecheck && npm run build -- --mode deletion-web
+
+FROM scratch AS deletion-web
+COPY --from=deletion-build /app/dist-deletion/account-deletion.html /
+COPY --from=deletion-build /app/dist-deletion/assets/account-deletion-????????.js /assets/
+COPY --from=deletion-build /app/dist-deletion/assets/account-deletion-????????.css /assets/
+
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS deletion-gateway
+COPY --from=deletion-web / /srv/deletion/
+
 FROM nginx/nginx-unprivileged:1.30.6-alpine@sha256:44e74ca483234093081138b6d7b6f561d55557756a2deefc3a5056148defeb99 AS runtime
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf

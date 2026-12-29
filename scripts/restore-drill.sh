@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/local-drill-engine.sh
+require_local_drill_engine
 umask 077
 
 # All Docker names and PostgreSQL fixtures are disposable and specific to this run.
@@ -18,6 +20,7 @@ keys="$project-keys"
 recipients="$project-recipients"
 identities="$project-identities"
 pgpass="$project-pgpass"
+runtime_urls="$project-runtime-urls"
 source_journal="$project-journal"
 restore_journal="$project-journal-copy"
 incomplete_journal="$project-incomplete-journal"
@@ -26,7 +29,7 @@ restore_objects="$project-restored-objects"
 object_copies="$project-object-copies"
 checkpoint_volume="$project-checkpoint"
 fixture_tools="$project-fixture-tools"
-volumes=("$archives" "$keys" "$recipients" "$identities" "$pgpass" "$source_journal" "$restore_journal"
+volumes=("$archives" "$keys" "$recipients" "$identities" "$pgpass" "$runtime_urls" "$source_journal" "$restore_journal"
   "$incomplete_journal" "$source_objects" "$restore_objects" "$object_copies" "$checkpoint_volume" "$fixture_tools")
 label=dev.animalsos.restore-drill
 postgres_image='postgis/postgis:18-3.6-alpine@sha256:c53a483fc274072dfa02cd491efa79f3c8ae0a10774a0ece6c9c53b6a632cdef'
@@ -70,14 +73,20 @@ docker run --rm --network none -e GOARCH=amd64 --mount "type=volume,source=$fixt
 
 platform=(--platform linux/amd64)
 secret_mount=(--mount "type=volume,source=$pgpass,target=/database-secret,readonly")
-fixture_password=$(docker run --rm "${platform[@]}" --network none "$postgres_image" sh -eu -c 'od -An -N24 -tx1 /dev/urandom | tr -d "[:space:]"')
-[[ $fixture_password =~ ^[0-9a-f]{48}$ ]]
-# Pass generated test secrets by environment/stdin without printing them.
-printf '%s\n' "$fixture_password" | docker run --rm -i "${platform[@]}" --network none \
+# Generate admin connection files inside the private volume, never in Docker arguments.
+docker run --rm "${platform[@]}" --network none \
   --mount "type=volume,source=$pgpass,target=/database-secret" "$postgres_image" sh -eu -c '
     umask 077
-    read -r password
-    printf "postgres:5432:*:animalsos:%s\n" "$password" > /database-secret/pgpass
+    cd /database-secret
+    password=$(od -An -N32 -tx1 /dev/urandom | tr -d "[:space:]")
+    test "${#password}" = 64
+    printf "%s\n" "$password" > postgres-password
+    chown 70:70 postgres-password
+    printf "postgres:5432:*:animalsos:%s\n" "$password" > pgpass
+    for database in asos32_source asos32_restored; do
+      printf "postgres://animalsos:%s@postgres:5432/%s?sslmode=disable\n" "$password" "$database" > "$database"
+      chown 65532:65532 "$database"
+    done
   '
 
 docker run --rm "${platform[@]}" --network none \
@@ -103,8 +112,9 @@ docker run --rm "${platform[@]}" --network none \
 start_database() {
   local container=$1 network=$2 database=$3
   docker run -d "${platform[@]}" --name "$container" --label "$label=$project" --network "$network" --network-alias postgres \
-    -e POSTGRES_USER=animalsos -e "POSTGRES_PASSWORD=$fixture_password" -e "POSTGRES_DB=$database" \
-    "$postgres_image" >/dev/null
+    "${secret_mount[@]}" -e POSTGRES_USER=animalsos -e POSTGRES_PASSWORD_FILE=/database-secret/postgres-password \
+    -e "POSTGRES_DB=$database" "$postgres_image" postgres -c log_statement=none -c log_min_error_statement=panic \
+    -c log_error_verbosity=terse >/dev/null
   for _ in {1..60}; do
     if docker exec "$container" pg_isready -q -h 127.0.0.1 -U animalsos -d "$database"; then return 0; fi
     sleep 1
@@ -112,10 +122,9 @@ start_database() {
   printf '%s\n' 'Disposable PostgreSQL did not become ready.' >&2
   return 1
 }
-url() { printf 'postgres://animalsos:%s@postgres:5432/%s?sslmode=disable' "$fixture_password" "$1"; }
-
-source_url=$(url asos32_source)
-restore_url=$(url asos32_restored)
+source_url=/database-secret/asos32_source
+restore_url=/database-secret/asos32_restored
+policy=/usr/local/lib/animal-sos-restore
 key_mount=(--mount "type=volume,source=$keys,target=/run/auth-keys,readonly" -e DELETION_JOURNAL_KEY_FILE=/run/auth-keys/deletion-journal -e DELETION_JOURNAL_DIR=/journal)
 fixture() {
   local network=$1 database_url=$2 phase=$3 journal=$4
@@ -133,10 +142,14 @@ fixture() {
     fi
   fi
   docker run --rm "${platform[@]}" --user 65532:65532 --network "$network" "${mounts[@]}" "$@" \
-    -e "DATABASE_URL=$database_url" -e "ASOS_RESTORE_DRILL_PHASE=$phase" \
+    "${secret_mount[@]}" -e "DATABASE_URL_FILE=$database_url" -e "ASOS_RESTORE_DRILL_PHASE=$phase" \
     "${key_mount[@]}" --mount "type=volume,source=$journal,target=/journal" \
     --mount "type=volume,source=$fixture_tools,target=/tools,readonly" \
-    "$archive_tool" /tools/restore-fixture -test.run='^TestRestoreDrillFixture$' -test.count=1
+    "$archive_tool" sh -eu -c '
+      DATABASE_URL=$(cat "$DATABASE_URL_FILE")
+      export DATABASE_URL
+      exec /tools/restore-fixture -test.run="^TestRestoreDrillFixture$" -test.count=1
+    '
 }
 archive_read=(--mount "type=volume,source=$archives,target=/archives,readonly")
 archive_write=(--mount "type=volume,source=$archives,target=/archives")
@@ -144,11 +157,13 @@ backup_client=(-e PGHOST=postgres -e PGUSER=animalsos -e PGPASSFILE=/database-se
 checkpoint_flags=(-e APP_ENV=dev -e DELETION_RECOVERY_MODE=true -e SMTP_MODE=off -e PUSH_MODE=off -e WORKER_DELIVERY_ENABLED=false)
 
 start_database "$source_db" "$source_net" asos32_source
+# Use the actual migration ACLs on the non-default source name, including the protected tables.
 docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -e PGDATABASE=asos32_source \
   --mount "type=bind,source=$PWD/infra/scripts/migrate.sql,target=/migrations/run.sql,readonly" \
   --mount "type=bind,source=$PWD/infra/scripts/migration-source.sh,target=/migrations/source.sh,readonly" \
   --mount "type=bind,source=$PWD/backend/db/migrations,target=/migrations/versions,readonly" \
-  "$postgres_image" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -f /migrations/run.sql >/dev/null
+  "$archive_tool" psql -X -w -q -v ON_ERROR_STOP=1 --single-transaction \
+  -c 'CREATE ROLE animalsos_runtime NOLOGIN' -f /migrations/run.sql -f "$policy/grants.sql" -f "$policy/verify.sql" >/dev/null
 fixture "$source_net" "$source_url" seed "$source_journal"
 docker run --rm "${platform[@]}" --network "$source_net" "${backup_client[@]}" -e PGDATABASE=asos32_source \
   "${archive_write[@]}" -e AGE_RECIPIENTS_FILE=/recipients/backup \
@@ -164,7 +179,7 @@ object_flags=(-e "ASOS_OBJECT_SHA256=$object_digest" -e "BACKUP_EXPECTED_SHA256=
 # longer qualify once post-backup revocations have changed the trusted cutoff.
 seal_cutoff() {
   local name=$1
-  docker run --rm --network "$source_net" -e "DATABASE_URL=$source_url" \
+  docker run --rm --network "$source_net" "${secret_mount[@]}" -e "DATABASE_URL_FILE=$source_url" \
     "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=$source_journal,target=/journal" \
     "$runtime" /worker seal-deletion-journal > "$work/$name.json"
   checkpoint_digest=$(docker run --rm -i "${platform[@]}" --network none "$postgres_image" \
@@ -207,8 +222,16 @@ restore() {
     --mount "type=volume,source=$identities,target=/identities,readonly" \
     --tmpfs /restore-scratch:rw,noexec,nosuid,nodev,mode=0700,size=128m "$archive_tool" restore "$snapshot" "$database"
 }
+recovery_sql() {
+  docker run --rm -i "${platform[@]}" --network "$restore_net" "${backup_client[@]}" \
+    "$archive_tool" psql -X -w -qAt -v ON_ERROR_STOP=1 "$@"
+}
+probe_policy() {
+  # Exercise real ACL changes, never commit them even if the check misses one.
+  recovery_sql -d asos32_restored -c BEGIN -c "$1" -f "$policy/verify.sql" -c ROLLBACK
+}
 replay() {
-  docker run --rm --network "$restore_net" -e "DATABASE_URL=$restore_url" \
+  docker run --rm --network "$restore_net" "${secret_mount[@]}" -e "DATABASE_URL_FILE=$restore_url" \
     "${checkpoint_flags[@]}" "${key_mount[@]}" --mount "type=volume,source=${2:-$restore_journal},target=/journal,readonly" \
     --mount "type=volume,source=$checkpoint_volume,target=/checkpoint,readonly" \
     -e "DELETION_JOURNAL_CHECKPOINT_FILE=/checkpoint/${3:-journal}.json" -e "DELETION_JOURNAL_CHECKPOINT_SHA256=$1" \
@@ -234,7 +257,7 @@ expect_failure() {
 
 expect_failure 'a source checkpoint with a missing mirrored record' 'deletion journal checkpoint failed' \
   docker run --rm --network "$source_net" \
-  -e "DATABASE_URL=$source_url" "${checkpoint_flags[@]}" "${key_mount[@]}" \
+  "${secret_mount[@]}" -e "DATABASE_URL_FILE=$source_url" "${checkpoint_flags[@]}" "${key_mount[@]}" \
   --mount "type=volume,source=$incomplete_journal,target=/journal" "$runtime" /worker seal-deletion-journal
 docker stop "$source_db" >/dev/null
 outage_at=$(date -u +%s)
@@ -253,9 +276,26 @@ wrong_digest=$(printf '%064d' 0)
 expect_failure 'an unexpected archive digest' 'Archive digest mismatch.' restore "$wrong_digest" recovery asos32_wrong_digest
 expect_failure 'an incorrect decryption key' 'Archive decryption or authentication failed.' \
   restore "$archive_digest" wrong asos32_wrong_key
+expect_failure 'a missing runtime role' 'unprivileged NOLOGIN runtime role' \
+  restore "$archive_digest" recovery asos32_no_role
+recovery_sql -d postgres -c 'CREATE ROLE animalsos_runtime NOLOGIN'
 restore "$archive_digest" recovery asos32_restored > "$work/restore"
 expect_failure 'an existing restore database' 'Could not create a new recovery database.' \
   restore "$archive_digest" recovery asos32_restored
+expect_failure 'PUBLIC access even with correct runtime grants' 'Unexpected PUBLIC access' \
+  probe_policy 'GRANT CONNECT ON DATABASE asos32_restored TO PUBLIC'
+expect_failure 'missing runtime TEMPORARY' 'Unexpected runtime database' \
+  probe_policy 'REVOKE TEMPORARY ON DATABASE asos32_restored FROM animalsos_runtime'
+expect_failure 'runtime CREATE' 'Unexpected runtime database' \
+  probe_policy 'GRANT CREATE ON DATABASE asos32_restored TO animalsos_runtime'
+expect_failure 'runtime role membership' 'Expected an inactive, unprivileged NOLOGIN' \
+  probe_policy 'GRANT pg_read_all_data TO animalsos_runtime'
+expect_failure 'a missing restored table grant' 'Unexpected PUBLIC or runtime object' \
+  probe_policy 'REVOKE INSERT ON public.cases FROM animalsos_runtime'
+expect_failure 'a writable migration ledger' 'Unexpected PUBLIC or runtime object' \
+  probe_policy 'GRANT UPDATE ON public.schema_migrations TO animalsos_runtime'
+recovery_sql -d asos32_restored --single-transaction -f "$policy/verify.sql"
+printf '%s\n' 'Verified separate PUBLIC and runtime ACLs on the new target with login disabled.'
 fixture "$restore_net" "$restore_url" baseline "$restore_journal"
 expect_failure 'a journal missing a record' 'deletion journal replay failed checkpoint or database validation' \
   replay "$checkpoint_digest" "$incomplete_journal"
@@ -291,15 +331,37 @@ wait_for_service() {
   printf '%s\n' 'Restored service readiness failed.' >&2
   return 1
 }
-# Readiness is measured after reconciliation with all outbound delivery disabled.
-# The verified internal network remains detached from public ingress.
-service_flags=(-e APP_ENV=dev -e "DATABASE_URL=$restore_url" -e SMTP_MODE=off -e PUSH_MODE=off -e WORKER_DELIVERY_ENABLED=false)
-service_mounts=("${key_mount[@]}" --mount "type=volume,source=$restore_journal,target=/journal")
+# Only this disposable, reconciled cluster may activate the synthetic role.
+# Recheck in the activation transaction. psql encrypts the password client-side.
+[[ $(docker container inspect --format "{{index .Config.Labels \"$label\"}}" "$restore_db") == "$project" ]]
+[[ $(docker network inspect --format '{{.Internal}}' "$restore_net") == true ]]
+docker run --rm -i "${platform[@]}" --network "$restore_net" "${backup_client[@]}" \
+  --mount "type=volume,source=$runtime_urls,target=/runtime-urls" \
+  "$archive_tool" bash -eu -o pipefail -s -- "$policy" <<'ACTIVATE'
+umask 077
+password=$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')
+[[ $password =~ ^[0-9a-f]{64}$ ]]
+for service in api worker; do
+  printf 'postgres://animalsos_runtime:%s@postgres:5432/asos32_restored?sslmode=disable&application_name=drill_%s\n' \
+    "$password" "$service" > "/runtime-urls/$service"
+  chown 65532:65532 "/runtime-urls/$service"
+done
+printf '%s\n%s\n' "$password" "$password" | psql -X -w -q -v ON_ERROR_STOP=1 --single-transaction \
+  -d asos32_restored -f "$1/verify.sql" -c '\password animalsos_runtime' \
+  -c 'ALTER ROLE animalsos_runtime LOGIN' >/dev/null 2>&1
+ACTIVATE
+expect_failure 'an already enabled runtime role' 'Expected an inactive, unprivileged NOLOGIN' \
+  recovery_sql -d asos32_restored --single-transaction -f "$policy/verify.sql"
+
+# No admin DSN or published port is available to either service.
+service_flags=(-e APP_ENV=dev -e SMTP_MODE=off -e PUSH_MODE=off -e WORKER_DELIVERY_ENABLED=false)
+service_mounts=("${key_mount[@]}" --mount "type=volume,source=$restore_journal,target=/journal"
+  --mount "type=volume,source=$runtime_urls,target=/runtime-urls,readonly")
 docker run -d --name "$project-worker" --label "$label=$project" --network "$restore_net" --network-alias worker \
-  "${service_flags[@]}" "${service_mounts[@]}" "$runtime" /worker >/dev/null
+  "${service_flags[@]}" "${service_mounts[@]}" -e DATABASE_URL_FILE=/runtime-urls/worker "$runtime" /worker >/dev/null
 wait_for_service "$project-worker" /worker
 docker run -d --name "$project-api" --label "$label=$project" --network "$restore_net" \
-  "${service_flags[@]}" "${service_mounts[@]}" \
+  "${service_flags[@]}" "${service_mounts[@]}" -e DATABASE_URL_FILE=/runtime-urls/api \
   -e AUTH_OTP_KEY_FILE=/run/auth-keys/otp -e AUTH_REPLAY_KEY_FILE=/run/auth-keys/replay \
   -e STAFF_AUTH_KEY_FILE=/run/auth-keys/staff -e CASE_CREATE_KEY_FILE=/run/auth-keys/case-create \
   -e PUSH_DEVICE_KEY_FILE=/run/auth-keys/push-device -e AUTH_TERMS_VERSION=demo-terms-v1 \
@@ -307,7 +369,28 @@ docker run -d --name "$project-api" --label "$label=$project" --network "$restor
   -e STAFF_ADMIN_ORIGIN=http://localhost:13000 -e WORKER_READY_URL=http://worker:8080/readyz \
   "$runtime" /api >/dev/null
 wait_for_service "$project-api" /api
-[[ $(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-api") == 0 ]]
+for service in api worker; do
+  [[ $(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-$service") == 0 ]]
+  for setting in SMTP_MODE=off PUSH_MODE=off WORKER_DELIVERY_ENABLED=false; do
+    docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$project-$service" | grep -Fx "$setting" >/dev/null
+  done
+done
+# Correlate both simultaneous client backends with the actual container addresses.
+api_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$project-api")
+worker_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$project-worker")
+[[ -n $api_ip && -n $worker_ip && $api_ip != "$worker_ip" ]]
+sessions=$(recovery_sql -d asos32_restored -v api="$api_ip" -v worker="$worker_ip" <<'SQL'
+SELECT count(DISTINCT client_addr) = 2 AND bool_and(
+    usename = 'animalsos_runtime' AND datname = current_database() AND
+    ((client_addr = :'api'::inet AND application_name = 'drill_api') OR
+     (client_addr = :'worker'::inet AND application_name = 'drill_worker')))
+FROM pg_stat_activity
+WHERE backend_type = 'client backend' AND pid <> pg_backend_pid();
+SQL
+)
+[[ $sessions == t ]] || { printf '%s\n' 'Runtime session identity mismatch.' >&2; exit 1; }
+printf '%s\n' 'Verified distinct API and worker sessions as animalsos_runtime with delivery disabled.'
+recovery_sql -d postgres -c 'ALTER ROLE animalsos_runtime NOLOGIN PASSWORD NULL'
 
 rpo=$((outage_at - backup_at))
 rto=$(($(date -u +%s) - outage_at))

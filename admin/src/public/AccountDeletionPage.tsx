@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { DeletionDate, DeletionExceptions, type DeletionReceipt } from "../deletion/deletionStatus";
 
 type Challenge = {
@@ -29,7 +29,32 @@ async function request<T>(path: "email/challenge" | "request", payload: object):
   return response.json();
 }
 
-export function AccountDeletionPage() {
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validTime(value: string) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+export function DeletionHelp() {
+  return (
+    <aside aria-label="Privacy and deletion help">
+      <p>
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">
+          Privacy Notice
+        </a>
+      </p>
+      <p>
+        If you cannot access your email, your code does not arrive or you are unsure whether your request went through, see{" "}
+        <a href="/deletion-help" target="_blank" rel="noopener noreferrer">
+          account deletion help
+        </a>
+        . Never share a verification code with support.
+      </p>
+    </aside>
+  );
+}
+
+export function AccountDeletionPage({ help }: { help?: ReactNode }) {
   const [stage, setStage] = useState<Stage>({ kind: "email" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -72,9 +97,17 @@ export function AccountDeletionPage() {
     void run(
       async () => {
         const challenge = await request<Challenge>("email/challenge", { email, locale: "en" });
+        if (
+          typeof challenge.challenge_id !== "string" ||
+          !uuid.test(challenge.challenge_id) ||
+          !validTime(challenge.expires_at) ||
+          !validTime(challenge.resend_after)
+        ) {
+          throw new Error("Invalid deletion challenge");
+        }
         setStage({ kind: "confirm", email, challenge });
       },
-      { rejected: "Check the email address and try again.", unavailable: "The code request could not be confirmed. Try again." },
+      { rejected: "Check the email address and try again.", unavailable: "We could not confirm delivery. Wait before requesting a new code." },
     );
   }
 
@@ -103,6 +136,16 @@ export function AccountDeletionPage() {
     void run(
       async () => {
         const receipt = await request<DeletionReceipt>("request", { challenge_id: challengeId, code, confirm: true });
+        if (
+          typeof receipt.id !== "string" ||
+          !uuid.test(receipt.id) ||
+          receipt.status !== "requested" ||
+          !validTime(receipt.requested_at) ||
+          !validTime(receipt.cleanup_due_at) ||
+          !Array.isArray(receipt.exception_codes)
+        ) {
+          throw new Error("Invalid deletion receipt");
+        }
         setStage({ kind: "received", receipt });
       },
       {
@@ -132,7 +175,7 @@ export function AccountDeletionPage() {
             </>
           )}
           {stage.kind === "email" && (
-            <form method="post" className="coverage-editor" onSubmit={submitEmail}>
+            <form method="post" onSubmit={submitEmail}>
               <fieldset disabled={busy}>
                 <label htmlFor="deletion-email">Account email address</label>
                 <input id="deletion-email" name="email" type="email" autoComplete="email" maxLength={254} required />
@@ -141,7 +184,7 @@ export function AccountDeletionPage() {
             </form>
           )}
           {stage.kind === "confirm" && (
-            <form key={stage.challenge.challenge_id} method="post" className="coverage-editor" onSubmit={confirm}>
+            <form key={stage.challenge.challenge_id} method="post" onSubmit={confirm}>
               <h2 ref={heading} tabIndex={-1}>
                 Confirm account deletion
               </h2>
@@ -156,7 +199,7 @@ export function AccountDeletionPage() {
                 </label>
                 <button type="submit">Delete my account</button>
               </fieldset>
-              <div className="staff-actions">
+              <div className="deletion-actions">
                 <button type="button" className="secondary" disabled={busy || challenge !== resendReady} onClick={() => sendCode(stage.email)}>
                   Send a new code
                 </button>
@@ -183,18 +226,19 @@ export function AccountDeletionPage() {
                 Your account access has ended. Cleanup is due by <DeletionDate value={stage.receipt.cleanup_due_at} />.
               </p>
               <p>
-                Request ID <code>{stage.receipt.id}</code>
+                Keep this receipt. Request ID <code>{stage.receipt.id}</code>, received <DeletionDate value={stage.receipt.requested_at} />.
               </p>
               <DeletionExceptions codes={stage.receipt.exception_codes} />
             </>
           )}
           {busy && <p role="status">Submitting…</p>}
           {error && (
-            <p className="staff-error" role="alert">
+            <p className="deletion-error" role="alert">
               {error}
             </p>
           )}
         </section>
+        {help}
       </main>
     </>
   );
