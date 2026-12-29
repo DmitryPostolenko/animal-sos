@@ -24,6 +24,12 @@ internal fun JsonObject.toInboxEntry(): InboxEntry {
         AccountWarning.entries.single { it.wire == key }
     } else null
     require((type == NotificationType.AccountWarning) == (warning != null))
+    if (type.isOutreach) require(caseId != null)
+    val outreachReply = if (containsKey("outreach_reply")) {
+        require(type.isOutreach)
+        val wire = string("outreach_reply")
+        OutreachReply.entries.single { it.wire == wire }
+    } else null
     when (type) {
         NotificationType.ReportReply -> require(caseId == null && reportId != null && reply != null)
         NotificationType.AccountWarning, NotificationType.ResponderVerificationDecided -> require(caseId == null && reportId == null && reply == null)
@@ -37,7 +43,7 @@ internal fun JsonObject.toInboxEntry(): InboxEntry {
     } else null
     val readAt = nullableString("read_at")?.let(::inboxInstant)
     return InboxEntry(caseUuid(string("id")), type, caseId, reportId, inboxInstant(string("created_at")),
-        readAt != null, reply, warning, status)
+        readAt != null, reply, warning, status, outreachReply)
 }
 
 private fun inboxInstant(value: String): Instant {
@@ -47,5 +53,5 @@ private fun inboxInstant(value: String): Instant {
 
 private val inboxFields = setOf("id", "type", "case_id", "report_id", "created_at", "read_at", "report_reply_key")
 
-private val optionalInboxFields = setOf("account_warning_key", "eligibility_case_status")
+private val optionalInboxFields = setOf("account_warning_key", "eligibility_case_status", "outreach_reply")
 private val eligibilityStatuses = setOf(CaseStatus.Accepted, CaseStatus.InProgress, CaseStatus.Completed, CaseStatus.Cancelled)

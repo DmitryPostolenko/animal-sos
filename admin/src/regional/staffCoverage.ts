@@ -16,6 +16,7 @@ export type StaffRegion = {
 };
 
 export type CoverageSession = { csrf: string; onSessionExpired: () => void };
+export type CommandSession = CoverageSession & { onRejected?: (failure: StaffRequestError) => void };
 
 type Page<T> = { items: T[]; next_cursor: string | null };
 type PageView<T> = { kind: "loading" } | { kind: "loaded"; page: Page<T> } | { kind: "failed"; message: string };
@@ -75,11 +76,12 @@ export type Command = {
   body: object;
   version?: number;
   accessDeniedMessage?: string;
+  outreachCaseID?: string;
 };
 
 type Attempt = { key: string; command: Command; label: string };
 export type UnconfirmedWrite = { attempt: Attempt; writing: boolean; needsProof: boolean };
-export type WriteNotice = UnconfirmedWrite | { key: string; label: string; message: string; failed: boolean };
+export type WriteNotice = UnconfirmedWrite | { key: string; label: string; message: string; failed: boolean; recheckCaseID?: string };
 
 export const StaffWrites = createContext<{
   notices: WriteNotice[];
@@ -92,7 +94,7 @@ function unconfirmed(error: unknown) {
 }
 
 export function useStaffCommand(
-  { csrf, onSessionExpired }: CoverageSession,
+  { csrf, onSessionExpired, onRejected }: CommandSession,
   requiresProof: boolean,
   onSaved: (response: Response) => void | Promise<void>,
   label: string,
@@ -184,8 +186,15 @@ export function useStaffCommand(
         if (!signal.aborted || sessionActive()) onSessionExpired();
         return;
       }
+      // The command retains this policy when the workspace retries it without the original form.
+      const { outreachCaseID } = pending.command;
+      if (outreachCaseID && requestError instanceof StaffRequestError && requestError.status === 403 && requestError.code === "ACCESS_DENIED") {
+        if (!signal.aborted && sessionActive()) onSessionExpired();
+      }
       if (signal.aborted || (recovery && writing && !outstanding.current)) {
-        publish(outstanding.current ?? { key: pending.key, label: pending.label, message: staffErrorMessage(requestError), failed: true });
+        const recheckCaseID = requestError instanceof StaffRequestError && requestError.status === 404 ? outreachCaseID : undefined;
+        const message = recheckCaseID ? "The case or participant inbox is unavailable. Check current access." : staffErrorMessage(requestError);
+        publish(outstanding.current ?? { key: pending.key, label: pending.label, message, failed: true, recheckCaseID });
         return;
       }
       if (ambiguous) {
@@ -196,6 +205,7 @@ export function useStaffCommand(
       if (requiresProof && (!retry || needsStepUp)) {
         setNeedsProof(true);
       }
+      if (writing && !outstanding.current && !needsStepUp && requestError instanceof StaffRequestError) onRejected?.(requestError);
       setError(staffErrorMessage(requestError, writing ? pending.command.accessDeniedMessage : undefined));
     } finally {
       inFlight.current = false;

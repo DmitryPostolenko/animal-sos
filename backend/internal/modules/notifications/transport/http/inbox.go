@@ -11,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/application"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/application/command"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/application/query"
+	httpapi "github.com/DmitryPostolenko/animal-sos/backend/internal/platform/http"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 	"github.com/gin-gonic/gin"
 )
@@ -25,6 +26,7 @@ func (s Handler) RegisterInbox(api *gin.RouterGroup) {
 	api.GET("/notifications", s.listNotifications)
 	api.GET("/notifications/:id", s.getNotification)
 	api.POST("/notifications/:id/read", s.markNotificationRead)
+	api.POST("/notifications/:id/reply", s.replyToNotification)
 }
 
 func (s Handler) listNotifications(c *gin.Context) {
@@ -38,7 +40,8 @@ func (s Handler) listNotifications(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
 	credentials := identity.Bearer(c.Request.Header.Values("Authorization"))
-	result, err := s.Reader.List(ctx, credentials, raw, limit)
+	optIn := c.Request.Header.Values("X-Animal-SOS-Outreach")
+	result, err := s.Reader.List(ctx, credentials, raw, limit, len(optIn) == 1 && optIn[0] == "true")
 	if err != nil {
 		writeProblem(c, err)
 		return
@@ -74,6 +77,24 @@ func (s Handler) markNotificationRead(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
 	defer cancel()
 	err := s.Inbox.MarkRead(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id)
+	if err != nil {
+		writeProblem(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (s Handler) replyToNotification(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	id := value.ParseID(c.Param("id"))
+	fields, ok := httpapi.ReadStrictStringObject(c, 4096, "reply")
+	if !id.Valid || !ok || c.Request.URL.RawQuery != "" {
+		writeProblem(c, application.ErrInvalid)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
+	defer cancel()
+	err := s.Inbox.Reply(ctx, identity.Bearer(c.Request.Header.Values("Authorization")), id, fields["reply"])
 	if err != nil {
 		writeProblem(c, err)
 		return

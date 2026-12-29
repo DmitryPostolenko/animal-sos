@@ -15,6 +15,7 @@ type registry struct {
 	user     identity.Session
 	calls    string
 	affected bool
+	reply    string
 }
 
 func (r *registry) Account(context.Context, identity.Credentials) (value.ID, error) {
@@ -37,6 +38,48 @@ func (r *registry) Disable(_ context.Context, actor, id value.ID) (bool, error) 
 }
 func (r *registry) MarkRead(_ context.Context, actor, id value.ID) (bool, error) {
 	return r.affected && actor == r.user.Account && id.Valid, nil
+}
+func (r *registry) RecordReply(_ context.Context, actor, id value.ID, reply string) (string, error) {
+	r.calls += "reply "
+	if !r.affected || actor != r.user.Account || !id.Valid {
+		return "", nil
+	}
+	if r.reply == "" {
+		r.reply = reply
+	}
+	return r.reply, nil
+}
+
+func TestOutreachReply(t *testing.T) {
+	r := &registry{}
+	s := Inbox{Work: func(ctx context.Context, fn func(context.Context, InboxStore) error) error { return fn(ctx, r) }}
+	id := value.ID{Valid: true, Bytes: [16]byte{1}}
+	run := func(reply string) error { return s.Reply(t.Context(), identity.Credentials{}, id, reply) }
+	if err := run("need_help"); !errors.Is(err, identity.ErrRequired) || r.calls != "" {
+		t.Fatal("anonymous reply reached the store")
+	}
+	r.user.Account = value.ID{Valid: true, Bytes: [16]byte{2}}
+	for _, invalid := range []string{"", "STILL_ACTIVE", "need_help ", "other"} {
+		if err := run(invalid); !errors.Is(err, application.ErrInvalid) || r.calls != "" {
+			t.Fatal("unsupported reply reached the store")
+		}
+	}
+	if err := run("need_help"); !errors.Is(err, application.ErrMissing) {
+		t.Fatal("missing recipient was accepted")
+	}
+	r.affected = true
+	for range 2 {
+		if err := run("need_help"); err != nil {
+			t.Fatal("first reply or identical retry failed")
+		}
+	}
+	if err := run("still_active"); !errors.Is(err, application.ErrReplied) || r.reply != "need_help" {
+		t.Fatal("conflicting retry replaced the recorded reply")
+	}
+	r.affected = false
+	if err := run("need_help"); !errors.Is(err, application.ErrMissing) {
+		t.Fatal("replay disclosed an expired grant")
+	}
 }
 
 func TestDevices(t *testing.T) {

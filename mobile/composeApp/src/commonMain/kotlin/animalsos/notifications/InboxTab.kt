@@ -38,7 +38,7 @@ internal fun InboxTab(controller: AppController, cases: CaseBrowserController, o
     val back: () -> Unit = {
         val current = inbox.state.value
         if (current.caseNotificationId == null) {
-            if (!current.markingRead) onBack()
+            if (!current.submitting) onBack()
         } else {
             val detail = controller.assignments?.state?.value?.detail?.takeIf {
                 current.openedCase?.route == InboxCaseRoute.Responder && it.caseId == current.openedCase.id

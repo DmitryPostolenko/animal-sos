@@ -11,10 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const lockOutreachIncident = `-- name: LockOutreachIncident :one
+SELECT c.id FROM public.cases c
+JOIN public.service_regions r ON r.id = c.region_id
+JOIN public.operator_tasks t ON t.case_id = c.id
+JOIN public.in_app_notifications n ON n.outreach_task_id = t.id AND n.case_id = c.id
+WHERE n.recipient_id = $1::uuid AND n.id = $2::uuid
+FOR SHARE OF c, r, t NOWAIT
+`
+
+type LockOutreachIncidentParams struct {
+	RecipientID pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) LockOutreachIncident(ctx context.Context, arg LockOutreachIncidentParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockOutreachIncident, arg.RecipientID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const markInAppNotificationRead = `-- name: MarkInAppNotificationRead :execrows
-UPDATE public.in_app_notifications
+UPDATE public.in_app_notifications n
 SET read_at = coalesce(read_at, greatest(clock_timestamp(), created_at))
-WHERE recipient_id = $1::uuid AND id = $2::uuid AND channel = 'in_app'
+WHERE n.recipient_id = $1::uuid AND n.id = $2::uuid AND n.channel = 'in_app'
+    AND (n.outreach_task_id IS NULL OR EXISTS (SELECT 1 FROM public.current_outreach_notifications p WHERE p.id = n.id))
 `
 
 type MarkInAppNotificationReadParams struct {
@@ -30,10 +52,29 @@ func (q *Queries) MarkInAppNotificationRead(ctx context.Context, arg MarkInAppNo
 	return result.RowsAffected(), nil
 }
 
+const readCurrentOutreachReply = `-- name: ReadCurrentOutreachReply :one
+SELECT coalesce(n.outreach_reply, '')::text AS reply
+FROM public.current_outreach_notifications n
+WHERE n.recipient_id = $1::uuid AND n.id = $2::uuid
+`
+
+type ReadCurrentOutreachReplyParams struct {
+	RecipientID pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) ReadCurrentOutreachReply(ctx context.Context, arg ReadCurrentOutreachReplyParams) (string, error) {
+	row := q.db.QueryRow(ctx, readCurrentOutreachReply, arg.RecipientID, arg.ID)
+	var reply string
+	err := row.Scan(&reply)
+	return reply, err
+}
+
 const readInAppNotification = `-- name: ReadInAppNotification :one
 SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key,
+    coalesce(n.outreach_reply, '')::text AS outreach_reply,
     coalesce(stale.status, '')::text AS eligibility_case_status
-FROM public.in_app_notification_projections n
+FROM public.mobile_inbox_notifications n
 LEFT JOIN LATERAL (
     SELECT c.status FROM public.cases c
     WHERE $1::boolean AND n.case_id IS NULL
@@ -67,6 +108,7 @@ type ReadInAppNotificationRow struct {
 	ReportID              pgtype.UUID
 	ReportReplyKey        pgtype.Text
 	AccountWarningKey     pgtype.Text
+	OutreachReply         string
 	EligibilityCaseStatus string
 }
 
@@ -82,26 +124,30 @@ func (q *Queries) ReadInAppNotification(ctx context.Context, arg ReadInAppNotifi
 		&i.ReportID,
 		&i.ReportReplyKey,
 		&i.AccountWarningKey,
+		&i.OutreachReply,
 		&i.EligibilityCaseStatus,
 	)
 	return i, err
 }
 
 const readInAppNotificationPage = `-- name: ReadInAppNotificationPage :many
-SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key
-FROM public.in_app_notification_projections n
+SELECT n.id, n.type, n.created_at, n.read_at, n.case_id, n.report_id, n.report_reply_key, n.account_warning_key,
+    coalesce(n.outreach_reply, '')::text AS outreach_reply
+FROM public.mobile_inbox_notifications n
 WHERE n.recipient_id = $1::uuid AND n.channel = 'in_app'
-    AND ($2::timestamptz IS NULL
-        OR (n.created_at, n.id) < ($2::timestamptz, $3::uuid))
+    AND (NOT n.outreach OR $2::boolean)
+    AND ($3::timestamptz IS NULL
+        OR (n.created_at, n.id) < ($3::timestamptz, $4::uuid))
 ORDER BY n.created_at DESC, n.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ReadInAppNotificationPageParams struct {
-	RecipientID pgtype.UUID
-	BeforeTime  pgtype.Timestamptz
-	BeforeID    pgtype.UUID
-	PageSize    int32
+	RecipientID     pgtype.UUID
+	IncludeOutreach bool
+	BeforeTime      pgtype.Timestamptz
+	BeforeID        pgtype.UUID
+	PageSize        int32
 }
 
 type ReadInAppNotificationPageRow struct {
@@ -113,11 +159,13 @@ type ReadInAppNotificationPageRow struct {
 	ReportID          pgtype.UUID
 	ReportReplyKey    pgtype.Text
 	AccountWarningKey pgtype.Text
+	OutreachReply     string
 }
 
 func (q *Queries) ReadInAppNotificationPage(ctx context.Context, arg ReadInAppNotificationPageParams) ([]ReadInAppNotificationPageRow, error) {
 	rows, err := q.db.Query(ctx, readInAppNotificationPage,
 		arg.RecipientID,
+		arg.IncludeOutreach,
 		arg.BeforeTime,
 		arg.BeforeID,
 		arg.PageSize,
@@ -138,6 +186,7 @@ func (q *Queries) ReadInAppNotificationPage(ctx context.Context, arg ReadInAppNo
 			&i.ReportID,
 			&i.ReportReplyKey,
 			&i.AccountWarningKey,
+			&i.OutreachReply,
 		); err != nil {
 			return nil, err
 		}
@@ -147,6 +196,27 @@ func (q *Queries) ReadInAppNotificationPage(ctx context.Context, arg ReadInAppNo
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordOutreachReply = `-- name: RecordOutreachReply :execrows
+UPDATE public.in_app_notifications n
+SET outreach_reply = $1::text, read_at = coalesce(n.read_at, greatest(clock_timestamp(), n.created_at))
+WHERE n.recipient_id = $2::uuid AND n.id = $3::uuid AND n.outreach_reply IS NULL
+    AND EXISTS (SELECT 1 FROM public.current_outreach_notifications p WHERE p.id = n.id)
+`
+
+type RecordOutreachReplyParams struct {
+	Reply       string
+	RecipientID pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) RecordOutreachReply(ctx context.Context, arg RecordOutreachReplyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordOutreachReply, arg.Reply, arg.RecipientID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordResponderDecisionNotice = `-- name: RecordResponderDecisionNotice :exec

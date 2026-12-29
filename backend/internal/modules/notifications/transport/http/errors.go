@@ -16,6 +16,8 @@ func writeProblem(c *gin.Context, err error) {
 		httpapi.Problem(c, 403, "DEVICE_INSTALLATION_MISMATCH", 0)
 	case errors.Is(err, application.ErrMissing):
 		httpapi.Problem(c, 404, "NOT_FOUND", 0)
+	case errors.Is(err, application.ErrReplied):
+		httpapi.Problem(c, 409, "TRANSITION_NOT_ALLOWED", 0)
 	case errors.Is(err, application.ErrBound):
 		httpapi.Problem(c, 409, "DEVICE_TOKEN_BOUND", 0)
 	case errors.Is(err, application.ErrBusy):

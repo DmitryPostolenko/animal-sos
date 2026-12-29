@@ -49,7 +49,7 @@ internal fun InboxScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton(stringResource(Res.string.case_back), "inbox_back", !state.markingRead, onBack)
+                ActionButton(stringResource(Res.string.case_back), "inbox_back", !state.submitting, onBack)
                 BrowserTitle(stringResource(Res.string.inbox_title))
                 if (devicePush != null) DevicePushAction(devicePush, ownerId)
                 val link = state.issue as? InboxIssue.Link
@@ -65,7 +65,7 @@ internal fun InboxScreen(
                 state.refreshedAt?.let {
                     BrowserText(stringResource(Res.string.last_refreshed_at, localTimestamp(it)), Modifier.testTag("inbox_refreshed_at"))
                 }
-                if (state.loaded && state.items.isEmpty()) BrowserText(stringResource(Res.string.inbox_empty))
+                if (state.loaded && state.items.isEmpty() && pageIssue == null) BrowserText(stringResource(Res.string.inbox_empty))
             }
         }
         items(state.items, key = { it.id }) { entry ->
@@ -73,6 +73,8 @@ internal fun InboxScreen(
                 entry, state.issue, enabled, ownerId, cases, cached = state.cached,
                 onRead = { controller.markRead(ownerId, entry.id) },
                 onOpen = { controller.openCase(ownerId, entry.id) },
+                unconfirmedReply = state.unconfirmedReplies[entry.id],
+                onReply = { controller.reply(ownerId, entry.id, it) },
             )
         }
         item {
@@ -80,6 +82,7 @@ internal fun InboxScreen(
                 val error = when (pageIssue.deniedStatus) {
                     401 -> Res.string.case_sign_in_required
                     403, 404 -> Res.string.lifecycle_access_restricted
+                    409 -> Res.string.inbox_outreach_conflict
                     else -> Res.string.inbox_load_failed
                 }
                 BrowserText(stringResource(error))
@@ -126,6 +129,8 @@ private fun InboxCard(
     cached: Boolean,
     onRead: () -> Unit,
     onOpen: () -> Unit,
+    unconfirmedReply: OutreachReply?,
+    onReply: (OutreachReply) -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp)
@@ -158,10 +163,40 @@ private fun InboxCard(
         } else if (entry.type.isEligibilityNotice) {
             ActionButton(stringResource(Res.string.inbox_check_case_status), "inbox_check_case_status_${entry.id}", enabled, onOpen)
         }
+        if (entry.type.isOutreach && entry.caseId != null) {
+            OutreachActions(entry.outreachReply, unconfirmedReply, enabled, onReply)
+        }
         if (!entry.isRead) {
             ActionButton(stringResource(Res.string.inbox_mark_read), "inbox_mark_read_${entry.id}", enabled, onRead)
         }
     }
+}
+
+@Composable
+private fun OutreachActions(
+    recorded: OutreachReply?,
+    unconfirmed: OutreachReply?,
+    enabled: Boolean,
+    onReply: (OutreachReply) -> Unit,
+) {
+    if (recorded != null) {
+        BrowserText(stringResource(Res.string.inbox_outreach_recorded, stringResource(recorded.label)))
+        return
+    }
+    BrowserText(stringResource(Res.string.inbox_outreach_privacy))
+    if (unconfirmed != null) {
+        BrowserText(stringResource(Res.string.inbox_outreach_unconfirmed, stringResource(unconfirmed.label)))
+        ActionButton(stringResource(Res.string.case_retry), "inbox_reply_retry", enabled) { onReply(unconfirmed) }
+    } else {
+        OutreachReply.entries.forEach { reply ->
+            ActionButton(stringResource(reply.label), "inbox_reply_${reply.wire}", enabled) { onReply(reply) }
+        }
+    }
+}
+
+private val OutreachReply.label get() = when (this) {
+    OutreachReply.StillActive -> Res.string.inbox_outreach_active
+    OutreachReply.NeedHelp -> Res.string.inbox_outreach_help
 }
 
 private val NotificationType.label: StringResource
@@ -175,6 +210,8 @@ private val NotificationType.label: StringResource
         NotificationType.ResponderReleased -> Res.string.inbox_responder_released
         NotificationType.NoCandidates -> Res.string.inbox_no_candidates
         NotificationType.NoResponse -> Res.string.inbox_no_response
+        NotificationType.OperatorReminder -> Res.string.inbox_operator_reminder
+        NotificationType.OperatorContact -> Res.string.inbox_operator_contact
         NotificationType.ResponderVerificationDecided -> Res.string.inbox_verification_decided
         NotificationType.AccountWarning -> Res.string.complaint_warn
         NotificationType.ReportReply -> Res.string.inbox_report_reply

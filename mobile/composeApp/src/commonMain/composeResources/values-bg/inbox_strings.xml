@@ -18,6 +18,14 @@
     <string name="inbox_responder_released">Доброволецът вече не е назначен по този случай</string>
     <string name="inbox_no_candidates">Няма намерени подходящи доброволци</string>
     <string name="inbox_no_response">Все още няма отговор</string>
+    <string name="inbox_operator_reminder">Оператор пита дали все още участвате в този случай.</string>
+    <string name="inbox_operator_contact">Имате ли нужда от помощ от оператор по този случай?</string>
+    <string name="inbox_outreach_privacy">Изберете един личен отговор до оператора в приложението. Можете да отговорите само веднъж. Отговорът не променя статуса на случая и не гарантира помощ.</string>
+    <string name="inbox_outreach_active">Все още участвам</string>
+    <string name="inbox_outreach_help">Имам нужда от помощ от оператор</string>
+    <string name="inbox_outreach_recorded">Личният ви отговор е записан. „%1$s“</string>
+    <string name="inbox_outreach_unconfirmed">Не можахме да потвърдим отговора ви „%1$s“. Опитайте отново или обновете известията, за да проверите.</string>
+    <string name="inbox_outreach_conflict">Вече е записан друг отговор. Обновете известията, за да го видите.</string>
     <string name="inbox_verification_decided">Проверката на доброволец е обновена</string>
     <string name="inbox_report_reply">Обновен сигнал</string>
     <string name="inbox_report_received">Сигналът ви е получен</string>

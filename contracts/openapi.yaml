@@ -834,52 +834,47 @@ paths:
           $ref: '#/components/responses/Unavailable'
   /admin/cases/{id}/contact:
     post:
-      operationId: accessStaffCaseContact
-      summary: Read the minimum participant contact needed for coordination
-      description: Require current staff grants, object scope and CSRF. A caller-supplied region never
-        establishes scope. Audit actor, scope, target, reason and time. Require a current step-up for
-        this staff session. Require the requested participant's current relationship to the case and a
-        justified need to access the available contact. Audit each disclosure without recording the phone
-        number. Return 404 if the contact is unavailable or outside policy.
+      operationId: contactStaffCaseParticipant
+      summary: Ask a participant to respond privately
+      description: Require fresh staff MFA. Require regional staff scope, CSRF, a reason and the current case version.
+        Post the fixed in-app template to a current eligible participant for this open stalled task.
+        Both templates share one slot per recipient and task. Recheck access on replay. The response
+        confirms inbox storage only. No contact details are returned. This never sends a push.
       security:
       - StaffSession: []
         StaffCSRF: []
       parameters:
       - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StaffCaseContactRequest'
+              $ref: '#/components/schemas/StaffCasePrompt'
       responses:
-        '200':
-          description: Success.
+        '201':
+          description: The prompt was posted or its receipt was replayed.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StaffCaseContact'
+                $ref: '#/components/schemas/StaffPostedOutreach'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: ACCESS_DENIED for a missing grant, CSRF_INVALID for missing or invalid CSRF proof,
-            or STAFF_STEP_UP_REQUIRED for absent or expired fresh MFA.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -1125,6 +1120,38 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /admin/cases/{id}/outreach:
+    get:
+      operationId: getStaffCaseOutreach
+      summary: Review replies for the current stalled incident
+      description: Read only channels in current scope. An absent prompt or reply never confirms contact.
+        An audited read without a current channel returns a null task and empty lists.
+      security:
+      - StaffSession: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Current outreach and any replies.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffCaseOutreach'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /admin/cases/{id}/progress:
     post:
       operationId: staffCaseProgress
@@ -1225,35 +1252,34 @@ paths:
   /admin/cases/{id}/remind:
     post:
       operationId: remindStaffCaseParticipant
-      summary: Queue a stalled-case reminder
-      description: Require current staff grants, object scope and CSRF. A caller-supplied region never
-        establishes scope. Audit actor, scope, target, reason and time. Recheck current permissions before
-        replaying the result. Resolve the recipient from current participation and validate the case still
-        permits a reminder. Use safe in-app notification payloads and rate limits. Queued describes the
-        server job, without guaranteeing delivery or response. Recheck recipient eligibility at delivery
-        time.
+      summary: Post a private stalled-case reminder
+      description: Require regional staff scope, CSRF, a reason and the current case version.
+        Post the fixed in-app template to a current eligible participant for this open stalled task.
+        Both templates share one slot per recipient and task. Recheck access on replay. The response
+        confirms inbox storage only. No contact details are returned. This never sends a push.
       security:
       - StaffSession: []
         StaffCSRF: []
       parameters:
       - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StaffCaseReminder'
+              $ref: '#/components/schemas/StaffCasePrompt'
       responses:
-        '202':
-          description: Success.
+        '201':
+          description: The prompt was posted or its receipt was replayed.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StaffQueuedReminder'
+                $ref: '#/components/schemas/StaffPostedOutreach'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1264,6 +1290,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -5071,6 +5099,12 @@ paths:
       security:
       - MobileBearer: []
       parameters:
+      - name: X-Animal-SOS-Outreach
+        in: header
+        description: Send true to include private operator prompts. Use the same mode for every cursor.
+        schema:
+          type: boolean
+          default: false
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -5165,6 +5199,47 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /notifications/{id}/reply:
+    post:
+      operationId: replyToOperatorPrompt
+      summary: Reply privately to the current operator prompt
+      description: Only the current eligible addressee can reply. A repeat of the same answer is safe.
+        Changing an accepted answer returns 409. A reply also marks the notification read.
+      security:
+      - MobileBearer: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reply]
+              properties:
+                reply:
+                  $ref: '#/components/schemas/OutreachReply'
+      responses:
+        '204':
+          description: The reply is recorded and available to scoped staff.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -7173,6 +7248,8 @@ components:
           anyOf:
           - $ref: '#/components/schemas/AccountWarningKey'
           - type: 'null'
+        outreach_reply:
+          $ref: '#/components/schemas/OutreachReply'
         eligibility_case_status:
           type: string
           description: Current read-only status returned by opted-in notification detail only.
@@ -7182,6 +7259,17 @@ components:
           - completed
           - cancelled
       allOf:
+      - if:
+          properties:
+            type:
+              enum: [operator_reminder, operator_contact]
+        then:
+          properties:
+            case_id:
+              $ref: '#/components/schemas/UUID'
+        else:
+          properties:
+            outreach_reply: false
       - if:
           required:
           - eligibility_case_status
@@ -7265,6 +7353,8 @@ components:
       - responder_verification_decided
       - report_reply
       - account_warning
+      - operator_reminder
+      - operator_contact
     AccountWarningKey:
       type: string
       enum:
@@ -8919,30 +9009,69 @@ components:
           description: Plain text outcome note; must contain non-whitespace text after trimming.
         reason:
           $ref: '#/components/schemas/StaffReason'
-    StaffCaseContact:
+    StaffCasePrompt:
       type: object
       additionalProperties: false
-      required:
-      - participant
-      - phone
+      required: [task_id, recipient, reason]
       properties:
-        participant:
-          $ref: '#/components/schemas/StaffCaseParticipant'
-        phone:
-          type: string
-          minLength: 1
-          maxLength: 40
-    StaffCaseContactRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - participant
-      - reason
-      properties:
-        participant:
+        task_id:
+          $ref: '#/components/schemas/UUID'
+        recipient:
           $ref: '#/components/schemas/StaffCaseParticipant'
         reason:
           $ref: '#/components/schemas/StaffReason'
+    StaffPostedOutreach:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        state:
+          type: string
+          enum: [posted]
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    OutreachReply:
+      type: string
+      enum: [still_active, need_help]
+    StaffCaseOutreach:
+      type: object
+      additionalProperties: false
+      required: [task_id, version, recipients, messages]
+      properties:
+        task_id:
+          anyOf:
+          - $ref: '#/components/schemas/UUID'
+          - type: 'null'
+        version:
+          type: integer
+          minimum: 1
+        recipients:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/StaffCaseParticipant'
+        messages:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            additionalProperties: false
+            required: [recipient, type, created_at, reply]
+            properties:
+              recipient:
+                $ref: '#/components/schemas/StaffCaseParticipant'
+              type:
+                type: string
+                enum: [operator_reminder, operator_contact]
+              created_at:
+                $ref: '#/components/schemas/Timestamp'
+              reply:
+                anyOf:
+                - $ref: '#/components/schemas/OutreachReply'
+                - type: 'null'
     StaffCaseMergeRequest:
       type: object
       additionalProperties: false
@@ -9020,17 +9149,6 @@ components:
       required:
       - reason
       properties:
-        reason:
-          $ref: '#/components/schemas/StaffReason'
-    StaffCaseReminder:
-      type: object
-      additionalProperties: false
-      required:
-      - recipient
-      - reason
-      properties:
-        recipient:
-          $ref: '#/components/schemas/StaffCaseParticipant'
         reason:
           $ref: '#/components/schemas/StaffReason'
     StaffCaseReopenRequest:

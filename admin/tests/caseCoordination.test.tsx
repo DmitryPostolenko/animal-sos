@@ -12,6 +12,7 @@ import {
   expectPost,
   fetchMock,
   find,
+  noStalledTask,
   page,
   renderConsole,
   requests,
@@ -35,6 +36,7 @@ it("submits a concrete handover with fresh proof and replays the same version an
           : caseDetail,
       );
     if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === `/api/v1/admin${path}/outreach`) return noStalledTask();
     if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
     if (url === `/api/v1/admin${path}/complete`) {
       attempts++;
@@ -77,6 +79,7 @@ it("merges only after comparing two scoped cases and sends both displayed versio
     if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true }]);
     if (url === `/api/v1/admin${path}`) return Response.json(caseDetail);
     if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === `/api/v1/admin${path}/outreach`) return noStalledTask();
     if (url === `/api/v1/admin${path}/compare`) return Response.json({ source: { ...caseDetail, version: 7 }, target });
     if (url === "/api/v1/admin/auth/step-up") return new Response(null, { status: 204 });
     if (url === `/api/v1/admin${path}/merge`) return Response.json({ error: { code: "VERSION_CONFLICT" } }, { status: 409 });
@@ -116,6 +119,7 @@ it("opens private chat only with an operational reason, pages with CSRF, and cle
     if (url === "/api/v1/admin/cases") return page([{ ...caseDetail, assigned: true }]);
     if (url === `/api/v1/admin${path}`) return Response.json({ ...caseDetail, reporter_id: reporterID });
     if (url === `/api/v1/admin${path}/events`) return page([]);
+    if (url === `/api/v1/admin${path}/outreach`) return noStalledTask();
     if (url === `/api/v1/admin${path}/messages/access`) {
       chatCalls.push(fetchMock.mock.calls.length - 1);
       if (chatCalls.length === 1)
@@ -171,6 +175,7 @@ it("opens a scoped operator case and requires fresh proof before job requeue", a
     if (url === "/api/v1/admin/cases") return page([]);
     if (url === `/api/v1/admin${casePath}`) return Response.json(caseDetail);
     if (url === `/api/v1/admin${casePath}/events`) return page([]);
+    if (url === `/api/v1/admin${casePath}/outreach`) return noStalledTask();
     if (url === "/api/v1/admin/operations")
       return Response.json({
         failed_jobs: 1,
@@ -242,6 +247,7 @@ it("keeps case photos private until an explicit scoped review and releases its b
       if (url === `/api/v1/admin/cases/${caseID}`)
         return Response.json({ ...caseDetail, media: [{ id: photoId, processing_state: "ready", moderation_state: "pending", sensitivity: "unknown" }] });
       if (url === `/api/v1/admin/cases/${caseID}/events`) return page([]);
+      if (url === `/api/v1/admin/cases/${caseID}/outreach`) return noStalledTask();
       if (url === "/api/v1/admin/auth/step-up") {
         commands.push(fetchMock.mock.calls.length - 1);
         return new Response(null, { status: 204 });

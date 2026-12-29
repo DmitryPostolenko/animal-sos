@@ -10,6 +10,9 @@ import (
 func (s caseworkHandler) registerCases(routes *gin.RouterGroup) {
 	routes.GET("/cases", s.listCases)
 	routes.GET("/cases/:id", caseRead(s, "Staff case detail read", application.StaffCaseDetail, unchangedCaseDetail))
+	routes.GET("/cases/:id/outreach", caseRead(s, "Review current stalled case replies", application.ReadOutreach, presentOutreach))
+	routes.POST("/cases/:id/remind", s.postOutreach(false))
+	routes.POST("/cases/:id/contact", s.postOutreach(true))
 	routes.GET("/cases/:id/events", caseRead(s, "Staff case history read", s.ops.ReadStaffHistory, presentStaffHistory))
 	routes.GET("/cases/:id/assignment-candidates", caseRead(s, "Staff assignment candidates read", s.ops.ReadAssignmentCandidates, presentPage))
 	routes.POST("/cases/:id/messages/access", s.readStaffCaseMessages)

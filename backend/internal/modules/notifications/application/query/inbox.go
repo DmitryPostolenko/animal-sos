@@ -19,6 +19,7 @@ type Notice struct {
 	ReportReplyKey        *string
 	AccountWarningKey     *string
 	EligibilityCaseStatus string
+	OutreachReply         string
 }
 
 type Position struct {
@@ -33,7 +34,7 @@ type Page struct {
 
 type Reader interface {
 	application.Account
-	List(context.Context, value.ID, Position, int) ([]Notice, error)
+	List(context.Context, value.ID, Position, int, bool) ([]Notice, error)
 	Detail(ctx context.Context, actor, id value.ID, status bool) (*Notice, error)
 }
 
@@ -47,18 +48,21 @@ type Inbox struct {
 	Cursor Cursor
 }
 
-func (s Inbox) List(ctx context.Context, c identity.Credentials, raw string, limit int) (Page, error) {
+func (s Inbox) List(ctx context.Context, c identity.Credentials, raw string, limit int, outreach bool) (Page, error) {
 	if limit < 1 || limit > 100 {
 		return Page{}, application.ErrInvalid
 	}
 	var result Page
 	err := application.Authorized(ctx, s.Work, c, func(ctx context.Context, r Reader, actor value.ID) error {
 		scope := "notification-list/v1/" + actor.String()
+		if outreach {
+			scope += "/outreach"
+		}
 		var cursor Position
 		if raw != "" && (!s.Cursor.Decode(scope, raw, &cursor) || !cursor.ID.Valid || cursor.CreatedAt.IsZero()) {
 			return application.ErrInvalid
 		}
-		rows, err := r.List(ctx, actor, cursor, limit+1)
+		rows, err := r.List(ctx, actor, cursor, limit+1, outreach)
 		if err != nil {
 			return err
 		}

@@ -6,4 +6,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func StaffOutreach(tx pgx.Tx) contract.CaseOutreach { return staff.BindOutreach(tx) }
+
 func StaffJobs(tx pgx.Tx) contract.Jobs { return staff.Bind(tx) }

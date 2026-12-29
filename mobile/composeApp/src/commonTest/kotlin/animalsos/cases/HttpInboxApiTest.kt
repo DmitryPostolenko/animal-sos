@@ -16,6 +16,7 @@ import animalsos.network.CaseResponseError
 import animalsos.notifications.AccountWarning
 import animalsos.notifications.InboxCaseRoute
 import animalsos.notifications.NotificationType
+import animalsos.notifications.OutreachReply
 import animalsos.notifications.ReportReply
 import animalsos.wire.parseObject
 import io.ktor.client.HttpClient
@@ -35,6 +36,85 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
 
 class HttpInboxApiTest {
+    @Test
+    fun outreachUsesOptedInReadsAndAnOwnerBoundFixedReplyWithoutASeparateReadRequest() = runTest {
+        val reminder = """{"id":"$draftId","type":"operator_reminder","case_id":"$caseId","report_id":null,
+            "created_at":"$observedAt","read_at":null,"report_reply_key":null}"""
+        val read = reminder.replace("\"read_at\":null", "\"read_at\":\"$observedAt\"")
+        val contact = read.replace(draftId, regionId).replace("operator_reminder", "operator_contact")
+            .dropLast(1) + ""","outreach_reply":"need_help"}"""
+        var posts = 0
+        val engine = MockEngine { request ->
+            assertEquals("Bearer demo-case-access", request.headers[HttpHeaders.Authorization])
+            assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+            if (request.method == HttpMethod.Get) {
+                assertEquals("true", request.headers["X-Animal-SOS-Outreach"])
+                when (request.url.encodedPath) {
+                    "/api/v1/notifications" -> respond("""{"items":[$reminder,$contact],"next_cursor":null}""")
+                    "/api/v1/notifications/$draftId" -> {
+                        assertEquals("true", request.headers["X-Animal-SOS-Include-Case-Status"])
+                        respond(read.dropLast(1) + ""","outreach_reply":"still_active"}""")
+                    }
+                    else -> error("Unexpected lookup")
+                }
+            } else {
+                assertEquals(HttpMethod.Post, request.method)
+                assertEquals("/api/v1/notifications/$draftId/reply", request.url.encodedPath)
+                val body = parseObject(request.body.toByteArray().decodeToString())
+                val reply = if (++posts <= 2) "still_active" else "need_help"
+                assertEquals(parseObject("""{"reply":"$reply"}"""), body)
+                respond("", when (posts) {
+                    1, 2 -> HttpStatusCode.NoContent
+                    3 -> HttpStatusCode.Conflict
+                    4 -> HttpStatusCode.NotFound
+                    else -> HttpStatusCode.OK
+                })
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = features(client).inbox
+            val (first, second) = api.notifications(ownerId, null).items
+            assertEquals(NotificationType.OperatorReminder, first.type)
+            assertEquals(caseId, first.caseId)
+            assertNull(first.outreachReply)
+            assertEquals(NotificationType.OperatorContact, second.type)
+            assertEquals(OutreachReply.NeedHelp, second.outreachReply)
+            assertFailsWith<AuthApiError> { api.replyToOutreach(otherOwner, draftId, OutreachReply.StillActive) }
+            assertFailsWith<IllegalArgumentException> { api.replyToOutreach(ownerId, "../read", OutreachReply.NeedHelp) }
+            repeat(2) { api.replyToOutreach(ownerId, draftId, OutreachReply.StillActive) }
+            val updated = api.notification(ownerId, draftId)
+            assertEquals(OutreachReply.StillActive, updated.outreachReply)
+            assertTrue(updated.isRead)
+            for (status in listOf(409, 404)) {
+                assertEquals(status, assertFailsWith<AuthApiError> {
+                    api.replyToOutreach(ownerId, draftId, OutreachReply.NeedHelp)
+                }.status)
+            }
+            assertFailsWith<CaseResponseError> { api.replyToOutreach(ownerId, draftId, OutreachReply.NeedHelp) }
+        }
+        assertEquals(5, posts)
+    }
+
+    @Test
+    fun outreachRequiresACaseAndRejectsCrossTypeRepliesAndUnapprovedContent() = runTest {
+        val notice = """{"id":"$draftId","type":"operator_contact","case_id":"$caseId","report_id":null,
+            "created_at":"$observedAt","read_at":null,"report_reply_key":null,"outreach_reply":"need_help"}"""
+        val responses = listOf(
+            notice.replace("\"$caseId\"", "null"),
+            notice.replace("operator_contact", "case_status_changed"),
+            notice.replace("\"need_help\"", "null"),
+            notice.replace("need_help", "unknown"),
+            notice.replace("\"report_id\":null", "\"report_id\":\"$regionId\""),
+            notice.replace("\"report_reply_key\":null", "\"report_reply_key\":\"reports.received\""),
+            notice.dropLast(1) + ""","private_note":"DEMO"}""",
+        ).iterator()
+        val engine = MockEngine { respond(responses.next()) }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = features(client).inbox
+            while (responses.hasNext()) assertFailsWith<CaseResponseError> { api.notification(ownerId, draftId) }
+        }
+    }
+
     @Test
     fun warningNoticesRequireAnApprovedWarningKeyAndNoTargetOrReportReference() = runTest {
         val notice = """{"id":"$draftId","type":"account_warning","case_id":null,"report_id":null,

@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef } from "react";
-import { type Command, type CoverageSession, type Hours, type StaffPages, useStaffCommand } from "./staffCoverage";
+import { type Command, type CommandSession, type Hours, type StaffPages, useStaffCommand } from "./staffCoverage";
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -86,7 +86,7 @@ export function ReasonInput({ id }: { id: string }) {
 
 export type CommandCallbacks = { onCancel: (needsRefresh: boolean) => void; onSaved: (response: Response) => void | Promise<void> };
 
-type CommandFormProps = CoverageSession &
+type CommandFormProps = CommandSession &
   CommandCallbacks & {
     id: string;
     title: string;

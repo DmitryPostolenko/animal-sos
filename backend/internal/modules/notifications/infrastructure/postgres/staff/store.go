@@ -7,4 +7,6 @@ import (
 
 type Store struct{ tx pgx.Tx }
 
+func BindOutreach(tx pgx.Tx) contract.CaseOutreach { return Store{tx: tx} }
+
 func Bind(tx pgx.Tx) contract.Jobs { return Store{tx: tx} }

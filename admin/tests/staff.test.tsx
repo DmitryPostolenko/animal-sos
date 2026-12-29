@@ -13,6 +13,7 @@ import {
   expectPost,
   fetchMock,
   find,
+  noStalledTask,
   page,
   renderConsole,
   requests,
@@ -791,6 +792,7 @@ it("removes a case with the displayed version and clears the detail when deletio
   fetchMock.mockImplementation(async (url) => {
     if (url === "/api/v1/admin/me") return sessionResponse("admin");
     if (url === "/api/v1/admin/audit" || url === `/api/v1/admin${detailPath}/events`) return page([]);
+    if (url === `/api/v1/admin${detailPath}/outreach`) return noStalledTask();
     if (url === "/api/v1/admin/regions") return page([demoRegion]);
     if (url === "/api/v1/admin/cases") return page(removed ? [] : [{ ...caseDetail, assigned: true }]);
     if (url === `/api/v1/admin${detailPath}`) return Response.json(caseDetail);

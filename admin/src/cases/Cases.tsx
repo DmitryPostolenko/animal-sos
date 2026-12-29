@@ -1,10 +1,11 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageStatus } from "../regional/CoverageFields";
-import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
+import { type CoverageSession, StaffWrites, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
 import { ModerationActions } from "../moderation/ModerationActions";
 import { CaseActions } from "./CaseActions";
 import { CaseChat } from "./CaseChat";
+import { CaseOutreach, channelUnavailable } from "./CaseOutreach";
 import { StaffCasePhotos } from "./CasePhotos";
 import { CaseRegionFilter } from "./CaseRegionFilter";
 import { caseFilterQuery, caseFiltersFromForm, type CaseRoute, caseRouteHash, caseStatuses } from "./caseRoute";
@@ -119,6 +120,24 @@ function CaseView({
 }) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState("");
+  const [rechecks, setRechecks] = useState(0);
+  const outreachUnavailable = useCallback((failure: StaffRequestError) => {
+    setDetail(null);
+    setError(staffErrorMessage(failure));
+  }, []);
+  // A 404 on POST can also mean lost case scope. Clear the old card before checking the case once.
+  const recheckCase = useCallback(() => {
+    setDetail(null);
+    setRechecks((count) => count + 1);
+  }, []);
+  const { notices } = useContext(StaffWrites);
+  const previous = useRef(notices);
+  useLayoutEffect(() => {
+    // A workspace retry has no original form. Only react to new results for this open case.
+    const changed = notices.some((item) => "recheckCaseID" in item && item.recheckCaseID === id && !previous.current.includes(item));
+    previous.current = notices;
+    if (changed) recheckCase();
+  }, [notices, id, recheckCase]);
   const { onSessionExpired } = session;
   useEffect(() => {
     const controller = new AbortController();
@@ -129,7 +148,7 @@ function CaseView({
         if (!controller.signal.aborted) setDetail(result);
       } catch (failure) {
         if (controller.signal.aborted) return;
-        if (failure instanceof StaffRequestError && failure.status === 401) {
+        if (failure instanceof StaffRequestError && (failure.status === 401 || (rechecks > 0 && failure.status === 403 && failure.code === "ACCESS_DENIED"))) {
           onSessionExpired();
           return;
         }
@@ -138,7 +157,7 @@ function CaseView({
     }
     void load();
     return () => controller.abort();
-  }, [id, onSessionExpired]);
+  }, [id, onSessionExpired, rechecks]);
   if (error)
     return (
       <>
@@ -188,6 +207,15 @@ function CaseView({
         </section>
       )}
       <CaseActions detail={detail} refresh={refresh} canRemoveCase={canRemoveCase} onRemoved={onRemoved} {...session} />
+      {rechecks > 0 ? (
+        <p role="alert" className="staff-error">
+          {channelUnavailable}
+        </p>
+      ) : (
+        (detail.status === "accepted" || detail.status === "in_progress") && (
+          <CaseOutreach id={id} version={detail.version} refresh={refresh} onUnavailable={outreachUnavailable} recheckCase={recheckCase} {...session} />
+        )
+      )}
       <StaffCasePhotos photos={detail.media ?? []} {...session} />
       {detail.reporter_id && <CaseChat id={id} reporterID={detail.reporter_id} {...session} />}
       <History id={id} onSessionExpired={onSessionExpired} />

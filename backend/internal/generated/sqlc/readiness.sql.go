@@ -75,8 +75,10 @@ FROM (
     LIMIT 0
 ) AS blocking_schema,
 (
-    SELECT n.recipient_id, n.read_at, j.lease_token, j.dispatch_generation
+    SELECT n.recipient_id, n.read_at, n.outreach_task_id, n.outreach_reply,
+        p.outreach, p.outreach_reply AS projected_reply, j.lease_token, j.dispatch_generation
     FROM public.in_app_notifications n
+    JOIN public.mobile_inbox_notifications p ON p.id = n.id
     JOIN public.outbox_jobs j ON j.event_id = n.event_id
     LIMIT 0
 ) AS notification_schema,

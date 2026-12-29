@@ -27,6 +27,7 @@ function include(name) {
 for (const name of [
   "StaffCaseSummaryPage", "StaffCase", "CaseEventList", "StaffAssignmentCandidatePage",
   "StaffCaseAssignRequest", "StaffCaseCompare", "StaffCaseComparison", "StaffCaseMergeRequest",
+  "StaffCasePrompt", "StaffPostedOutreach", "StaffCaseOutreach",
   "StaffCaseProgressRequest", "StaffCaseCancelRequest", "StaffCaseCompleteRequest",
   "StaffCaseMessagesRequest", "CaseMessageList", "StaffMediaAccessRequest", "StaffMediaAccess",
   "StaffMediaReviewItemPage", "StaffOperationsSummary",

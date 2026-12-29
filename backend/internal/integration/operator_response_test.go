@@ -167,6 +167,7 @@ func TestOperatorResponseIntegration(t *testing.T) {
 		f.assertCaseResponse(t, item.ID, access, "in_progress", "assigned")
 	})
 	t.Run("regional staff resolve and requeue only current scoped work", testStaffOperatorResponse)
+	t.Run("private stalled outreach is scoped and atomic", testPrivateOutreach)
 	t.Run("push requeue preserves expiry and requires live access", testStaffPushRequeue)
 }
 

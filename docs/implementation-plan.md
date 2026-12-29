@@ -604,7 +604,7 @@ remain separate.
 | [150](plans/completed/150-mobile-report-recovery.md) | A3, A4, B7, B8 | Keep observation keys through busy responses, recover safely from permanent publication conflicts, refresh untouched drafts and preserve valid picker results without exposing private data. |
 | [151](plans/completed/151-staff-moderation-context.md) | A5, A6 | Keep moderation decisions visible through navigation and provide a scoped, audited way to inspect the exact reported message. |
 | [152](plans/completed/152-operator-continuity.md) | A1, A2, B4 | Route restricted intake and voluntary release to operators. Preserve the ordinary assignment on a visibility hold, track it until restoration, and resume missed matching on reactivation only for current eligible cases. Verify atomicity and deduplication. |
-| 153 | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
+| [153](plans/completed/153-stalled-outreach.md) | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
 | 154 | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
 | 155 | B5, B6 | Exercise database permission restoration and isolated public deletion entry without opening staff routes. Reconcile local readiness and field dependencies. |
 
@@ -718,6 +718,8 @@ All routes require staff auth, server-side role and region policy, and safe audi
 | POST /admin/auth/mfa/enroll; POST /admin/auth/mfa/verify | fresh preauth/enrollment session; enrollment → TOTP setup secret and recovery material once, with no-store; verify{code} → StaffSession{user,role,regions,expires_at,csrf_token}, cookie |
 | POST /admin/auth/step-up; POST /admin/auth/logout; GET /admin/me | fresh factor → step-up expiry; logout 204; me → StaffSession without reusable secrets |
 | GET /admin/cases; GET /admin/cases/{id} | region/status/urgent/unassigned/stale/cursor filters → Page<StaffCaseSummary>; detail → StaffCase, private data only as needed and audited |
+| GET /admin/cases/{id}/outreach | StaffCaseOutreach with the current task, channels and fixed replies |
+| POST /admin/cases/{id}/remind, /contact | Version, idempotency key and StaffCasePrompt → StaffPostedOutreach. Contact requires fresh MFA. |
 | POST /admin/cases/{id}/assign | StaffAction + responder_id → ParticipantCase/StaffCase; server-side eligibility and one active assignment |
 | POST /admin/cases/{id}/release, /progress, /complete, /cancel, /reopen | StaffAction + corresponding lifecycle command → current StaffCase; same domain invariants |
 | POST /admin/cases/{id}/merge | StaffAction + target_case_id + expected versions of both cases → MergeResult{source,target}; source becomes cancelled/duplicate, chats stay separate |

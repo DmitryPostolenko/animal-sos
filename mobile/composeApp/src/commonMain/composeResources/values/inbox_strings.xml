@@ -18,6 +18,14 @@
     <string name="inbox_responder_released">The responder is no longer assigned to this case</string>
     <string name="inbox_no_candidates">No eligible responders found</string>
     <string name="inbox_no_response">No response yet</string>
+    <string name="inbox_operator_reminder">An operator asks if you are still involved in this case.</string>
+    <string name="inbox_operator_contact">Do you need help from an operator with this case?</string>
+    <string name="inbox_outreach_privacy">Choose one reply to send privately to the operator in this app. You can reply only once. This will not change the case status or guarantee help.</string>
+    <string name="inbox_outreach_active">I am still involved</string>
+    <string name="inbox_outreach_help">I need help from an operator</string>
+    <string name="inbox_outreach_recorded">Your private reply was recorded. “%1$s”</string>
+    <string name="inbox_outreach_unconfirmed">We could not confirm your reply “%1$s”. Retry or refresh the inbox to check.</string>
+    <string name="inbox_outreach_conflict">A different reply is already recorded. Refresh the inbox to see it.</string>
     <string name="inbox_verification_decided">Responder verification updated</string>
     <string name="inbox_report_reply">Report update</string>
     <string name="inbox_report_received">Your report was received</string>

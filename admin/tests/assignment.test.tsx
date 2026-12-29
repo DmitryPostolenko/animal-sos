@@ -10,6 +10,7 @@ import {
   demoSessionCsrf,
   fetchMock,
   find,
+  noStalledTask,
   page,
   renderConsole,
   requests,
@@ -31,6 +32,7 @@ function mockWorkspace(detail: () => typeof caseDetail | typeof openCase, respon
     if (route === "/me") return sessionResponse("moderator");
     if (route === "/regions") return page([demoRegion]);
     if (route === "/audit" || route === `${path}/events`) return page([]);
+    if (route === `${path}/outreach`) return noStalledTask(detail().version);
     if (route === "/operator-tasks")
       return page([{ id: "demo-task", region_id: demoRegionId, kind, case_id: caseID, created_at: caseDetail.observed_at, state: "open" }]);
     if (route === "/cases") return page([{ ...detail(), assigned: !!detail().assignment }]);
@@ -79,6 +81,7 @@ it("opens a monitored hold from operations and restores visibility using current
 it.each([
   ["restricted_review", "outside public matching"],
   ["voluntary_release", "Check the current assignment"],
+  ["stalled", "Resolving this task ends follow-up and does not confirm contact"],
 ])("explains the %s notice and offers acknowledgement", async (kind, expected) => {
   mockWorkspace(() => openCase, denied, kind);
   await renderConsole();
