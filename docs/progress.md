@@ -7,6 +7,12 @@ Updated 29 December 2026.
 The [post-refactor audit](post-refactor-audit.md) records the current
 engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
 are tracked independently of the field release gates.
+[Mobile report recovery](plans/completed/150-mobile-report-recovery.md)
+keeps the original observation through a busy retry. On a confirmed publication
+conflict the owner can explicitly archive a local read-only copy. New empty drafts
+take their observation time from the first report input. A returning photo
+selection requires a fresh access check. The photo harness uses synthetic
+adapters and covers interrupted selection only.
 
 [ASOS-077](plans/completed/074-migration-integrity-and-delivery-health.md)
 covers migration digests and scoped delivery health.

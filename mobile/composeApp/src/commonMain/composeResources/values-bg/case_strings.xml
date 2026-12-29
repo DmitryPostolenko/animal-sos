@@ -121,6 +121,7 @@
     <string name="case_unfollow">Спиране на следенето на случая</string>
     <string name="case_follow_confirmed">Следите публичните обновления.</string>
     <string name="case_unfollow_confirmed">Спряхте да следите случая.</string>
+    <string name="case_follow_wait">Изчакайте, преди да опитате отново. Действието ви все още не е потвърдено.</string>
     <string name="case_follow_retry_message">Не успяхме да потвърдим действието ви. Опитайте отново, за да проверите резултата.</string>
     <string name="case_follow_rejected">Не успяхме да запазим това действие.</string>
     <string name="case_change_working">Запазване…</string>
@@ -139,4 +140,6 @@
     <string name="draft_address_reverse">Намиране на адреса</string>
     <string name="draft_address_reverse_online">Това изпраща точното местоположение на маркера през нашия сървър до MapTiler.</string>
     <string name="draft_address_reverse_unavailable">Няма намерен адрес. Маркерът и ориентирът не са променени.</string>
+    <string name="case_retry_expired">Наблюдението ви може вече да е записано. Повторното изпращане може да го дублира. Проверете сигнала, преди да добавите друго наблюдение.</string>
+    <string name="case_acknowledge_unknown">Прекрати опитите за изпращане</string>
 </resources>

@@ -787,10 +787,18 @@ class PilotCaseJourneyTest {
         fun mark(stage: String) {
             instrumentation.sendStatus(2, Bundle().apply { putString("stream", "\nPILOT_PUBLICATION_$stage\n") })
         }
-        fun checkFrozen() {
-            await(retry)
-            await(hasText("Publication needs confirmation.") or hasText("Публикуването очаква потвърждение."))
-            await("draft_retry_needed")
+        fun checkFrozen(conflicted: Boolean) {
+            if (conflicted) {
+                await(conflict)
+                await(hasTestTag("draft_archive") and isEnabled())
+                node("draft_retry_needed").assertDoesNotExist()
+                node("draft_publish").assertDoesNotExist()
+            } else {
+                await(retry)
+                await(hasText("Publication needs confirmation.") or hasText("Публикуването очаква потвърждение."))
+                await("draft_retry_needed")
+                node("draft_archive").assertDoesNotExist()
+            }
             tap("draft_details_tab", scroll = true)
             await("draft_description")
             check(manualFieldMatches("draft_description", original)) { "The frozen report text changed" }
@@ -829,7 +837,7 @@ class PilotCaseJourneyTest {
                 tap("draft_ugc_consent", scroll = true)
                 await("draft_saved")
                 tap("draft_publish", scroll = true)
-                checkFrozen()
+                checkFrozen(conflicted = false)
                 await(hasTestTag("draft_publication_error") and
                     (hasText("Could not reach the reporting service.") or hasText("Услугата за сигнали е недостъпна.")))
                 mark("LOST_RECEIPT")
@@ -838,7 +846,7 @@ class PilotCaseJourneyTest {
                 tap("draft_publish", scroll = true)
                 await(conflict)
                 compose.onNode(conflict).assertIsDisplayed()
-                checkFrozen()
+                checkFrozen(conflicted = true)
                 mark("CONFLICT")
                 tap("app_nav_mine")
                 checkSingleReport(case)
@@ -846,7 +854,7 @@ class PilotCaseJourneyTest {
                 checkOriginalDetail(case)
                 node("owner_case_confirmation").assertDoesNotExist()
                 tap("app_nav_report")
-                checkFrozen()
+                checkFrozen(conflicted = true)
                 mark("ORIGINAL_FOUND")
             } finally {
                 receipt.delete()
@@ -854,21 +862,29 @@ class PilotCaseJourneyTest {
         } else {
             val case = UUID.fromString(requireNotNull(args.getString("pilotCaseId"))).toString()
             await(hasTestTag("auth_account_action") and (hasText("Profile") or hasText("Профил")))
-            checkFrozen()
-            mark("READY_REPLAY")
-            tap("draft_publish", scroll = true)
-            await("owner_case_confirmation")
-            checkOriginalDetail(case)
-            tap("owner_case_back", scroll = true)
-            checkSingleReport(case)
-            tap("app_nav_report")
+            checkFrozen(conflicted = true)
+            mark("READY_ARCHIVE")
+            tap("draft_archive", scroll = true)
+            await("draft_archive_view")
+            tap("draft_archive_view")
+            await("draft_archive_description")
+            check(manualFieldMatches("draft_archive_description", original)) { "Archived report text changed" }
+            compose.onAllNodes(hasTestTag("draft_archive_description") and hasSetTextAction()).assertCountEquals(0)
+            tap("draft_archive_cancel", scroll = true)
+            node("owner_case_confirmation").assertDoesNotExist()
             await("draft_saved")
             tap("draft_details_tab")
             await("draft_description")
-            check(manualFieldMatches("draft_description", "")) { "The acknowledged report remained in the new draft" }
+            check(manualFieldMatches("draft_description", "")) { "The archived report was copied into the new draft" }
             compose.onNode(hasTestTag("draft_description") and hasSetTextAction()).assertExists()
             node("draft_retry_needed").assertDoesNotExist()
             node("draft_publication_error").assertDoesNotExist()
+            node("draft_publish").assertIsNotEnabled()
+            tap("app_nav_mine")
+            checkSingleReport(case)
+            tap("case_card_$case")
+            checkOriginalDetail(case)
+            node("owner_case_confirmation").assertDoesNotExist()
             mark("RECOVERED")
         }
     }

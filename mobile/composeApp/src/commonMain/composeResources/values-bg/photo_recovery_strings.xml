@@ -1,4 +1,6 @@
 <resources>
+    <string name="photo_checking_access">Проверяваме дали можеш да добавиш снимка…</string>
+    <string name="photo_pick_interrupted">Изборът на снимка беше прекъснат. Когато можеш да добавяш снимки към този сигнал, избери снимката отново.</string>
     <string name="photo_processing">Снимката се обработва…</string>
     <string name="photo_processing_failed">Снимката не можа да бъде обработена.</string>
     <string name="photo_replace_failed">Снимката не можа да бъде обработена. Премахни я и избери друга снимка.</string>

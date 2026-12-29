@@ -1,5 +1,6 @@
 package animalsos.cases
 
+import animalsos.auth.AuthApiError
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
 import animalsos.drafts.DraftSituation
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -86,7 +88,10 @@ class CaseFollowUpControllerTest {
             override suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String?) =
                 CasesPage(listOf(candidate("case")), null)
 
-            override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation) {
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
                 assertEquals("owner", ownerId)
                 assertEquals("case", caseId)
                 observations += key to observation
@@ -134,11 +139,211 @@ class CaseFollowUpControllerTest {
     }
 
     @Test
+    fun lostObservationThenBusyWaitsForManualReplayOfTheOriginalPayload() = runTest {
+        val draft = report()
+        val drafts = MutableStateFlow(DraftUiState(draft = draft))
+        val calls = mutableListOf<Pair<String, CaseObservation>>()
+        val api = object : StubCaseApi() {
+            override suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String?) =
+                CasesPage(listOf(candidate("case", animal)), null)
+
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
+                assertEquals("owner", ownerId)
+                assertEquals("case", caseId)
+                calls += key to observation
+                when (calls.size) {
+                    1 -> error("Lost reply")
+                    2 -> throw AuthApiError(409, "REQUEST_IN_PROGRESS", 5)
+                }
+            }
+        }
+        var keys = 0
+        val controller = CaseFollowUpController(api, drafts, backgroundScope) { "key-${++keys}" }
+        controller.onSessionChanged("owner")
+        runCurrent()
+        val query = assertNotNull(controller.suggestions.value).query
+        fun state() = assertNotNull(controller.session.value.cases["case"])
+
+        controller.addObservation("owner", "case", "  DEMO note  ", seenAt, query)
+        runCurrent()
+        assertTrue(state().canRetry)
+        controller.retry("owner", "case", query)
+        runCurrent()
+        assertEquals(CaseWriteStatus.Waiting, state().status)
+        assertNull(state().observationReceiptKey)
+        assertNull(state().following)
+
+        advanceTimeBy(4_999)
+        controller.retry("owner", "case", query)
+        controller.addObservation("owner", "case", "DEMO note", seenAt, query)
+        controller.setFollow("owner", "case", following = true, query = query)
+        runCurrent()
+        assertEquals(2, calls.size)
+        assertFalse(state().canRetry)
+        advanceTimeBy(1)
+        runCurrent()
+        assertTrue(state().canRetry)
+        assertEquals(2, calls.size)
+
+        drafts.value = DraftUiState(draft = draft.copy(animalType = DraftAnimal.Cat))
+        controller.retry("owner", "case", query)
+        controller.retry("other", "case")
+        runCurrent()
+        assertEquals(2, calls.size)
+        val currentQuery = assertNotNull(controller.suggestions.value).query
+        controller.addObservation("owner", "case", "DEMO changed", seenAt, currentQuery)
+        controller.retry("owner", "case", currentQuery)
+        controller.retry("owner", "case", currentQuery)
+        runCurrent()
+        assertEquals(List(3) { "key-1" to CaseObservation(seenAt, "DEMO note") }, calls)
+        assertEquals(1, keys)
+        assertEquals("key-1", state().observationReceiptKey)
+        assertNull(state().following)
+        assertFalse(state().canRetry)
+    }
+
+    @Test
+    fun expiredObservationCannotBeRetriedOrSilentlyReplaced() = runTest {
+        var clock = seenAt
+        var keys = 0
+        val attempts = mutableListOf<String>()
+        val api = object : StubCaseApi() {
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
+                attempts += key
+                if (attempts.size == 1) error("Lost reply")
+                if (attempts.size == 2) throw AuthApiError(409, "REQUEST_IN_PROGRESS", 2)
+            }
+        }
+        val controller = CaseFollowUpController(api, MutableStateFlow(DraftUiState()), backgroundScope, { clock }) {
+            "key-${++keys}"
+        }
+        controller.onSessionChanged("owner")
+        controller.addObservation("owner", "case", "DEMO one", seenAt)
+        runCurrent()
+        clock = Instant.fromEpochSeconds(seenAt.epochSeconds + 23 * 3600)
+        controller.retry("owner", "case")
+        runCurrent()
+        advanceTimeBy(2_000)
+        runCurrent()
+        clock = Instant.fromEpochSeconds(seenAt.epochSeconds + 24 * 3600)
+        controller.retry("owner", "case")
+        controller.acknowledgeUnknownOutcome("other", "case", null)
+        controller.addObservation("owner", "case", "DEMO one", seenAt)
+        runCurrent()
+        assertEquals(CaseWriteStatus.Unconfirmed, controller.session.value.cases["case"]?.status)
+        assertEquals(listOf("key-1", "key-1"), attempts)
+        controller.acknowledgeUnknownOutcome("owner", "case", null)
+        runCurrent()
+        assertEquals(2, attempts.size)
+        controller.addObservation("owner", "case", "DEMO two", clock)
+        runCurrent()
+        assertEquals("key-2", controller.session.value.cases["case"]?.observationReceiptKey)
+    }
+
+    @Test
+    fun terminalConflictClearsTheOldSuccessAndAllowsANewEdit() = runTest {
+        val calls = mutableListOf<Pair<String, String>>()
+        val api = object : StubCaseApi() {
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
+                calls += key to observation.privateNote
+                if (calls.size == 2) throw AuthApiError(409, "IDEMPOTENCY_KEY_REUSED", null)
+            }
+        }
+        var keys = 0
+        val controller = CaseFollowUpController(api, MutableStateFlow(DraftUiState()), backgroundScope) { "key-${++keys}" }
+        controller.onSessionChanged("owner")
+        fun state() = assertNotNull(controller.session.value.cases["case"])
+        controller.addObservation("owner", "case", "DEMO one", seenAt)
+        runCurrent()
+        assertEquals("key-1", state().observationReceiptKey)
+        controller.addObservation("owner", "case", "DEMO two", seenAt)
+        assertNull(state().observationReceiptKey)
+        runCurrent()
+        assertNull(state().observationReceiptKey)
+        assertEquals(CaseWriteStatus.Rejected, state().status)
+        assertFalse(state().canRetry)
+        controller.retry("owner", "case")
+        controller.addObservation("owner", "case", "DEMO edit", seenAt)
+        runCurrent()
+        assertEquals(listOf("key-1" to "DEMO one", "key-2" to "DEMO two", "key-3" to "DEMO edit"), calls)
+        assertEquals("key-3", state().observationReceiptKey)
+    }
+
+    @Test
+    fun busyFollowAndUnfollowKeepTheirRespectiveKeyAndMethod() = runTest {
+        val calls = mutableListOf<Pair<Boolean, String?>>()
+        val api = object : StubCaseApi() {
+            override suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?) {
+                calls += following to key
+                if (calls.size % 2 == 1) throw AuthApiError(409, "REQUEST_IN_PROGRESS", 2)
+            }
+        }
+        var keys = 0
+        val controller = CaseFollowUpController(api, MutableStateFlow(DraftUiState()), backgroundScope) { "key-${++keys}" }
+        controller.onSessionChanged("owner")
+        for (follow in listOf(true, false)) {
+            controller.setFollow("owner", "case", follow)
+            runCurrent()
+            assertEquals(CaseWriteStatus.Waiting, controller.session.value.cases["case"]?.status)
+            controller.setFollow("owner", "case", !follow)
+            advanceTimeBy(2_000)
+            runCurrent()
+            controller.retry("owner", "case")
+            runCurrent()
+            val result = assertNotNull(controller.session.value.cases["case"])
+            assertEquals(if (follow) null else false, result.following)
+            assertFalse(result.canRetry)
+        }
+        assertEquals(listOf(true to "key-1", true to "key-1", false to null, false to null), calls)
+        assertEquals(1, keys)
+    }
+
+    @Test
+    fun endingTheSessionDuringBackoffCannotReviveAnOldRetry() = runTest {
+        val calls = mutableListOf<String>()
+        val api = object : StubCaseApi() {
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
+                calls += key
+                if (calls.size == 1) throw AuthApiError(429, "RATE_LIMITED", 3)
+            }
+        }
+        var keys = 0
+        val controller = CaseFollowUpController(api, MutableStateFlow(DraftUiState()), backgroundScope) { "key-${++keys}" }
+        controller.onSessionChanged("owner")
+        controller.addObservation("owner", "case", "DEMO old", seenAt)
+        runCurrent()
+        assertEquals(CaseWriteStatus.Waiting, controller.session.value.cases["case"]?.status)
+        controller.onSessionChanged(null)
+        controller.onSessionChanged("owner")
+        controller.addObservation("owner", "case", "DEMO new", seenAt)
+        advanceTimeBy(3_001)
+        controller.retry("owner", "case")
+        runCurrent()
+        assertEquals(listOf("key-1", "key-2"), calls)
+        assertEquals("key-2", controller.session.value.cases["case"]?.observationReceiptKey)
+    }
+
+    @Test
     fun accountChangeCancelsAnOutstandingOperationAndDropsItsRetry() = runTest {
         val pending = CompletableDeferred<Unit>()
         var requests = 0
         val api = object : StubCaseApi() {
-            override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation) {
+            override suspend fun addObservation(
+                caseId: String, ownerId: String, key: String, observation: CaseObservation,
+                maySend: () -> Boolean,
+            ) {
                 requests++
                 withContext(NonCancellable) { pending.await() }
             }

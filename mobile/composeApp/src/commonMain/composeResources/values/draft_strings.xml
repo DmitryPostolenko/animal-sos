@@ -30,4 +30,15 @@
     <string name="draft_delete_confirmation">Delete this local draft? This cannot be undone.</string>
     <string name="draft_cancel">Cancel</string>
     <string name="draft_add_photos_after_publication">If photo uploads are available, you can add photos to your case after sending the report.</string>
+    <string name="draft_conflict_status">Publication conflict.</string>
+    <string name="draft_archive_explanation">Keep these details in a read-only archive on this device for 30 days or until sign-out. This frees the editor without sending another report.</string>
+    <string name="draft_archive">Archive this draft</string>
+    <string name="draft_archive_full">There is room for one archived draft. Review and delete the previous copy before archiving this one.</string>
+    <string name="draft_archive_view">View archived draft</string>
+    <string name="draft_archive_retention">This local copy cannot be sent. It expires 30 days after archiving and is removed when you sign out.</string>
+    <string name="draft_archive_delete">Delete archived draft</string>
+    <string name="draft_archive_confirm">Permanently delete this archived copy from this device?</string>
+    <string name="draft_archive_delete_failed">Could not delete the archive. Try again.</string>
+    <string name="draft_observation_default">The time will be set when you start entering the report.</string>
+    <string name="draft_review_time">Check the saved observation time. Choose “Just now” if you saw the animal now.</string>
 </resources>

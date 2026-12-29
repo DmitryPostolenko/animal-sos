@@ -15,6 +15,7 @@ internal data class DraftSelection(
     val slot: DraftSlot,
     val choice: DraftChoice?,
     val newGuest: Boolean,
+    val archive: Draft? = null,
 )
 
 class DraftRepository(
@@ -50,7 +51,8 @@ class DraftRepository(
             return@withLock activate(guest, null, DraftSlot.OfflineGuest, null, now)
         }
 
-        if (guest != null && (primary == null || target == DraftTarget.OfflineGuest)) {
+        val archive = readArchive(ownerId, now)
+        val selection = if (guest != null && (primary == null || target == DraftTarget.OfflineGuest)) {
             val choice = when {
                 primary != null -> DraftChoice.OpenPrimary
                 ownerId != null -> DraftChoice.AttachGuest
@@ -60,6 +62,7 @@ class DraftRepository(
         } else {
             activate(primary, ownerId, DraftSlot.Primary, DraftChoice.OpenGuest.takeIf { guest != null }, now)
         }
+        selection.copy(archive = archive)
     }
 
     private suspend fun readPrimary(ownerId: String?, now: Long): Draft? {
@@ -69,9 +72,37 @@ class DraftRepository(
         return null
     }
 
-    // A failed pending guest write must not prevent cleanup on confirmed logout.
+    private suspend fun readArchive(ownerId: String?, now: Long): Draft? {
+        val archive = storage.read(DraftSlot.Archive) ?: return null
+        if (ownerId != null && archive.ownerId == ownerId && archive.state == DraftState.Conflict &&
+            !archive.isExpiredAt(now)
+        ) return archive
+        storage.delete(DraftSlot.Archive)
+        return null
+    }
+
+    internal suspend fun archiveConflict(requestId: String, ownerId: String) = mutex.withLock {
+        check(active == Active(requestId, ownerId, DraftSlot.Primary))
+        val now = nowEpochMillis()
+        val conflict = checkNotNull(storage.read(DraftSlot.Primary))
+        check(conflict.state == DraftState.Conflict && conflict.clientRequestId == requestId &&
+            conflict.ownerId == ownerId && !conflict.isExpiredAt(now))
+        currentCoroutineContext().ensureActive()
+        check(storage.archiveConflict(requestId, ownerId, now))
+        active = null
+    }
+
+    internal suspend fun deleteArchive(requestId: String, ownerId: String) = mutex.withLock {
+        // A prior attempt may have committed before the caller observed its result.
+        storage.deleteArchive(requestId, ownerId)
+    }
+
+    // Complete confirmed cleanup even if opening the guest editor failed or never ran.
+    // The primary slot can contain a guest draft too. Keep it and the separate guest slot intact.
     internal suspend fun purgePreviousOwner(ownerId: String?) = mutex.withLock {
-        if (active?.slot == DraftSlot.OfflineGuest) readPrimary(ownerId, nowEpochMillis())
+        val now = nowEpochMillis()
+        readPrimary(ownerId, now)
+        readArchive(ownerId, now)
     }
 
     private suspend fun activate(
@@ -88,6 +119,7 @@ class DraftRepository(
                 location = LocationSelection(),
                 description = "",
                 observedAtEpochMillis = now,
+                observationIsDefault = true,
                 lastActivityEpochMillis = now,
             )
         } else {
@@ -127,7 +159,14 @@ class DraftRepository(
         }
     }
 
-    fun markEdited(draft: Draft): Draft = draft.copy(lastActivityEpochMillis = nowEpochMillis())
+    fun markEdited(draft: Draft, reportInput: Boolean = true): Draft {
+        val now = nowEpochMillis()
+        return if (reportInput && draft.state == DraftState.Draft && draft.observationIsDefault) {
+            draft.copy(observedAtEpochMillis = now, observationIsDefault = false, lastActivityEpochMillis = now)
+        } else {
+            draft.copy(lastActivityEpochMillis = now)
+        }
+    }
 
     fun isExpired(draft: Draft): Boolean = draft.isExpiredAt(nowEpochMillis())
 

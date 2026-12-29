@@ -25,6 +25,7 @@ func TestCaseFollowUpIntegration(t *testing.T) {
 	t.Run("suggests only nearby recent public cases and allows a separate report", f.testDuplicateHints)
 	t.Run("follows idempotently and removes only the caller's relation", f.testCaseFollow)
 	t.Run("saves observations atomically without widening access", f.testCaseObservations)
+	t.Run("replays one observation after a busy retry", f.testObservationBusyRetry)
 }
 
 func (f caseTestFixture) testDuplicateHints(t *testing.T) {

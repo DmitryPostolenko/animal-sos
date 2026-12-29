@@ -22,7 +22,8 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
     }
 
     override suspend fun write(draft: Draft, slot: DraftSlot) = withContext(Dispatchers.IO) {
-        require(slot == DraftSlot.Primary || (draft.ownerId == null && draft.state == DraftState.Draft))
+        require(slot == DraftSlot.Primary ||
+            (slot == DraftSlot.OfflineGuest && draft.ownerId == null && draft.state == DraftState.Draft))
         dao.write(
             DraftEntity(
                 slot = slot.key,
@@ -33,6 +34,7 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
                 pointConfirmed = draft.location.isConfirmed,
                 description = draft.description,
                 observedAtEpochMillis = draft.observedAtEpochMillis,
+                observationIsDefault = draft.observationIsDefault,
                 lastActivityEpochMillis = draft.lastActivityEpochMillis,
                 state = draft.state.name,
                 requiresReview = draft.requiresReview,
@@ -53,6 +55,12 @@ internal class RoomDraftStorage(openDatabase: () -> DraftDatabase) : DraftStorag
         dao.delete(slot.key)
     }
 
+    override suspend fun archiveConflict(requestId: String, ownerId: String, archivedAt: Long): Boolean =
+        withContext(Dispatchers.IO) { dao.archiveConflict(requestId, ownerId, archivedAt) == 1 }
+
+    override suspend fun deleteArchive(requestId: String, ownerId: String): Boolean =
+        withContext(Dispatchers.IO) { dao.deleteArchive(requestId, ownerId) == 1 }
+
     override suspend fun attachGuest(requestId: String, ownerId: String): Boolean = withContext(Dispatchers.IO) {
         dao.attachGuest(requestId, ownerId) == 1
     }
@@ -62,6 +70,7 @@ private val DraftSlot.key: Int
     get() = when (this) {
         DraftSlot.Primary -> ActiveDraftSlot
         DraftSlot.OfflineGuest -> OfflineGuestSlot
+        DraftSlot.Archive -> ArchivedDraftSlot
     }
 
 private fun DraftEntity.toDraft(): Draft {
@@ -77,6 +86,7 @@ private fun DraftEntity.toDraft(): Draft {
         location = selection.copy(confirmedPoint = selection.point.takeIf { pointConfirmed }),
         description = description,
         observedAtEpochMillis = observedAtEpochMillis,
+        observationIsDefault = observationIsDefault,
         lastActivityEpochMillis = lastActivityEpochMillis,
         state = DraftState.valueOf(state),
         requiresReview = requiresReview,

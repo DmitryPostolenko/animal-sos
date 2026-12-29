@@ -121,6 +121,7 @@
     <string name="case_unfollow">Unfollow this case</string>
     <string name="case_follow_confirmed">Following public updates.</string>
     <string name="case_unfollow_confirmed">You unfollowed this case.</string>
+    <string name="case_follow_wait">Please wait before retrying. Your action is still unconfirmed.</string>
     <string name="case_follow_retry_message">We could not confirm your action. Retry to check the result.</string>
     <string name="case_follow_rejected">This action could not be saved.</string>
     <string name="case_change_working">Saving…</string>
@@ -139,4 +140,6 @@
     <string name="draft_address_reverse">Look up the address</string>
     <string name="draft_address_reverse_online">This sends the exact pin through our server to MapTiler.</string>
     <string name="draft_address_reverse_unavailable">No address found. Your pin and landmark are unchanged.</string>
+    <string name="case_retry_expired">Your observation may already be saved. It is too late to retry safely. Check the case before adding another observation.</string>
+    <string name="case_acknowledge_unknown">Stop trying to send this observation</string>
 </resources>

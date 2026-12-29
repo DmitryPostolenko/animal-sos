@@ -19,6 +19,7 @@ import kotlinx.coroutines.IO
 
 internal const val ActiveDraftSlot = 1
 internal const val OfflineGuestSlot = 2
+internal const val ArchivedDraftSlot = 3
 internal const val DraftDatabaseName = "drafts.db"
 
 @Entity(tableName = "drafts")
@@ -42,6 +43,7 @@ internal data class DraftEntity(
     @ColumnInfo(name = "ugc_rules_version") val ugcRulesVersion: String?,
     @ColumnInfo(name = "location_source", defaultValue = "'manual'") val locationSource: String,
     @ColumnInfo(name = "location_accuracy_m") val locationAccuracyMeters: Double?,
+    @ColumnInfo(name = "observation_is_default", defaultValue = "0") val observationIsDefault: Boolean,
     @PrimaryKey val slot: Int = ActiveDraftSlot,
 )
 
@@ -64,9 +66,23 @@ internal interface DraftDao {
           AND NOT EXISTS (SELECT 1 FROM drafts WHERE slot = $ActiveDraftSlot)
     """)
     suspend fun attachGuest(requestId: String, ownerId: String): Int
+
+    @Query("""
+        UPDATE drafts SET slot = $ArchivedDraftSlot, last_activity_epoch_millis = :archivedAt
+        WHERE slot = $ActiveDraftSlot AND owner_id = :ownerId AND state = 'Conflict'
+          AND client_request_id = :requestId
+          AND NOT EXISTS (SELECT 1 FROM drafts WHERE slot = $ArchivedDraftSlot)
+    """)
+    suspend fun archiveConflict(requestId: String, ownerId: String, archivedAt: Long): Int
+
+    @Query("""
+        DELETE FROM drafts WHERE slot = $ArchivedDraftSlot AND owner_id = :ownerId
+          AND client_request_id = :requestId AND state = 'Conflict'
+    """)
+    suspend fun deleteArchive(requestId: String, ownerId: String): Int
 }
 
-@Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 4, exportSchema = true)
+@Database(entities = [DraftEntity::class, PublicCaseSnapshot::class, InboxPreview::class], version = 5, exportSchema = true)
 @ConstructedBy(DraftDatabaseConstructor::class)
 internal abstract class DraftDatabase : RoomDatabase() {
     abstract fun drafts(): DraftDao
@@ -114,8 +130,15 @@ private val draftMigration3To4 = object : Migration(3, 4) {
     }
 }
 
+private val draftMigration4To5 = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        // Earlier drafts do not record time provenance. Preserve all stored observation times.
+        connection.execSQL("ALTER TABLE drafts ADD COLUMN observation_is_default INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 internal fun RoomDatabase.Builder<DraftDatabase>.buildDraftDatabase(): DraftDatabase =
     setDriver(BundledSQLiteDriver())
-        .addMigrations(draftMigration1To2, draftMigration2To3, draftMigration3To4)
+        .addMigrations(draftMigration1To2, draftMigration2To3, draftMigration3To4, draftMigration4To5)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

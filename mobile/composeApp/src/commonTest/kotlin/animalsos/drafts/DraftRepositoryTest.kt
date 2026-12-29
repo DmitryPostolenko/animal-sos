@@ -213,6 +213,8 @@ internal class TestDraftStorage : DraftStorage {
         private set
     var guest: Draft? = null
         private set
+    var archive: Draft? = null
+        private set
     val reads = mutableListOf<DraftSlot>()
     var deletions: Int = 0
         private set
@@ -223,21 +225,48 @@ internal class TestDraftStorage : DraftStorage {
     override suspend fun read(slot: DraftSlot): Draft? {
         reads += slot
         beforeRead()
-        return if (slot == DraftSlot.Primary) draft else guest
+        return when (slot) {
+            DraftSlot.Primary -> draft
+            DraftSlot.OfflineGuest -> guest
+            DraftSlot.Archive -> archive
+        }
     }
 
     override suspend fun write(draft: Draft, slot: DraftSlot) {
         beforeWrite(draft)
         if (slot == DraftSlot.Primary) this.draft = draft else {
-            check(draft.ownerId == null && draft.state == DraftState.Draft)
+            check(slot == DraftSlot.OfflineGuest && draft.ownerId == null && draft.state == DraftState.Draft)
             guest = draft
         }
     }
 
     override suspend fun delete(slot: DraftSlot) {
         beforeDelete()
-        if (slot == DraftSlot.Primary) draft = null else guest = null
+        when (slot) {
+            DraftSlot.Primary -> draft = null
+            DraftSlot.OfflineGuest -> guest = null
+            DraftSlot.Archive -> archive = null
+        }
         deletions++
+    }
+
+    override suspend fun archiveConflict(requestId: String, ownerId: String, archivedAt: Long): Boolean {
+        val current = draft ?: return false
+        if (current.state != DraftState.Conflict || current.clientRequestId != requestId ||
+            current.ownerId != ownerId || archive != null
+        ) return false
+        val copy = current.copy(lastActivityEpochMillis = archivedAt)
+        beforeWrite(copy)
+        archive = copy
+        draft = null
+        return true
+    }
+
+    override suspend fun deleteArchive(requestId: String, ownerId: String): Boolean {
+        val current = archive ?: return false
+        if (current.clientRequestId != requestId || current.ownerId != ownerId) return false
+        delete(DraftSlot.Archive)
+        return true
     }
 
     override suspend fun attachGuest(requestId: String, ownerId: String): Boolean {

@@ -1,6 +1,8 @@
 package animalsos.cases
 
+import animalsos.FeatureClients
 import animalsos.auth.AuthApiError
+import animalsos.auth.TokenProvider
 import animalsos.auth.configureAuthClient
 import animalsos.cases.HttpFixtures.assignee
 import animalsos.cases.HttpFixtures.caseId
@@ -15,6 +17,7 @@ import animalsos.cases.HttpFixtures.regionId
 import animalsos.cases.HttpFixtures.summary
 import animalsos.location.GeoPoint
 import animalsos.location.LocationResult
+import animalsos.network.ApiTransport
 import animalsos.network.CaseResponseError
 import animalsos.report.LocationSelection
 import animalsos.wire.parseObject
@@ -263,6 +266,110 @@ class HttpCaseApiTest {
             api.addObservation(caseId, ownerId, draftId, observation)
             assertEquals(5, requests)
         }
+    }
+
+    @Test
+    fun onlyAConflictFromTheCaseEndpointCanRejectItsCommand() = runTest {
+        val tokens = object : TokenProvider {
+            var failure = AuthApiError(409, "IDEMPOTENCY_KEY_REUSED", null)
+            override suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T {
+                assertEquals(HttpFixtures.ownerId, ownerId)
+                throw failure
+            }
+        }
+        val engine = MockEngine { request ->
+            assertEquals(draftId, request.headers["Idempotency-Key"])
+            respond("""{"error":{"code":"IDEMPOTENCY_KEY_REUSED"}}""", HttpStatusCode.Conflict)
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val blocked = FeatureClients(ApiTransport(client, HttpFixtures.baseUrl, tokens)).cases
+            val observation = CaseObservation(Instant.parse(observedAt), "DEMO witness")
+            assertFailsWith<CaseSessionFailure> { blocked.publish(draft()) }
+            assertFailsWith<CaseSessionFailure> { blocked.addObservation(caseId, ownerId, draftId, observation) }
+            assertFailsWith<CaseSessionFailure> { blocked.setFollow(caseId, ownerId, true, draftId) }
+            assertFailsWith<CaseSessionFailure> { blocked.setFollow(caseId, ownerId, false, null) }
+            for (status in listOf(400, 403, 404, 422)) {
+                tokens.failure = AuthApiError(status, "VALIDATION_FAILED", null)
+                assertFailsWith<CaseSessionFailure> { blocked.publish(draft()) }
+                assertFailsWith<CaseSessionFailure> { blocked.addObservation(caseId, ownerId, draftId, observation) }
+            }
+            tokens.failure = AuthApiError(429, "RATE_LIMITED", 8)
+            val limit = assertFailsWith<CaseSessionFailure> { blocked.publish(draft()) }
+            assertEquals(8L, limit.retryAfterSeconds)
+            assertEquals(0, engine.requestHistory.size)
+
+            val cases = features(client).cases
+            val problems = listOf(
+                assertFailsWith<AuthApiError> { cases.publish(draft()) },
+                assertFailsWith<AuthApiError> { cases.addObservation(caseId, ownerId, draftId, observation) },
+                assertFailsWith<AuthApiError> { cases.setFollow(caseId, ownerId, true, draftId) },
+            )
+            for (problem in problems) {
+                assertEquals(409, problem.status)
+                assertEquals("IDEMPOTENCY_KEY_REUSED", problem.code)
+            }
+            assertEquals(3, engine.requestHistory.size)
+        }
+    }
+
+    @Test
+    fun observationWindowIsCheckedAfterEachTokenIncludingRotation() = runTest {
+        var open = true
+        val tokens = object : TokenProvider {
+            override suspend fun <T : Any> authenticatedForOwner(ownerId: String, request: suspend (String) -> T): T {
+                try {
+                    return request("initial")
+                } catch (problem: AuthApiError) {
+                    assertEquals(401, problem.status)
+                    open = false
+                    return request("rotated")
+                }
+            }
+        }
+        val engine = MockEngine { respond("", HttpStatusCode.Unauthorized) }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val api = FeatureClients(ApiTransport(client, HttpFixtures.baseUrl, tokens)).cases
+            val note = CaseObservation(Instant.parse(observedAt), "DEMO witness")
+            repeat(2) {
+                assertFailsWith<ObservationReceiptExpired> {
+                    api.addObservation(caseId, ownerId, draftId, note) { open }
+                }
+            }
+            assertEquals(1, engine.requestHistory.size)
+        }
+    }
+
+    @Test
+    fun refreshConflictAfterAChallengeIsUnconfirmedAndFurtherRefreshHonorsRetryAfter() = runTest {
+        val observations = "/api/v1/cases/$caseId/observations"
+        val refresh = "/api/v1/auth/refresh"
+        var refreshCount = 0
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                observations -> {
+                    assertEquals(draftId, request.headers["Idempotency-Key"])
+                    respond("", HttpStatusCode.Unauthorized)
+                }
+                refresh -> {
+                    assertEquals(regionId, request.headers["Idempotency-Key"])
+                    if (++refreshCount == 1) {
+                        respond("""{"error":{"code":"IDEMPOTENCY_KEY_REUSED"}}""", HttpStatusCode.Conflict)
+                    } else {
+                        respond("""{"error":{"code":"RATE_LIMITED"}}""", HttpStatusCode.TooManyRequests,
+                            headersOf(HttpHeaders.RetryAfter, "7"))
+                    }
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }
+        HttpClient(engine) { configureAuthClient() }.use { client ->
+            val cases = features(client) { regionId }.cases
+            val observation = CaseObservation(Instant.parse(observedAt), "DEMO witness")
+            assertFailsWith<CaseSessionFailure> { cases.addObservation(caseId, ownerId, draftId, observation) }
+            val limited = assertFailsWith<CaseSessionFailure> { cases.addObservation(caseId, ownerId, draftId, observation) }
+            assertEquals(7L, limited.retryAfterSeconds)
+        }
+        assertEquals(listOf(observations, refresh, refresh), engine.requestHistory.map { it.url.encodedPath })
     }
 
     @Test

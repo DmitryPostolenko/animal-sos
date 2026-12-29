@@ -385,11 +385,10 @@ internal fun OwnerCaseScreen(
             }
             else -> BrowserText(stringResource(Res.string.case_loading))
         }
-        if (detail != null || request?.working == true) {
-            animalsos.media.PhotoPanel(owner, caseId, detail?.photos.orEmpty(), grant = "reporter", reporter = true,
-                activeCase = detail?.summary?.status in setOf(CaseStatus.Open, CaseStatus.Accepted, CaseStatus.InProgress),
-                checking = request?.working == true) { controller.loadOwnerCase(owner, caseId, refresh = true) }
-        }
+        // Keep the native request mounted without rendering any private content during the handoff.
+        animalsos.media.PhotoPanel(owner, caseId, detail?.photos.orEmpty(), grant = "reporter", reporter = true,
+            activeCase = detail?.summary?.status in publicStatuses,
+            checking = !active || request == null || request.working)
         CaseChatPanel(
             chat, CaseChatTarget(owner, caseId, reporter = true), detail?.let { CaseChatAccess(it.assignmentId) },
             checking = !active || currentRequest == null || currentRequest.working ||

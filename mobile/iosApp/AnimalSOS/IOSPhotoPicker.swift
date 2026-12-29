@@ -164,7 +164,7 @@ final class IOSPhotoPicker: NSObject, PhotoPicker, PHPickerViewControllerDelegat
         callback = nil
         activePicker = nil
         guard presenter?.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
-        else { completion.cancelled(); return }
+        else { completion.unavailable(); return }
         guard let jpeg else { completion.unavailable(); return }
         IosPhotoBytesKt.deliverIosPhoto(callback: completion, jpeg: jpeg)
     }

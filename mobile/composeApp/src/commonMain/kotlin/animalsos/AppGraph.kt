@@ -14,6 +14,7 @@ import animalsos.cases.CaseBrowserController
 import animalsos.cases.CaseChatSupport
 import animalsos.cases.CaseFollowUpController
 import animalsos.cases.MessageDraftStore
+import animalsos.cases.publicStatuses
 import animalsos.drafts.DraftRepository
 import animalsos.drafts.DraftStorage
 import animalsos.media.PhotoPicker
@@ -95,7 +96,14 @@ internal fun createAppController(
         features.devices, pushRegistration, scope, installationId, platform, language, currentOwner,
     )
     val foreground = MutableStateFlow(false)
-    val photos = PhotoSupport(features.photos(platformMediaHttpClient()), photoPicker, currentOwner, foreground)
+    val photos = PhotoSupport(
+        features.photos(platformMediaHttpClient()), photoPicker, currentOwner, foreground, scope,
+        verifyAttachment = { owner, caseId ->
+            val detail = features.cases.detail(caseId, owner)
+            detail.summary.id == caseId && detail.summary.status in publicStatuses && detail.photos.size < 3
+        },
+        refresh = { owner, caseId -> cases.loadOwnerCase(owner, caseId, refresh = true) },
+    )
     val chat = CaseChatSupport(
         features.chat, foreground, messageDraftStorage?.let { MessageDraftStore(it, scope) }, currentOwner,
     )

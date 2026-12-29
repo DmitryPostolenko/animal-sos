@@ -23,7 +23,10 @@ internal abstract class StubCaseApi : CaseApi {
 
     override suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String?): CasesPage = unused()
     override suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?): Unit = unused()
-    override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation): Unit =
+    override suspend fun addObservation(
+        caseId: String, ownerId: String, key: String, observation: CaseObservation,
+        maySend: () -> Boolean,
+    ): Unit =
         unused()
 
     override suspend fun regions(cursor: String?): RegionsPage = unused()

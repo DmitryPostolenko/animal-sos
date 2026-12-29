@@ -97,6 +97,42 @@ internal suspend fun verifyDraftDatabaseRoundTrip(openDatabase: () -> DraftDatab
         )
         storage.draftStorage.delete()
     }
+    val pristine = Draft(
+        clientRequestId = "00000000-0000-4000-8000-000000000004", ownerId = "demo-owner",
+        location = LocationSelection(), description = "", observationIsDefault = true,
+        observedAtEpochMillis = 1_700_000_000_000, lastActivityEpochMillis = 1_700_000_000_000,
+    )
+    val conflict = saved.copy(state = DraftState.Conflict)
+    val archivedAt = 1_700_000_100_000L
+    withRoomStorage(openDatabase) { storage ->
+        val drafts = storage.draftStorage
+        drafts.write(edited)
+        assertFalse(drafts.archiveConflict(edited.clientRequestId, "demo-owner", archivedAt))
+        drafts.write(conflict)
+        drafts.write(guest, DraftSlot.OfflineGuest)
+        assertFalse(drafts.archiveConflict(saved.clientRequestId, "demo-other", archivedAt))
+        assertFalse(drafts.archiveConflict(guest.clientRequestId, "demo-owner", archivedAt))
+        assertEquals(conflict, drafts.read())
+        assertTrue(drafts.archiveConflict(saved.clientRequestId, "demo-owner", archivedAt))
+        assertNull(drafts.read())
+        drafts.write(pristine)
+    }
+    withRoomStorage(openDatabase) { storage ->
+        val drafts = storage.draftStorage
+        assertEquals(pristine, drafts.read())
+        assertEquals(guest, drafts.read(DraftSlot.OfflineGuest))
+        val next = conflict.copy(clientRequestId = pristine.clientRequestId)
+        drafts.write(next)
+        assertFalse(drafts.archiveConflict(next.clientRequestId, "demo-owner", archivedAt))
+        assertFalse(drafts.deleteArchive(saved.clientRequestId, "demo-other"))
+        assertFalse(drafts.deleteArchive(next.clientRequestId, "demo-owner"))
+        assertEquals(conflict.copy(lastActivityEpochMillis = archivedAt), drafts.read(DraftSlot.Archive))
+        assertTrue(drafts.deleteArchive(saved.clientRequestId, "demo-owner"))
+        assertNull(drafts.read(DraftSlot.Archive))
+        assertEquals(next, drafts.read())
+        drafts.delete()
+        drafts.delete(DraftSlot.OfflineGuest)
+    }
     verifyPublicCacheRoundTrip(openDatabase)
 }
 

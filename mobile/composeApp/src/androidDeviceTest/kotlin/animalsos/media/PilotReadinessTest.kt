@@ -7,6 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -96,8 +98,12 @@ class PilotReadinessTest {
     }
 
     private fun showPanel(fixture: SyntheticPhotos) {
-        val support = PhotoSupport(fixture, fixture, { "owner" }, MutableStateFlow(true))
         compose.setContent {
+            val scope = rememberCoroutineScope()
+            val support = remember {
+                PhotoSupport(fixture, fixture, { "owner" }, MutableStateFlow(true), scope,
+                    verifyAttachment = { _, _ -> true }, refresh = { _, _ -> })
+            }
             CompositionLocalProvider(LocalPhotoSupport provides support) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     PhotoPanel("owner", "case", fixture.visible, "reporter", reporter = true, activeCase = true)

@@ -6,6 +6,7 @@ enum class DraftState {
     Draft,
     Submitting,
     RetryNeeded,
+    Conflict,
 }
 
 enum class DraftAnimal(val wire: String) {
@@ -61,6 +62,7 @@ data class Draft(
     val privateLandmark: String = "",
     val reporterIsNearby: Boolean = false,
     val ugcRulesVersion: String? = null,
+    val observationIsDefault: Boolean = false,
 )
 
 internal fun Draft.withoutLocationError(): Draft =
