@@ -943,6 +943,10 @@ A tool for daily operations, not a marketing dashboard. Staff-only access with M
 | Audit | Who changed status, role, access, or assignments, and why |
 | Configuration | Region, operating hours, limits, and feature flags; advanced changes are admin-only |
 
+For a message complaint, a reviewer may request the reported text and its timestamp with an explicit operational reason during active review or a pending appeal. Resolve the target from the complaint and require current regional access. Record the private read before disclosure. Keep text out of lists, URLs, logs and audit data. A deleted or inaccessible target is unavailable. Recheck permissions before any separate moderation action.
+
+Closing or replacing a moderation form during step-up cancels the unsent action. After dispatch, show the outcome or an explicit recovery action in the same staff session. Reuse the original command and key for an ambiguous result.
+
 Moderators cannot grant themselves the admin role or view every region. Viewing original photos requires a separate action with a warning; do not automatically load a grid of originals. Deleting a user or case requires confirmation and a reason; it must not be an action someone can trigger accidentally from a row.
 
 Mark contacts whose verification has expired as “Current details not verified.” Do not invent an animal emergency number. Show the operator's actual schedule; the interface must not promise 24/7 coverage without a team that provides it.

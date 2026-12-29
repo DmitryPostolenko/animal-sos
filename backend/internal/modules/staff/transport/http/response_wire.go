@@ -67,6 +67,12 @@ type moderateMessageResponse struct {
 	UpdatedAt *time.Time `json:"updated_at"`
 }
 
+type reportMessageResponse struct {
+	ID        value.ID  `json:"message_id"`
+	PlainText string    `json:"plain_text"`
+	SentAt    time.Time `json:"sent_at"`
+}
+
 type operationsSummaryResponse struct {
 	FailedJobs               int64                       `json:"failed_jobs"`
 	UndeliveredNotifications int64                       `json:"undelivered_notifications"`

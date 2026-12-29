@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Only registration and the caller-bound Staff operation cross this boundary.
+// Only registration and the caller-bound Staff reads cross this boundary.
 type Module struct{ chat *messaging.Module }
 
 type Dependencies struct {
@@ -42,4 +42,8 @@ func (m *Module) Register(api *gin.RouterGroup) { m.chat.Register(api) }
 
 func (m *Module) Staff(tx pgx.Tx) contract.StaffHistory {
 	return m.chat.StaffHistory(adapter.History(tx))
+}
+
+func (m *Module) ReportMessage(tx pgx.Tx) contract.StaffReportMessage {
+	return adapter.ReportMessage(tx)
 }

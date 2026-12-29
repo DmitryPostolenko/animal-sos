@@ -11,9 +11,27 @@ import (
 func (s reviewsHandler) registerReports(routes *gin.RouterGroup) {
 	routes.GET("/reports", s.listReports)
 	routes.GET("/reports/:id", s.getReport)
+	routes.POST("/reports/:id/message/access", s.readStaffReportMessage)
 	routes.POST("/reports/:id/decision", s.reportCommand("decide_report"))
 	routes.POST("/reports/:id/appeal/decision", s.reportCommand("decide_appeal"))
 	routes.POST("/reports/:id/reply", s.reportCommand("reply_report"))
+}
+
+func (s reviewsHandler) readStaffReportMessage(c *gin.Context) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	id := application.ParseID(c.Param("id"))
+	if !id.Valid || c.Request.URL.RawQuery != "" || !readDirectoryObject(c, 8192, []string{"reason"}, nil, nil, &body) {
+		writeStaffError(c, application.ErrInvalidInput)
+		return
+	}
+	message, err := s.ops.ReportMessage(c.Request.Context(), s.credentials(c), id, body.Reason)
+	if err != nil {
+		writeStaffError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, reportMessageResponse(message))
 }
 
 func (s reviewsHandler) listReports(c *gin.Context) {

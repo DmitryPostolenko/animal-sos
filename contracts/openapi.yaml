@@ -2395,6 +2395,49 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /admin/reports/{id}/message/access:
+    post:
+      operationId: readStaffReportMessage
+      summary: Inspect the exact message targeted by a complaint
+      description: Require current staff privileges, CSRF and a non-empty reason. Resolve the
+        target from the report within its current case scope. Return only the reported item
+        during active review or a pending appeal of the current decision. Audit every successful
+        inspection before disclosing text. Missing, out-of-scope and erased targets are unavailable.
+      security:
+      - StaffSession: []
+        StaffCSRF: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffReasonInput'
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffReportedMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /admin/reports/{id}/appeal/decision:
     post:
       operationId: decideStaffReportAppeal
@@ -9753,6 +9796,22 @@ components:
           - dismiss
         reason:
           $ref: '#/components/schemas/StaffReason'
+    StaffReportedMessage:
+      type: object
+      additionalProperties: false
+      required:
+      - message_id
+      - plain_text
+      - sent_at
+      properties:
+        message_id:
+          $ref: '#/components/schemas/UUID'
+        plain_text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        sent_at:
+          $ref: '#/components/schemas/Timestamp'
     StaffReportDetail:
       type: object
       additionalProperties: false

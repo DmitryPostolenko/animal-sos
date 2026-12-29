@@ -8,6 +8,7 @@ import { Operations } from "../operations/Operations";
 import { Regions } from "../regions/Regions";
 import { Responders } from "../responders/Responders";
 import type { StaffRole } from "../staffApi";
+import { StaffWriteNotices } from "./StaffWriteNotices";
 import { type CoverageSession, type StaffRegion, useStaffPages } from "./staffCoverage";
 
 const panels = [
@@ -27,7 +28,24 @@ function panelFromHistory(): Panel {
   return panels.find(([name]) => name !== "cases" && name === panel)?.[0] ?? "audit";
 }
 
-export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: CoverageSession & { userId: string; roles: StaffRole[] }) {
+type WorkspaceProps = CoverageSession & { userId: string; roles: StaffRole[] };
+
+export function StaffWorkspace({ suspended = false, ...props }: WorkspaceProps & { suspended?: boolean }) {
+  const { csrf, roles, userId, onSessionExpired } = props;
+  const scope = JSON.stringify([userId, roles.map(({ role, region_id }) => JSON.stringify([role, region_id])).sort()]);
+  const [session, setSession] = useState({ scope, csrf, revision: 0 });
+  if (session.scope !== scope || session.csrf !== csrf) {
+    setSession({ scope, csrf, revision: session.revision + 1 });
+    return null;
+  }
+  return (
+    <StaffWriteNotices key={session.revision} csrf={csrf} onSessionExpired={onSessionExpired} suspended={suspended}>
+      <WorkspacePanels {...props} />
+    </StaffWriteNotices>
+  );
+}
+
+function WorkspacePanels({ userId, roles, csrf, onSessionExpired }: WorkspaceProps) {
   const [panel, setPanel] = useState<Panel>(() => (parseCaseRoute(window.location.hash) ? "cases" : panelFromHistory()));
   const [caseRoute, setCaseRoute] = useState<CaseRoute>(() => parseCaseRoute(window.location.hash) ?? { filters: {} });
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -130,16 +148,10 @@ export function StaffWorkspace({ userId, roles, csrf, onSessionExpired }: Covera
           onCase={(id) => openCases({ caseID: id, filters: {} })}
         />
       )}
-      {visited.regions && (
-        <div hidden={panel !== "regions"}>
-          <Regions list={regions} isAdmin={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />
-        </div>
-      )}
+      {panel === "regions" && <Regions list={regions} isAdmin={isAdmin} csrf={csrf} onSessionExpired={onSessionExpired} />}
       {panel === "responders" && <Responders userId={userId} isAdmin={isAdmin} scopedRegions={scopedRegions} csrf={csrf} onSessionExpired={onSessionExpired} />}
-      {visited.contacts && (
-        <div hidden={panel !== "contacts"}>
-          <Contacts isAdmin={isAdmin} scopedRegions={scopedRegions} regionPage={regionPage} csrf={csrf} onSessionExpired={onSessionExpired} />
-        </div>
+      {panel === "contacts" && (
+        <Contacts isAdmin={isAdmin} scopedRegions={scopedRegions} regionPage={regionPage} csrf={csrf} onSessionExpired={onSessionExpired} />
       )}
     </>
   );

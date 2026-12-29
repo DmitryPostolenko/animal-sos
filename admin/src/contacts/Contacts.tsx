@@ -77,6 +77,7 @@ export function Contacts({ isAdmin, scopedRegions, regionPage, ...session }: Cov
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setEditor(null);
     const data = new FormData(event.currentTarget);
     const params = new URLSearchParams();
     for (const name of ["region_id", "category", "verification_status"]) {

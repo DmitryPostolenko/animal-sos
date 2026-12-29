@@ -73,25 +73,14 @@ func readReportPage(ctx context.Context, tx ReviewsStore, scope directoryScope, 
 	})
 }
 
-type scopedReport struct {
-	ID, Region, Owner, Decision value.ID
-	Status                      string
-}
+type scopedReport = moderation.StaffReportCaseResult
 
 func lockReport(ctx context.Context, tx ReviewsStore, actor Principal, id value.ID) (scopedReport, error) {
-	var r scopedReport
-	var caseID value.ID
 	scope := scopeDirectory(actor.Roles)
-	reportCaseRow, err := tx.Reports().ReportCase(ctx, id, scope.global, scope.regions)
-	r.ID = reportCaseRow.ID
-	r.Region = reportCaseRow.Region
-	r.Owner = reportCaseRow.Owner
-	r.Decision = reportCaseRow.Decision
-	r.Status = reportCaseRow.Status
-	caseID = reportCaseRow.CaseID
-	if err == nil && caseID.Valid {
+	r, err := tx.Reports().ReportCase(ctx, id, scope.global, scope.regions)
+	if err == nil && r.CaseID.Valid {
 		// Lock the current region through audit/commit even when the context moved after intake.
-		r.Region, err = tx.LockReportCaseRegion(ctx, caseID, scope.global, scope.regions)
+		r.Region, err = tx.LockReportCaseRegion(ctx, r.CaseID, scope.global, scope.regions)
 	}
 	if errors.Is(err, value.ErrMissing) {
 		err = insertAudit(ctx, tx, auditEntry{ActorID: actor.AccountID, Action: "deny_access", TargetType: "report", TargetID: id, Reason: "Report unavailable in current staff scope"})

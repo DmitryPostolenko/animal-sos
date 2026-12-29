@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CoverageSession } from "../regional/staffCoverage";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
 import { ModerationActions, PhotoModeration } from "./ModerationActions";
+import { ReportedMessage } from "./ReportedMessage";
 
 export const reportStatuses = ["pending_review", "resolved", "dismissed"] as const;
 export const reportTargets = { case: "Case", media: "Photo", message: "Message", user: "User" } as const;
@@ -152,7 +153,7 @@ export function ReportView({ id, onQueueRefresh, onClose, ...session }: Coverage
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
-      {detail ? (
+      {detail && detail.id === id ? (
         <>
           <dl>
             <dt>Reported item</dt>
@@ -186,7 +187,13 @@ export function ReportView({ id, onQueueRefresh, onClose, ...session }: Coverage
               <button type="button" className="secondary" onClick={() => setTargetOpen(false)}>
                 Close target
               </button>
-              <TargetReview report={detail} onSaved={setNotice} onRefresh={reloadReport} {...session} />
+              <TargetReview
+                key={`${detail.id}:${detail.region_id}:${detail.target_type}:${detail.target_id}`}
+                report={detail}
+                onSaved={setNotice}
+                onRefresh={reloadReport}
+                {...session}
+              />
             </section>
           ) : (
             <ModerationActions
@@ -206,7 +213,7 @@ export function ReportView({ id, onQueueRefresh, onClose, ...session }: Coverage
           )}
         </>
       ) : (
-        <DetailStatus item="report" error={error} refresh={refresh} />
+        <DetailStatus item="report" error={detail ? "The requested report could not be verified." : error} refresh={refresh} />
       )}
     </article>
   );
@@ -222,7 +229,7 @@ function TargetReview({ report, onRefresh, ...props }: Omit<TargetProps, "id"> &
     case "media":
       return <PhotoModeration id={id} canReview onRefresh={onRefresh} {...props} />;
     case "message":
-      return <MessageModeration id={id} onRefresh={onRefresh} {...props} />;
+      return <MessageModeration report={report} onRefresh={onRefresh} {...props} />;
     case "user":
       return <UserModeration id={id} {...props} />;
   }
@@ -281,8 +288,9 @@ function CaseModeration({ id, onSaved, ...session }: TargetProps) {
   );
 }
 
-function MessageModeration({ id, onSaved, onRefresh, ...session }: TargetProps & { onRefresh: () => void }) {
-  const path = `/messages/${id}/moderation`;
+function MessageModeration({ report, onSaved, onRefresh, ...session }: Omit<TargetProps, "id"> & { report: ReportDetail; onRefresh: () => void }) {
+  const path = `/messages/${report.target_id}/moderation`;
+  const activeReview = report.status === "pending_review" || report.appeal?.status === "pending_review";
   return (
     <ModerationActions
       id="message-moderation"
@@ -312,7 +320,13 @@ function MessageModeration({ id, onSaved, onRefresh, ...session }: TargetProps &
           body: { action: "restore" },
         },
       ]}
-    />
+    >
+      {activeReview ? (
+        <ReportedMessage reportId={report.id} messageId={report.target_id} {...session} />
+      ) : (
+        <p>Message text is available only while a report or appeal is under review.</p>
+      )}
+    </ModerationActions>
   );
 }
 

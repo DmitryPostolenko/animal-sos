@@ -7,6 +7,13 @@ Updated 29 December 2026.
 The [post-refactor audit](post-refactor-audit.md) records the current
 engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
 are tracked independently of the field release gates.
+[Staff moderation](plans/completed/151-staff-moderation-context.md)
+ties unsent changes to the current view and keeps uncertain results available
+within the session. A scoped moderator can request just the reported message
+during an open review or appeal. Each successful read requires a reason and
+committed audit entry. The UI tests use a mock transport. The server checks
+use a disposable local database.
+
 [Mobile report recovery](plans/completed/150-mobile-report-recovery.md)
 keeps the original observation through a busy retry. On a confirmed publication
 conflict the owner can explicitly archive a local read-only copy. New empty drafts

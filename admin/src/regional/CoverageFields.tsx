@@ -97,7 +97,7 @@ type CommandFormProps = CoverageSession &
   };
 
 export function CommandForm({ id, title, label, freshProof = false, readCommand, children, onCancel, onSaved, ...session }: CommandFormProps) {
-  const command = useStaffCommand(session, freshProof, onSaved);
+  const command = useStaffCommand(session, freshProof, onSaved, label.replace(/^Confirm: /, ""));
   const heading = useRef<HTMLHeadingElement>(null);
   const proof = useRef<HTMLInputElement>(null);
 
@@ -138,10 +138,10 @@ export function CommandForm({ id, title, label, freshProof = false, readCommand,
         <button type="submit" disabled={command.busy}>
           {command.retry ? "Retry this change" : label}
         </button>
-        <button type="button" className="secondary" disabled={command.busy} onClick={() => onCancel(command.retry)}>
+        <button type="button" className="secondary" disabled={command.busy && !command.needsProof} onClick={() => onCancel(command.retry)}>
           {command.retry ? "Close and refresh list" : "Cancel"}
         </button>
-        {command.busy && <p role="status">Saving…</p>}
+        {command.busy && <p role="status">{command.needsProof ? "Verifying code…" : "Change sent. Waiting for confirmation…"}</p>}
       </div>
     </form>
   );

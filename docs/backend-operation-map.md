@@ -303,6 +303,7 @@ command.
 | GET /admin/operations | application.Operations.OperationsSummary | TestStaffQueues |
 | GET /admin/reports | application.Reviews.ListReports | TestStaffReports |
 | GET /admin/reports/:id | application.Reviews.ReportDetail | TestStaffReports |
+| POST /admin/reports/:id/message/access | application.Reviews.ReportMessage | TestStaffReportMessage |
 | POST /admin/reports/:id/decision | application.Reviews.ApplyReportAction | TestStaffReports |
 | POST /admin/reports/:id/appeal/decision | application.Reviews.ApplyReportAction | TestStaffReports |
 | POST /admin/reports/:id/reply | application.Reviews.ApplyReportAction | TestStaffReports |

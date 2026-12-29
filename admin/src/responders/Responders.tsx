@@ -59,6 +59,7 @@ export function Responders({
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSelected(null);
     const data = new FormData(event.currentTarget);
     const filters = new URLSearchParams();
     for (const name of ["region_id", "verification_status", "area_review_pending"]) {
