@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { PageStatus } from "../regional/CoverageFields";
 import { type CoverageSession, useStaffPages } from "../regional/staffCoverage";
 import { staffErrorMessage, staffRequest, StaffRequestError } from "../staffApi";
+import { ModerationActions } from "../moderation/ModerationActions";
 import { CaseActions } from "./CaseActions";
 import { CaseChat } from "./CaseChat";
 import { StaffCasePhotos } from "./CasePhotos";
@@ -152,6 +153,25 @@ function CaseView({
     <article aria-label="Case detail">
       <h3>Case {id}</h3>
       <CaseFacts detail={detail} />
+      {detail.moderation_state === "under_review" && detail.visibility === "restricted" && (
+        <ModerationActions
+          id="restore-visibility"
+          {...session}
+          onSaved={refresh}
+          onRefresh={refresh}
+          actions={[
+            {
+              label: "Restore case visibility",
+              path: `/cases/${id}/moderation`,
+              version: detail.version,
+              effect:
+                "Reapply the normal visibility rules. An eligible responder on hold can regain access. Cases restricted by their situation remain private.",
+              result: "Normal visibility rules restored.",
+              body: { action: "restore" },
+            },
+          ]}
+        />
+      )}
       <button type="button" className="secondary" onClick={refresh}>
         Refresh case
       </button>
@@ -178,6 +198,7 @@ function CaseView({
 export function CaseFacts({ detail: d }: { detail: CaseDetail }) {
   const facts = [
     ["Region", d.region_id],
+    ["Visibility", d.visibility && words(d.visibility)],
     ["Status", `${words(d.status)} · version ${d.version}`],
     ["Report", `${words(d.animal_type)} · ${words(d.situation)} · ${d.urgency}`],
     ["Observed", date(d.observed_at)],

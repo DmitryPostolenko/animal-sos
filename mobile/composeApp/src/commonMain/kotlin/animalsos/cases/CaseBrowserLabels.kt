@@ -38,3 +38,9 @@ internal val CaseStatus.label: StringResource
         CaseStatus.Cancelled -> Res.string.case_status_cancelled
         CaseStatus.Unknown -> Res.string.case_status_unknown
     }
+
+internal val CoordinationReview.label: StringResource
+    get() = when (this) {
+        CoordinationReview.RestrictedReview -> Res.string.case_restricted_review
+        CoordinationReview.AssignmentHold -> Res.string.case_assignment_hold
+    }

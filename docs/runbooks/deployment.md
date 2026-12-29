@@ -38,6 +38,16 @@ Attach only authorized overlays and give each service the provider file mounts
 listed in its Compose file. Start with real approved public policy versions.
 Confirm the public config and operational scope before enabling reporting.
 
+For the first upgrade to migration 0024, drain incoming traffic and stop old
+API and worker instances before migration. Keep traffic paused until the new
+API, worker and staff UI are in place. Earlier versions cannot enforce the
+assignment hold or record the cause of an interrupted dispatch. Check that
+an open hold rejects manual resolution, inspect previously superseded jobs
+with staff and verify scope before returning traffic. Do not blanket-requeue
+historical skips. If cutover fails, keep the service offline for a forward
+fix or restore the complete verified pre-upgrade snapshot and matching
+binaries before accepting any new writes. Do not roll back only the API.
+
 ```sh
 stack=(docker compose --project-name "$deployment_project" \
   --env-file "$deployment_environment" --file infra/compose.prod.yaml)

@@ -73,11 +73,24 @@ WITH audience AS (
 SELECT EXISTS (SELECT 1 FROM audience)::boolean AS had_recipient;
 
 -- name: FinishNotificationJob :execrows
-UPDATE public.outbox_jobs
+UPDATE public.outbox_jobs j
 SET status = sqlc.arg(outcome)::text, lease_until = NULL, lease_token = NULL,
-    last_error_code = CASE WHEN sqlc.arg(outcome)::text = 'superseded' THEN 'GRANT_OR_EVENT_STALE' END
-WHERE id = sqlc.arg(id)::uuid AND status = 'leased'
-    AND lease_token = sqlc.arg(lease_token)::uuid AND lease_until > clock_timestamp();
+    last_error_code = CASE
+        WHEN sqlc.arg(outcome)::text = 'superseded' AND j.kind = 'evaluate_case_dispatch' AND EXISTS (
+            SELECT 1 FROM public.case_events e
+            JOIN public.cases c ON c.id = e.case_id AND c.dispatch_generation = j.dispatch_generation
+            JOIN public.service_regions r ON r.id = c.region_id AND NOT r.enabled
+            JOIN public.case_locations l ON l.case_id = c.id
+            JOIN public.identity_accounts reporter ON reporter.id = c.author_id AND reporter.status = 'active'
+            WHERE e.id = j.event_id AND c.status = 'open' AND c.visibility = 'listed'
+                AND c.deletion_requested_at IS NULL AND c.private_data_erased_at IS NULL
+                AND ST_Covers(r.polygon, l.exact_position::geometry)
+                AND NOT EXISTS (SELECT 1 FROM public.case_assignments a WHERE a.case_id = c.id AND a.ended_at IS NULL)
+        ) THEN 'DISPATCH_REGION_DISABLED'
+        WHEN sqlc.arg(outcome)::text = 'superseded' THEN 'GRANT_OR_EVENT_STALE'
+    END
+WHERE j.id = sqlc.arg(id)::uuid AND j.status = 'leased'
+    AND j.lease_token = sqlc.arg(lease_token)::uuid AND j.lease_until > clock_timestamp();
 
 -- name: RetryNotificationJob :exec
 UPDATE public.outbox_jobs

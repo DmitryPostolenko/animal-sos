@@ -82,6 +82,12 @@ func (f caseTestFixture) failLateCaseVisibilityAudit(t *testing.T) {
 func testRestrictedOrdinaryAssignment(t *testing.T) {
 	f := newCaseTestFixture(t, true)
 	admin, staff := f.moderationStaff(t)
+	chat, claimKey := f.ordinaryAssignment(t)
+	chat.checkAssignmentHold(t, admin, staff, claimKey)
+}
+
+func (f caseTestFixture) ordinaryAssignment(t *testing.T) (caseMessageFixture, string) {
+	t.Helper()
 	owner, ownerAccess := f.reporter(t)
 	helper, helperAccess := f.reporter(t)
 	body := f.publication(t)
@@ -93,29 +99,9 @@ func testRestrictedOrdinaryAssignment(t *testing.T) {
 	}, helperAccess, newID(t)).want(t, http.StatusOK)
 	item := f.assertPublished(t, f.createCase(body, ownerAccess, newID(t)), owner, body)
 	path := "/cases/" + item.ID
-	assignment := assertPrivateAssignmentResponse(t, f.assignmentCommand(path+"/claim", nil, helperAccess, newID(t), 1), item, helper, 2)
-	f.api(http.MethodGet, path+"/messages", nil, helperAccess, "").want(t, http.StatusOK)
-
-	update := func(action string, version int) staffVisibilityState {
-		t.Helper()
-		body := map[string]string{"action": action, "reason": "DEMO characterize ordinary responder visibility"}
-		return decode[staffVisibilityState](t, admin.staffLifecycleCommand(path+"/moderation", body, staff, newID(t), version), http.StatusOK)
-	}
-	restricted := update("restrict", 2)
-	if restricted.Status != "accepted" || restricted.Visibility != "restricted" || restricted.Version != 3 ||
-		f.readCaseVisibilityEffects(t, item.ID).assignment != assignment {
-		t.Fatal("restrict did not hold the ordinary assignment")
-	}
-	// Existing ordinary matching requires listed visibility even for the
-	// current assignee. Preserve this gap; do not change access policy here.
-	wantError(t, f.api(http.MethodGet, path, nil, helperAccess, ""), http.StatusNotFound, "NOT_FOUND")
-	wantError(t, f.api(http.MethodGet, path+"/messages", nil, helperAccess, ""), http.StatusNotFound, "NOT_FOUND")
-	restored := update("restore", 3)
-	if restored.Status != "accepted" || restored.Visibility != "listed" || restored.Version != 4 {
-		t.Fatal("restore did not keep the ordinary assignment")
-	}
-	if got := assertPrivateAssignmentResponse(t, f.api(http.MethodGet, path, nil, helperAccess, ""), item, helper, 4); got != assignment {
-		t.Fatal("restore replaced the ordinary assignment instead of restoring access")
-	}
-	f.api(http.MethodGet, path+"/messages", nil, helperAccess, "").want(t, http.StatusOK)
+	claimKey := newID(t)
+	assignment := assertPrivateAssignmentResponse(t, f.assignmentCommand(path+"/claim", nil, helperAccess, claimKey, 1), item, helper, 2)
+	chat := caseMessageFixture{caseTestFixture: f, item: item, publication: body, path: path, assignment: assignment,
+		reporter: responderActor{id: owner, access: ownerAccess}, assignee: responderActor{id: helper, access: helperAccess}}
+	return chat, claimKey
 }

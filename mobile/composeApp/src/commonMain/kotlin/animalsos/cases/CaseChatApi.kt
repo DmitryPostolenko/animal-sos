@@ -15,7 +15,10 @@ internal interface CaseChatApi {
 internal data class CaseChatTarget(val ownerId: String, val caseId: String, val reporter: Boolean)
 
 // A reporter can read their permitted history with no current assignment.
-internal data class CaseChatAccess(val assignmentId: String?)
+internal data class CaseChatAccess(val assignmentId: String?, val assignmentOnHold: Boolean = false)
+
+internal val CaseDetail.reporterChatAccess: CaseChatAccess
+    get() = CaseChatAccess(assignmentId, assignmentOnHold)
 
 internal data class CaseMessage(
     val id: String,

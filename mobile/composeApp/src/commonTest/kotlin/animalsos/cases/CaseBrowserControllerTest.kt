@@ -90,15 +90,53 @@ class CaseBrowserControllerTest {
     }
 
     @Test
+    fun holdAfterALostPhoneShareReplyAllowsRevocationButNoNewShareOrReplay() = runTest {
+        val open = syntheticCase("case")
+        var current = open.copy(
+            summary = open.summary.copy(status = CaseStatus.Accepted), version = 1L, assignmentId = "responder",
+        )
+        val edits = mutableListOf<ReporterEdit>()
+        val api = object : StubCaseApi() {
+            override suspend fun detail(caseId: String, ownerId: String?) = current
+            override suspend fun editCase(
+                ownerId: String, caseId: String, version: Long, key: String, edit: ReporterEdit,
+            ): CaseDetail {
+                edits += edit
+                if (edit is ReporterEdit.SharePhone) {
+                    current = current.copy(version = 3L, hasReporterPhone = true, coordinationReview = CoordinationReview.AssignmentHold)
+                    error("DEMO lost response")
+                }
+                return current.copy(hasReporterPhone = false)
+            }
+        }
+        val controller = CaseBrowserController(api, backgroundScope)
+        controller.onSessionChanged("owner")
+        controller.loadOwnerCase("owner", "case")
+        runCurrent()
+        val share = ReporterEdit.SharePhone("responder", "+1234")
+        controller.editOwnerCase("owner", "case", 1L, share)
+        runCurrent()
+        val held = assertNotNull(controller.ownerCase.value)
+        assertTrue(held.value?.assignmentOnHold == true)
+        assertFalse(held.canRetry)
+        assertFalse(held.recovering)
+        controller.retryOwnerAction("owner")
+        controller.editOwnerCase("owner", "case", 3L, share)
+        controller.editOwnerCase("owner", "case", 3L, ReporterEdit.ClearPhone)
+        runCurrent()
+        assertEquals(listOf(share, ReporterEdit.ClearPhone), edits)
+    }
+
+    @Test
     fun ownerChangeClearsPublishedDetailAndDiscardsOutstandingPrivateReads() = runTest {
         val oldCase = syntheticCase("first-case")
         val newCase = syntheticCase("second-case")
-        val oldListResult = CompletableDeferred<CasesPage>()
+        val oldListResult = CompletableDeferred<ReportedCasesPage>()
         val oldDetailResult = CompletableDeferred<CaseDetail>()
         val api = object : StubCaseApi() {
-            override suspend fun reported(ownerId: String, cursor: String?): CasesPage =
+            override suspend fun reported(ownerId: String, cursor: String?): ReportedCasesPage =
                 if (ownerId == "first") withContext(NonCancellable) { oldListResult.await() }
-                else CasesPage(listOf(newCase.summary), null)
+                else ReportedCasesPage(listOf(ReportedCase(newCase.summary, null)), null)
 
             override suspend fun detail(caseId: String, ownerId: String?): CaseDetail =
                 if (ownerId == "first") withContext(NonCancellable) { oldDetailResult.await() }
@@ -122,12 +160,13 @@ class CaseBrowserControllerTest {
         controller.loadReported("second")
         controller.loadOwnerCase("second", newCase.summary.id)
         runCurrent()
-        oldListResult.complete(CasesPage(listOf(oldCase.summary), null))
+        val oldEntry = ReportedCase(oldCase.summary, CoordinationReview.RestrictedReview)
+        oldListResult.complete(ReportedCasesPage(listOf(oldEntry), null))
         oldDetailResult.complete(oldCase)
         runCurrent()
 
         assertEquals("second", controller.reported.value.contextId)
-        assertEquals(listOf(newCase.summary), controller.reported.value.items)
+        assertEquals(listOf(ReportedCase(newCase.summary, null)), controller.reported.value.items)
         assertEquals("second", controller.ownerCase.value?.ownerId)
         assertEquals(newCase, controller.ownerCase.value?.value)
     }
@@ -267,8 +306,8 @@ class CaseBrowserControllerTest {
                 return current
             }
 
-            override suspend fun reported(ownerId: String, cursor: String?): CasesPage =
-                CasesPage(listOf(current.summary), null)
+            override suspend fun reported(ownerId: String, cursor: String?): ReportedCasesPage =
+                ReportedCasesPage(listOf(ReportedCase(current.summary, current.coordinationReview)), null)
         }
         val controller = CaseBrowserController(api, backgroundScope)
         controller.onSessionChanged("owner")
@@ -291,7 +330,7 @@ class CaseBrowserControllerTest {
         controller.onBlockChanging("owner", false)
         runCurrent()
         assertEquals(open, controller.ownerCase.value?.value)
-        assertEquals(CaseStatus.Open, controller.reported.value.items.single().status)
+        assertEquals(CaseStatus.Open, controller.reported.value.items.single().summary.status)
         assertNull(controller.blockCounterpart("owner", open.summary.id))
     }
 

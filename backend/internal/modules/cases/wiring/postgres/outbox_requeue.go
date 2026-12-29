@@ -8,3 +8,5 @@ import (
 
 // StaffOutboxRequeue uses the existing Staff transaction and its parent lock.
 func StaffOutboxRequeue(tx pgx.Tx) contract.OutboxRequeuer { return postgres.BindOutboxRequeue(tx) }
+
+func RegionCoordination(tx pgx.Tx) contract.RegionCoordination { return postgres.BindOutboxRequeue(tx) }

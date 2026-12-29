@@ -89,9 +89,16 @@ internal fun JsonObject.requireOwner(expectedOwner: String) {
     require(caseUuid(string("reporter_id")) == expectedOwner)
 }
 
+internal fun JsonObject.coordinationReview(): CoordinationReview? {
+    if ("coordination_review" !in this) return null
+    val review = string("coordination_review")
+    return CoordinationReview.entries.first { it.wire == review }
+}
+
 internal fun JsonObject.toOwnerDetail(expectedOwner: String): CaseDetail {
     requireOwner(expectedOwner)
     val detail = toParticipantDetail().copy(
+        coordinationReview = coordinationReview(),
         hasReporterPhone = "reporter_phone" in this && nullableString("reporter_phone") != null,
         assignedResponderId = nullableObject("assignment")?.let { assignment ->
             caseUuid(assignment.string("responder_id")).also { require(it != expectedOwner) }

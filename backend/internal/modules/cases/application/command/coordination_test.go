@@ -72,6 +72,13 @@ func (s *coordination) AssignedCases(context.Context, value.ID) ([]value.ID, err
 	return []value.ID{caseID}, nil
 }
 
+func (s *coordination) RetireRestoredHolds(_ context.Context, ids []value.ID) error {
+	if !slices.Equal(ids, []value.ID{caseID}) {
+		return failure
+	}
+	return nil
+}
+
 func (s *coordination) Incompatible(_ context.Context, _ value.ID, ids []value.ID) ([]GrantRef, error) {
 	if !slices.Equal(ids, []value.ID{caseID}) {
 		return nil, failure

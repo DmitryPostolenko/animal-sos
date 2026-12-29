@@ -309,6 +309,15 @@ Do not leave a spinner running indefinitely when an error is known. Retrying MUS
 `urgency`: `unknown | standard | urgent`.  
 `response_state` is derived and indicates whether suitable responders or notification attempts exist. The case still has its own primary status.
 
+The private participant DTO may also contain `coordination_review` for the
+reporter. A restricted open case is `restricted_review`. An assigned case
+under operator supervision because its responder lost access on restriction
+is `assignment_hold`. This indicator takes precedence over matching copy.
+The public case and map never include it. Neither indicator promises help.
+The reporter may still remove a shared phone number and consent during a
+hold. Send this as a separate patch. Restoring access never restores
+withdrawn consent.
+
 The mobile client tracks draft, sending, retry and conflict states separately from case and push delivery status. An uncertain publication retains its original payload and keys for explicit retry. A confirmed client request or idempotency key conflict freezes the local copy. The owner can check My cases, then explicitly archive the copy to free the editor. Archiving never sends a report or confirms success. Keep at most one read-only local archive per draft store, subject to the 30-day draft retention limit from archival and removal on sign-out. Require explicit confirmation before deleting that copy. Hide owner data until the account is verified.
 
 For a pending witness observation, a busy response preserves the command and its idempotency key within the current session. Respect the retry delay. A retry requires explicit action by the same owner for the same case. When the receipt window is no longer safe, explain that the outcome is unknown. Acknowledging this stops retries without submitting any new observation.
@@ -364,6 +373,33 @@ Availability controls new recommendations and push notifications. An existing as
 
 The initial dispatch sends one wave to all eligible responders in the pilot area. Cascading radii and dispatch optimization are outside MVP. Identify a new dispatch wave after a return to `open` by its cycle number, `dispatch_generation`.
 
+Restricted intake creates one regional review task in the publication
+transaction. It does not depend on photo readiness or the worker. After hours
+the task waits for authorized staff in that region or an administrator. Staff
+may acknowledge it with a reason. Acknowledgement does not publish the case,
+change eligibility or undo the notice that it was sent for review.
+
+Restricting an ordinary assignment retains the occupied primary slot. The
+volunteer loses private case and chat access. Staff can open the case from
+the queue and restore normal visibility after review. Restoring private
+access through visibility, eligibility or region recovery clears the hold,
+as does ending or replacing the assignment. A staff release of a restricted
+case creates a fresh regional review in the new generation. A manual
+queue acknowledgement cannot clear it. A qualified responder whose access
+is still valid needs no hold. Restore reapplies the normal visibility rules,
+including protection for a report of suspected cruelty.
+
+A voluntary release creates one operator notice per new dispatch generation
+in the release transaction. A fast replacement does not erase the notice.
+Staff checks the current case before acknowledging it. Closing, hiding or
+moving the case out of the region also retires the notice.
+
+If dispatch is skipped because a region is disabled, the worker records
+that cause under its existing lease. Re-enabling the region requeues only
+that missed job for a still-current eligible open case with no observation
+or delivery for that wave. Matching and recipient permissions are checked
+again at delivery. Older ambiguous terminal records require separate review.
+
 ### 6.2. Event types
 
 | Event | Recipient | Channels |
@@ -372,7 +408,7 @@ The initial dispatch sends one wave to all eligible responders in the pilot area
 | Responder assigned | Reporter | In-app + push |
 | New message | Other current participant | In-app + push without message text |
 | Change to location or significant status | Reporter / assignee | In-app + push |
-| Assignee releases assignment | Reporter + operator, followed by new matching | In-app + push |
+| Assignee releases assignment | Reporter + operator, followed by new matching | Reporter inbox and eligible push, scoped operator queue |
 | No candidates or no response | Operator, with informational notice to reporter | In-app and operator channel |
 | Verification decision | Responder | In-app + push/email |
 | Complaint decision | Person who filed the complaint | In-app |

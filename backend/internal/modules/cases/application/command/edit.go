@@ -64,7 +64,8 @@ func applyEdit(ctx context.Context, r EditStore, id, author value.ID, current Ed
 		if err != nil {
 			return err
 		}
-		if !matches {
+		withdrawal := current.Visibility == "restricted" && patch.clearsPhoneOnly()
+		if !matches && !withdrawal {
 			return contract.ErrReassignmentRequired
 		}
 		if patch.ContactSharing != nil {
@@ -85,6 +86,13 @@ func applyEdit(ctx context.Context, r EditStore, id, author value.ID, current Ed
 		}
 	}
 	return r.RecordEdit(ctx, event)
+}
+
+// A reporter can withdraw the number while the assignee has lost access.
+// The exception must not carry a replacement number, consent or another edit.
+func (p Patch) clearsPhoneOnly() bool {
+	return p.ContactSharing != nil && *p.ContactSharing == (ContactPatch{}) &&
+		p == (Patch{ContactSharing: p.ContactSharing})
 }
 
 func editLocation(ctx context.Context, r EditStore, id value.ID, update Editable, patch Patch, classificationChanged bool, at time.Time) (bool, error) {

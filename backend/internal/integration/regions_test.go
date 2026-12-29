@@ -109,6 +109,9 @@ func TestRegionalCoverageIntegration(t *testing.T) {
 	t.Run("scoped directory and contact lifecycle", func(t *testing.T) {
 		f.testRegionalContacts(t, region, disabled, admin, moderator, modFactor, rolePath+"/"+grant.ID)
 	})
+	t.Run("reactivation resumes only missed current matching", func(t *testing.T) {
+		f.testRegionReactivation(t, admin)
+	})
 	t.Run("disabling coverage and replay requires current authorization", func(t *testing.T) {
 		body := map[string]any{"enabled": false, "reason": regionalFixtureReason}
 		key := newID(t)

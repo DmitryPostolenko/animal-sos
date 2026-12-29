@@ -56,34 +56,35 @@ type assignmentResponse struct {
 }
 
 type participantCaseResponse struct {
-	ID                value.ID            `json:"id"`
-	AnimalType        string              `json:"animal_type"`
-	Situation         string              `json:"situation"`
-	Status            string              `json:"status"`
-	ObservedAt        time.Time           `json:"observed_at"`
-	UpdatedAt         time.Time           `json:"updated_at"`
-	ApproximatePoint  *geo.Point          `json:"approximate_point"`
-	District          *string             `json:"district"`
-	Version           int64               `json:"version"`
-	RegionID          value.ID            `json:"region_id"`
-	Observations      []string            `json:"observations"`
-	Urgency           string              `json:"urgency"`
-	ResponseState     string              `json:"response_state"`
-	Location          *locationResponse   `json:"location"`
-	LocationUpdatedAt *time.Time          `json:"location_updated_at"`
-	PrivateLandmark   *string             `json:"private_landmark"`
-	Description       *string             `json:"description"`
-	ReporterIsNearby  bool                `json:"reporter_is_nearby"`
-	Assignment        *assignmentResponse `json:"assignment"`
-	Media             json.RawMessage     `json:"media"`
-	ClosedAt          *time.Time          `json:"closed_at"`
-	Outcome           *string             `json:"outcome"`
-	OutcomeNote       *string             `json:"outcome_note"`
-	CancelReason      *string             `json:"cancel_reason"`
-	RelatedCaseID     value.ID            `json:"related_case_id"`
-	DuplicateOfCaseID value.ID            `json:"duplicate_of_case_id"`
-	ReporterPhone     *string             `json:"reporter_phone"`
-	ReporterID        value.ID            `json:"reporter_id"`
+	ID                 value.ID            `json:"id"`
+	AnimalType         string              `json:"animal_type"`
+	Situation          string              `json:"situation"`
+	Status             string              `json:"status"`
+	ObservedAt         time.Time           `json:"observed_at"`
+	UpdatedAt          time.Time           `json:"updated_at"`
+	ApproximatePoint   *geo.Point          `json:"approximate_point"`
+	District           *string             `json:"district"`
+	Version            int64               `json:"version"`
+	RegionID           value.ID            `json:"region_id"`
+	Observations       []string            `json:"observations"`
+	Urgency            string              `json:"urgency"`
+	ResponseState      string              `json:"response_state"`
+	CoordinationReview string              `json:"coordination_review,omitempty"`
+	Location           *locationResponse   `json:"location"`
+	LocationUpdatedAt  *time.Time          `json:"location_updated_at"`
+	PrivateLandmark    *string             `json:"private_landmark"`
+	Description        *string             `json:"description"`
+	ReporterIsNearby   bool                `json:"reporter_is_nearby"`
+	Assignment         *assignmentResponse `json:"assignment"`
+	Media              json.RawMessage     `json:"media"`
+	ClosedAt           *time.Time          `json:"closed_at"`
+	Outcome            *string             `json:"outcome"`
+	OutcomeNote        *string             `json:"outcome_note"`
+	CancelReason       *string             `json:"cancel_reason"`
+	RelatedCaseID      value.ID            `json:"related_case_id"`
+	DuplicateOfCaseID  value.ID            `json:"duplicate_of_case_id"`
+	ReporterPhone      *string             `json:"reporter_phone"`
+	ReporterID         value.ID            `json:"reporter_id"`
 }
 
 type eventObservationResponse struct {
@@ -163,34 +164,35 @@ func presentPublic(in model.PublicCase) publicCaseResponse { return publicCaseRe
 
 func presentParticipant(in model.ParticipantCase) participantCaseResponse {
 	return participantCaseResponse{
-		ID:                in.ID,
-		AnimalType:        in.AnimalType,
-		Situation:         in.Situation,
-		Status:            in.Status,
-		ObservedAt:        in.ObservedAt,
-		UpdatedAt:         in.UpdatedAt,
-		ApproximatePoint:  in.ApproximatePoint,
-		District:          in.District,
-		Version:           in.Version,
-		RegionID:          in.RegionID,
-		Observations:      in.Observations,
-		Urgency:           in.Urgency,
-		ResponseState:     in.ResponseState,
-		Location:          (*locationResponse)(in.Location),
-		LocationUpdatedAt: in.LocationUpdatedAt,
-		PrivateLandmark:   in.PrivateLandmark,
-		Description:       in.Description,
-		ReporterIsNearby:  in.ReporterIsNearby,
-		Assignment:        (*assignmentResponse)(in.Assignment),
-		Media:             in.Media,
-		ClosedAt:          in.ClosedAt,
-		Outcome:           in.Outcome,
-		OutcomeNote:       in.OutcomeNote,
-		CancelReason:      in.CancelReason,
-		RelatedCaseID:     in.RelatedCaseID,
-		DuplicateOfCaseID: in.DuplicateOfCaseID,
-		ReporterPhone:     in.ReporterPhone,
-		ReporterID:        in.ReporterID,
+		ID:                 in.ID,
+		AnimalType:         in.AnimalType,
+		Situation:          in.Situation,
+		Status:             in.Status,
+		ObservedAt:         in.ObservedAt,
+		UpdatedAt:          in.UpdatedAt,
+		ApproximatePoint:   in.ApproximatePoint,
+		District:           in.District,
+		Version:            in.Version,
+		RegionID:           in.RegionID,
+		Observations:       in.Observations,
+		Urgency:            in.Urgency,
+		CoordinationReview: in.CoordinationReview,
+		ResponseState:      in.ResponseState,
+		Location:           (*locationResponse)(in.Location),
+		LocationUpdatedAt:  in.LocationUpdatedAt,
+		PrivateLandmark:    in.PrivateLandmark,
+		Description:        in.Description,
+		ReporterIsNearby:   in.ReporterIsNearby,
+		Assignment:         (*assignmentResponse)(in.Assignment),
+		Media:              in.Media,
+		ClosedAt:           in.ClosedAt,
+		Outcome:            in.Outcome,
+		OutcomeNote:        in.OutcomeNote,
+		CancelReason:       in.CancelReason,
+		RelatedCaseID:      in.RelatedCaseID,
+		DuplicateOfCaseID:  in.DuplicateOfCaseID,
+		ReporterPhone:      in.ReporterPhone,
+		ReporterID:         in.ReporterID,
 	}
 }
 

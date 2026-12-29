@@ -43,7 +43,7 @@ internal fun ReporterEditPanel(detail: CaseDetail, submit: (ReporterEdit) -> Uni
         val action = if (nearby) Res.string.edit_not_nearby else Res.string.edit_nearby
         ActionButton(stringResource(action), "case_edit_nearby") { submit(ReporterEdit.Nearby(!nearby)) }
     }
-    detail.assignmentId?.let { assignment ->
+    detail.assignmentId?.takeUnless { detail.assignmentOnHold }?.let { assignment ->
         var phone by remember { mutableStateOf("") }
         BrowserText(stringResource(Res.string.edit_contact_scope))
         DraftField(Res.string.edit_phone, "case_edit_phone", phone) {

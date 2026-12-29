@@ -28,6 +28,9 @@
     <string name="case_response_pending">Предстои проверка за подходящи доброволци.</string>
     <string name="case_response_no_candidates">Няма намерени подходящи доброволци.</string>
     <string name="case_response_waiting">Изчаква се доброволец да приеме сигнала.</string>
+    <string name="case_restricted_review">Сигналът е изпратен за преглед от оператор. Той е извън обичайния подбор на доброволци. Помощта не е гарантирана.</string>
+    <string name="case_assignment_hold">Доброволецът остава назначен, но няма достъп до сигнала и чата, докато важи ограничението. Сигналът е за преглед от оператор. Помощта не е гарантирана.</string>
+    <string name="case_chat_hold">Изпращането на съобщения е спряно, докато доброволецът няма достъп до този чат.</string>
     <string name="case_owner_contacts_title">Потвърдени контакти в региона</string>
     <string name="case_owner_contacts_local_hours">Работното време е посочено в местно време.</string>
     <string name="case_owner_contacts_expired">Потвърждението на част от контактите е изтекло.</string>

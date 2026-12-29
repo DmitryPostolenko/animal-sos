@@ -93,15 +93,15 @@ internal class HttpCaseApi(
         }
     }
 
-    override suspend fun reported(ownerId: String, cursor: String?): CasesPage {
+    override suspend fun reported(ownerId: String, cursor: String?): ReportedCasesPage {
         val expectedOwner = caseUuid(ownerId)
         return transport.authenticatedForOwner(expectedOwner) { token ->
             transport.request("/me/cases", mapOf("scope" to "reported", "cursor" to cursor), token = token) { json ->
                 require(json.string("scope") == "reported")
-                CasesPage(
+                ReportedCasesPage(
                     items = json.items {
                         requireOwner(expectedOwner)
-                        toSummary()
+                        ReportedCase(toSummary(), coordinationReview())
                     },
                     nextCursor = json.nextCursor(),
                 )

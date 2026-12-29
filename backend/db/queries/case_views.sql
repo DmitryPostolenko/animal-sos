@@ -39,6 +39,12 @@ SELECT c.id, c.author_id, c.region_id, c.animal_type, c.situation,
             ), 'no_candidates')
             ELSE ro.response_state
        END::text AS response_state,
+       CASE WHEN c.author_id = sqlc.arg(author_id)::uuid AND c.visibility = 'restricted' AND c.closed_at IS NULL THEN
+            CASE WHEN c.status = 'open' THEN 'restricted_review'
+                 WHEN EXISTS (SELECT 1 FROM public.operator_tasks t WHERE t.case_id = c.id
+                              AND t.kind = 'assignment_hold' AND t.resolved_at IS NULL) THEN 'assignment_hold'
+                 ELSE '' END
+            ELSE '' END::text AS coordination_review,
        (SELECT linked.id FROM public.cases linked
         JOIN public.service_regions r ON r.id = linked.region_id
         WHERE linked.id = c.related_case_id AND linked.deletion_requested_at IS NULL AND (

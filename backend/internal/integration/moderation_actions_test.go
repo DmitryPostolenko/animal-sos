@@ -17,8 +17,11 @@ func TestModerationActionsIntegration(t *testing.T) {
 	if os.Getenv("ASOS_MODERATION_ACTIONS") != "1" {
 		t.Skip("requires the disposable API, staff API, PostGIS and Mailpit")
 	}
+	t.Run("restricted intake reaches the regional queue before matching", testRestrictedIntake)
 	t.Run("restrict preserves coordination and hide transfers it to an operator", testCaseModeration)
 	t.Run("restrict holds an ordinary assignment without granting private access", testRestrictedOrdinaryAssignment)
+	t.Run("region and responder approval clear only restored assignment holds", testAssignmentAccessRecovery)
+	t.Run("the reporter can withdraw the shared phone during an assignment hold", testHeldPhoneWithdrawal)
 	t.Run("hidden message cannot escape through polling, replay or inbox", testMessageModeration)
 	t.Run("message sanction fences a held delivery lease", testMessageModerationFencesLease)
 	t.Run("the current report owner gets one safe in-app reply", testReportNoticeProjection)
@@ -49,6 +52,14 @@ func testCaseModeration(t *testing.T) {
 	}
 	staff.staffLifecycleCommand(path, restrict, session, key, 2).want(t, http.StatusOK)
 	wantError(t, chat.api(http.MethodGet, chat.path, nil, "", ""), http.StatusNotFound, "NOT_FOUND")
+	if f.operatorTaskCount(t, chat.item.ID, "assignment_hold") != 0 {
+		t.Fatal("restriction put an eligible approved responder on hold")
+	}
+	f.assertReporterReview(t, chat.item.ID, chat.reporter.access, "assigned", "")
+	if got := assertPrivateAssignmentResponse(t, chat.api(http.MethodGet, chat.path, nil, chat.assignee.access, ""),
+		chat.item, chat.assignee.id, 3); got != chat.assignment {
+		t.Fatal("restriction replaced the approved responder's assignment")
+	}
 	chat.list(chat.assignee, "").want(t, http.StatusOK)
 	hide := map[string]string{"action": "hide", "reason": "DEMO operator handoff"}
 	wantError(t, staff.staffLifecycleCommand(path, hide, session, newID(t), 2), http.StatusConflict, "VERSION_CONFLICT")
@@ -485,6 +496,7 @@ func TestModerationMediaIntegration(t *testing.T) {
 	if os.Getenv("ASOS_MODERATION_MEDIA") != "1" {
 		t.Skip("requires the disposable media stack")
 	}
+	t.Run("a private photo leaves the restricted intake in one regional queue", testRestrictedIntakeWithPhoto)
 	t.Run("block prevents eligible previews and reapproval", testModerationBlocksEligiblePreview)
 	t.Run("block revokes active responder and staff streams", testModerationBlocksActivePhotoStream)
 	t.Run("block returns the trigger-fenced processing state", testModerationBlocksInFlightPhoto)

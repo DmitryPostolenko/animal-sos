@@ -54,7 +54,9 @@ func (s Staff) Transition(ctx context.Context, cmd contract.StaffLifecycle) erro
 	var duplicate value.ID
 	switch cmd.Action {
 	case "release":
-		return releaseLocked(ctx, s.Store, source.ID, active.ID, cmd.Actor, domain.RequestedRelease(cmd.Reason), at)
+		change := domain.RequestedRelease(cmd.Reason)
+		change.Initiator = domain.StaffRelease
+		return releaseLocked(ctx, s.Store, source.ID, active.ID, cmd.Actor, change, at)
 	case "progress":
 		return caseDomainProblem(RecordProgress(ctx, store, state, source.ExpectedVersion, cmd.Event))
 	case "reopen":

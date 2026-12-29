@@ -70,6 +70,7 @@ func (s Directory) SaveRegion(
 			return err
 		}
 
+		wasDisabled := !create && !result.Enabled
 		result, err = tx.Geo().SaveRegion(ctx, geo.RegionChange{
 			ID:                  command.ID,
 			Name:                command.Name,
@@ -86,6 +87,16 @@ func (s Directory) SaveRegion(
 		}
 		if err != nil {
 			return err
+		}
+		if wasDisabled && result.Enabled {
+			if err := tx.RegionCoordination().ResumeMissedDispatches(ctx, result.ID); err != nil {
+				return err
+			}
+		}
+		if !create && result.Enabled && (wasDisabled || command.ResponderRadiusMaxM != nil || command.Polygon != nil) {
+			if err := tx.RegionCoordination().RetireRestoredRegionHolds(ctx, result.ID); err != nil {
+				return err
+			}
 		}
 		return request.record(ctx, tx, result.ID, auditEntry{
 			ActorID: actor.AccountID, Action: "change_config", TargetType: "region",

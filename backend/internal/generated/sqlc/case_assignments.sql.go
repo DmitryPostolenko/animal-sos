@@ -227,6 +227,27 @@ func (q *Queries) MayClaimCase(ctx context.Context, arg MayClaimCaseParams) (boo
 	return column_1, err
 }
 
+const queueRestrictedCoordination = `-- name: QueueRestrictedCoordination :exec
+SELECT public.queue_restricted_coordination($1::uuid)
+`
+
+func (q *Queries) QueueRestrictedCoordination(ctx context.Context, caseID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, queueRestrictedCoordination, caseID)
+	return err
+}
+
+const queueVoluntaryRelease = `-- name: QueueVoluntaryRelease :exec
+INSERT INTO public.operator_tasks (region_id, case_id, kind, dispatch_generation, due_at)
+SELECT c.region_id, c.id, 'voluntary_release', c.dispatch_generation, c.updated_at
+FROM public.cases c WHERE c.id = $1
+ON CONFLICT (case_id, dispatch_generation, kind, activity_version) DO NOTHING
+`
+
+func (q *Queries) QueueVoluntaryRelease(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, queueVoluntaryRelease, id)
+	return err
+}
+
 const readActiveCaseAssignment = `-- name: ReadActiveCaseAssignment :one
 SELECT id, responder_id FROM public.case_assignments
 WHERE case_id = $1 AND ended_at IS NULL

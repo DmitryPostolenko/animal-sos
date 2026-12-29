@@ -13,7 +13,7 @@ internal class HttpCaseChatApi(
     private val assignments: CaseAssignmentApi,
 ) : CaseChatApi {
     override suspend fun chatAccess(target: CaseChatTarget): CaseChatAccess? {
-        if (target.reporter) return CaseChatAccess(cases.detail(target.caseId, target.ownerId).assignmentId)
+        if (target.reporter) return cases.detail(target.caseId, target.ownerId).reporterChatAccess
         val assignmentId = assignments.assignment(target.ownerId, target.caseId).participant?.detail?.assignmentId ?: return null
         return CaseChatAccess(assignmentId)
     }

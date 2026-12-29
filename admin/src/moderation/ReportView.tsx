@@ -264,7 +264,8 @@ function CaseModeration({ id, onSaved, ...session }: TargetProps) {
           label: "Restrict case",
           path,
           version: detail.version,
-          effect: "This removes the case from public view while retaining scoped coordination.",
+          effect:
+            "This removes the case from public view. An ordinary responder keeps the primary slot but loses access to the case and chat. The operator must monitor the hold until access returns or the assignment ends. A qualified responder with continuing access can still coordinate.",
           result: "Case restricted.",
           body: { action: "restrict" },
         },

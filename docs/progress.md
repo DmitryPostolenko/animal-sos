@@ -7,6 +7,12 @@ Updated 29 December 2026.
 The [post-refactor audit](post-refactor-audit.md) records the current
 engineering risks. [Corrections](implementation-plan.md#post-refactor-corrections)
 are tracked independently of the field release gates.
+[Operator continuity](plans/completed/152-operator-continuity.md)
+adds regional review for restricted intake and an assignment hold with an
+explicit recovery action. Voluntary release leaves an operator notice even
+after a new claim. Restoring a region resumes newly identified missed waves
+under current matching rules. Historical generic skips lack that evidence.
+
 [Staff moderation](plans/completed/151-staff-moderation-context.md)
 ties unsent changes to the current view and keeps uncertain results available
 within the session. A scoped moderator can request just the reported message
