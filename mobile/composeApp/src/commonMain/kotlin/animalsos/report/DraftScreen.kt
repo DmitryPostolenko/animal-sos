@@ -122,6 +122,7 @@ internal fun DraftScreen(
             pending && state.saveStatus == DraftSaveStatus.Error -> Res.string.draft_publish_storage_error
             draft?.state == DraftState.Submitting -> Res.string.draft_publishing
             draft?.state == DraftState.RetryNeeded -> Res.string.draft_retry_status
+            draft?.state == DraftState.Conflict -> Res.string.draft_conflict_status
             else -> when (state.saveStatus) {
                 DraftSaveStatus.Loading -> Res.string.draft_loading
                 DraftSaveStatus.NewGuest -> Res.string.draft_guest_ready
@@ -197,11 +198,33 @@ internal fun DraftScreen(
                 ActionButton(stringResource(retryText), "draft_retry", controller::retry)
             }
         }
+        val archive = state.archive
+        if (!published && ownerId != null && archive?.ownerId == ownerId && draft != null) {
+            key(ownerId, archive.clientRequestId) {
+                ArchiveViewer(archive, state.archiveDeleteFailed) {
+                    controller.deleteArchive(archive.clientRequestId, ownerId)
+                }
+            }
+        }
         if (draft != null && pending && !published) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp).testTag("draft_details"),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (draft.state == DraftState.Conflict && ownerId != null) {
+                    if (archive == null) {
+                        DraftText(stringResource(Res.string.draft_archive_explanation))
+                        ActionButton(
+                            stringResource(Res.string.draft_archive), "draft_archive",
+                            state.saveStatus == DraftSaveStatus.Saved,
+                        ) {
+                            selectStep(DraftStep.What)
+                            controller.archiveConflict(draft.clientRequestId, ownerId)
+                        }
+                    } else {
+                        DraftText(stringResource(Res.string.draft_archive_full))
+                    }
+                }
                 if (draft.state == DraftState.RetryNeeded) {
                     DraftText(stringResource(Res.string.draft_retry_needed), Modifier.testTag("draft_retry_needed"))
                     ActionButton(stringResource(Res.string.draft_retry_publish), "draft_publish", state.canPublish) {
@@ -212,15 +235,7 @@ internal fun DraftScreen(
                     selectStep(DraftStep.Details)
                 }
                 if (step == DraftStep.Details) {
-                    DraftHeading(stringResource(draft.animalType.label))
-                    DraftText(stringResource(draft.situation.label))
-                    DraftField(
-                        Res.string.draft_description, "draft_description", draft.description,
-                        minLines = 3, readOnly = true, onEdit = {},
-                    )
-                    if (draft.privateLandmark.isNotEmpty()) {
-                        DraftText(stringResource(Res.string.case_private_landmark, draft.privateLandmark))
-                    }
+                    FrozenDetails(draft, "draft_description")
                 }
             }
         }
@@ -307,6 +322,53 @@ internal fun DraftScreen(
 }
 
 @Composable
+private fun ArchiveViewer(archive: Draft, deletionFailed: Boolean, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        ActionButton(stringResource(Res.string.draft_archive_view), "draft_archive_view") { open = true }
+    }
+    if (!open) return
+    var confirming by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = { open = false }) {
+        Column(
+            Modifier.background(Color.White, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DraftHeading(stringResource(Res.string.draft_archive_view))
+            DraftText(stringResource(Res.string.draft_archive_retention))
+            FrozenDetails(archive, "draft_archive_description")
+            if (deletionFailed) DraftText(stringResource(Res.string.draft_archive_delete_failed))
+            if (confirming) {
+                DraftText(stringResource(Res.string.draft_archive_confirm))
+                ActionButton(stringResource(Res.string.draft_archive_delete), "draft_archive_delete_confirm", onDelete)
+            } else {
+                ActionButton(stringResource(Res.string.draft_archive_delete), "draft_archive_delete") { confirming = true }
+            }
+            ActionButton(stringResource(Res.string.draft_cancel), "draft_archive_cancel") { open = false }
+        }
+    }
+}
+
+@Composable
+private fun FrozenDetails(draft: Draft, descriptionTag: String) {
+    DraftHeading(stringResource(draft.animalType.label))
+    DraftText(stringResource(draft.situation.label))
+    DraftText(stringResource(draft.urgency.label))
+    for (flag in draft.observations) DraftText(stringResource(flag.label))
+    DraftText(stringResource(if (draft.reporterIsNearby) Res.string.owner_nearby_yes else Res.string.owner_nearby_no))
+    DraftText(localTimestamp(Instant.fromEpochMilliseconds(draft.observedAtEpochMillis)))
+    DraftText(stringResource(Res.string.case_private_location, draft.location.latitudeText, draft.location.longitudeText))
+    DraftField(
+        Res.string.draft_description, descriptionTag, draft.description,
+        minLines = 3, readOnly = true, onEdit = {},
+    )
+    if (draft.privateLandmark.isNotEmpty()) {
+        DraftText(stringResource(Res.string.case_private_landmark, draft.privateLandmark))
+    }
+}
+
+@Composable
 private fun DraftStepTabs(selected: DraftStep, onSelect: (DraftStep) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         val columns = if (maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.35f) 2 else 3
@@ -361,11 +423,15 @@ private fun DraftWhereAndWhen(draft: Draft, observationInFuture: Boolean, contro
     val observedAt = Instant.fromEpochMilliseconds(draft.observedAtEpochMillis)
     val now = displayNow(observedAt)
     BasicText(
-        localTimestamp(observedAt, now),
+        if (draft.observationIsDefault) stringResource(Res.string.draft_observation_default)
+        else localTimestamp(observedAt, now),
         Modifier.testTag("draft_observed_at"),
         style = TextStyle(color = DraftBody, fontSize = 16.sp),
     )
-    if (now - observedAt >= 1.days) {
+    if (!draft.observationIsDefault && draft.requiresReview) {
+        DraftText(stringResource(Res.string.draft_review_time))
+    }
+    if (!draft.observationIsDefault && now - observedAt >= 1.days) {
         DraftText(stringResource(Res.string.draft_observation_old))
     }
     ActionButton(stringResource(Res.string.draft_observed_now), "draft_observed_now") {

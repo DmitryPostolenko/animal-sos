@@ -99,11 +99,22 @@ internal fun CaseFollowUpActions(
             null -> null
         }
         followStatus?.let { BrowserText(stringResource(it), Modifier.testTag("case_follow_status")) }
-        if (state.failed) {
-            val error = if (state.canRetry) Res.string.case_follow_retry_message else Res.string.case_follow_rejected
-            BrowserText(stringResource(error), Modifier.testTag("case_follow_error"))
+        when (state.status) {
+            CaseWriteStatus.Idle -> Unit
+            CaseWriteStatus.Sending -> BrowserText(stringResource(Res.string.case_change_working))
+            CaseWriteStatus.Waiting -> BrowserText(stringResource(Res.string.case_follow_wait))
+            CaseWriteStatus.Unconfirmed -> {
+                BrowserText(stringResource(Res.string.case_retry_expired))
+                ActionButton(stringResource(Res.string.case_acknowledge_unknown), "case_acknowledge_unknown") {
+                    controller.acknowledgeUnknownOutcome(ownerId, case.id, query)
+                }
+                return@Column
+            }
+            CaseWriteStatus.Retry, CaseWriteStatus.Rejected -> {
+                val error = if (state.canRetry) Res.string.case_follow_retry_message else Res.string.case_follow_rejected
+                BrowserText(stringResource(error), Modifier.testTag("case_follow_error"))
+            }
         }
-        if (state.working) BrowserText(stringResource(Res.string.case_change_working))
         if (state.canRetry) {
             ActionButton(stringResource(Res.string.case_retry), "case_follow_retry") {
                 controller.retry(ownerId, case.id, query)

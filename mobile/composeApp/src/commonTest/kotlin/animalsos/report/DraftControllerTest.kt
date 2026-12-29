@@ -27,6 +27,53 @@ class DraftControllerTest {
     private val storage = TestDraftStorage()
 
     @Test
+    fun untouchedDraftUsesFirstRealInputEvenAfterTwoDaysAndAnotherRestart() = runTest {
+        val first = controller()
+        val original = assertNotNull(first.state.value.draft)
+        now += 2 * DAY
+        val reopened = controller()
+        reopened.confirmPoint()
+        reopened.editDescription("")
+        runCurrent()
+        assertTrue(assertNotNull(storage.draft).observationIsDefault)
+        assertEquals(original.lastActivityEpochMillis, storage.draft?.lastActivityEpochMillis)
+        now += DAY
+        val sighting = now
+        reopened.editDescription("DEMO sighting")
+        runCurrent()
+        assertEquals(sighting, storage.draft?.observedAtEpochMillis)
+        assertFalse(assertNotNull(storage.draft).observationIsDefault)
+        reopened.editDescription("")
+        runCurrent()
+        now += DAY
+        val edited = controller()
+        edited.selectPoint(GeoPoint(12.0, 120.0))
+        runCurrent()
+        assertEquals(original.clientRequestId, storage.draft?.clientRequestId)
+        assertEquals(sighting, storage.draft?.observedAtEpochMillis)
+    }
+
+    @Test
+    fun anExplicitTimeIsDurableEvenIfItMatchesTheInitialDefaultAndTheGuestSignsIn() = runTest {
+        for (age in listOf(0L, DAY)) {
+            val guest = controller()
+            val chosen = now - age
+            guest.editObservation(chosen)
+            runCurrent()
+            assertFalse(assertNotNull(storage.draft).observationIsDefault)
+            now += 2 * DAY
+            val signedIn = controller()
+            signedIn.changeOwner("demo-account")
+            runCurrent()
+            signedIn.editLatitude("12")
+            runCurrent()
+            assertEquals(chosen, storage.draft?.observedAtEpochMillis)
+            signedIn.changeOwner(null)
+            runCurrent()
+        }
+    }
+
+    @Test
     fun aButtonRenderedForAnotherAccountCannotAttachTheSameUnownedGuest() = runTest {
         val editor = DraftController(
             DraftRepository(storage, { now }, { "demo-request-${++nextId}" }),
@@ -458,7 +505,8 @@ class DraftControllerTest {
     }
 
     private companion object {
-        const val RETENTION_MILLIS = 30 * 24 * 60 * 60 * 1000L
+        const val DAY = 24 * 60 * 60 * 1000L
+        const val RETENTION_MILLIS = 30 * DAY
     }
 
     private fun TestScope.controller(): DraftController {

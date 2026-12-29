@@ -30,4 +30,15 @@
     <string name="draft_delete_confirmation">Да се изтрие ли тази локална чернова? Действието не може да бъде отменено.</string>
     <string name="draft_cancel">Отказ</string>
     <string name="draft_add_photos_after_publication">Ако качването на снимки е достъпно, можете да добавите снимки към сигнала след изпращането му.</string>
+    <string name="draft_conflict_status">Конфликт при публикуването.</string>
+    <string name="draft_archive_explanation">Запазете данните само за преглед на това устройство за 30 дни или до изход от профила. Така освобождавате формуляра, без да изпращате нов сигнал.</string>
+    <string name="draft_archive">Архивиране на черновата</string>
+    <string name="draft_archive_full">Има място за една архивирана чернова. Прегледайте и изтрийте предишното копие, за да архивирате тази чернова.</string>
+    <string name="draft_archive_view">Преглед на архивираната чернова</string>
+    <string name="draft_archive_retention">Това локално копие не може да бъде изпратено. То се изтрива 30 дни след архивирането или при изход от профила.</string>
+    <string name="draft_archive_delete">Изтриване на архивираната чернова</string>
+    <string name="draft_archive_confirm">Да се изтрие ли окончателно архивираното копие от това устройство?</string>
+    <string name="draft_archive_delete_failed">Архивът не можа да бъде изтрит. Опитайте отново.</string>
+    <string name="draft_observation_default">Часът ще се зададе, когато започнете да попълвате сигнала.</string>
+    <string name="draft_review_time">Проверете запазения час на наблюдението. Изберете „Току-що“, ако сега сте видели животното.</string>
 </resources>

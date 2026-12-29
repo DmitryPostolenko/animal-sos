@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -42,7 +43,7 @@ class PhotoControllerTest {
     fun consentAndLiveProjectionGuardAnEphemeralViewer() = runTest {
         val api = FakeApi(testScheduler.timeSource)
         var owner = "reporter"
-        val controller = PhotoController(api, null, owner, "case", false, backgroundScope, { owner }, { true }, {})
+        val controller = PhotoController(api, null, owner, "case", false, backgroundScope, { owner }, { true }, {}) { _, _ -> false }
         controller.projection(listOf(photo), false)
         controller.open(photo, false)
         runCurrent()
@@ -71,7 +72,7 @@ class PhotoControllerTest {
     fun expiredReadClearsBytesAndRestoresTheOpenAction() = runTest {
         val api = FakeApi(testScheduler.timeSource)
         api.beforeOpen = { delay(61.seconds) }
-        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {})
+        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {}) { _, _ -> false }
         controller.projection(listOf(photo), true)
         controller.open(photo, true)
         advanceTimeBy(61_000)
@@ -87,7 +88,7 @@ class PhotoControllerTest {
         val api = FakeApi(testScheduler.timeSource)
         val deferred = CompletableDeferred<Unit>()
         api.beforeOpen = { withContext(NonCancellable) { deferred.await() } }
-        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {})
+        val controller = PhotoController(api, null, "reporter", "case", true, backgroundScope, { "reporter" }, { true }, {}) { _, _ -> false }
         controller.projection(listOf(photo), true)
         controller.open(photo, true)
         runCurrent()
@@ -110,11 +111,12 @@ class PhotoControllerTest {
         var refreshes = 0
         var ids = 0
         val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
-            { "owner" }, { true }, { refreshes++ }, { (++ids).toString() })
+            { "owner" }, { true }, { refreshes++ }, { (++ids).toString() }) { _, _ -> true }
         controller.projection(emptyList(), true)
         controller.loadConfiguration()
         controller.pick(PhotoSource.Library)
         controller.background()
+        controller.projection(emptyList(), true)
         val bytes = byteArrayOf(5)
         picker.callback.selected(bytes, "image/png")
         controller.assess(Sensitivity.Sensitive)
@@ -145,7 +147,7 @@ class PhotoControllerTest {
         val picker = Picker()
         var refreshes = 0
         val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
-            { "owner" }, { true }, { refreshes++ })
+            { "owner" }, { true }, { refreshes++ }) { _, _ -> true }
         controller.loadConfiguration()
         val failed = threePhotos("failed")
         controller.projection(failed.take(2), true)
@@ -195,7 +197,7 @@ class PhotoControllerTest {
         val picker = Picker()
         var refreshes = 0
         val controller = PhotoController(api, picker, "owner", "case", true, backgroundScope,
-            { "owner" }, { true }, { refreshes++ })
+            { "owner" }, { true }, { refreshes++ }) { _, _ -> true }
         val visible = threePhotos("ready", "blocked")
         assertTrue(visible.isEmpty())
         controller.projection(visible, true)
@@ -230,7 +232,7 @@ class PhotoControllerTest {
         val api = FakeApi(testScheduler.timeSource)
         val picker = Picker()
         var owner = "first"
-        val controller = PhotoController(api, picker, owner, "case", true, backgroundScope, { owner }, { true }, {})
+        val controller = PhotoController(api, picker, owner, "case", true, backgroundScope, { owner }, { true }, {}) { _, _ -> true }
         controller.projection(emptyList(), true)
         api.enabled = false
         controller.loadConfiguration()
@@ -248,6 +250,179 @@ class PhotoControllerTest {
         assertTrue(api.reserveKeys.isEmpty())
         controller.clear()
         assertFalse(controller.state.value.enabled)
+    }
+
+    @Test
+    fun lateSelectionWaitsForTheRestoredCaseAndLiveAccessBeforeOfferingUpload() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        val picker = Picker()
+        val foreground = MutableStateFlow(true)
+        val verified = CompletableDeferred<Boolean>()
+        val reads = mutableListOf<Pair<String, String>>()
+        val support = PhotoSupport(api, picker, { "owner" }, foreground, backgroundScope,
+            verifyAttachment = { owner, case ->
+                reads += owner to case
+                verified.await()
+            }, refresh = { _, _ -> })
+        val original = support.controller("owner", "case", reporter = true)
+        support.attach(original)
+        original.projection(listOf(photo), true)
+        original.loadConfiguration()
+        original.open(photo, acknowledged = true)
+        runCurrent()
+        val preview = checkNotNull(original.state.value.visible).bytes
+        original.pick(PhotoSource.Library)
+        foreground.value = false
+        support.background()
+        val marker = original.pickMarker()
+        assertEquals(listOf("owner", "case"), marker)
+        support.detach(original)
+        assertNull(original.state.value.visible)
+        assertContentEquals(byteArrayOf(0), preview)
+
+        // Waiting in the system picker itself is not a timeout.
+        advanceTimeBy(120_000)
+        foreground.value = true
+        val bytes = byteArrayOf(5)
+        picker.callback.selected(bytes, "image/jpeg")
+        val restored = support.controller("owner", "case", reporter = true, marker)
+        support.attach(restored)
+        restored.projection(emptyList(), false, checking = true)
+        runCurrent()
+        assertTrue(reads.isEmpty())
+        assertEquals(UploadStep.CheckingAccess, restored.state.value.upload)
+        restored.projection(listOf(photo), true)
+        runCurrent()
+        assertEquals(listOf("owner" to "case"), reads)
+        restored.upload()
+        runCurrent()
+        assertTrue(api.reserveKeys.isEmpty())
+        verified.complete(true)
+        runCurrent()
+        assertEquals(UploadStep.Selected, restored.state.value.upload)
+        assertFalse(restored.state.value.pickInterrupted)
+        assertTrue(api.reserveKeys.isEmpty())
+        restored.upload()
+        runCurrent()
+        assertEquals(1, api.puts)
+        assertContentEquals(byteArrayOf(0), bytes)
+        assertNull(restored.pickMarker())
+    }
+
+    @Test
+    fun cancellationBetweenDisposalAndRestorationDoesNotBecomeAProcessLossPrompt() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        val picker = Picker()
+        val foreground = MutableStateFlow(true)
+        val support = PhotoSupport(api, picker, { "owner" }, foreground, backgroundScope,
+            verifyAttachment = { _, _ -> error("A cancellation requires no read") }, refresh = { _, _ -> })
+        val controller = support.controller("owner", "case", true)
+        support.attach(controller)
+        controller.projection(emptyList(), true)
+        controller.loadConfiguration()
+        controller.pick(PhotoSource.Library)
+        foreground.value = false
+        support.background()
+        val marker = controller.pickMarker()
+        support.detach(controller)
+        foreground.value = true
+        picker.callback.cancelled()
+        val restored = support.controller("owner", "case", true, marker)
+        support.attach(restored)
+        assertNull(restored.pickMarker())
+        assertEquals(UploadStep.Idle, restored.state.value.upload)
+        assertFalse(restored.state.value.pickInterrupted)
+    }
+
+    @Test
+    fun revocationCancellationAndUnavailableResultsNeverEnableAnUpload() = runTest {
+        for (cause in listOf("denied", "disabled", "closed", "full", "session", "cancelled", "unavailable", "timeout")) {
+            val api = FakeApi(testScheduler.timeSource)
+            val picker = Picker()
+            val foreground = MutableStateFlow(true)
+            val support = PhotoSupport(api, picker, { "owner" }, foreground, backgroundScope,
+                verifyAttachment = { _, _ -> cause != "denied" }, refresh = { _, _ -> })
+            val controller = support.controller("owner", "case", reporter = true)
+            support.attach(controller)
+            controller.projection(emptyList(), true)
+            controller.loadConfiguration()
+            controller.pick(PhotoSource.Camera)
+            foreground.value = false
+            support.background()
+            foreground.value = true
+            val bytes = byteArrayOf(42)
+            when (cause) {
+                "disabled" -> api.enabled = false
+                "session" -> support.invalidate()
+                "cancelled" -> picker.callback.cancelled()
+                "unavailable" -> picker.callback.unavailable()
+            }
+            picker.callback.selected(bytes, "image/jpeg")
+            when (cause) {
+                "closed" -> controller.projection(emptyList(), false)
+                "full" -> controller.projection(threePhotos("ready"), true)
+                "timeout" -> advanceTimeBy(60_001)
+                else -> controller.projection(emptyList(), true)
+            }
+            runCurrent()
+            controller.upload()
+            runCurrent()
+            assertContentEquals(byteArrayOf(0), bytes, cause)
+            assertEquals(UploadStep.Idle, controller.state.value.upload, cause)
+            assertEquals(cause !in setOf("cancelled", "session"), controller.state.value.pickInterrupted, cause)
+            assertTrue(api.reserveKeys.isEmpty(), cause)
+        }
+    }
+
+    @Test
+    fun invalidationClearsUnverifiedBytesEvenIfTheAccessCheckIgnoresCancellation() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        val picker = Picker()
+        val verified = CompletableDeferred<Boolean>()
+        val support = PhotoSupport(api, picker, { "owner" }, MutableStateFlow(true), backgroundScope,
+            verifyAttachment = { _, _ -> withContext(NonCancellable) { verified.await() } }, refresh = { _, _ -> })
+        val controller = support.controller("owner", "case", true)
+        support.attach(controller)
+        controller.projection(emptyList(), true)
+        controller.loadConfiguration()
+        controller.pick(PhotoSource.Library)
+        val bytes = byteArrayOf(42)
+        picker.callback.selected(bytes, "image/jpeg")
+        runCurrent()
+        support.invalidate()
+        assertContentEquals(byteArrayOf(0), bytes)
+        verified.complete(true)
+        runCurrent()
+        assertEquals(PhotoUiState(), controller.state.value)
+        assertTrue(api.reserveKeys.isEmpty())
+    }
+
+    @Test
+    fun lostProcessOnlyRestoresAnOwnerScopedPromptAndNeverResumesAnOldSelection() = runTest {
+        val api = FakeApi(testScheduler.timeSource)
+        val picker = Picker()
+        var owner = "owner"
+        fun process() = PhotoSupport(api, picker, { owner }, MutableStateFlow(true), backgroundScope,
+            verifyAttachment = { _, _ -> true }, refresh = { _, _ -> })
+        val original = process().controller(owner, "case", true)
+        original.projection(emptyList(), true)
+        original.loadConfiguration()
+        original.pick(PhotoSource.Camera)
+        val marker = checkNotNull(original.pickMarker())
+        original.clear()
+        val next = process()
+        val restored = next.controller(owner, "case", true, marker)
+        assertTrue(restored.state.value.pickInterrupted)
+        assertEquals(UploadStep.Idle, restored.state.value.upload)
+        assertFalse(next.controller(owner, "other", true, marker).state.value.pickInterrupted)
+        assertFalse(next.controller(owner, "case", false, marker).state.value.pickInterrupted)
+        owner = "another"
+        assertFalse(next.controller(owner, "case", true, marker).state.value.pickInterrupted)
+        assertFalse(next.controller("owner", "case", true, marker).state.value.pickInterrupted)
+        val late = byteArrayOf(3)
+        picker.callback.selected(late, "image/jpeg")
+        assertContentEquals(byteArrayOf(0), late)
+        assertTrue(api.reserveKeys.isEmpty())
     }
 
     @Test

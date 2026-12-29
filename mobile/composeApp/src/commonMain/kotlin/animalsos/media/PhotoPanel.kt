@@ -11,8 +11,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -23,18 +23,55 @@ import animalsos.moderation.ComplaintAction
 import animalsos.moderation.ComplaintTarget
 import animalsos.report.ActionButton
 import animalsos.resources.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
 internal class PhotoSupport(
-    val api: PhotoApi,
-    val picker: PhotoPicker?,
+    private val api: PhotoApi,
+    private val picker: PhotoPicker?,
     val currentOwner: () -> String?,
     val foreground: StateFlow<Boolean>,
+    private val scope: CoroutineScope,
+    private val verifyAttachment: suspend (String, String) -> Boolean,
+    private val refresh: (String, String) -> Unit,
 ) {
-    val mounted = mutableSetOf<PhotoController>()
-    fun invalidate() = mounted.forEach(PhotoController::clear)
+    private val mounted = mutableSetOf<PhotoController>()
+    private var waiting: PhotoController? = null
+
+    fun controller(owner: String, caseId: String, reporter: Boolean, marker: List<String>? = null): PhotoController {
+        val restoring = reporter && marker == listOf(owner, caseId) && currentOwner() == owner
+        // A genuine cancellation can arrive after save but before reattachment.
+        if (restoring) waiting?.takeIf { it.belongsTo(owner, caseId) }?.let { return it }
+        return PhotoController(api, picker, owner, caseId, reporter, scope, currentOwner,
+            { foreground.value }, { refresh(owner, caseId) }, verifyAttachment = verifyAttachment).also {
+            if (restoring) it.interrupted()
+        }
+    }
+
+    fun attach(controller: PhotoController) {
+        if (waiting !== controller) waiting?.clear()
+        waiting = null
+        mounted.add(controller)
+    }
+
+    fun detach(controller: PhotoController) {
+        mounted.remove(controller)
+        // Rotation can dispose the whole screen while a native picker is on top.
+        // Never retain a composition, activity, preview or in-progress upload with it.
+        if (!foreground.value && controller.state.value.upload == UploadStep.Choosing) {
+            controller.projection(emptyList(), canAttach = false, checking = true)
+            waiting?.clear()
+            waiting = controller
+        } else controller.clear()
+    }
+
+    fun invalidate() {
+        waiting?.clear()
+        waiting = null
+        mounted.forEach(PhotoController::clear)
+    }
     fun background() = mounted.forEach(PhotoController::background)
     fun closeViewers() = mounted.forEach(PhotoController::close)
 }
@@ -50,21 +87,15 @@ internal fun PhotoPanel(
     reporter: Boolean = false,
     activeCase: Boolean = false,
     checking: Boolean = false,
-    refresh: () -> Unit = {},
 ) {
     val support = LocalPhotoSupport.current ?: return
-    val scope = rememberCoroutineScope()
-    val onRefresh by rememberUpdatedState(refresh)
-    val controller = remember(support, owner, caseId, grant) {
-        PhotoController(support.api, support.picker, owner, caseId, reporter, scope, support.currentOwner,
-            { support.foreground.value }, { onRefresh() })
-    }
+    val controller = rememberSaveable(support, owner, caseId, grant, saver = listSaver<PhotoController, String>(
+        save = { it.pickMarker().orEmpty() },
+        restore = { support.controller(owner, caseId, reporter, it) },
+    )) { support.controller(owner, caseId, reporter) }
     DisposableEffect(controller) {
-        support.mounted.add(controller)
-        onDispose {
-            support.mounted.remove(controller)
-            controller.clear()
-        }
+        support.attach(controller)
+        onDispose { support.detach(controller) }
     }
     SideEffect { controller.projection(photos, activeCase, checking) }
     val foreground by support.foreground.collectAsState()
@@ -73,6 +104,9 @@ internal fun PhotoPanel(
     }
     if (!foreground || support.currentOwner() != owner || checking) return
     val state by controller.state.collectAsState()
+    if (state.pickInterrupted) {
+        BrowserText(stringResource(Res.string.photo_pick_interrupted), Modifier.testTag("photo_pick_interrupted"))
+    }
     var confirmingRemove by remember(controller, photos) { mutableStateOf<String?>(null) }
     photos.forEach { photo ->
         val label = when (photo.state) {
@@ -123,7 +157,12 @@ internal fun PhotoPanel(
                 ActionButton(stringResource(Res.string.photo_library), "photo_library") { controller.pick(PhotoSource.Library) }
                 ActionButton(stringResource(Res.string.photo_camera), "photo_camera") { controller.pick(PhotoSource.Camera) }
             }
-            UploadStep.Choosing -> Unit
+            UploadStep.Choosing, UploadStep.CheckingAccess -> {
+                if (state.upload == UploadStep.CheckingAccess) {
+                    BrowserText(stringResource(Res.string.photo_checking_access), Modifier.testTag("photo_checking_access"))
+                }
+                ActionButton(stringResource(Res.string.photo_cancel), "photo_discard") { controller.discardSelection() }
+            }
             UploadStep.Selected, UploadStep.Retry -> {
                 if (state.upload == UploadStep.Selected) {
                     BrowserText(stringResource(Res.string.photo_assessment, stringResource(state.sensitivity.label())))

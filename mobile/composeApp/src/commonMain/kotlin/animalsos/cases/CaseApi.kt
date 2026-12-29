@@ -9,6 +9,8 @@ import animalsos.drafts.DraftSituation
 import animalsos.location.GeoPoint
 import kotlin.time.Instant
 
+internal class ObservationReceiptExpired : Exception()
+
 internal interface CaseApi : CaseLifecycleApi, ReporterEdits {
     suspend fun configuration(): CaseConfiguration
     suspend fun publish(draft: Draft): CaseDetail
@@ -19,7 +21,10 @@ internal interface CaseApi : CaseLifecycleApi, ReporterEdits {
     suspend fun detail(caseId: String, ownerId: String? = null): CaseDetail
     suspend fun possibleDuplicates(animal: DraftAnimal, point: GeoPoint, cursor: String? = null): CasesPage
     suspend fun setFollow(caseId: String, ownerId: String, following: Boolean, key: String?)
-    suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation)
+    suspend fun addObservation(
+        caseId: String, ownerId: String, key: String, observation: CaseObservation,
+        maySend: () -> Boolean = { true },
+    )
     suspend fun regions(cursor: String? = null): RegionsPage
     suspend fun contacts(regionId: String, cursor: String? = null): ContactsPage
 }

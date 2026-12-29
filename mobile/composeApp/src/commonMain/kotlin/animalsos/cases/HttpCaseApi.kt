@@ -1,6 +1,7 @@
 package animalsos.cases
 
 import animalsos.report.toGeocodingConfig
+import animalsos.auth.AuthApiError
 import animalsos.auth.DocumentVersions
 import animalsos.drafts.Draft
 import animalsos.drafts.DraftAnimal
@@ -23,6 +24,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+internal class CaseSessionFailure(val retryAfterSeconds: Long?) : Exception()
+
 internal class HttpCaseApi(
     private val transport: ApiTransport,
     lifecycle: CaseLifecycleApi,
@@ -39,11 +42,32 @@ internal class HttpCaseApi(
         )
     }
 
+    // Refresh and case writes can both report IDEMPOTENCY_KEY_REUSED. Keep case
+    // problems inside the result until the session generation has been checked.
+    private suspend fun <T : Any> authenticatedWrite(ownerId: String, send: suspend (String) -> T): T {
+        val result = try {
+            transport.authenticatedForOwner(ownerId) { token ->
+                try {
+                    Result.success(send(token))
+                } catch (problem: AuthApiError) {
+                    if (problem.status == 401) throw problem // Allow the provider to rotate and retry.
+                    Result.failure(problem)
+                }
+            }
+        } catch (problem: AuthApiError) {
+            // Even a rate limit during refresh says nothing about an earlier
+            // publication. Keep the retry delay without unlocking that draft.
+            if (problem.status == 401) throw problem
+            throw CaseSessionFailure(problem.retryAfterSeconds)
+        }
+        return result.getOrThrow()
+    }
+
     override suspend fun publish(draft: Draft): CaseDetail {
         val ownerId = caseUuid(requireNotNull(draft.ownerId))
         val clientRequestId = caseUuid(draft.clientRequestId)
         val body = draft.createRequest(clientRequestId)
-        return transport.authenticatedForOwner(ownerId) { token ->
+        return authenticatedWrite(ownerId) { token ->
             transport.request(
                 "/cases",
                 method = HttpMethod.Post,
@@ -121,7 +145,7 @@ internal class HttpCaseApi(
         val id = caseUuid(caseId)
         val owner = caseUuid(ownerId)
         val idempotencyKey = if (following) caseUuid(requireNotNull(key)) else null
-        transport.authenticatedForOwner(owner) { token ->
+        authenticatedWrite(owner) { token ->
             transport.requestResponse(
                 "/cases/$id/follow",
                 method = if (following) HttpMethod.Post else HttpMethod.Delete,
@@ -133,7 +157,10 @@ internal class HttpCaseApi(
         }
     }
 
-    override suspend fun addObservation(caseId: String, ownerId: String, key: String, observation: CaseObservation) {
+    override suspend fun addObservation(
+        caseId: String, ownerId: String, key: String, observation: CaseObservation,
+        maySend: () -> Boolean,
+    ) {
         val id = caseUuid(caseId)
         val owner = caseUuid(ownerId)
         val operationId = caseUuid(key)
@@ -142,7 +169,9 @@ internal class HttpCaseApi(
             put("observations", JsonArray(observation.observations.map { it.wire }.sorted().map { JsonPrimitive(it) }))
             observation.privateNote.takeIf { it.isNotEmpty() }?.let { put("private_note", it) }
         }
-        transport.authenticatedForOwner(owner) { token ->
+        authenticatedWrite(owner) { token ->
+            // Session rotation can suspend or repeat this block after a 401.
+            if (!maySend()) throw ObservationReceiptExpired()
             transport.request(
                 "/cases/$id/observations",
                 method = HttpMethod.Post,

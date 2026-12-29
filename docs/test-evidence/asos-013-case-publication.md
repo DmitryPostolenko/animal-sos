@@ -36,6 +36,13 @@ publication are separate milestones.
 
 ## Android publication conflict
 
+The API 36 results below predate [mobile recovery](../plans/completed/150-mobile-report-recovery.md).
+The updated probe keeps the lost-receipt retry. After a definitive key conflict
+it expects a read-only local copy instead of a second retry. In the recovery
+phase it requires explicit archival, preservation of the original text, an
+empty new editor and a single case in My cases. The earlier run is historical
+evidence for the former behavior only.
+
 The closed-pilot Android client freezes a report before sending it. To
 exercise a changed retry, the local rehearsal changes a synthetic description
 in transit for one attempt. The app continues to send its saved command.

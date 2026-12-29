@@ -79,6 +79,8 @@ internal data class DraftUiState(
     val errorOperation: DraftErrorOperation? = null,
     val publication: DraftPublication = DraftPublication(),
     val publishedCase: CaseDetail? = null,
+    val archive: Draft? = null,
+    val archiveDeleteFailed: Boolean = false,
 ) {
     val canPublish: Boolean
         get() {
@@ -88,7 +90,7 @@ internal data class DraftUiState(
                 DraftState.Draft -> saveStatus == DraftSaveStatus.Saved &&
                     current.location.isConfirmed && !current.requiresReview && !observationInFuture &&
                     publication.canAcceptRules && current.ugcRulesVersion == publication.configuration?.ugcRulesVersion
-                DraftState.Submitting -> false
+                DraftState.Submitting, DraftState.Conflict -> false
                 DraftState.RetryNeeded -> true
             }
         }
@@ -119,10 +121,16 @@ class DraftController internal constructor(
     private var version = 0L
     private var ownerVersion = 0L
     private var ownerId: String? = null
+    private var lastVerifiedOwner: String? = null
+    private var pendingOwnerCleanup = false
     private var target = DraftTarget.Primary
     private var pendingTransfer: Draft? = null
     private val pendingDeletions = mutableSetOf<DraftSlot>()
-    private var attachment: Job? = null
+    private data class ArchiveKey(val owner: String, val requestId: String) {
+        fun matches(draft: Draft?) = draft?.ownerId == owner && draft.clientRequestId == requestId
+    }
+    private var expiredArchive: ArchiveKey? = null
+    private var draftMove: Job? = null
     private var publicationJob: Job? = null
     private var configurationJob: Job? = null
 
@@ -135,6 +143,11 @@ class DraftController internal constructor(
 
     internal fun changeOwner(nextOwnerId: String?) {
         if (ownerVersion != 0L && target != DraftTarget.Unverified && ownerId == nextOwnerId) return
+        // A failed or superseded sign-out must still clear private rows before the same owner can return.
+        if (nextOwnerId == null || (lastVerifiedOwner != null && lastVerifiedOwner != nextOwnerId)) {
+            pendingOwnerCleanup = true
+        }
+        lastVerifiedOwner = nextOwnerId
         val nextVersion = resetOwner(nextOwnerId)
         operations.trySend { loadDraft(nextVersion) }
     }
@@ -159,10 +172,60 @@ class DraftController internal constructor(
         operations.trySend { loadDraft(nextVersion, requestId.takeIf { choice == DraftChoice.AttachGuest }) }
     }
 
+    internal fun archiveConflict(requestId: String, renderedOwnerId: String) {
+        val current = state.value
+        val draft = current.draft ?: return
+        if (ownerId != renderedOwnerId || draft.ownerId != renderedOwnerId || draft.clientRequestId != requestId ||
+            draft.state != DraftState.Conflict || current.slot != DraftSlot.Primary ||
+            current.saveStatus != DraftSaveStatus.Saved || current.archive != null || expireIfNeeded(draft)
+        ) return
+        val nextVersion = resetOwner(renderedOwnerId)
+        operations.trySend { loadDraft(nextVersion, archiveRequestId = requestId) }
+    }
+
+    internal fun deleteArchive(requestId: String, renderedOwnerId: String) {
+        val key = ArchiveKey(renderedOwnerId, requestId)
+        if (ownerId != renderedOwnerId || !key.matches(state.value.archive)) return
+        hideExpiredArchive()
+        enqueueArchiveDeletion(key)
+    }
+
+    private fun hideExpiredArchive() {
+        val current = state.value
+        val archived = current.archive ?: return
+        val owner = archived.ownerId ?: return
+        if (owner == ownerId && repository.isExpired(archived)) {
+            expiredArchive = ArchiveKey(owner, archived.clientRequestId)
+            mutableState.value = current.copy(archive = null, archiveDeleteFailed = false)
+        }
+    }
+
+    private fun enqueueArchiveDeletion(key: ArchiveKey) {
+        val expectedOwner = ownerVersion
+        operations.trySend {
+            if (ownerVersion != expectedOwner || ownerId != key.owner ||
+                (expiredArchive != key && !key.matches(state.value.archive))
+            ) return@trySend
+            val deleted = operationResult { repository.deleteArchive(key.requestId, key.owner) }
+            if (ownerVersion != expectedOwner) return@trySend
+            if (deleted.isSuccess && expiredArchive == key) expiredArchive = null
+            val latest = state.value
+            if (key.matches(latest.archive)) {
+                mutableState.value = latest.copy(
+                    archive = latest.archive.takeIf { deleted.isFailure },
+                    archiveDeleteFailed = deleted.isFailure,
+                )
+                hideExpiredArchive()
+            }
+        }
+    }
+
     internal fun beginDeletedOwnerCleanup(owner: String) {
         check(ownerId == owner)
+        lastVerifiedOwner = null
         resetOwner(null)
         pendingDeletions += DraftSlot.Primary
+        pendingDeletions += DraftSlot.Archive
     }
 
     internal suspend fun finishDeletedOwnerCleanup() {
@@ -179,7 +242,7 @@ class DraftController internal constructor(
     }
 
     private fun resetOwner(nextOwnerId: String?, nextTarget: DraftTarget = DraftTarget.Primary): Long {
-        attachment?.cancel()
+        draftMove?.cancel()
         publicationJob?.cancel()
         configurationJob?.cancel()
         val current = state.value
@@ -190,6 +253,7 @@ class DraftController internal constructor(
                     (current.saveStatus == DraftSaveStatus.Saving || current.errorOperation == DraftErrorOperation.Save)
             }
         }
+        if (ownerId != nextOwnerId) expiredArchive = null
         target = nextTarget
         ownerId = nextOwnerId
         val nextVersion = ++ownerVersion
@@ -221,7 +285,9 @@ class DraftController internal constructor(
         if (draft.state != DraftState.Draft || expireIfNeeded(draft)) return
         val inFuture = repository.isObservationInFuture(observedAtEpochMillis)
         mutableState.value = current.copy(observationInFuture = inFuture)
-        if (!inFuture) edit { it.copy(observedAtEpochMillis = observedAtEpochMillis) }
+        if (!inFuture) edit {
+            it.copy(observedAtEpochMillis = observedAtEpochMillis, observationIsDefault = false)
+        }
     }
 
     fun editLatitude(text: String) = edit { draft ->
@@ -284,6 +350,8 @@ class DraftController internal constructor(
     }
 
     fun onForeground() {
+        hideExpiredArchive()
+        expiredArchive?.let(::enqueueArchiveDeletion)
         val draft = state.value.draft ?: return
         expireIfNeeded(draft)
     }
@@ -303,7 +371,7 @@ class DraftController internal constructor(
         val current = state.value
         if (current.draft?.ownerId == null || (accepted && !current.publication.canAcceptRules)) return
         val acceptedVersion = current.publication.configuration?.ugcRulesVersion.takeIf { accepted }
-        edit { it.copy(ugcRulesVersion = acceptedVersion) }
+        edit(reportInput = false) { it.copy(ugcRulesVersion = acceptedVersion) }
     }
 
     internal fun onDocumentsAccepted() {
@@ -445,7 +513,7 @@ class DraftController internal constructor(
         }
     }
 
-    private fun edit(change: (Draft) -> Draft) {
+    private fun edit(reportInput: Boolean = true, change: (Draft) -> Draft) {
         val current = state.value
         val draft = current.draft ?: return
         if (expireIfNeeded(draft)) return
@@ -455,7 +523,7 @@ class DraftController internal constructor(
         if (edited.withoutLocationError() == draft.withoutLocationError()) {
             mutableState.value = current.copy(draft = edited)
         } else {
-            saveDraft(repository.markEdited(edited))
+            saveDraft(repository.markEdited(edited, reportInput))
         }
     }
 
@@ -478,7 +546,11 @@ class DraftController internal constructor(
         }
     }
 
-    private suspend fun loadDraft(expectedOwnerVersion: Long, attachGuestId: String? = null) {
+    private suspend fun loadDraft(
+        expectedOwnerVersion: Long,
+        attachGuestId: String? = null,
+        archiveRequestId: String? = null,
+    ) {
         if (expectedOwnerVersion != ownerVersion) return
         val targetOwner = ownerId
         val requested = target
@@ -487,30 +559,41 @@ class DraftController internal constructor(
         val result = operationResult {
             finishDeletion()
             check(stillCurrent())
-            if (transfer != null && !repository.isExpired(transfer)) {
-                if (requested != DraftTarget.Unverified) repository.purgePreviousOwner(targetOwner)
+            // A previous expiry may still occupy the single archive slot after an I/O failure.
+            expiredArchive?.let { key ->
+                check(key.owner == targetOwner)
+                repository.deleteArchive(key.requestId, key.owner)
                 check(stillCurrent())
-                repository.save(transfer)
+                expiredArchive = null
             }
+            val saveGuest = transfer?.takeUnless(repository::isExpired)
+            if (requested != DraftTarget.Unverified && (pendingOwnerCleanup || saveGuest != null)) {
+                repository.purgePreviousOwner(if (pendingOwnerCleanup) null else targetOwner)
+                check(stillCurrent())
+                pendingOwnerCleanup = false
+            }
+            if (saveGuest != null) repository.save(saveGuest)
             check(stillCurrent())
             if (pendingTransfer === transfer) pendingTransfer = null
-            if (attachGuestId != null) coroutineScope {
+            if (attachGuestId != null || archiveRequestId != null) coroutineScope {
                 val task = async(start = CoroutineStart.LAZY) {
                     check(stillCurrent())
-                    repository.attachGuest(attachGuestId, checkNotNull(targetOwner))
+                    val verified = checkNotNull(targetOwner)
+                    if (archiveRequestId != null) repository.archiveConflict(archiveRequestId, verified)
+                    else repository.attachGuest(checkNotNull(attachGuestId), verified)
                 }
-                attachment = task
+                draftMove = task
                 try {
                     task.await()
                 } finally {
-                    attachment = null
+                    draftMove = null
                 }
             }
             check(stillCurrent())
             val selection = repository.openEditor(targetOwner, requested)
             check(stillCurrent())
             val opened = selection.draft
-            if (caseApi != null && opened.state != DraftState.Draft && opened.ugcRulesVersion == null) {
+            if (caseApi != null && opened.state == DraftState.RetryNeeded && opened.ugcRulesVersion == null) {
                 // Older builds had no publication operation or accepted rules version.
                 selection.copy(draft = repository.save(opened.copy(state = DraftState.Draft)))
             } else {
@@ -526,8 +609,14 @@ class DraftController internal constructor(
                     slot = it.slot,
                     choice = it.choice,
                     saveStatus = if (it.newGuest) DraftSaveStatus.NewGuest else DraftSaveStatus.Saved,
-                    observationInFuture = repository.isObservationInFuture(it.draft.observedAtEpochMillis),
-                    publication = current.publication,
+                    archive = it.archive,
+                    observationInFuture = !it.draft.observationIsDefault &&
+                        repository.isObservationInFuture(it.draft.observedAtEpochMillis),
+                    publication = if (it.draft.state == DraftState.Conflict) {
+                        current.publication.copy(error = DraftPublicationError.Conflict)
+                    } else {
+                        current.publication
+                    },
                     publishedCase = current.publishedCase,
                 )
             },
@@ -546,7 +635,9 @@ class DraftController internal constructor(
 
     private fun finishPublicationFailure(frozen: Draft, error: DraftPublicationError) {
         val current = state.value
-        val draft = if (error.rejectedWithoutPublishing) {
+        val draft = if (error == DraftPublicationError.Conflict) {
+            frozen.copy(state = DraftState.Conflict)
+        } else if (error.rejectedWithoutPublishing) {
             frozen.copy(
                 state = DraftState.Draft,
                 ugcRulesVersion = frozen.ugcRulesVersion.takeUnless { error == DraftPublicationError.PolicyChanged },

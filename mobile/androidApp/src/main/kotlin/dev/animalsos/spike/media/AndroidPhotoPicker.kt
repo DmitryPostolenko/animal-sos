@@ -149,10 +149,15 @@ internal class AndroidPhotoPicker(private val context: Context) : PhotoPicker {
                         }
                     } catch (_: Exception) { null }
                     main.post {
-                        if (pending === callback) {
+                        if (pending !== callback) {
+                            bytes?.fill(0)
+                        } else {
                             pending = null
                             when {
-                                host == null -> callback.cancelled()
+                                host == null -> {
+                                    bytes?.fill(0)
+                                    callback.unavailable()
+                                }
                                 bytes == null -> callback.unavailable()
                                 else -> callback.selected(bytes, "image/jpeg")
                             }

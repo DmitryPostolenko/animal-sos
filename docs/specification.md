@@ -239,7 +239,7 @@ The SOS button is available even when the map fails to load. Do not show a payme
 
 **FR-REPORT-04:** Show this guidance. “Do not put yourself in danger to take a photo. The app does not guarantee an immediate in-person response.” Do not suggest touching, catching, treating, or feeding a wild animal without specialist instructions.
 
-**FR-REPORT-05:** Default the observation time to “now.” Reject times more than 5 minutes in the future and clearly label older observations as such.
+**FR-REPORT-05:** Default the observation time to “now.” An empty draft opened in advance takes the time of its first report input. Preserve an explicit time, a frozen command and any older stored time whose origin is unknown. Reject times more than 5 minutes in the future and clearly label older observations as such.
 
 ### 4.3. US-02 — Potential duplicate
 
@@ -309,7 +309,9 @@ Do not leave a spinner running indefinitely when an error is known. Retrying MUS
 `urgency`: `unknown | standard | urgent`.  
 `response_state` is derived and indicates whether suitable responders or notification attempts exist. The case still has its own primary status.
 
-`draft`, `sending`, and `retry_needed` are local states for cases that have yet to be published. Push delivery state is tracked separately from case status.
+The mobile client tracks draft, sending, retry and conflict states separately from case and push delivery status. An uncertain publication retains its original payload and keys for explicit retry. A confirmed client request or idempotency key conflict freezes the local copy. The owner can check My cases, then explicitly archive the copy to free the editor. Archiving never sends a report or confirms success. Keep at most one read-only local archive per draft store, subject to the 30-day draft retention limit from archival and removal on sign-out. Require explicit confirmation before deleting that copy. Hide owner data until the account is verified.
+
+For a pending witness observation, a busy response preserves the command and its idempotency key within the current session. Respect the retry delay. A retry requires explicit action by the same owner for the same case. When the receipt window is no longer safe, explain that the outcome is unknown. Acknowledging this stops retries without submitting any new observation.
 
 ### 5.2. Allowed transitions
 
