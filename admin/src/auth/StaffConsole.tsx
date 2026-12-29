@@ -31,8 +31,7 @@ type StaffSession = {
 };
 
 type Flow =
-  | { stage: "checking" }
-  | { stage: "unavailable" }
+  | { stage: "checking" | "unavailable"; session?: StaffSession }
   | { stage: "email" }
   | { stage: "email-code"; challenge: EmailChallenge; expiresAt: string }
   | { stage: "enroll"; csrf: string; expiresAt: string }
@@ -43,10 +42,13 @@ export function StaffConsole() {
   const [flow, setFlow] = useState<Flow>({ stage: "checking" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const workspace = "session" in flow ? flow.session : undefined;
 
   const checkSession = useCallback(() => {
     setError("");
-    setFlow({ stage: "checking" });
+    // Keep only the session boundary alive. Its forms and private views close
+    // while /me revalidates the owner of any already dispatched requests.
+    setFlow((current) => ({ stage: "checking", session: "session" in current ? current.session : undefined }));
   }, []);
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export function StaffConsole() {
       return;
     }
     const controller = new AbortController();
+    const previous = flow.session;
 
     async function loadSession() {
       try {
@@ -65,7 +68,7 @@ export function StaffConsole() {
       } catch (error) {
         if (!controller.signal.aborted) {
           const signedOut = error instanceof StaffRequestError && (error.status === 401 || error.status === 403);
-          setFlow({ stage: signedOut ? "email" : "unavailable" });
+          setFlow(signedOut ? { stage: "email" } : { stage: "unavailable", session: previous });
         }
       }
     }
@@ -75,18 +78,19 @@ export function StaffConsole() {
   }, [flow]);
 
   useEffect(() => {
-    if (!("expiresAt" in flow) || busy) {
+    const expiresAt = "expiresAt" in flow ? flow.expiresAt : workspace?.expires_at;
+    if (!expiresAt || busy) {
       return;
     }
     const timer = window.setTimeout(
       () => {
-        setError(flow.stage === "signed-in" ? "Your session expired. Sign in again." : "This sign-in attempt expired. Start again.");
+        setError(workspace ? "Your session expired. Sign in again." : "This sign-in attempt expired. Start again.");
         setFlow({ stage: "email" });
       },
-      Math.max(0, Date.parse(flow.expiresAt) - Date.now()),
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [busy, flow]);
+  }, [busy, flow, workspace]);
 
   useEffect(() => {
     function checkRestoredPage(event: PageTransitionEvent) {
@@ -193,7 +197,7 @@ export function StaffConsole() {
         if (!(error instanceof StaffRequestError) || error.status !== 401) {
           setError("Sign-out could not be confirmed. If the session is still active, try signing out again.");
         }
-        return { stage: "checking" };
+        return { stage: "checking", session: flow.session };
       }
       return { stage: "email" };
     });
@@ -289,8 +293,14 @@ export function StaffConsole() {
           {error}
         </p>
       )}
-      {flow.stage === "signed-in" && (
-        <StaffWorkspace userId={flow.session.user_id} roles={flow.session.roles} csrf={flow.session.csrf_token} onSessionExpired={checkSession} />
+      {workspace && (
+        <StaffWorkspace
+          userId={workspace.user_id}
+          roles={workspace.roles}
+          csrf={workspace.csrf_token}
+          onSessionExpired={checkSession}
+          suspended={flow.stage !== "signed-in" || busy}
+        />
       )}
     </section>
   );

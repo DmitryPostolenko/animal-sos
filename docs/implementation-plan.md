@@ -602,7 +602,7 @@ remain separate.
 | --- | --- | --- |
 | [149](plans/completed/149-integration-isolation.md) | V1 and documentation | Run all fixture groups together with isolated login state, verify failure cleanup and reconcile the acceptance references. |
 | [150](plans/completed/150-mobile-report-recovery.md) | A3, A4, B7, B8 | Keep observation keys through busy responses, recover safely from permanent publication conflicts, refresh untouched drafts and preserve valid picker results without exposing private data. |
-| 151 | A5, A6 | Keep moderation decisions visible through navigation and provide a scoped, audited way to inspect the exact reported message. |
+| [151](plans/completed/151-staff-moderation-context.md) | A5, A6 | Keep moderation decisions visible through navigation and provide a scoped, audited way to inspect the exact reported message. |
 | 152 | A1, A2, B4 | Route restricted intake and voluntary release to operators. Preserve the ordinary assignment on a visibility hold, track it until restoration, and resume missed matching on reactivation only for current eligible cases. Verify atomicity and deduplication. |
 | 153 | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
 | 154 | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
@@ -723,6 +723,7 @@ All routes require staff auth, server-side role and region policy, and safe audi
 | POST /admin/cases/{id}/merge | StaffAction + target_case_id + expected versions of both cases → MergeResult{source,target}; source becomes cancelled/duplicate, chats stay separate |
 | GET /admin/responders; GET /admin/responders/{id}; POST /admin/responders/{id}/review | queue → Page<ResponderReviewItem>; review{outcome,approved_capabilities,approved_area_request_id?,reason} → StaffResponderReviewDetail + ReviewRecord{id,reviewer,time,reason} |
 | GET /admin/reports; GET /admin/reports/{id}; POST /admin/reports/{id}/decision | queue → Page<ReportSummary>; detail subject to scope; decision{action,reason,target} → ReportDecision{id,status,action,actor,time} |
+| POST /admin/reports/{id}/message/access | StaffReasonInput → StaffReportedMessage. Current regional scope, active complaint or appeal and audited access to that target only. |
 | GET /admin/media; POST /admin/media/{id}/access; POST /admin/media/{id}/decision | restricted/pending queue → Page<MediaReviewItem> without bytes or URLs; access{reason} → MediaAccess; decision{moderation_state,sensitivity,reason} → MediaState |
 | POST /admin/cases/{id}/moderation; POST /admin/messages/{id}/moderation | StaffAction + visibility/moderation action → permitted case/message status; no raw text in audit |
 | GET /admin/users/{id}; POST /admin/users/{id}/status; POST /admin/users/{id}/deletion-request | UserAdminView with minimal contact data; status{status,reason}/deletion{reason,fresh_auth} → result and coordination task; destructive actions require explicit confirmation |

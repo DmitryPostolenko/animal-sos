@@ -85,7 +85,16 @@ function ReportQueue(session: CoverageSession) {
           ))}
         </ul>
       )}
-      <PageStatus list={list} label="reports" />
+      <PageStatus
+        list={{
+          ...list,
+          load: (filters, cursor) => {
+            setReport("");
+            list.load(filters, cursor);
+          },
+        }}
+        label="reports"
+      />
       {report && (
         <ReportView
           key={report}
@@ -150,7 +159,17 @@ function PhotoQueue(session: CoverageSession) {
           ))}
         </ul>
       )}
-      <PageStatus list={list} label="photos" />
+      <PageStatus
+        list={{
+          ...list,
+          load: (filters, cursor) => {
+            setPhoto(null);
+            setNotice("");
+            list.load(filters, cursor);
+          },
+        }}
+        label="photos"
+      />
       {photo && (
         <article aria-label="Photo detail">
           <h3>Photo {photo.id}</h3>

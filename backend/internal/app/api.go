@@ -69,6 +69,7 @@ func configureAPI(_ context.Context, p *process) error {
 
 		MediaGrantTarget:  media.StaffGrantTarget,
 		MediaModeration:   media.StaffModeration,
+		ReportMessage:     chat.ReportMessage,
 		MessageModeration: messaging.StaffModeration,
 		MessageJobs:       cases.CaseMessageJobs,
 		MessageInbox:      notifications.CaseMessageInbox,

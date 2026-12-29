@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StaffRequestError, staffErrorMessage, staffRequest } from "../staffApi";
 
 export type Hours = { day_of_week: number; opens_at: string; closes_at: string }[];
@@ -77,22 +77,62 @@ export type Command = {
   accessDeniedMessage?: string;
 };
 
-export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, requiresProof: boolean, onSaved: (response: Response) => void | Promise<void>) {
+type Attempt = { key: string; command: Command; label: string };
+export type UnconfirmedWrite = { attempt: Attempt; writing: boolean; needsProof: boolean };
+export type WriteNotice = UnconfirmedWrite | { key: string; label: string; message: string; failed: boolean };
+
+export const StaffWrites = createContext<{
+  notices: WriteNotice[];
+  publish: (notice: WriteNotice) => void;
+  sessionActive: () => boolean;
+}>({ notices: [], publish: () => {}, sessionActive: () => false });
+
+function unconfirmed(error: unknown) {
+  return !(error instanceof StaffRequestError) || error.status >= 500 || error.status === 408 || error.code === "REQUEST_IN_PROGRESS";
+}
+
+export function useStaffCommand(
+  { csrf, onSessionExpired }: CoverageSession,
+  requiresProof: boolean,
+  onSaved: (response: Response) => void | Promise<void>,
+  label: string,
+  recovery?: UnconfirmedWrite,
+) {
+  const { notices, publish, sessionActive } = useContext(StaffWrites);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [retry, setRetry] = useState(false);
-  const [needsProof, setNeedsProof] = useState(requiresProof);
-  const attempt = useRef<{ signature: string; key: string; command: Command } | null>(null);
+  const [retry, setRetry] = useState(!!recovery);
+  const [needsProof, setNeedsProof] = useState(recovery?.needsProof ?? requiresProof);
+  const attempt = useRef<Attempt | null>(recovery?.attempt ?? null);
+  const outstanding = useRef<UnconfirmedWrite | null>(null);
+  const view = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
 
+  // The form owns proof. After dispatch, the signed-in workspace owns any
+  // unresolved result if the form closes. Never transfer proof or callbacks.
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    view.current = controller;
+    return () => {
+      controller.abort();
+      if (outstanding.current) publish(outstanding.current);
+    };
+  }, [publish]);
+
   async function submit(command: Command | null, code: string) {
-    if (inFlight.current) {
+    const signal = view.current?.signal;
+    if (!signal || signal.aborted || inFlight.current) {
       return;
     }
     if (!retry && command) {
-      const signature = JSON.stringify(command);
-      if (attempt.current?.signature !== signature) {
-        attempt.current = { signature, key: crypto.randomUUID(), command };
+      if (notices.some((entry) => "attempt" in entry && entry.attempt.command.path === command.path && entry.attempt.command.method === command.method)) {
+        setError("An earlier change is still unconfirmed. Check its result above before submitting another change.");
+        return;
+      }
+      if (JSON.stringify(attempt.current?.command) !== JSON.stringify(command)) {
+        // Only use a resource ID in the workspace notice. Never copy a body, reason or query.
+        const target = /^\/[a-z-]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i.exec(command.path)?.[1];
+        attempt.current = { key: crypto.randomUUID(), command, label: target ? `${label} · ${target}` : label };
       }
     }
     const pending = attempt.current;
@@ -106,31 +146,60 @@ export function useStaffCommand({ csrf, onSessionExpired }: CoverageSession, req
     let writing = false;
     try {
       if (needsProof) {
-        await staffRequest("/auth/step-up", { method: "POST", body: { code }, csrf });
+        await staffRequest("/auth/step-up", { method: "POST", body: { code }, csrf, signal });
+        if (signal.aborted) return;
         setNeedsProof(false);
       }
       writing = true;
+      outstanding.current = { attempt: pending, writing: true, needsProof: false };
       const { path, method, body, version } = pending.command;
       const response = await staffRequest(path, { method, body, version, csrf, idempotencyKey: pending.key });
-      await onSaved(response);
-    } catch (requestError) {
-      if (requestError instanceof StaffRequestError && requestError.status === 401 && requestError.code !== "STAFF_MFA_INVALID") {
-        onSessionExpired();
+      outstanding.current = null;
+      if (signal.aborted) {
+        publish({
+          key: pending.key,
+          label: pending.label,
+          message: "Earlier change confirmed. Refresh the affected item to see its current state.",
+          failed: false,
+        });
         return;
       }
-      const ambiguous = writing && (!(requestError instanceof StaffRequestError) || requestError.status >= 500 || requestError.code === "REQUEST_IN_PROGRESS");
+      await onSaved(response);
+    } catch (requestError) {
+      if (!writing && signal.aborted) return;
+      const needsStepUp = requestError instanceof StaffRequestError && requestError.code === "STAFF_STEP_UP_REQUIRED";
+      const expired = requestError instanceof StaffRequestError && requestError.status === 401 && requestError.code !== "STAFF_MFA_INVALID";
+      const ambiguous = writing && unconfirmed(requestError);
+      if (writing) {
+        // A rate limit or expired authorization on replay says nothing about the first attempt.
+        const deferred = retry && (expired || needsStepUp || (requestError instanceof StaffRequestError && requestError.status === 429));
+        outstanding.current = ambiguous || deferred ? { attempt: pending, writing: false, needsProof: needsStepUp } : null;
+      }
+      if (expired) {
+        if (writing && !outstanding.current) {
+          publish({ key: pending.key, label: pending.label, message: "The change requires a valid staff session.", failed: true });
+        } else if (signal.aborted && outstanding.current) {
+          publish(outstanding.current);
+        }
+        if (!signal.aborted || sessionActive()) onSessionExpired();
+        return;
+      }
+      if (signal.aborted || (recovery && writing && !outstanding.current)) {
+        publish(outstanding.current ?? { key: pending.key, label: pending.label, message: staffErrorMessage(requestError), failed: true });
+        return;
+      }
       if (ambiguous) {
         setRetry(true);
         setError("The save could not be confirmed. Retry this same change to check its result.");
         return;
       }
-      if (requiresProof && (!retry || (requestError instanceof StaffRequestError && requestError.code === "STAFF_STEP_UP_REQUIRED"))) {
+      if (requiresProof && (!retry || needsStepUp)) {
         setNeedsProof(true);
       }
       setError(staffErrorMessage(requestError, writing ? pending.command.accessDeniedMessage : undefined));
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 

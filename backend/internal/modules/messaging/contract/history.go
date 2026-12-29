@@ -26,3 +26,13 @@ type Page struct {
 
 // StaffHistory expects a locked, authorized case. Audit the read in the caller's transaction.
 type StaffHistory func(ctx context.Context, scope string, id value.ID, after string, limit int) (Page, error)
+
+type ReportedMessage struct {
+	ID        value.ID
+	PlainText string
+	SentAt    time.Time
+}
+
+// StaffReportMessage reads one target after Staff locks the report and its
+// current case. Staff must audit the read before committing that transaction.
+type StaffReportMessage func(ctx context.Context, caseID, messageID value.ID) (ReportedMessage, error)

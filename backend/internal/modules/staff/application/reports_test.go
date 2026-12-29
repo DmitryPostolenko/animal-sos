@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	messaging "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/messaging/contract"
 	moderation "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/moderation/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/value"
 )
@@ -18,7 +19,13 @@ type reportDesk struct {
 	appeals, appealReplays int
 	scopeTrace             []string
 	caseRegionError        error
+	reportStatus           string
+	appealStatus           string
+	messageID              value.ID
+	readMessage            messaging.StaffReportMessage
 }
+
+func (d *reportDesk) ReportMessage() messaging.StaffReportMessage { return d.readMessage }
 
 func (d *reportDesk) Reports() moderation.Reports     { return d }
 func (d *reportDesk) LimitWait(context.Context) error { return nil }
@@ -28,7 +35,11 @@ func (d *reportDesk) ReportPage(context.Context, moderation.StaffReportPageParam
 
 func (d *reportDesk) ReportCase(_ context.Context, id value.ID, _ bool, _ []value.ID) (moderation.StaffReportCaseResult, error) {
 	d.scopeTrace = append(d.scopeTrace, "report lock")
-	return moderation.StaffReportCaseResult{ID: id, Owner: testID(5), Status: "pending_review", CaseID: testID(6)}, nil
+	report := moderation.StaffReportCaseResult{ID: id, Owner: testID(5), Status: "pending_review", CaseID: testID(6)}
+	if d.reportStatus != "" {
+		report.Status, report.Decision = d.reportStatus, testID(7)
+	}
+	return report, nil
 }
 
 func (d *reportDesk) LockReportCaseRegion(context.Context, value.ID, bool, []value.ID) (value.ID, error) {
@@ -42,10 +53,16 @@ func (d *reportDesk) ReadRequest(ctx context.Context, actor value.ID, op string,
 }
 
 func (d *reportDesk) ReportDetail(context.Context, value.ID) (moderation.StaffReportDetailResult, error) {
+	if d.messageID.Valid {
+		return moderation.StaffReportDetailResult{Type: "message", Target: d.messageID}, nil
+	}
 	return moderation.StaffReportDetailResult{Type: "case"}, nil
 }
 
 func (d *reportDesk) LatestAppeal(context.Context, value.ID) (moderation.StaffLatestAppealResult, error) {
+	if d.appealStatus != "" {
+		return moderation.StaffLatestAppealResult{Status: d.appealStatus}, nil
+	}
 	return moderation.StaffLatestAppealResult{}, value.ErrMissing
 }
 
