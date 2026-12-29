@@ -82,7 +82,10 @@ content and handle duplicate reports.
 
 The target stack is Kotlin/Compose Multiplatform, Room, Ktor and MapLibre;
 Go/Gin with PostgreSQL/PostGIS and an outbox worker; React/TypeScript for admin.
-Provider integrations include MapTiler, private R2, FCM/APNs and store billing.
+Local checks use synthetic data, Mailpit and isolated object storage.
+Android field maps, private R2 and push delivery require separate setup and
+verification. Optional server geocoding stays off by default. iOS distribution
+is paused and store billing is outside the closed pilot.
 
 - [Product API contract](contracts/openapi.yaml)
 - [Product specification](docs/specification.md)

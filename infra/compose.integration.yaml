@@ -1,0 +1,12 @@
+# Only compilation artifacts are reused between test containers in the same phase.
+# The runner removes this volume with the disposable database.
+services:
+  mobile-auth-test: &go-test
+    volumes:
+      - integration-build:/root/.cache/go-build
+  staff-auth-test: *go-test
+  regional-coverage-test: *go-test
+  case-publication-test: *go-test
+
+volumes:
+  integration-build:

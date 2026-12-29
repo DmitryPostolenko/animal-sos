@@ -591,6 +591,23 @@ The acceptance path is one interrupted SOS publication, one resulting case, an e
 | [ASOS-078](plans/active/075-release-candidate-rehearsal.md) | Identify tested images, migration version, configuration revision and APK in one candidate manifest. Local no-build startup and database, object and revocation recovery without the source passed. Keep access closed when journal freshness is unknown. An approved actual signed candidate remains open. |
 | ASOS-079 | Run the acceptance path on two physical phones with the approved signed build, actual providers and the pilot environment. Record this separately from local checks under ASOS-029 and ASOS-034. |
 
+### Post-refactor corrections
+
+The [audit](post-refactor-audit.md) records the baseline at `cbf0643`. Work through
+the following changes in order. Each row has its own acceptance test and starts
+from the preceding reviewed result. The signed candidate and field evidence
+remain separate.
+
+| Plan | Findings | Outcome required |
+| --- | --- | --- |
+| [149](plans/completed/149-integration-isolation.md) | V1 and documentation | Run all fixture groups together with isolated login state, verify failure cleanup and reconcile the acceptance references. |
+| 150 | A3, A4, B7, B8 | Keep observation keys through busy responses, recover safely from permanent publication conflicts, refresh untouched drafts and preserve valid picker results without exposing private data. |
+| 151 | A5, A6 | Keep moderation decisions visible through navigation and provide a scoped, audited way to inspect the exact reported message. |
+| 152 | A1, A2, B4 | Route restricted intake and voluntary release to operators. Preserve the ordinary assignment on a visibility hold, track it until restoration, and resume missed matching on reactivation only for current eligible cases. Verify atomicity and deduplication. |
+| 153 | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
+| 154 | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
+| 155 | B5, B6 | Exercise database permission restoration and isolated public deletion entry without opening staff routes. Reconcile local readiness and field dependencies. |
+
 ## 13. Questions to resolve before the relevant tasks
 
 These do not block the start of P0. Permissions and claims of integration readiness do not resolve these questions.

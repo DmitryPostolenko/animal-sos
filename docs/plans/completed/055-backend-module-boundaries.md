@@ -32,7 +32,7 @@ The restore test exposed a separate bug in assignment release. A case deletion
 journal deliberately lacks the staff identity. Converting a nullable actor to
 bytes and back turned an absent UUID into a present zero UUID and violated the
 event foreign key. The locked release path now preserves validity. Keep the
-[restore assertion](../../../backend/internal/deletion/journal_replay_test.go)
+[restore assertion](../../../backend/internal/modules/deletion/wiring/postgres/journal_replay_test.go)
 and the [live staff assertion](../../../backend/internal/integration/deletion_staff_test.go)
 together when changing this boundary.
 

@@ -44,7 +44,7 @@ PostgreSQL and the servers run in containers.
 | `make backend-lint` | Check command delegation, dependencies, routes, application coverage, gofmt, go vet, module integrity and depguard in Docker |
 | `make test-backend-race` | Run Go tests with the race detector and CGO enabled in the tooling container. Run PostGIS concurrency tests separately |
 | `make test-backend` | Run the Go tests in the tooling image; database probes run separately below |
-| `make test-integration` | Test fresh/replayed/failed migrations, applied-byte integrity and legacy detection, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload and libvips in a second disposable project |
+| `make test-integration` | Test fresh/replayed/failed migrations, applied-byte integrity and legacy detection, then mobile and staff authentication, regional coverage, and case publication, access, edits, follow-up, responder verification, assignment races, case lifecycle, private chat, participant blocking, inbox/worker and device push delivery, and operator escalations and queues with real PostGIS and Mailpit, plus private HTTPS upload, libvips and deletion recovery on disposable stacks |
 | `make lint` | Check Go analysis, mock drift, SQL, shell scripts, workflow syntax and admin lint/format |
 | `make sql-lint` | Run PostgreSQL SQLFluff rules on migrations and [sqlc vet](https://docs.sqlc.dev/en/v1.31.1/howto/vet.html) on named queries |
 | `make mocks` | Regenerate Go test doubles from source directives in an isolated copy |
@@ -83,6 +83,26 @@ and Mailpit stay up for a local device check until the project is stopped.
 make test-mobile-auth COMPOSE_PROJECT_NAME=animal-sos-auth-check
 make dev-down COMPOSE_PROJECT_NAME=animal-sos-auth-check
 ```
+
+### Integration isolation
+
+Run `make test-integration` locally. Core cases, operator work, private media
+and deletion run sequentially on fresh Compose projects with separate databases,
+test keys and mail state. The first stack checks the normal shared sign-in
+allowance before switching to the higher limits for synthetic accounts.
+Build caches belong to a phase and are discarded with its volumes.
+
+If Docker has exhausted its automatic address pools, choose a free private
+IPv4 subnet that does not overlap another network or VPN. Pass it as
+`ANIMAL_SOS_TEST_SUBNET` for this invocation only. Each phase releases its
+bridge before the next phase starts. Keep automatic allocation on other hosts.
+Before cleaning up a failed test, the runner tries to report the highest
+one-hour count for a single authentication scope. It prints no identifiers.
+A missing database or diagnostic result preserves the original failure.
+
+Run `bash scripts/test-integration-runner.sh` to check command sequencing,
+cleanup and failure propagation with a stand-in. Real service acceptance
+requires the Docker run above.
 
 ### Live case contracts
 
