@@ -17,6 +17,7 @@ import animalsos.location.GeoPoint
 import animalsos.location.LocationResult
 import animalsos.notifications.InboxEntry
 import animalsos.notifications.NotificationType
+import animalsos.notifications.OutreachReply
 import animalsos.notifications.ReportReply
 import animalsos.report.LocationSelection
 import kotlin.test.assertEquals
@@ -153,10 +154,12 @@ private suspend fun verifyPublicCacheRoundTrip(openDatabase: () -> DraftDatabase
         reportId = null, createdAt = checkedAt, isRead = false, reportReply = null,
     )
     val reply = entry.copy(id = "demo-reply", type = NotificationType.ReportReply, reportReply = ReportReply.ActionTaken)
+    val reminder = entry.copy(id = "demo-reminder", type = NotificationType.OperatorReminder)
+    val contact = entry.copy(id = "demo-contact", type = NotificationType.OperatorContact, outreachReply = OutreachReply.NeedHelp)
     withRoomStorage(openDatabase) { storage ->
         assertNull(storage.publicCaseCache.readNearby())
         storage.publicCaseCache.writeNearby(listOf(summary), checkedAt)
-        storage.inboxPreviewCache.write("demo-owner", listOf(entry, reply), checkedAt)
+        storage.inboxPreviewCache.write("demo-owner", listOf(entry, reply, reminder, contact), checkedAt)
     }
     withRoomStorage(openDatabase) { storage ->
         assertEquals(CachedNearby(listOf(summary), checkedAt), storage.publicCaseCache.readNearby())

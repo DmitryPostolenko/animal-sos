@@ -57,7 +57,7 @@ internal class RoomInboxPreviewCache(openDatabase: () -> DraftDatabase) : InboxP
     }
 
     override suspend fun write(ownerId: String, items: List<InboxEntry>, storedAt: Instant) {
-        val safe = items.filterNot { it.type == NotificationType.ReportReply || it.type == NotificationType.AccountWarning }
+        val safe = items.filter { it.type.allowsOfflinePreview }
         val payload = buildJsonArray {
             safe.forEach { entry ->
                 add(buildJsonObject {
@@ -79,7 +79,7 @@ private fun JsonObject.toPreview(): InboxEntry? {
     require(keys == setOf("id", "type", "created_at", "read"))
     val type = string("type")
     val kind = NotificationType.entries.firstOrNull { it.wire == type } ?: return null
-    if (kind == NotificationType.AccountWarning || kind == NotificationType.ReportReply) return null
+    if (!kind.allowsOfflinePreview) return null
     return InboxEntry(
         id = string("id"),
         type = kind,

@@ -1,0 +1,109 @@
+[
+  {
+    "name": "Posted contact request includes no private address",
+    "response": [
+      "/admin/cases/{id}/contact",
+      "post",
+      "201"
+    ],
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "state": "posted",
+      "created_at": "2026-12-29T10:00:00Z"
+    }
+  },
+  {
+    "name": "Posting must never disclose a phone",
+    "schema": "#/components/schemas/StaffPostedOutreach",
+    "valid": false,
+    "keyword": "additionalProperties",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "state": "posted",
+      "created_at": "2026-12-29T10:00:00Z",
+      "phone": "DEMO"
+    }
+  },
+  {
+    "name": "Contact request requires a current stalled task",
+    "schema": "#/components/schemas/StaffCasePrompt",
+    "valid": false,
+    "keyword": "required",
+    "value": {
+      "recipient": "reporter",
+      "reason": "DEMO follow-up"
+    }
+  },
+  {
+    "name": "Participant reply is limited to known prompts",
+    "schema": "#/components/schemas/Notification",
+    "valid": true,
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "type": "operator_contact",
+      "case_id": "00000000-0000-4000-8000-000000000010",
+      "report_id": null,
+      "report_reply_key": null,
+      "created_at": "2026-12-29T10:00:00Z",
+      "read_at": "2026-12-29T10:00:00Z",
+      "outreach_reply": "need_help"
+    }
+  },
+  {
+    "name": "A contact request belongs to a case",
+    "schema": "#/components/schemas/Notification",
+    "valid": false,
+    "keyword": "type",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "type": "operator_contact",
+      "case_id": null,
+      "report_id": null,
+      "report_reply_key": null,
+      "created_at": "2026-12-29T10:00:00Z",
+      "read_at": "2026-12-29T10:00:00Z",
+      "outreach_reply": "need_help"
+    }
+  },
+  {
+    "name": "No free text in a private reply",
+    "schema": "#/components/schemas/Notification",
+    "valid": false,
+    "keyword": "enum",
+    "value": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "type": "operator_contact",
+      "case_id": "00000000-0000-4000-8000-000000000010",
+      "report_id": null,
+      "report_reply_key": null,
+      "created_at": "2026-12-29T10:00:00Z",
+      "read_at": "2026-12-29T10:00:00Z",
+      "outreach_reply": "DEMO"
+    }
+  },
+  {
+    "name": "A read receipt is not a participant reply",
+    "response": [
+      "/admin/cases/{id}/outreach",
+      "get",
+      "200"
+    ],
+    "valid": true,
+    "value": {
+      "task_id": "00000000-0000-4000-8000-000000000009",
+      "version": 2,
+      "recipients": [
+        "reporter"
+      ],
+      "messages": [
+        {
+          "recipient": "reporter",
+          "type": "operator_reminder",
+          "created_at": "2026-12-29T10:00:00Z",
+          "reply": null
+        }
+      ]
+    }
+  }
+]

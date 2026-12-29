@@ -26,7 +26,8 @@ internal data class InboxState(
     val nextCursor: String? = null,
     val loaded: Boolean = false,
     val working: Boolean = false,
-    val markingRead: Boolean = false,
+    val submitting: Boolean = false,
+    val unconfirmedReplies: Map<String, OutreachReply> = emptyMap(),
     val issue: InboxIssue? = null,
     val caseNotificationId: String? = null,
     val openedCase: OpenedInboxCase? = null,
@@ -132,6 +133,7 @@ internal class InboxController(
             }
             applyTo(session) {
                 it.copy(items = entries, nextCursor = page.nextCursor, loaded = true, cached = false,
+                    unconfirmedReplies = if (nextPage) it.unconfirmedReplies else emptyMap(),
                     refreshedAt = session.preview?.storedAt)
             }
         }
@@ -160,8 +162,13 @@ internal class InboxController(
 
     fun markRead(ownerId: String, notificationId: String) {
         val session = readySession(ownerId) ?: return
-        if (state.value.cached || state.value.items.none { it.id == notificationId && !it.isRead }) return
-        request(session, markingRead = true, onFailure = { value, _ -> value.copy(issue = InboxIssue.Read(notificationId)) }) {
+        if (state.value.cached) return
+        val entry = state.value.items.firstOrNull { it.id == notificationId && !it.isRead } ?: return
+        request(session, submitting = true, onFailure = { value, error ->
+            val status = (error as? AuthApiError)?.status
+            if (entry.type.isOutreach && status in setOf(401, 403, 404)) value.withoutPrompt(notificationId, status)
+            else value.copy(issue = InboxIssue.Read(notificationId))
+        }) {
             api.markNotificationRead(ownerId, notificationId)
             applyTo(session) { value ->
                 value.copy(items = value.items.map { if (it.id == notificationId) it.copy(isRead = true) else it })
@@ -173,21 +180,54 @@ internal class InboxController(
         }
     }
 
+    fun reply(ownerId: String, notificationId: String, reply: OutreachReply) {
+        val session = readySession(ownerId) ?: return
+        val current = state.value
+        if (current.cached || current.items.none {
+            it.id == notificationId && it.type.isOutreach && it.caseId != null && it.outreachReply == null
+        }) return
+        // A lost response may have committed. Only retry the same choice until a fresh read.
+        val pending = current.unconfirmedReplies[notificationId]
+        if (pending != null && pending != reply) return
+        request(session, submitting = true, onFailure = { value, error ->
+            val failure = error as? AuthApiError
+            val conflict = failure?.status == 409 && failure.code == "TRANSITION_NOT_ALLOWED"
+            if (failure?.status in setOf(401, 403, 404) || conflict) value.withoutPrompt(notificationId, failure?.status)
+            else value.copy(unconfirmedReplies = value.unconfirmedReplies + (notificationId to reply))
+        }) {
+            api.replyToOutreach(ownerId, notificationId, reply)
+            applyTo(session) { value ->
+                value.copy(
+                    items = value.items.map { if (it.id == notificationId) it.copy(isRead = true, outreachReply = reply) else it },
+                    unconfirmedReplies = value.unconfirmedReplies - notificationId,
+                )
+            }
+        }
+    }
+
+    private fun InboxState.withoutPrompt(id: String, status: Int?) = copy(
+        items = items.filterNot { it.id == id },
+        unconfirmedReplies = unconfirmedReplies - id,
+        issue = InboxIssue.Page(append = false, deniedStatus = status),
+    )
+
     fun openCase(ownerId: String, notificationId: String) {
         val session = readySession(ownerId) ?: return
         if (state.value.cached) return
         val entry = state.value.items.firstOrNull { it.id == notificationId } ?: return
         if (entry.caseId == null && !entry.type.isEligibilityNotice) return
         request(session, notificationId, onFailure = { value, error ->
-            val inaccessible = (error as? AuthApiError)?.status in setOf(401, 403, 404)
-            val entries = if (inaccessible) value.items.map {
+            val status = (error as? AuthApiError)?.status
+            val inaccessible = status in setOf(401, 403, 404)
+            val entries = if (inaccessible) value.items.mapNotNull {
                 if (it.id == notificationId || (entry.caseId != null && it.caseId == entry.caseId)) {
-                    it.copy(caseId = null, eligibilityCaseStatus = null)
+                    if (it.type.isOutreach) null else it.copy(caseId = null, eligibilityCaseStatus = null)
                 } else it
             } else value.items
-            value.copy(items = entries, issue = InboxIssue.Case(notificationId, inaccessible))
+            val updated = value.copy(items = entries, issue = InboxIssue.Case(notificationId, inaccessible))
+            if (inaccessible && entry.type.isOutreach) updated.withoutPrompt(notificationId, status) else updated
         }) {
-            val current = if (entry.type.isEligibilityNotice) api.notification(ownerId, entry.id) else entry
+            val current = if (entry.type.isEligibilityNotice || entry.type.isOutreach) api.notification(ownerId, entry.id) else entry
             currentCoroutineContext().ensureActive()
             if (visibleSession !== session || currentOwner() != ownerId) return@request
             val target = caseTarget(ownerId, current)
@@ -235,12 +275,12 @@ internal class InboxController(
     private fun request(
         session: VisibleSession,
         caseNotificationId: String? = null,
-        markingRead: Boolean = false,
+        submitting: Boolean = false,
         onFailure: suspend (InboxState, Exception) -> InboxState,
         action: suspend () -> Unit,
     ) {
         mutableState.value = state.value.copy(
-            working = true, markingRead = markingRead, issue = null, caseNotificationId = caseNotificationId,
+            working = true, submitting = submitting, issue = null, caseNotificationId = caseNotificationId,
         )
         operation = scope.launch {
             try {
@@ -264,7 +304,7 @@ internal class InboxController(
             }
             applyTo(session) { value ->
                 value.copy(
-                    working = false, markingRead = false,
+                    working = false, submitting = false,
                     caseNotificationId = caseNotificationId?.takeIf { value.openedCase != null },
                 )
             }
@@ -284,6 +324,6 @@ internal class InboxController(
     }
 }
 
-private fun List<InboxEntry>.safePreviews(): List<InboxEntry> = filterNot {
-    it.type == NotificationType.ReportReply || it.type == NotificationType.AccountWarning
-}.map { it.copy(caseId = null, reportId = null, reportReply = null, warning = null, eligibilityCaseStatus = null) }
+private fun List<InboxEntry>.safePreviews(): List<InboxEntry> = filter { it.type.allowsOfflinePreview }.map {
+    it.copy(caseId = null, reportId = null, reportReply = null, warning = null, eligibilityCaseStatus = null, outreachReply = null)
+}

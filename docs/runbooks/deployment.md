@@ -38,6 +38,14 @@ Attach only authorized overlays and give each service the provider file mounts
 listed in its Compose file. Start with real approved public policy versions.
 Confirm the public config and operational scope before enabling reporting.
 
+For migration 0025, deploy the API and worker with the new inbox views
+before exposing staff outreach. Use a client that opts into operator prompts
+and supports replies. Older lists exclude these items. Verify one synthetic
+prompt and participant reply, zero push jobs for that prompt and denied
+access after task resolution. If a rollback is needed, pause staff writes
+and retain the migrated schema and evidence until a compatible forward fix.
+Do not run an old inbox service against a partially upgraded database.
+
 For the first upgrade to migration 0024, drain incoming traffic and stop old
 API and worker instances before migration. Keep traffic paused until the new
 API, worker and staff UI are in place. Earlier versions cannot enforce the

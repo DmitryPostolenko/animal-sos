@@ -24,6 +24,174 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxControllerTest {
     @Test
+    fun replyRequiresAnUnansweredPrivatePromptAndRetriesOnlyTheUnconfirmedChoice() = runTest {
+        val prompt = entry("contact").copy(type = NotificationType.OperatorContact)
+        val normal = entry("normal")
+        val sent = mutableListOf<OutreachReply>()
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(prompt, normal), null)
+            override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+                assertEquals("owner", ownerId)
+                assertEquals(prompt.id, notificationId)
+                sent += reply
+                if (sent.size == 1) error("Lost reply confirmation")
+            }
+        }
+        val inbox = InboxController(api, backgroundScope) { "owner" }
+        inbox.show("owner")
+        runCurrent()
+        inbox.reply("other", prompt.id, OutreachReply.NeedHelp)
+        inbox.reply("owner", normal.id, OutreachReply.StillActive)
+        inbox.reply("owner", "unknown", OutreachReply.NeedHelp)
+        assertFalse(inbox.state.value.working)
+        inbox.reply("owner", prompt.id, OutreachReply.NeedHelp)
+        assertTrue(inbox.state.value.submitting)
+        inbox.reply("owner", prompt.id, OutreachReply.NeedHelp)
+        inbox.markRead("owner", prompt.id)
+        runCurrent()
+        assertEquals(prompt, inbox.state.value.items.first())
+        assertEquals(mapOf(prompt.id to OutreachReply.NeedHelp), inbox.state.value.unconfirmedReplies)
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+        assertFalse(inbox.state.value.working)
+        inbox.reply("owner", prompt.id, OutreachReply.NeedHelp)
+        runCurrent()
+        val recorded = prompt.copy(isRead = true, outreachReply = OutreachReply.NeedHelp)
+        assertEquals(listOf(recorded, normal), inbox.state.value.items)
+        assertTrue(inbox.state.value.unconfirmedReplies.isEmpty())
+        assertFalse(inbox.state.value.submitting)
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+        runCurrent()
+        assertEquals(listOf(OutreachReply.NeedHelp, OutreachReply.NeedHelp), sent)
+    }
+
+    @Test
+    fun readDoesNotAnswerAndConflictRequiresRefreshingTheActualReply() = runTest {
+        val prompt = entry("reminder").copy(type = NotificationType.OperatorReminder)
+        val recorded = prompt.copy(isRead = true, outreachReply = OutreachReply.NeedHelp)
+        var posts = 0
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) =
+                InboxPage(listOf(if (posts == 0) prompt else recorded), null)
+            override suspend fun markNotificationRead(ownerId: String, notificationId: String) = Unit
+            override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+                posts++
+                throw AuthApiError(409, "TRANSITION_NOT_ALLOWED", null)
+            }
+        }
+        val inbox = InboxController(api, backgroundScope) { "owner" }
+        inbox.show("owner")
+        runCurrent()
+        inbox.markRead("owner", prompt.id)
+        runCurrent()
+        assertEquals(prompt.copy(isRead = true), inbox.state.value.items.single())
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+        runCurrent()
+        assertEquals(InboxIssue.Page(false, 409), inbox.state.value.issue)
+        assertTrue(inbox.state.value.items.isEmpty())
+        assertTrue(inbox.state.value.unconfirmedReplies.isEmpty())
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+        inbox.load("owner")
+        runCurrent()
+        assertEquals(recorded, inbox.state.value.items.single())
+        assertNull(inbox.state.value.issue)
+        assertEquals(1, posts)
+    }
+
+    @Test
+    fun busyAndUnknownConflictsKeepThePromptAndAllowOnlyTheSameReplyToBeRetried() = runTest {
+        for (code in listOf("REQUEST_IN_PROGRESS", "UNKNOWN_CONFLICT", null)) {
+            val prompt = entry("contact").copy(type = NotificationType.OperatorContact)
+            val sent = mutableListOf<OutreachReply>()
+            val api = object : StubInboxApi() {
+                override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(prompt), null)
+                override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+                    sent += reply
+                    if (sent.size == 1) throw AuthApiError(409, code, null)
+                }
+            }
+            val inbox = InboxController(api, backgroundScope) { "owner" }
+            inbox.show("owner")
+            runCurrent()
+            inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+            runCurrent()
+            assertNull(inbox.state.value.issue)
+            assertEquals(prompt, inbox.state.value.items.single())
+            assertEquals(mapOf(prompt.id to OutreachReply.StillActive), inbox.state.value.unconfirmedReplies)
+            inbox.reply("owner", prompt.id, OutreachReply.NeedHelp)
+            assertFalse(inbox.state.value.working)
+            inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+            runCurrent()
+            assertEquals(listOf(OutreachReply.StillActive, OutreachReply.StillActive), sent)
+            assertEquals(prompt.copy(isRead = true, outreachReply = OutreachReply.StillActive), inbox.state.value.items.single())
+            assertTrue(inbox.state.value.unconfirmedReplies.isEmpty())
+        }
+    }
+
+    @Test
+    fun staleOrDeniedReplyRemovesThePromptAndBlocksResubmission() = runTest {
+        for (status in listOf(401, 403, 404)) {
+            val prompt = entry("contact").copy(type = NotificationType.OperatorContact)
+            val normal = entry("other")
+            var posts = 0
+            val api = object : StubInboxApi() {
+                override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(prompt, normal), null)
+                override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+                    if (++posts == 1) throw AuthApiError(409, "REQUEST_IN_PROGRESS", null)
+                    throw AuthApiError(status, null, null)
+                }
+            }
+            val inbox = InboxController(api, backgroundScope) { "owner" }
+            inbox.show("owner")
+            runCurrent()
+            inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+            runCurrent()
+            assertEquals(mapOf(prompt.id to OutreachReply.StillActive), inbox.state.value.unconfirmedReplies)
+            inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+            runCurrent()
+            assertEquals(InboxIssue.Page(false, status), inbox.state.value.issue)
+            assertEquals(if (status == 404) listOf(normal) else emptyList(), inbox.state.value.items)
+            assertTrue(inbox.state.value.unconfirmedReplies.isEmpty())
+            inbox.reply("owner", prompt.id, OutreachReply.NeedHelp)
+            runCurrent()
+            assertEquals(2, posts)
+        }
+    }
+
+    @Test
+    fun lateReplyDoesNotReachANewSessionEvenForTheSameOwner() = runTest {
+        val prompt = entry("contact").copy(type = NotificationType.OperatorContact)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var owner: String? = "owner"
+        val api = object : StubInboxApi() {
+            override suspend fun notifications(ownerId: String, cursor: String?) = InboxPage(listOf(prompt), null)
+            override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+                withContext(NonCancellable) {
+                    started.complete(Unit)
+                    release.await()
+                }
+            }
+        }
+        val inbox = InboxController(api, backgroundScope) { owner }
+        inbox.show("owner")
+        runCurrent()
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
+        runCurrent()
+        assertTrue(started.isCompleted)
+        owner = null
+        inbox.onSessionChanged(null)
+        assertEquals(InboxState(), inbox.state.value)
+        owner = "owner"
+        inbox.show("owner")
+        runCurrent()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(prompt, inbox.state.value.items.single())
+        assertFalse(inbox.state.value.working)
+        assertTrue(inbox.state.value.unconfirmedReplies.isEmpty())
+    }
+
+    @Test
     fun recreationUsesOnlyTheNoticeAndRechecksAccessWithoutAcknowledgingIt() = runTest {
         val notice = entry("00000000-0000-4000-8000-000000000001")
         var owner = "first"
@@ -187,7 +355,10 @@ class InboxControllerTest {
             override suspend fun notifications(ownerId: String, cursor: String?): InboxPage {
                 calls += cursor
                 return when (calls.size) {
-                    1 -> InboxPage(listOf(first, first), "next-page")
+                    1 -> InboxPage(listOf(first, first,
+                        entry("pending").copy(type = NotificationType.OperatorReminder),
+                        entry("answered").copy(type = NotificationType.OperatorContact, isRead = true, outreachReply = OutreachReply.NeedHelp),
+                    ), "next-page")
                     2 -> error("Offline")
                     3 -> InboxPage(listOf(first.copy(caseId = null), next), null)
                     else -> InboxPage(listOf(latest), null)
@@ -198,7 +369,7 @@ class InboxControllerTest {
         val inbox = InboxController(api, backgroundScope, now = { time + testScheduler.currentTime.milliseconds }) { "owner" }
         inbox.show("owner")
         runCurrent()
-        assertEquals(listOf(first), inbox.state.value.items)
+        assertEquals(listOf("first", "pending", "answered"), inbox.state.value.items.map { it.id })
         assertEquals(time, inbox.state.value.refreshedAt)
         advanceTimeBy(30_000)
 
@@ -226,7 +397,8 @@ class InboxControllerTest {
     fun restoredOfflinePreviewHasNoRoutesOrMutationsAndExpiresBeforeRevocation() = runTest {
         val time = Instant.parse("2026-11-25T10:00:00Z")
         val old = entry("notice").copy(reportId = "report", reportReply = ReportReply.ActionTaken)
-        var disk: CachedInbox? = CachedInbox(listOf(old), time - InboxCacheTtl + 1.seconds)
+        val prompt = entry("prompt").copy(type = NotificationType.OperatorContact)
+        var disk: CachedInbox? = CachedInbox(listOf(old, prompt), time - InboxCacheTtl + 1.seconds)
         val cache = object : InboxPreviewCache {
             override suspend fun read(ownerId: String) = disk
             override suspend fun write(ownerId: String, items: List<InboxEntry>, storedAt: Instant) { disk = CachedInbox(items, storedAt) }
@@ -250,6 +422,7 @@ class InboxControllerTest {
         assertEquals(old.copy(caseId = null, reportId = null, reportReply = null), state.items.single())
         inbox.openCase("owner", old.id)
         inbox.markRead("owner", old.id)
+        inbox.reply("owner", prompt.id, OutreachReply.StillActive)
         runCurrent()
         assertEquals(state, inbox.state.value)
         advanceTimeBy(1_000)
@@ -286,10 +459,10 @@ class InboxControllerTest {
         assertFalse(inbox.state.value.items.single().isRead)
         inbox.openCase("owner", notice.id)
         inbox.markRead("owner", notice.id)
-        assertTrue(inbox.state.value.markingRead)
+        assertTrue(inbox.state.value.submitting)
         assertNull(inbox.savedNotificationId("owner"))
         runCurrent()
-        assertFalse(inbox.state.value.markingRead)
+        assertFalse(inbox.state.value.submitting)
         assertFalse(inbox.state.value.items.single().isRead)
         assertEquals(InboxIssue.Read(notice.id), inbox.state.value.issue)
         inbox.markRead("owner", notice.id)
@@ -378,6 +551,8 @@ private fun entry(id: String) = InboxEntry(
 )
 
 private abstract class StubInboxApi : InboxApi {
+    override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply): Unit =
+        error("Unexpected outreach reply")
     override suspend fun notification(ownerId: String, notificationId: String): InboxEntry = error("Unexpected lookup")
     override suspend fun markNotificationRead(ownerId: String, notificationId: String): Unit =
         error("Unexpected acknowledgement")

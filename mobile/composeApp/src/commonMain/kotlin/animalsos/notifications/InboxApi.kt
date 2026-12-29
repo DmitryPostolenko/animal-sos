@@ -7,6 +7,7 @@ internal interface InboxApi {
     suspend fun notification(ownerId: String, notificationId: String): InboxEntry
     suspend fun notifications(ownerId: String, cursor: String?): InboxPage
     suspend fun markNotificationRead(ownerId: String, notificationId: String)
+    suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply)
     suspend fun notificationCaseRoute(ownerId: String, caseId: String, type: NotificationType): InboxCaseRoute
 }
 
@@ -24,6 +25,7 @@ internal data class InboxEntry(
     val reportReply: ReportReply?,
     val warning: AccountWarning? = null,
     val eligibilityCaseStatus: CaseStatus? = null,
+    val outreachReply: OutreachReply? = null,
 )
 
 internal enum class NotificationType(val wire: String) {
@@ -36,12 +38,25 @@ internal enum class NotificationType(val wire: String) {
     ResponderReleased("responder_released"),
     NoCandidates("no_candidates"),
     NoResponse("no_response"),
+    OperatorReminder("operator_reminder"),
+    OperatorContact("operator_contact"),
     ResponderVerificationDecided("responder_verification_decided"),
     ReportReply("report_reply"),
     AccountWarning("account_warning");
 
     val isEligibilityNotice: Boolean
         get() = this == EligibleCaseOpened || this == EligibleCaseReopened
+
+    val isOutreach: Boolean
+        get() = this == OperatorReminder || this == OperatorContact
+
+    val allowsOfflinePreview: Boolean
+        get() = !isOutreach && this != AccountWarning && this != ReportReply
+}
+
+internal enum class OutreachReply(val wire: String) {
+    StillActive("still_active"),
+    NeedHelp("need_help"),
 }
 
 internal enum class AccountWarning(val wire: String) {

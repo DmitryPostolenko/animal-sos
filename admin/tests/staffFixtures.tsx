@@ -121,3 +121,7 @@ export const caseDetail = {
   assignment: { responder_id: responderId, responder_display_name: "DEMO current assignee" },
   review_requests: [{ id: "DEMO request", type: "cancel_requested", reason: "mistake", note: "DEMO review note", created_at: "2026-11-24T03:10:00Z" }],
 };
+
+export function noStalledTask(version = caseDetail.version) {
+  return Response.json({ task_id: null, version, recipients: [], messages: [] });
+}

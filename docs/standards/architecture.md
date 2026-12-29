@@ -97,6 +97,12 @@ select the owner, not the displayed kind. Cases resets case-outbox jobs;
 Delivery resets only push jobs. The existing case/region share locks,
 retry filters, projection and Staff receipt and audit remain in one
 transaction. Worker retry and lease logic is independent.
+[Private outreach](../adr/0016-private-outreach.md) uses the current stalled
+task and assignment. Staff checks scope and records the receipt and audit.
+Delivery stores a fixed in-app notice in that transaction and owns the
+participant reply. Both clients use the same current audience. No push
+worker or external contact lookup participates in this workflow.
+
 Cases owns acknowledging its leased outbox job. Delivery passes the job
 ID, token and outcome through the Cases contract using the existing
 delivery transaction. The final fence rechecks expiry after inbox and

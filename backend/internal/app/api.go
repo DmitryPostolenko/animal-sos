@@ -73,6 +73,7 @@ func configureAPI(_ context.Context, p *process) error {
 		MessageModeration:  messaging.StaffModeration,
 		MessageJobs:        cases.CaseMessageJobs,
 		MessageInbox:       notifications.CaseMessageInbox,
+		Outreach:           notifications.StaffOutreach,
 		AccountStatus:      identity.StaffAccountStatus,
 		Suspension:         cases.StaffSuspension,
 		TaskResolver:       cases.StaffTaskResolution,

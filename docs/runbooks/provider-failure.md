@@ -40,6 +40,22 @@ Check disk headroom and alert if the latest independent backup is older than
 24 hours. Treat these as pilot thresholds and verify them in the actual hosted
 environment. See [deployment](deployment.md) and [isolated recovery](backup-restore.md).
 
+## Stalled case follow-up
+
+Open the stalled task and check the case version, current assignment and
+participant channels. A reminder asks about continued involvement. Contact
+asks about a need for assistance and requires a fresh second factor. Choose
+one template per participant. The reason is for internal audit only.
+Do not enter participant data in it.
+
+Posted means stored in the private inbox. Refresh the case to see any
+replies. Check requests for help before resolving the task. The prompt needs
+a compatible app and connectivity. Push availability has no bearing on it.
+When no channel or no reply is available, retain the task and ask the duty
+operator to assess a handoff. Do not use the volunteer verification contact.
+After an uncertain write, retry that same request. If the task or access
+has changed, reopen the case and use only currently available actions.
+
 ## Provider failures and cost controls
 
 Track usage for the affected environment. Configure owner alerts at 50%, 80%

@@ -348,7 +348,22 @@ Events include `created`, `assigned`, `departed`, `arrived`, `animal_located`, `
 
 ### 5.4. Stalled cases and terminal states
 
-Do not auto-close a case with the outcome “rescued.” A prolonged absence of updates creates an operator task and reminder. Cases in terminal states disappear from the public active map and remain accessible to participants within the retention period. Closure ends the active assignment. The former assignee may retain access to a short outcome history for up to 7 days [D], but stop serving photos or exact coordinates to them. Implement this limited read-only access explicitly rather than through an indefinite participant role.
+For an open stalled task a scoped operator may post one private prompt per
+current participant. A reminder asks if they are still involved. A contact
+request asks if they need help from an operator and requires fresh staff MFA.
+These two fixed templates share the same limit. Neither sends a push or
+discloses a phone number. Only the addressed reporter or currently eligible
+assignee may answer. The two fixed replies are “I am still involved” and
+“I need help from an operator”. A reply never changes case status, assignment
+or priority. Refresh the case to check for replies. Staff must distinguish
+posting from a reply and must review any request for help before closing work.
+
+The task, case version, assignment, role and region have to remain current.
+Closing the task ends the exchange. If no eligible channel exists, keep the
+work with the duty operator for review or reassignment. Never assume a
+participant was reached. See the [procedure](runbooks/provider-failure.md).
+
+Do not auto-close a case with the outcome “rescued.” A prolonged absence of updates creates a task for the duty operator. The operator decides whether to request an update. Cases in terminal states disappear from the public active map and remain accessible to participants within the retention period. Closure ends the active assignment. The former assignee may retain access to a short outcome history for up to 7 days [D], but stop serving photos or exact coordinates to them. Implement this limited read-only access explicitly rather than through an indefinite participant role.
 
 <a id="s06"></a>
 
@@ -859,7 +874,8 @@ Use cursor pagination, with a default of 30 and a maximum of 100 [D]. Cursors mu
 | `POST /responders/application` | Apply for verification |
 | `GET/PATCH /me/responder-profile` | Area and availability; no self-verification |
 | `GET /responder/cases` | Eligible and active cases; pre-acceptance projection |
-| `GET /notifications`, `POST /notifications/{id}/read` | In-app inbox |
+| `GET /notifications`, `POST /notifications/{id}/read` | In-app inbox. Use `X-Animal-SOS-Outreach: true` to include private operator prompts. |
+| `POST /notifications/{id}/reply` | One private template reply while the participant and task are current |
 | `POST /reports` | Report an object or user |
 | `POST /blocks`, `DELETE /blocks/{user_id}` | Blocking between two users and related coordination |
 | `GET /support/config`, `POST /support/transactions` | Catalog of allowed IDs; verification and recording of store evidence |

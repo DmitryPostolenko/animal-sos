@@ -13,6 +13,7 @@ var (
 	ErrInstallation = errors.New("different installation")
 	ErrBound        = errors.New("token already bound")
 	ErrMissing      = errors.New("notification or device not found")
+	ErrReplied      = errors.New("outreach reply already recorded")
 	ErrBusy         = errors.New("device update in progress")
 	ErrUnavailable  = errors.New("notification service unavailable")
 )

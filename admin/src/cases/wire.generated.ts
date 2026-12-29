@@ -187,6 +187,33 @@ export interface components {
             target_version: components["schemas"]["CaseVersion"];
             reason: components["schemas"]["StaffReason"];
         };
+        StaffCasePrompt: {
+            task_id: components["schemas"]["UUID"];
+            recipient: components["schemas"]["StaffCaseParticipant"];
+            reason: components["schemas"]["StaffReason"];
+        };
+        /** @enum {string} */
+        StaffCaseParticipant: "reporter" | "current_assignee";
+        StaffPostedOutreach: {
+            id: components["schemas"]["UUID"];
+            /** @enum {string} */
+            state: "posted";
+            created_at: components["schemas"]["Timestamp"];
+        };
+        StaffCaseOutreach: {
+            task_id: components["schemas"]["UUID"] | null;
+            version: number;
+            recipients: components["schemas"]["StaffCaseParticipant"][];
+            messages: {
+                recipient: components["schemas"]["StaffCaseParticipant"];
+                /** @enum {string} */
+                type: "operator_reminder" | "operator_contact";
+                created_at: components["schemas"]["Timestamp"];
+                reply: components["schemas"]["OutreachReply"] | null;
+            }[];
+        };
+        /** @enum {string} */
+        OutreachReply: "still_active" | "need_help";
         StaffCaseProgressRequest: {
             event: components["schemas"]["CaseProgressEvent"];
             reason: components["schemas"]["StaffReason"];

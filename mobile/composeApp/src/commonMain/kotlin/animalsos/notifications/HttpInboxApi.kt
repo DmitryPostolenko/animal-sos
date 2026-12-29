@@ -9,6 +9,10 @@ import animalsos.responder.supportsInbox
 import animalsos.wire.string
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private val outreachHeaders = mapOf("X-Animal-SOS-Outreach" to "true")
 
 internal class HttpInboxApi(
     private val transport: ApiTransport,
@@ -17,14 +21,26 @@ internal class HttpInboxApi(
         transport.authenticatedForOwner(caseUuid(ownerId)) { token ->
             val id = caseUuid(notificationId)
             transport.request("/notifications/$id", token = token,
-                requestHeaders = mapOf("X-Animal-SOS-Include-Case-Status" to "true"),
+                requestHeaders = outreachHeaders + ("X-Animal-SOS-Include-Case-Status" to "true"),
             ) { json -> json.toInboxEntry().also { require(it.id == id) } }
         }
 
     override suspend fun notifications(ownerId: String, cursor: String?): InboxPage =
         transport.authenticatedForOwner(caseUuid(ownerId)) { token ->
-            transport.request("/notifications", query = mapOf("cursor" to cursor), token = token) { it.toInboxPage() }
+            transport.request("/notifications", query = mapOf("cursor" to cursor), token = token,
+                requestHeaders = outreachHeaders,
+            ) { it.toInboxPage() }
         }
+
+    override suspend fun replyToOutreach(ownerId: String, notificationId: String, reply: OutreachReply) {
+        val id = caseUuid(notificationId)
+        transport.authenticatedForOwner(caseUuid(ownerId)) { token ->
+            transport.requestResponse("/notifications/$id/reply", method = HttpMethod.Post,
+                expectedStatus = HttpStatusCode.NoContent, token = token,
+                body = buildJsonObject { put("reply", reply.wire) },
+            )
+        }
+    }
 
     override suspend fun markNotificationRead(ownerId: String, notificationId: String) {
         val id = caseUuid(notificationId)

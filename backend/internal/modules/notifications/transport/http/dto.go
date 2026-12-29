@@ -17,6 +17,7 @@ type noticeResponse struct {
 	ReportReplyKey        *string    `json:"report_reply_key"`
 	AccountWarningKey     *string    `json:"account_warning_key,omitempty"`
 	EligibilityCaseStatus string     `json:"eligibility_case_status,omitempty"`
+	OutreachReply         string     `json:"outreach_reply,omitempty"`
 }
 
 type inboxPageResponse struct {

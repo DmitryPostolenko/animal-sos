@@ -214,6 +214,7 @@ assignment checks. It uses the review ID, applicant ID and persisted review time
 | GET /notifications | query.Inbox.List | TestInbox |
 | GET /notifications/:id | query.Inbox.Detail | TestInbox |
 | POST /notifications/:id/read | command.Inbox.MarkRead | TestMarkRead |
+| POST /notifications/:id/reply | command.Inbox.Reply | TestOutreachReply |
 | Claim a bounded batch | job.Outbox.Claim | TestOutboxClaimsThroughCaseOwner |
 | Deliver and retry independently | job.Outbox.Process | TestOutbox, TestOutboxRetriesThroughCaseOwner |
 | Apply an event and acknowledge its lease | job.Outbox.Deliver | TestOutboxAcknowledgesCaseLease, TestResponseSignals, TestResponseDeadlineDelegatesOnlyCurrentUnsignaledJobs, TestOutboxDelegatesDispatchOutcome |
@@ -288,6 +289,9 @@ command.
 | GET /admin/cases/:id/events | application.InspectCase | TestStaffCases |
 | GET /admin/cases/:id/assignment-candidates | application.InspectCase | TestStaffCases |
 | POST /admin/cases/:id/messages/access | application.Casework.CaseMessages | TestStaffCases |
+| GET /admin/cases/:id/outreach | application.InspectCase | TestStaffOutreach |
+| POST /admin/cases/:id/remind | application.Casework.PostPrompt | TestStaffOutreach |
+| POST /admin/cases/:id/contact | application.Casework.PostPrompt | TestStaffOutreach |
 | POST /admin/cases/:id/assign | application.Casework.ApplyCaseAction | TestStaffCases |
 | POST /admin/cases/:id/release | application.Casework.ApplyCaseAction | TestStaffCases |
 | POST /admin/cases/:id/progress | application.Casework.ApplyCaseAction | TestStaffCases |
@@ -322,6 +326,7 @@ command.
 | POST /admin/users/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
 | POST /admin/cases/:id/deletion-request | application.Deletion.SubmitDeletion | TestStaffErasure |
 | Bootstrap the initial administrator | application.Bootstrap.Grant | TestOwnerBootstrap |
+| Read current private operator replies | application.ReadOutreach | TestStaffOutreach |
 | Project a single case | application.StaffCaseDetail | TestStaffCases |
 | Read a scoped event timeline | application.Casework.ReadStaffHistory | TestStaffCases |
 | Read assignment candidates | application.Casework.ReadAssignmentCandidates | TestStaffCases |
@@ -418,8 +423,6 @@ These OpenAPI operations have no registered product route. They are outside
 the implemented inventory. Enabling them requires implementation, a mapped
 test and removal of the corresponding entry here.
 
-- POST /admin/cases/:id/contact
-- POST /admin/cases/:id/remind
 - GET /admin/config
 - PATCH /admin/config
 - GET /support/config

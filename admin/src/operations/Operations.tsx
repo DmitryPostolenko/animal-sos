@@ -157,6 +157,9 @@ function OperatorTasks({ onCase, ...session }: CoverageSession & { onCase: (id: 
               {item.state === "open" && item.kind === "voluntary_release" && (
                 <p>A responder stepped down. Check the current assignment before acknowledging this notice.</p>
               )}
+              {item.state === "open" && item.kind === "stalled" && (
+                <p>Open the case to request an update or check replies. Resolving this task ends follow-up and does not confirm contact.</p>
+              )}
               {item.state === "open" && item.kind === "restricted_review" && (
                 <p>This case is outside public matching. Review the case before acknowledging it. Resolving this task does not publish the case.</p>
               )}
