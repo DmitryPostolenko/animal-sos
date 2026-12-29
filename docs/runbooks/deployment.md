@@ -38,6 +38,23 @@ Attach only authorized overlays and give each service the provider file mounts
 listed in its Compose file. Start with real approved public policy versions.
 Confirm the public config and operational scope before enabling reporting.
 
+Before migration 0026, drain old API writers. An older API can create
+more pending handoffs after reconciliation. Apply the migration and start
+both processes with the same `ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES` and
+`ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES` (defaults 15 and 60, range
+1–1440, urgent no greater than standard). Restart both after a change.
+Existing scheduled deadlines remain unchanged.
+
+Check counts by kind and status in `outbox_jobs` for `case_cancel_requested`
+and `case_reopen_requested`. A completed handoff can have a queued human
+review. Check `case_review_requests.state` and the regional staff queue for
+that decision. Migration 0026 changes only untouched pending handoffs
+linked unambiguously to their original event and review. Investigate any
+remaining pending rows against those records and the audit log. They remain
+visible to aggregate lag monitoring. Preserve ambiguous evidence and prepare
+a reviewed forward correction if needed. Never clear the review queue or
+bulk-complete jobs to silence the alert.
+
 For migration 0025, deploy the API and worker with the new inbox views
 before exposing staff outreach. Use a client that opts into operator prompts
 and supports replies. Older lists exclude these items. Verify one synthetic

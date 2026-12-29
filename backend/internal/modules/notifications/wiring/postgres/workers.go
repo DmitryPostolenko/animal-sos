@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	casecontract "github.com/DmitryPostolenko/animal-sos/backend/internal/modules/cases/contract"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/application"
@@ -12,6 +11,7 @@ import (
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/infrastructure/postgres"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/infrastructure/provider"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/modules/notifications/transport/worker"
+	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/config"
 	"github.com/DmitryPostolenko/animal-sos/backend/internal/platform/moderationprojection"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,7 +32,7 @@ func Outbox(pool *pgxpool.Pool, leases casecontract.OutboxLeaseQueue, caseOps fu
 	queue := postgres.NewProjectionQueue(pool, marker)
 	return job.Outbox{
 		Claimer: leases, Retrier: leases, Work: queue.Work(caseOps), Queue: queue,
-		Thresholds: ResponseThresholds{Urgent: 15 * time.Minute, Standard: time.Hour},
+		Thresholds: ResponseThresholds(config.DefaultResponseThresholds()),
 	}
 }
 

@@ -1,3 +1,7 @@
+x-test-thresholds: &test-thresholds
+  URGENT_NO_RESPONSE_MINUTES: "15"
+  STANDARD_NO_RESPONSE_MINUTES: "60"
+
 services:
   postgres:
     environment:
@@ -12,6 +16,7 @@ services:
   api:
     ports: !reset []
     environment:
+      <<: *test-thresholds
       DATABASE_URL: postgres://animalsos:animalsos-local-dev@postgres:5432/asos_failures?sslmode=disable
       SMTP_MODE: mailpit
       MEDIA_STORAGE_MODE: off
@@ -24,8 +29,7 @@ services:
       DELETION_CLEANUP_ENABLED: "false"
       PUSH_MODE: off
       FCM_PROJECT_ID: ""
-      URGENT_NO_RESPONSE_MINUTES: "15"
-      STANDARD_NO_RESPONSE_MINUTES: "60"
+      <<: *test-thresholds
 
   mailpit:
     ports: !reset []

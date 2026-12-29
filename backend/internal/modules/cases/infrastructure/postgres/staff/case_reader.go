@@ -14,13 +14,14 @@ import (
 
 // CaseReader is short-lived. Construct it after resolving the current roles.
 type CaseReader struct {
-	tx      pgx.Tx
-	global  bool
-	regions []pgtype.UUID
+	tx         pgx.Tx
+	global     bool
+	regions    []pgtype.UUID
+	thresholds contract.ResponseThresholds
 }
 
-func (s Store) Reader(global bool, regions []value.ID) contract.StaffReader {
-	return CaseReader{tx: s.tx, global: global, regions: dbtx.UUIDs(regions)}
+func (s caseAccess) Reader(global bool, regions []value.ID) contract.StaffReader {
+	return CaseReader{tx: s.tx, global: global, regions: dbtx.UUIDs(regions), thresholds: s.thresholds}
 }
 
 func (r CaseReader) Queue(ctx context.Context, f contract.StaffQueueFilter, after value.ID, limit int) ([]contract.StaffQueueItem, error) {
@@ -28,13 +29,14 @@ func (r CaseReader) Queue(ctx context.Context, f contract.StaffQueueFilter, afte
         SELECT id,region_id,animal_type,situation,status,urgency,version,assigned,stale,updated_at,review_pending
         FROM (
             SELECT c.*, EXISTS(SELECT 1 FROM public.case_assignments a WHERE a.case_id=c.id AND a.ended_at IS NULL) AS assigned,
-                c.closed_at IS NULL AND c.updated_at <= statement_timestamp() -
-                    CASE WHEN c.urgency='urgent' THEN interval '15 minutes' ELSE interval '60 minutes' END AS stale,
+                c.closed_at IS NULL AND c.updated_at <= statement_timestamp() - interval '1 millisecond' *
+                    CASE WHEN c.urgency='urgent' THEN $10::bigint ELSE $11::bigint END AS stale,
                 EXISTS(SELECT 1 FROM public.case_review_requests r WHERE r.case_id=c.id AND r.state='queued') AS review_pending
             FROM public.cases c WHERE ($1::boolean OR c.region_id=ANY($2::uuid[])) AND ($3::uuid IS NULL OR c.region_id=$3)
             AND ($4::text='' OR c.status=$4) AND ($5::uuid IS NULL OR c.id>$5)
         ) q WHERE (NOT $6::boolean OR NOT assigned) AND (NOT $7::boolean OR stale) AND (NOT $8::boolean OR urgency='urgent')
-        ORDER BY id LIMIT $9`, r.global, r.regions, pgtype.UUID(f.RegionID), f.Status, pgtype.UUID(after), f.Unassigned, f.Stale, f.Urgent, limit)
+        ORDER BY id LIMIT $9`, r.global, r.regions, pgtype.UUID(f.RegionID), f.Status, pgtype.UUID(after), f.Unassigned, f.Stale, f.Urgent, limit,
+		r.thresholds.Urgent.Milliseconds(), r.thresholds.Standard.Milliseconds())
 	if err != nil {
 		return nil, dbtx.Result(err)
 	}
@@ -152,7 +154,9 @@ func (r CaseReader) Detail(ctx context.Context, id value.ID) (contract.StaffCase
 }
 
 func (r CaseReader) History(ctx context.Context, id, after value.ID, limit int) ([]contract.StaffHistoryEntry, error) {
-	rows, err := r.tx.Query(ctx, `SELECT e.id, e.type, e.created_at, a.display_name, e.outcome,
+	rows, err := r.tx.Query(ctx, `SELECT e.id,
+        CASE e.type WHEN 'case_moderated' THEN 'moderation_changed' ELSE e.type END,
+        e.created_at, a.display_name, e.outcome,
         o.observations, o.observed_at, o.private_note
         FROM public.case_events e JOIN public.cases c ON c.id=e.case_id
         LEFT JOIN public.identity_accounts a ON a.id=e.actor_id AND a.status NOT IN ('deletion_pending','deleted')
@@ -162,7 +166,7 @@ func (r CaseReader) History(ctx context.Context, id, after value.ID, limit int) 
                 SELECT 1 FROM public.identity_accounts w WHERE w.id=o.author_id AND w.status IN ('deletion_pending','deleted'))
         WHERE e.case_id=$1 AND ($4::boolean OR c.region_id=ANY($5::uuid[])) AND ($2::uuid IS NULL OR e.sequence>(SELECT sequence FROM public.case_events WHERE id=$2 AND case_id=$1))
         AND e.type IN ('created','assigned','departed','arrived','animal_located','animal_secured','location_updated','case_updated','observations_added','specialist_requested',
-        'handover_recorded','assignment_released','completed','cancelled','reopened','moderation_changed','cancel_requested','reopen_requested','no_candidates','no_response','stalled')
+        'handover_recorded','assignment_released','completed','cancelled','reopened','moderation_changed','case_moderated','cancel_requested','reopen_requested','no_candidates','no_response','stalled')
         ORDER BY e.sequence LIMIT $3`, pgtype.UUID(id), pgtype.UUID(after), limit, r.global, r.regions)
 	if err != nil {
 		return nil, dbtx.Result(err)

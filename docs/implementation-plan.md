@@ -605,7 +605,7 @@ remain separate.
 | [151](plans/completed/151-staff-moderation-context.md) | A5, A6 | Keep moderation decisions visible through navigation and provide a scoped, audited way to inspect the exact reported message. |
 | [152](plans/completed/152-operator-continuity.md) | A1, A2, B4 | Route restricted intake and voluntary release to operators. Preserve the ordinary assignment on a visibility hold, track it until restoration, and resume missed matching on reactivation only for current eligible cases. Verify atomicity and deduplication. |
 | [153](plans/completed/153-stalled-outreach.md) | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
-| 154 | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
+| [154](plans/completed/154-coordination-consistency.md) | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
 | 155 | B5, B6 | Exercise database permission restoration and isolated public deletion entry without opening staff routes. Reconcile local readiness and field dependencies. |
 
 ## 13. Questions to resolve before the relevant tasks

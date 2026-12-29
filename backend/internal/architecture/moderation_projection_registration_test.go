@@ -36,7 +36,7 @@ var moderationProjectionPins = []caseBatchFunction{
 	{moderationMarkerSeal, "(u DeliveredUpdate) DeliveredUpdateSQL", "d0780503ad867432812a87e3473bcec168b86cc1e01032f1e892c9516a74d428"},
 	{"internal/modules/notifications/application/job/outbox.go", "(s Outbox) Moderation", "931a996e2256bfd11a5c099cbbe85193fc988f860554d2ee105ad7056259b69d"},
 	{"internal/modules/notifications/transport/worker/run.go", "Run", "6f829b310a9e1113ddee8def6964cf8a1272d7bdb84b172dc88b284b317d914a"},
-	{moderationWorkerRoot, "Outbox", "55378a34c11be9fb2c7e8e99bc85fb4d9a243cb9392aa3b58fd4998e2b34ea80"},
+	{moderationWorkerRoot, "Outbox", "213bb78472283e5307a189a492632cce72466e8783a476d8d4667abac7d6c7c3"},
 	{moderationWorkerRoot, "RunWorker", "7f82fd6f19e3a2f90074456186d5936269d9b7eb5e0f7e6203546f33c345ab49"},
 	{"internal/app/worker.go", "configureDelivery", "e5c060a16a21a21a8e61425955b5b6c03e58c575656782ff2f79969c588a92cb"},
 }

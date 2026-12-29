@@ -26,6 +26,8 @@ x-backend: &backend
   pids_limit: 64
   networks: [database]
   environment: &backend-env
+    URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
+    STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
     APP_ENV: "${ANIMAL_SOS_APP_ENV:?set the deployment environment}"
     DATABASE_URL_FILE: /run/secrets/database-url
   depends_on:
@@ -132,8 +134,6 @@ services:
       <<: *backend-env
       WORKER_DELIVERY_ENABLED: "${ANIMAL_SOS_WORKER_DELIVERY_ENABLED:-true}"
       DELETION_CLEANUP_ENABLED: "${ANIMAL_SOS_DELETION_CLEANUP_ENABLED:-true}"
-      URGENT_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_URGENT_NO_RESPONSE_MINUTES:-15}"
-      STANDARD_NO_RESPONSE_MINUTES: "${ANIMAL_SOS_STANDARD_NO_RESPONSE_MINUTES:-60}"
       PUSH_MODE: "off"
       DELETION_JOURNAL_KEY_FILE: /run/secrets/deletion-journal
       DELETION_JOURNAL_DIR: /var/lib/animal-sos/deletion-journal

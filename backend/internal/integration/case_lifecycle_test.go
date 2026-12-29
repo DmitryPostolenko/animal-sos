@@ -84,9 +84,10 @@ func (f caseTestFixture) testOpenCaseClosure(t *testing.T) {
 		second := assertLifecycleReceipt(t, f.assignmentCommand(path+"/reopen-request", reopen, access, key, 2), item.ID, "reopen_requested")
 		after := f.readLifecycleFacts(t, item.ID)
 		if first != second || after.status != before.status || after.version != before.version || after.activeAssignments != 0 ||
-			after.reviews != before.reviews+1 || after.events != before.events+1 || after.jobs <= before.jobs {
+			after.reviews != before.reviews+1 || after.events != before.events+1 || after.jobs != before.jobs+1 {
 			t.Fatal("reporter reopening request changed the closed case or queued multiple reviews")
 		}
+		f.assertReviewHandoff(t, first, "queued")
 	})
 }
 
@@ -129,6 +130,11 @@ func (f caseTestFixture) testAssignedCaseClosure(t *testing.T) {
 	f.assertLifecycleFacts(t, item.ID, active)
 
 	cancelKey := newID(t)
+	t.Run("a failed handoff rolls back the staff review, event and receipt", func(t *testing.T) {
+		f.failAssignmentOutbox(t, "cancel_requested")
+		wantError(t, cancel(owner, cancelKey, active.version), http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE")
+		f.assertLifecycleFacts(t, item.ID, active)
+	})
 	withdrawal := assertLifecycleReceipt(t, cancel(owner, cancelKey, active.version), item.ID, "cancel_requested")
 	if assertLifecycleReceipt(t, cancel(owner, cancelKey, active.version), item.ID, "cancel_requested") != withdrawal {
 		t.Fatal("cancellation replay changed the review receipt")
@@ -136,9 +142,10 @@ func (f caseTestFixture) testAssignedCaseClosure(t *testing.T) {
 	activeAfterReview := f.readLifecycleFacts(t, item.ID)
 	if activeAfterReview.status != "accepted" || activeAfterReview.activeAssignments != 1 || activeAfterReview.version != active.version ||
 		activeAfterReview.activeAssignment != currentAssignment || activeAfterReview.reviews != active.reviews+1 ||
-		activeAfterReview.events != active.events+1 || activeAfterReview.jobs <= active.jobs {
+		activeAfterReview.events != active.events+1 || activeAfterReview.jobs != active.jobs+1 {
 		t.Fatal("reporter cancellation request did not preserve the current coordination")
 	}
+	f.assertReviewHandoff(t, withdrawal, "queued")
 	assertPrivateAssignmentResponse(t, read(current.access), item, current.id, activeAfterReview.version)
 	history := path + "/events?limit=1"
 	privatePage := decode[casePage[caseObject]](t, f.api(http.MethodGet, history, nil, current.access, ""), http.StatusOK)
@@ -198,6 +205,13 @@ func (f caseTestFixture) testAssignedCaseClosure(t *testing.T) {
 		closed.jobs <= before.jobs || closed.requests != before.requests+1 || closed.closingAssignment != currentAssignment || closed.closingEvent == "" {
 		t.Fatal("completion did not atomically record the closing assignment, event, outbox and replay receipt")
 	}
+	// The receipt acknowledges the original request, even after resolution.
+	if assertLifecycleReceipt(t, cancel(owner, cancelKey, active.version), item.ID, "cancel_requested") != withdrawal {
+		t.Fatal("late cancellation replay replaced the original request")
+	}
+	wantError(t, cancel(owner, newID(t), active.version), http.StatusConflict, "VERSION_CONFLICT")
+	f.assertLifecycleFacts(t, item.ID, closed)
+	f.assertReviewHandoff(t, withdrawal, "resolved")
 	ownerView := decode[caseObject](t, read(owner), http.StatusOK)
 	if caseString(ownerView, "outcome_note") != handover || caseString(ownerView, "outcome") != "handed_over" ||
 		string(ownerView["assignment"]) != "null" {
@@ -468,6 +482,7 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	})
 	reviewID := assertLifecycleReceipt(t, f.assignmentCommand(sourcePath+"/cancel", map[string]string{"cancel_reason": "duplicate"},
 		owner, newID(t), 4), source.ID, "cancel_requested")
+	f.assertReviewHandoff(t, reviewID, "queued")
 	activeQueue := queue("?status=in_progress")
 	if len(activeQueue.Items) != 1 || caseString(activeQueue.Items[0], "id") != source.ID ||
 		string(activeQueue.Items[0]["assigned"]) != "true" || string(activeQueue.Items[0]["review_pending"]) != "true" {
@@ -538,10 +553,7 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 	assertLifecycleSummary(t, f.api(http.MethodGet, sourcePath, nil, assignee.access, ""), source.ID, "cancelled", "", "duplicate")
 	assertLifecycleClosingEvent(t, f.api(http.MethodGet, sourcePath+"/events", nil, assignee.access, ""), afterSource.closingEvent, "cancelled")
 	wantError(t, f.admin.assignmentCandidates(staff, source.ID, afterSource.version, ""), http.StatusConflict, "TRANSITION_NOT_ALLOWED")
-	var reviewState string
-	if err := f.db.QueryRow(f.ctx, "SELECT state FROM public.case_review_requests WHERE id = $1", reviewID).Scan(&reviewState); err != nil || reviewState != "resolved" {
-		t.Fatal("closing the duplicate did not resolve the queued review")
-	}
+	f.assertReviewHandoff(t, reviewID, "resolved")
 	if replay := merged(); !reflect.DeepEqual(replay, result) {
 		t.Fatal("authorized replay did not return both committed records")
 	}
@@ -562,6 +574,15 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 		beforeReopening.reviews != afterSource.reviews+1 {
 		t.Fatal("reporter reopening request did not queue one review while preserving the terminal case")
 	}
+	f.assertReviewHandoff(t, reopenReceipt, "queued")
+	closedQueue := queue("?status=cancelled")
+	if len(closedQueue.Items) != 1 || caseString(closedQueue.Items[0], "id") != source.ID ||
+		string(closedQueue.Items[0]["review_pending"]) != "true" {
+		t.Fatal("staff queue lost the pending review of the closed case")
+	}
+	t.Run("legacy review handoffs", func(t *testing.T) {
+		f.testReviewMigration(t, source.ID, reopenReceipt)
+	})
 	reopened := decode[caseObject](t, f.admin.staffLifecycleCommand(sourcePath+"/reopen", reopen, staff, newID(t), beforeReopening.version), http.StatusOK)
 	if caseString(reopened, "status") != "open" || string(reopened["closed_at"]) != "null" || string(reopened["cancel_reason"]) != "null" {
 		t.Fatal("staff reopening did not clear the terminal case status and reason")
@@ -572,8 +593,11 @@ func (f responderTestFixture) testStaffCaseLifecycle(t *testing.T) {
 		afterReopening.closingAssignment != "" || afterReopening.closingEvent != "" || afterReopening.activeAssignments != 0 {
 		t.Fatal("staff reopening did not establish a new dispatch generation and revoke the closing grant")
 	}
-	if err := f.db.QueryRow(f.ctx, "SELECT state FROM public.case_review_requests WHERE id = $1", reopenReceipt).Scan(&reviewState); err != nil || reviewState != "resolved" {
-		t.Fatal("staff reopening did not resolve the reporter's request")
+	f.assertReviewHandoff(t, reopenReceipt, "resolved")
+	reopenedQueue := queue("?status=open")
+	if len(reopenedQueue.Items) != 1 || caseString(reopenedQueue.Items[0], "id") != source.ID ||
+		string(reopenedQueue.Items[0]["review_pending"]) != "false" {
+		t.Fatal("staff queue retained a pending review after reopening")
 	}
 	reopenedView := f.api(http.MethodGet, sourcePath, nil, assignee.access, "")
 	assertCaseNoStore(t, reopenedView)

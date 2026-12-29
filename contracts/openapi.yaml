@@ -532,7 +532,7 @@ paths:
         required: false
         schema:
           type: boolean
-        description: Limit to cases past the configured coordination threshold when true.
+        description: Limit to cases without a closure timestamp whose last update is at least the configured urgent or standard window old. This flag does not require an assignment or an operator task.
       - name: urgent
         in: query
         required: false
