@@ -1,6 +1,6 @@
 # Progress
 
-Updated 29 December 2026.
+Updated 30 December 2026.
 
 ## Current state
 
@@ -85,7 +85,7 @@ regression and integration checks passed.
 
 [ASOS-069](plans/completed/066-pilot-request-concurrency.md) — A suspended photo transfer now permits an independent authenticated case read. Upload completion has its own proxy, API and client deadlines. Inbox delivery claims one job when ready. See the [local test results](test-evidence/asos-069-request-concurrency.md).
 
-[ASOS-068](plans/completed/065-verify-backend-boundaries.md) — The [backend operation map](backend-operation-map.md) covers 11 capabilities, 113 registered product routes and 149 application entry points exercised without a database. The seven architecture checks and local pilot workload passed. Six OpenAPI operations remain [contract-only](backend-operation-map.md#contract-only-operations).
+[ASOS-068](plans/completed/065-verify-backend-boundaries.md) — The original checks covered 11 capabilities, 113 registered product routes and 149 application entry points exercised without a database. The seven architecture checks and local pilot workload passed. The [current map](backend-operation-map.md#contract-only-operations) lists four operations without a product route. They cover staff configuration and store support.
 
 [ASOS-067](plans/completed/064-staff-use-cases.md) — [Staff](backend-operation-map.md#staff), moderation and deletion now use transaction-bound contracts. The last three legacy capability packages are gone. All 45 top-level Docker scenarios passed. ASOS-068 covers the final system-wide audit.
 
@@ -245,10 +245,16 @@ build needs the [release inputs](runbooks/android-pilot.md).
 
 ## Next steps
 
-Finish the audit corrections. ASOS-078 still needs an approved signed artifact
-and its matching environment. ASOS-079 covers interrupted publication,
-assignment, permitted media, chat, outcome and access changes on that same
-candidate across two physical phones.
+The local audit work ends with [Plan 156](plans/completed/156-optimized-android-journey.md).
+For [ASOS-078](plans/active/075-release-candidate-rehearsal.md), verify the
+approved signed Android build together with the exact service images,
+configuration and migration ledger. The [earlier synthetic manifest](test-evidence/asos-078-local-candidate.json)
+records migration 23. The local rehearsal now includes migrations through 26.
+Create a [new candidate record](release/candidate-rehearsal.md) for field use.
+
+ASOS-079 repeats the single-case journey on two physical phones with that
+candidate and the approved pilot services. Check interrupted publication,
+assignment, private photos, chat, access changes and the recorded outcome.
 
 The [Android-first pilot decisions](release/pilot-decisions.md) record the
 Bulgarian rollout. ASOS-037 implements registration and responder eligibility.
