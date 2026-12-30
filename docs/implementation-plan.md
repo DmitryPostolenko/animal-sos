@@ -607,6 +607,7 @@ candidate, deployment approval and field evidence.
 | [153](plans/completed/153-stalled-outreach.md) | A7 | Use private, approved in-app templates for staff reminders and participant contact. Offer a reply through an available channel. Verify scope, duplicate handling and unavailable delivery. |
 | [154](plans/completed/154-coordination-consistency.md) | B1, B2, B3 | Align review work, delivery metrics, historical event names and configured coordination thresholds. |
 | [155](plans/completed/155-recovery-and-deletion.md) | B5, B6 | Exercise database permission restoration and isolated public deletion entry without opening staff routes. Reconcile local readiness and field dependencies. |
+| [156](plans/completed/156-optimized-android-journey.md) | Audit step 4 | Verify [one optimized Android journey](test-evidence/optimized-android-journey.md) across receipt loss, private photos, chat, eligibility loss, replacement and completion. |
 
 ## 13. Questions to resolve before the relevant tasks
 
